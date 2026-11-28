@@ -151,7 +151,7 @@ NtResult nt_visual_branch_sample(const NtVisualBranchOptions *options, NtTimeUs 
 static void schedule_after(NtDeadline *deadline, NtTimeUs now, NtTimeUs delay)
 {
     if (delay <= UINT64_MAX-now && (!deadline->scheduled || now+delay < deadline->at))
-        *deadline = (NtDeadline){true,now+delay};
+        *deadline = (NtDeadline){.scheduled=true,.at=now+delay};
 }
 
 NtResult nt_visual_branch_deadline(const NtVisualBranchOptions *options, NtTimeUs now, NtMotionPolicy motion,
@@ -162,7 +162,7 @@ NtResult nt_visual_branch_deadline(const NtVisualBranchOptions *options, NtTimeU
     const NtResult valid = validate_options(options,motion,&total);
     if (valid != NT_RESULT_OK) return valid;
     NtDeadline next = {0};
-    if (now < options->start_us) next = (NtDeadline){true,options->start_us};
+    if (now < options->start_us) next = (NtDeadline){.scheduled=true,.at=options->start_us};
     else {
         const NtTimeUs age = now-options->start_us;
         if (age < options->lifetime_us) {

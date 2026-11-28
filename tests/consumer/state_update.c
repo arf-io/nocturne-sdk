@@ -17,8 +17,8 @@
 static NtNodeId label(NtTree *tree, NtNodeId root, NtByteView text)
 {
     const NtLabelOptions options = {.text=text,
-        .style={.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.tab_stop=4,
-                .color={{255,255,255,255},{0,0,0,0}}}};
+        .style={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.tab_stop=4,
+                .color={.foreground={255,255,255,255},.background={0,0,0,0}}}};
     NtNodeId node;
     OK(nt_label_mount(tree,root,(NtMountOptions){.enabled=true},&options,&node));
     return node;
@@ -45,20 +45,20 @@ static void atomic_batch(void)
     OK(nt_progress_mount(tree,root,enabled,(NtProgressOptions){.maximum=12},&progress));
     OK(nt_tree_publish(tree,(NtCellSize){20,6}));
     const NtFrame *frame = nt_tree_frame(tree);
-    const NtPropertyRef first = {left,NT_PROPERTY_TEXT}, second = {right,NT_PROPERTY_TEXT};
-    const NtPropertyRef counter = {progress,NT_PROPERTY_VALUE};
+    const NtPropertyRef first = {.node=left,.id=NT_PROPERTY_TEXT}, second = {.node=right,.id=NT_PROPERTY_TEXT};
+    const NtPropertyRef counter = {.node=progress,.id=NT_PROPERTY_VALUE};
     NtValue a, b;
     OK(nt_tree_property_get(tree,first,&a));
     OK(nt_tree_property_get(tree,second,&b));
-    NtPropertyAssignment update[] = {{first,b},{second,a},{counter,NUMBER(13)}};
+    NtPropertyAssignment update[] = {{.property=first,.value=b},{.property=second,.value=a},{.property=counter,.value=NUMBER(13)}};
     CHECK(nt_tree_properties_apply(tree,update,3) == NT_RESULT_OUT_OF_RANGE);
     CHECK(nt_tree_frame(tree) == frame && nt_tree_pending(tree) == NT_INVALIDATE_NONE);
     expect_text(tree,first,BYTES("one"));
     expect_text(tree,second,BYTES("two\0\xc3\xa9"));
 
-    update[2] = (NtPropertyAssignment){first,a};
+    update[2] = (NtPropertyAssignment){.property=first,.value=a};
     CHECK(nt_tree_properties_apply(tree,update,3) == NT_RESULT_INVALID_ARGUMENT);
-    update[2] = (NtPropertyAssignment){counter,NUMBER(12)};
+    update[2] = (NtPropertyAssignment){.property=counter,.value=NUMBER(12)};
     OK(nt_tree_properties_apply(tree,update,3));
     CHECK(nt_tree_frame(tree) == frame && nt_tree_pending(tree) == NT_INVALIDATE_LAYOUT);
     expect_text(tree,first,BYTES("two\0\xc3\xa9"));
@@ -68,7 +68,7 @@ static void atomic_batch(void)
     CHECK(number.kind == NT_VALUE_U64 && number.as.u64 == 12);
     OK(nt_tree_properties_apply(tree,NULL,0));
     OK(nt_tree_remove(tree,right));
-    const NtPropertyAssignment stale = {second,NUMBER(1)};
+    const NtPropertyAssignment stale = {.property=second,.value=NUMBER(1)};
     CHECK(nt_tree_properties_apply(tree,&stale,1) == NT_RESULT_STALE_REFERENCE);
     nt_tree_destroy(tree);
 }
@@ -91,8 +91,8 @@ static void snapshot_round_trip(void)
     OK(nt_box_layout_mount(tree,(NtNodeId){0},enabled,&box,&root));
     NtNodeId heading = label(tree,root,BYTES("e\xcc\x81\0\xe4\xb8\xad"));
     OK(nt_progress_mount(tree,root,enabled,(NtProgressOptions){.value=9,.maximum=10},&progress));
-    const NtPropertyRef source[] = {{heading,NT_PROPERTY_TEXT},{heading,NT_PROPERTY_FOREGROUND},
-                                    {progress,NT_PROPERTY_VALUE}};
+    const NtPropertyRef source[] = {{.node=heading,.id=NT_PROPERTY_TEXT},{.node=heading,.id=NT_PROPERTY_FOREGROUND},
+                                    {.node=progress,.id=NT_PROPERTY_VALUE}};
     const NtValue green = {.kind=NT_VALUE_RGBA,.as.rgba={4,200,19,255}};
     OK(nt_tree_property_set(tree,source[1],green));
     NtStateSnapshot *snapshot;
@@ -123,8 +123,8 @@ static void snapshot_round_trip(void)
     OK(nt_box_layout_mount(tree,(NtNodeId){0},enabled,&box,&root));
     heading = label(tree,root,BYTES("before"));
     OK(nt_progress_mount(tree,root,enabled,(NtProgressOptions){.value=4,.maximum=5},&progress));
-    NtPropertyRef target[] = {{heading,NT_PROPERTY_TEXT},{heading,NT_PROPERTY_FOREGROUND},
-                              {progress,NT_PROPERTY_VALUE}};
+    NtPropertyRef target[] = {{.node=heading,.id=NT_PROPERTY_TEXT},{.node=heading,.id=NT_PROPERTY_FOREGROUND},
+                              {.node=progress,.id=NT_PROPERTY_VALUE}};
     OK(nt_tree_publish(tree,(NtCellSize){20,6}));
     const NtFrame *frame = nt_tree_frame(tree);
     CHECK(nt_tree_state_restore(tree,target,3,imported) == NT_RESULT_OUT_OF_RANGE);
@@ -189,7 +189,7 @@ static NtResult publisher_event(void *state, NtEventContext *context, const NtEv
     (void)state;
     (void)reply;
     if (event->kind != NT_EVENT_KEY) return NT_RESULT_OK;
-    const NtIntentField field = {4,TEXT("q\0z",3)};
+    const NtIntentField field = {.id=4,.value=TEXT("q\0z",3)};
     return nt_event_emit_fields(context,MESSAGE,&field,1);
 }
 
@@ -218,7 +218,7 @@ static void receive(void *context, NtNodeId owner, const NtEventIntentView *view
 
 static void send_key(NtTree *tree, NtTimeUs at)
 {
-    const NtEvent key = {.kind=NT_EVENT_KEY,.at=at,.data.key={NT_KEY_ENTER,0,NT_KEY_PRESS}};
+    const NtEvent key = {.kind=NT_EVENT_KEY,.at=at,.data.key={.key=NT_KEY_ENTER,.modifiers=0,.state=NT_KEY_PRESS}};
     NtDispatchResult report;
     OK(nt_tree_dispatch(tree,&key,(NtByteView){0},NULL,&report));
 }
@@ -237,17 +237,17 @@ static void scheduled_work(void)
     OK(nt_tree_mount(tree,record.root,&ops,&record,enabled,&record.publisher));
     OK(nt_progress_mount(tree,record.root,enabled,(NtProgressOptions){.maximum=12},&progress));
     NtNodeId target_label = label(tree,record.root,BYTES("init"));
-    const NtPropertyRef counter = {progress,NT_PROPERTY_VALUE};
-    const NtPropertyRef title = {target_label,NT_PROPERTY_TEXT};
+    const NtPropertyRef counter = {.node=progress,.id=NT_PROPERTY_VALUE};
+    const NtPropertyRef title = {.node=target_label,.id=NT_PROPERTY_TEXT};
     NtScheduleRun run = {.attempted=123};
     CHECK(nt_tree_schedule_run(tree,1,1,&run) == NT_RESULT_UNSUPPORTED_CAPABILITY && run.attempted == 123);
-    OK(nt_tree_schedule_configure(tree,(NtScheduleLimits){4,2}));
+    OK(nt_tree_schedule_configure(tree,(NtScheduleLimits){.batches=4,.subscriptions=2}));
     NtScheduleId first, second, bad, last, ignored = 777;
     char source[] = "saved";
-    const NtPropertyAssignment early[] = {{title,TEXT(source,5)},{counter,NUMBER(4)}};
+    const NtPropertyAssignment early[] = {{.property=title,.value=TEXT(source,5)},{.property=counter,.value=NUMBER(4)}};
     OK(nt_tree_schedule_batch(tree,record.publisher,UINT64_MAX-2,early,2,&first));
     source[0] = '!';
-    NtPropertyAssignment change = {counter,NUMBER(5)};
+    NtPropertyAssignment change = {.property=counter,.value=NUMBER(5)};
     OK(nt_tree_schedule_batch(tree,record.root,UINT64_MAX-2,&change,1,&second));
     change.value = NUMBER(99);
     OK(nt_tree_schedule_batch(tree,record.root,UINT64_MAX-1,&change,1,&bad));
@@ -256,7 +256,7 @@ static void scheduled_work(void)
     CHECK(first < second && second < bad && bad < last);
     CHECK(nt_tree_schedule_next(tree).at == UINT64_MAX-2);
     CHECK(nt_tree_schedule_batch(tree,record.root,1,&change,1,&ignored) == NT_RESULT_OUT_OF_RANGE && ignored == 777);
-    CHECK(nt_tree_schedule_configure(tree,(NtScheduleLimits){3,2}) == NT_RESULT_OUT_OF_RANGE);
+    CHECK(nt_tree_schedule_configure(tree,(NtScheduleLimits){.batches=3,.subscriptions=2}) == NT_RESULT_OUT_OF_RANGE);
     OK(nt_tree_schedule_run(tree,UINT64_MAX-3,9,&run));
     CHECK(run.attempted == 0 && !run.failed && get_number(tree,counter) == 0);
     OK(nt_tree_schedule_run(tree,UINT64_MAX-2,1,&run));
@@ -278,7 +278,7 @@ static void scheduled_work(void)
     OK(nt_tree_schedule_batch(tree,record.publisher,UINT64_MAX,&change,1,&cancel_batch));
     OK(nt_tree_schedule_cancel(tree,cancel_batch));
     CHECK(nt_tree_schedule_cancel(tree,cancel_batch) == NT_RESULT_STALE_REFERENCE);
-    const NtPropertyAssignment cross_update = {title,TEXT("else",4)};
+    const NtPropertyAssignment cross_update = {.property=title,.value=TEXT("else",4)};
     OK(nt_tree_schedule_batch(tree,record.root,UINT64_MAX,&cross_update,1,&cross));
     OK(nt_tree_remove(tree,target_label));
     CHECK(nt_tree_schedule_cancel(tree,cross) == NT_RESULT_STALE_REFERENCE);

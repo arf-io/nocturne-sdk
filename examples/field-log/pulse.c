@@ -32,7 +32,7 @@ static NtResult pulse_tick(void *state, NtUpdateInfo time, NtUpdateReply *reply)
     }
     const NtTimeUs wait = period - time.now % period;
     if (time.motion == NT_MOTION_FULL && wait <= UINT64_MAX - time.now)
-        reply->next = (NtDeadline){true, time.now + wait};
+        reply->next = (NtDeadline){.scheduled = true, .at = time.now + wait};
     return NT_RESULT_OK;
 }
 

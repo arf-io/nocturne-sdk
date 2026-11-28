@@ -59,16 +59,16 @@ static int frame(uint64_t elapsed, int ansi) {
     const NtPoint route_a[] = {{1, 1}, {44, 1}, {44, 4}};
     const NtPoint route_b[] = {{1, 4}, {1, 2}, {38, 2}};
     const AnimatedLabel labels[] = {
-        {"[build]", {route_a, 3, 0, NT_ONCE},
-         {0, 46, 2400000, 0, NT_SMOOTH, NT_PING_PONG},
-         {.2, 1, 700000, 0, NT_SINE, NT_PING_PONG}},
-        {"[deploy]", {route_b, 3, 0, NT_ONCE},
-         {0, 39, 3200000, 200000, NT_EASE_IN_OUT, NT_PING_PONG},
-         {.3, 1, 1100000, 0, NT_SMOOTH, NT_PING_PONG}},
+        {"[build]", {.points = route_a, .count = 3, .closed = 0, .boundary = NT_ONCE},
+         {.from = 0, .to = 46, .duration_us = 2400000, .delay_us = 0, .easing = NT_SMOOTH, .repeat = NT_PING_PONG},
+         {.from = .2, .to = 1, .duration_us = 700000, .delay_us = 0, .easing = NT_SINE, .repeat = NT_PING_PONG}},
+        {"[deploy]", {.points = route_b, .count = 3, .closed = 0, .boundary = NT_ONCE},
+         {.from = 0, .to = 39, .duration_us = 3200000, .delay_us = 200000, .easing = NT_EASE_IN_OUT, .repeat = NT_PING_PONG},
+         {.from = .3, .to = 1, .duration_us = 1100000, .delay_us = 0, .easing = NT_SMOOTH, .repeat = NT_PING_PONG}},
     };
-    const NtKeyframe keys[] = {{0, 0, NT_EASE_IN}, {1000000, .3, NT_LINEAR},
-                               {2200000, .3, NT_SMOOTH}, {4000000, 1, NT_LINEAR}};
-    const NtKeyframeTrack progress = {keys, 4, 0, NT_LOOP};
+    const NtKeyframe keys[] = {{.at_us = 0, .value = 0, .easing = NT_EASE_IN}, {.at_us = 1000000, .value = .3, .easing = NT_LINEAR},
+                               {.at_us = 2200000, .value = .3, .easing = NT_SMOOTH}, {.at_us = 4000000, .value = 1, .easing = NT_LINEAR}};
+    const NtKeyframeTrack progress = {.keys = keys, .count = 4, .delay_us = 0, .repeat = NT_LOOP};
     NtAnimationSample value;
     if (nt_keyframes_sample(&progress, elapsed, &value) != NT_OK) return 0;
     char cells[HEIGHT][WIDTH + 1];

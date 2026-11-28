@@ -1,29 +1,29 @@
-id	capability	required_behavior
-weather/pearl-bloom	FX-03	Seeded radial burst with configurable stage timing, trajectories and optical falloff.
-weather/corona-flare	FX-05	Expand a Gaussian ring with configurable radius speed and width, quadratic lifetime fade, and a timed core glyph sequence.
-weather/pinfire	FX-03	Short-lived seeded ballistic sparks with shared radial trajectories, a dot glyph and quadratic fade.
-weather/lantern-motes	FX-04	Rising embers with fading and flickering glow.
-weather/rain-threads	FX-04	Directed falling rain with randomized initial positions and alternating straight and diagonal glyph samples.
-weather/snow-dust	FX-04	Slow falling snow with lateral drift and opacity.
-weather/chrysanthemum	FX-03	Seeded burst with drag-integrated radial travel, core flash, shock front, and sampled trails.
-weather/branchlight	FX-03	Seeded segmented sparks and branches with bounded persistence.
-weather/hearth-spray	FX-04	Rising ballistic embers with jitter and age-dependent cooling appearance.
-weather/wire-rain	FX-04	Linear precipitation with per-drop onset, wind, randomized fall velocity and vertical glyphs.
-weather/pearl-flurry	FX-04	Seeded flurries with wind, sway, and slow fall.
-weather/fractured-sun	FX-03	Fragmented radial burst with trail and soft-shell compositing.
-weather/livewire	FX-03	Seeded electrical branches and short-lived brightness pulses.
-weather/copper-cinders	FX-04	Jittered ember trajectories with age-dependent hue and fading.
-weather/slantfall	FX-04	Oblique precipitation directed by fall speed and wind.
-weather/crystalline-drift	FX-04	Drifting flakes with independent phase and falling speed.
-weather/ejecta-shell	FX-03	Seeded expanding spherical shell with distributed latitude and clumped optical weight.
-weather/starburst	FX-03	Spherical ballistic distribution with gravity and trails.
-weather/forked-voltage	FX-03	Seeded radial branches made of segments with flicker and rapid fade.
-weather/solar-cinders	FX-04	Seeded rising embers with sway, gravity and short trails.
-weather/leaf-ribbon	FX-04	Seeded drifting leaves with gravity, sway, trail and independent glyph sampling.
-weather/storm-volume	FX-04	Volume-distributed directed rain with time-based fall.
-weather/snowfall-volume	FX-04	Volume-distributed slower fall with lateral oscillation.
-weather/pressure-shell	FX-05	Advancing ring train on an oriented plane and an expanding spherical shell mode with age-based opacity.
-weather/thermal-cinders	FX-04	Rising embers and age-dependent thermal appearance, composed with optional transport under FX-11.
-weather/autumn-drift	FX-04	Seeded drifting and tumbling leaf segments with floor settling, per-leaf hue and age-based fade.
-weather/silver-squall	FX-04	Generic rain emitter with configurable wind, direction and volume bounds.
-weather/snowglobe	FX-04	Generic snow emitter with configurable lift, flutter, drag and bounded volume.
+id	capability	sdk_route	measured_full_frame_cells	measured_particle_states	measured_behavior
+weather/pearl-bloom	FX-03	studio.c: integer ripple tile via nt_cell_field_paint; core glyph; composited at 0.95/0.7	28000/28000	-	Integer ripple train (three rings, Q8 cells, 2:1 aspect) coloured by a five-colour palette cycled with distance, around a core glyph ramp swelling for 24% of 3.6 s.
+weather/corona-flare	FX-05	observatory.c: nt_cell_field_paint ring and core glyph in a tile; composited at 0.95/0.7	28000/28000	-	One Gaussian ring of width 1.7 expanding 12 cells/s with strength falling as the square of remaining time, and a timed core glyph (∙ ✦ ✧) for 650 ms.
+weather/pinfire	FX-03	observatory.c: emitter program (nt_particle_random) into a tile; composited at 0.95	28000/28000	-	Thirty seeded sparks on shared radial trajectories, drooping with t², a dot glyph, opacity quadratic in remaining time.
+weather/lantern-motes	FX-04	observatory.c: emitter program (nt_particle_random) into a tile; composited at 0.95	28000/28000	-	Thirty motes rising at seeded speeds and spreading with time, ∙ glyph, quadratic fade.
+weather/rain-threads	FX-04	observatory.c: emitter program (nt_particle_random) into a tile; composited at 0.95	28000/28000	-	Thirty drops falling 12 cells/s from seeded offsets, alternating │ and ╱.
+weather/snow-dust	FX-04	observatory.c: emitter program (nt_particle_random) into a tile; composited at 0.95	28000/28000	-	Thirty flakes falling 4.8 cells/s with a sine sway, cycling · ∙ ⋅.
+weather/chrysanthemum	FX-03	kinetic.c: event emitter program (evaluate/emit/paint) on the screen layer; core via nt_cell_field_paint	28000/28000	-	Fifty-two drag-integrated radial sparks with flickering trails, a 260 ms core of ✶ ✳ ⋆ glyphs and twenty early radial streaks.
+weather/branchlight	FX-03	kinetic.c: event emitter program (evaluate/emit/paint) on the screen layer; core via nt_cell_field_paint	28000/28000	-	Five jittered braille arcs of ten segments with forks and * nodes every third segment, a decaying core, and forty ballistic sparks.
+weather/hearth-spray	FX-04	kinetic.c: event emitter program (evaluate/emit/paint) on the screen layer; core via nt_cell_field_paint	28000/28000	-	Fifty-two embers launched upward with drag, wind, sway and gravity, glyphs picked per ember, flickering, with 90 ms trails.
+weather/wire-rain	FX-04	kinetic.c: event emitter program (evaluate/emit/paint) on the screen layer; core via nt_cell_field_paint	28000/28000	-	Fifty-two drops with seeded onset (up to 3 s) and speed, wind drift, │ glyph.
+weather/pearl-flurry	FX-04	kinetic.c: event emitter program (evaluate/emit/paint) on the screen layer; core via nt_cell_field_paint	28000/28000	-	Fifty-two flakes with seeded onset and speed, wind and a sine sway, · glyph.
+weather/fractured-sun	FX-03	atelier.c: event emitter program into an 80x44 tile; glows via nt_cell_field_paint; tile composited at 0.95/0.7	28000/28000	-	Sixty-four drag-decelerated fragments with trails and glint glyphs, twelve radial streaks, a 280 ms disc glow and a core glyph sequence (✶ ✹ ✧).
+weather/livewire	FX-03	atelier.c: event emitter program into an 80x44 tile; glows via nt_cell_field_paint; tile composited at 0.95/0.7	28000/28000	-	Seven eight-segment arcs re-kinked each flash (14 Hz, 34 ms minimum) with two forks each, an end glyph, and a weak core glow; gone after 1.1 s.
+weather/copper-cinders	FX-04	atelier.c: event emitter program into an 80x44 tile; glows via nt_cell_field_paint; tile composited at 0.95/0.7	28000/28000	-	Sixty-four rising cinders with drag, turbulence and gravity, glint glyphs and 100 ms trails, hue cooling with age.
+weather/slantfall	FX-04	atelier.c: event emitter program into an 80x44 tile; glows via nt_cell_field_paint; tile composited at 0.95/0.7	28000/28000	-	Sixty-four drops falling 20 cells/s with lateral drift, │ and ╱.
+weather/crystalline-drift	FX-04	atelier.c: event emitter program into an 80x44 tile; glows via nt_cell_field_paint; tile composited at 0.95/0.7	28000/28000	-	Sixty-four flakes falling 4.4 cells/s with a turbulent sway, · or ⋅.
+weather/ejecta-shell	FX-03	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	A 160-point Fibonacci shell expanding with clumped opacity and hue rising with age, projected point by point.
+weather/starburst	FX-03	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	160 ballistic sparks on a sphere with gravity and 45 ms trails, hue by bearing.
+weather/forked-voltage	FX-03	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	Eleven forked branches of jittered segments re-drawn sixteen times a second, flickering, gone after 0.85 s.
+weather/solar-cinders	FX-04	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	160 rising embers with sway, gravity and 60 ms trails.
+weather/leaf-ribbon	FX-04	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	160 rising leaves with sway, gravity, 60 ms trails and a turning ⌒/∼ glyph.
+weather/storm-volume	FX-04	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	160 drops in a 50 x 30 x 30 volume falling 17 units/s, ╱ glyph.
+weather/snowfall-volume	FX-04	world.c: emitter program in emitter space, per-point projector (series-sine camera)	28000/28000	-	160 flakes in the same volume falling 4 units/s with a sine sway.
+weather/pressure-shell	FX-05	world.c: studio ripple tile placed cell by cell on the oriented plane (NtCellPlacement)	28000/28000	-	A four-ring integer ripple train laid on the emitter plane rotated by its birth orientation, each tile cell projected to the screen.
+weather/thermal-cinders	FX-04	thermal.c: emitter program in emitter space, projector (table-sine camera)	28000/28000	-	Eighty-eight embers rising, arcing over and settling, burning out at seeded times (12% survive), flicker glyphs and 55 ms trails.
+weather/autumn-drift	FX-04	thermal.c: emitter program in emitter space, projector (table-sine camera)	28000/28000	-	Twenty leaves falling and turning (yaw, roll), drawn as a 16-segment outline, midrib and three veins.
+weather/silver-squall	FX-04	volume.c: stepped emitter (120 Hz, Q16), fragments in the scene layer raster among the stars, stock one-owner resolve; settled flakes as deposits	28000/28000	89/89	Forty rain drops born over 2 s in a box, gravity, drag toward a gusting wind, floor strikes becoming 18-sided rings for 72 steps; drawn as trail and point.
+weather/snowglobe	FX-04	volume.c: stepped emitter (120 Hz, Q16), fragments in the scene layer raster among the stars, stock one-owner resolve; settled flakes as deposits	28000/28000	120/120	Forty flakes with gravity, strong drag toward the wind, flutter and lift; drawn as three crossed strokes and a point.

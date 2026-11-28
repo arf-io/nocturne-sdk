@@ -21,6 +21,17 @@ import "C"
 
 import "unsafe"
 
+// Vec3 is a position or direction with three components.
+type Vec3 struct{ X, Y, Z float64 }
+
+func (value Vec3) native() C.NtVec3 {
+	return C.NtVec3{x: C.double(value.X), y: C.double(value.Y), z: C.double(value.Z)}
+}
+
+func vecFromNative(value C.NtVec3) Vec3 {
+	return Vec3{X: float64(value.x), Y: float64(value.y), Z: float64(value.z)}
+}
+
 // Path follows the straight segments between consecutive points.
 // Closed paths include the segment from the last point to the first.
 type Path struct {

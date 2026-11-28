@@ -60,21 +60,21 @@ test("drives typed indicators with caller time and reads normalized control stat
     const glyph = node => tree.frame.cell(tree.geometry(node).bounds.origin).glyph;
     tree.tick(phaseUs - 1n);
     tree.publish(frameSize);
-    assert.equal(glyph(cursor), "|");
+    assert.equal(glyph(cursor), "█");
     assert.equal(glyph(wait), "|");
     tree.tick(phaseUs);
     tree.publish(frameSize);
-    assert.notEqual(glyph(cursor), "|");
+    assert.notEqual(glyph(cursor), "█");
     assert.equal(glyph(wait), "/");
     assert.equal(tree.nextUpdate, 2n * phaseUs);
     tree.tick(2n * phaseUs, "reduced");
     tree.publish(frameSize);
-    assert.equal(glyph(cursor), "|");
+    assert.equal(glyph(cursor), "█");
     assert.equal(glyph(wait), "|");
     tree.setCursor(cursor, { ...cursorOptions, visible: false });
     tree.setWait(wait, { style });
     tree.publish(frameSize);
-    assert.notEqual(glyph(cursor), "|");
+    assert.notEqual(glyph(cursor), "█");
     assert.equal(glyph(wait), "⠋");
 
     tree.setFocus(bar);

@@ -11,14 +11,14 @@
 } } while (0)
 #define BYTES(s) ((NtByteView){(s),sizeof(s)-1})
 
-static const NtCellStyle red = {{255,0,0,255},{0,0,0,0}};
-static const NtTextPaintOptions ink = {.base={{ {255,0,0,255},{0,0,0,0} },99,NULL,NULL}};
+static const NtCellStyle red = {.foreground={255,0,0,255},.background={0,0,0,0}};
+static const NtTextPaintOptions ink = {.base={.color={ .foreground={255,0,0,255},.background={0,0,0,0} },.owner=99,.foreground=NULL,.background=NULL}};
 static const char combined[] = "e\xcc\x81";
 static const char astronaut[] = "👩‍🚀";
 
 static NtTextLayout *layout(const char *content, NtDirection direction)
 {
-    const NtTextLayoutOptions options = {.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.align=NT_TEXT_ALIGN_START,
+    const NtTextLayoutOptions options = {.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.align=NT_TEXT_ALIGN_START,
                                          .base_direction=direction,.tab_stop=4};
     NtTextLayout *out;
     CHECK(nt_text_layout_create_borrowed(NULL,(NtByteView){content,strlen(content)},&options,&out) == NT_RESULT_OK);
@@ -95,7 +95,7 @@ static void substitutions(void)
     NtFrame *f = frame(6,1,&view);
     const NtByteView alph[] = {BYTES("*"),BYTES("界")};
     NtTextEffect effect = {.delay_us=4,.duration_us=20,.visibility=NT_TEXT_VISIBLE,
-                           .glyphs={NT_TEXT_SCRAMBLE,alph,2,3,0},.seed=61};
+                           .glyphs={.kind=NT_TEXT_SCRAMBLE,.alphabet=alph,.count=2,.interval_us=3,.rotations=0},.seed=61};
     NtTextPaintOptions options = ink;
     options.elapsed_us = 3;
     CHECK(nt_text_effect_paint(&view,(NtCellPoint){0,0},text,&options,&effect) == NT_RESULT_OK);
@@ -126,7 +126,7 @@ static void substitutions(void)
     const NtByteView cycle[] = {BYTES("x"),BYTES("y"),BYTES("z")};
     text = layout("Q",NT_DIRECTION_LTR);
     effect = (NtTextEffect){.duration_us=20,.visibility=NT_TEXT_VISIBLE,
-                            .glyphs={NT_TEXT_FLIPBOARD,cycle,3,2,0},.seed=318};
+                            .glyphs={.kind=NT_TEXT_FLIPBOARD,.alphabet=cycle,.count=3,.interval_us=2,.rotations=0},.seed=318};
     f = frame(1,1,&view);
     char observed[3];
     for (size_t i = 0; i < 3; ++i) {
@@ -192,7 +192,7 @@ static void trails_and_atomic_errors(void)
     NtSurfaceView view;
     NtFrame *f = frame(12,1,&view);
     TransformState state = {0};
-    NtTextEffect effect = {.duration_us=100,.trails={2,20,.5},.transform=transform,.context=&state};
+    NtTextEffect effect = {.duration_us=100,.trails={.count=2,.spacing_us=20,.decay=.5},.transform=transform,.context=&state};
     NtTextPaintOptions options = ink;
     options.elapsed_us = 60;
     CHECK(nt_text_effect_paint(&view,(NtCellPoint){0,0},text,&options,&effect) == NT_RESULT_OK);
@@ -317,7 +317,7 @@ static void allocation_refusal(void)
 {
     NtTextLayout *text = layout("AB",NT_DIRECTION_LTR);
     AllocationLog log = {0};
-    const NtAllocator allocator = {&log,allocate,release};
+    const NtAllocator allocator = {.context=&log,.allocate=allocate,.release=release};
     NtFrame *f;
     NtSurfaceView surface;
     CHECK(nt_frame_create(&allocator,(NtCellSize){4,1},&f) == NT_RESULT_OK);
@@ -327,7 +327,7 @@ static void allocation_refusal(void)
     const size_t live = log.live;
     const NtByteView alphabet[] = {BYTES("x")};
     const NtTextEffect effect = {.duration_us=20,.visibility=NT_TEXT_VISIBLE,
-        .glyphs={NT_TEXT_SCRAMBLE,alphabet,1,2,0}};
+        .glyphs={.kind=NT_TEXT_SCRAMBLE,.alphabet=alphabet,.count=1,.interval_us=2,.rotations=0}};
     size_t refusal = 1;
     for (;; ++refusal) {
         log.refuse = log.calls+refusal;
@@ -371,7 +371,7 @@ static NtResult update(void *state,NtUpdateInfo info,NtUpdateReply *reply)
     leaf->options.elapsed_us = info.now;
     leaf->options.motion = info.motion;
     reply->invalidate = NT_INVALIDATE_PAINT;
-    if (info.now < 10) reply->next = (NtDeadline){true,10};
+    if (info.now < 10) reply->next = (NtDeadline){.scheduled=true,.at=10};
     return NT_RESULT_OK;
 }
 
@@ -389,9 +389,9 @@ static void component_effect(void)
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     NtTextLayout *text = layout("B",NT_DIRECTION_LTR);
     Leaf leaf = {text,ink};
-    const NtComponentOps ops = {measure,place,update,paint,NULL,NULL};
+    const NtComponentOps ops = {.measure=measure,.layout=place,.update=update,.paint=paint,.event=NULL,.dispose=NULL};
     NtNodeId node;
-    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&leaf,(NtMountOptions){true,false,false},&node) == NT_RESULT_OK);
+    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&leaf,(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&node) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,0,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){2,1}) == NT_RESULT_OK);
     glyph(nt_tree_frame(tree),0,0,"");

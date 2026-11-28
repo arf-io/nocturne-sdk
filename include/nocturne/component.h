@@ -63,6 +63,20 @@ NtResult nt_tree_mount(NtTree *tree, NtNodeId parent, const NtComponentOps *ops,
 NtResult nt_tree_move(NtTree *tree, NtNodeId node, NtNodeId new_parent);
 NtResult nt_tree_remove(NtTree *tree, NtNodeId node);
 NtResult nt_tree_invalidate(NtTree *tree, NtNodeId node, NtInvalidation flags);
+/* Install, change or clear (NULL) the paint hook of one node. The record
+ * is copied and its user pointer must outlive the node or the hook. The
+ * hook leaves measurement, layout, input and events with the component. */
+NtResult nt_tree_set_paint_hook(NtTree *tree, NtNodeId node, const NtPaintHook *hook);
+/* Change a node's mount options in place; a focused node that stops being
+ * focusable or enabled loses focus. */
+NtResult nt_tree_set_mount_options(NtTree *tree, NtNodeId node, NtMountOptions options);
+NtResult nt_tree_mount_options(const NtTree *tree, NtNodeId node, NtMountOptions *out);
+/* A post-process runs on each frame a publish has painted, before it
+ * becomes the published frame: palette reduction, a tint, a dim, a custom
+ * pass over every cell. It may only change the frame it is given. A
+ * failure fails the publish and keeps the last frame. NULL clears it. */
+typedef NtResult (*NtFramePostProcess)(void *user, NtFrame *frame, NtTimeUs now, NtMotionPolicy motion);
+NtResult nt_tree_set_post_process(NtTree *tree, NtFramePostProcess process, void *user);
 NtResult nt_tree_tick(NtTree *tree, NtTimeUs now, NtMotionPolicy motion);
 NtDeadline nt_tree_next_update(const NtTree *tree);
 NtResult nt_tree_publish(NtTree *tree, NtCellSize size);
@@ -71,6 +85,13 @@ NtResult nt_tree_set_focus(NtTree *tree, NtNodeId node);
 NtNodeId nt_tree_focus(const NtTree *tree);
 NtResult nt_tree_focus_advance(NtTree *tree, bool reverse);
 NtNodeId nt_tree_capture(const NtTree *tree, NtPointerId pointer);
+/* Pointer state for styling. hover is the node hit by the latest pointer
+ * event that had a position, or zero when it hit nothing; pressed is the
+ * node the first button of a still-held press went down on, zero after the
+ * last button is released or the press is cancelled. Either may name a
+ * node removed since. */
+NtNodeId nt_tree_hover(const NtTree *tree);
+NtNodeId nt_tree_pressed(const NtTree *tree);
 
 /* Route one normalized event using committed geometry. A key can carry
  * associated UTF-8 text. Reserved keys omit both routes. NULL policy

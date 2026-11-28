@@ -8,6 +8,7 @@ extern "C" {
 #endif
 
 typedef struct { double x, y; } NtPoint;
+typedef struct NtVec3 { double x, y, z; } NtVec3;
 typedef struct {
     const NtPoint *points;
     size_t count;

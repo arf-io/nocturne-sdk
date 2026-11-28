@@ -33,7 +33,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *reply)
 {
     ProfileDemo *demo = state;
     demo->motion = info.motion;
-    if (info.motion == NT_MOTION_FULL) reply->next = (NtDeadline){true, info.now + 1000};
+    if (info.motion == NT_MOTION_FULL) reply->next = (NtDeadline){.scheduled = true, .at = info.now + 1000};
     reply->invalidate = NT_INVALIDATE_PAINT;
     return NT_RESULT_OK;
 }
@@ -42,7 +42,7 @@ static NtResult paint(const void *state, NtPaintContext *context, NtCellSize siz
 {
     if (size.columns < 12 || size.rows < 2) return NT_RESULT_OK;
     const ProfileDemo *demo = state;
-    const NtCellStyle style = {{95,175,215,255},{8,8,8,255}};
+    const NtCellStyle style = {.foreground={95,175,215,255},.background={8,8,8,255}};
     const char *status = demo->motion == NT_MOTION_REDUCED ? "Queue ready" : "Queue active";
     for (size_t i = 0; status[i]; ++i) {
         NtResult result = nt_paint_glyph(context, (NtCellPoint){(int32_t)i,0},
@@ -75,7 +75,7 @@ int main(int argc, char **argv)
     const bool full = argc == 2 && strcmp(argv[1], "full") == 0;
     const bool explicit_hints = argc == 2 && strcmp(argv[1], "hints") == 0;
     CHECK(argc == 1 || full || explicit_hints);
-    const NtPosixTerminalHints hints = {"xterm-256color", "24BIT", "unused.uTf8@modifier", false};
+    const NtPosixTerminalHints hints = {.term = "xterm-256color", .color_term = "24BIT", .locale = "unused.uTf8@modifier", .no_color = false};
     NtPosixTerminalReport report;
     CHECK(nt_posix_terminal_probe(0, 1, explicit_hints ? &hints : NULL, &report) == NT_RESULT_OK);
     NtPosixTerminalReport invalid = {.host_available = true};
@@ -94,12 +94,12 @@ int main(int argc, char **argv)
     NtPaletteView palette = {0};
     if (caps.color == NT_COLOR_INDEXED) {
         CHECK(nt_xterm256_palette(colors, NT_XTERM256_COLORS) == NT_RESULT_OK);
-        palette = (NtPaletteView){colors, NT_XTERM256_COLORS};
+        palette = (NtPaletteView){.colors = colors, .count = NT_XTERM256_COLORS};
     }
     NtTree *tree;
     NtNodeId root;
     ProfileDemo demo = {0};
-    const NtComponentOps ops = {measure, layout, update, paint, NULL, NULL};
+    const NtComponentOps ops = {.measure = measure, .layout = layout, .update = update, .paint = paint, .event = NULL, .dispose = NULL};
     CHECK(nt_tree_create(NULL, &tree) == NT_RESULT_OK);
     CHECK(nt_tree_mount(tree, (NtNodeId){0}, &ops, &demo, (NtMountOptions){.enabled=true}, &root)
           == NT_RESULT_OK);
@@ -117,7 +117,7 @@ int main(int argc, char **argv)
         CHECK(nt_tree_publish(tree, (NtCellSize){24,2}) == NT_RESULT_OK);
         NtAnsiPresenter presenter = {.capabilities=caps,.palette=palette,.write=file_write,
                                      .write_context=stdout};
-        const NtFrameSink sink = {&presenter, nt_ansi_present};
+        const NtFrameSink sink = {.context = &presenter, .present = nt_ansi_present};
         CHECK(nt_frame_present(&sink, nt_tree_frame(tree), 1) == NT_RESULT_OK && fflush(stdout) == 0);
     }
     CHECK(nt_tree_next_update(tree).scheduled == full);

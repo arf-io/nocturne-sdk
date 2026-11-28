@@ -1,8 +1,9 @@
 #include <nocturne/motion.h>
 #include <math.h>
+#include "nt_math.h"
 
 static double segment_length(NtPoint a, NtPoint b) {
-    return hypot(b.x - a.x, b.y - a.y);
+    return nt_hypot(b.x - a.x, b.y - a.y);
 }
 
 NtStatus nt_path_length(const NtPath *path, double *out) {

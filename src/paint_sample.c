@@ -3,12 +3,14 @@
 #include <nocturne/paint_sample.h>
 
 #include "paint_internal.h"
+#include "paint_material_internal.h"
+#include "nt_math.h"
 
 static const double full_turn = 6.2831853071795864769;
 
 static bool easing_valid(NtEasing easing)
 {
-    return easing >= NT_LINEAR && easing <= NT_STEP_END;
+    return easing >= NT_LINEAR && easing <= NT_BOUNCE_OUT;
 }
 
 static NtResult animation_result(NtStatus result)
@@ -102,7 +104,7 @@ static double sine(double cycles)
     if (magnitude == 0.0 || magnitude == 0.5) return 0.0;
     if (magnitude == 0.25) return copysign(1.0, phase);
     if (magnitude == 0.75) return -copysign(1.0, phase);
-    return sin(phase * full_turn);
+    return nt_sin(phase * full_turn);
 }
 
 typedef struct RotationPhase {
@@ -128,7 +130,7 @@ static RotationPhase rotation_phase(NtTimeUs elapsed, NtTimeUs period, bool reve
 
 static void quadrant_axes(int quadrant, double radians, double *cs, double *sn)
 {
-    const double cosine = cos(radians), sine_value = sin(radians);
+    const double cosine = nt_cos(radians), sine_value = nt_sin(radians);
     switch ((quadrant % 4 + 4) % 4) {
     case 0: *cs = cosine; *sn = sine_value; break;
     case 1: *cs = -sine_value; *sn = cosine; break;
@@ -220,14 +222,14 @@ static double pattern_value(NtPaintPattern pattern, double x, double y, double p
     const double px = fmod(x, 1.0), py = fmod(y, 1.0), p = fmod(phase, 1.0);
     switch (pattern) {
     case NT_PAINT_LINEAR: return x;
-    case NT_PAINT_RADIAL: return hypot(x, y);
+    case NT_PAINT_RADIAL: return nt_hypot(x, y);
     case NT_PAINT_CONIC: return x == 0.0 && y == 0.0 ? 0.0 :
-        nt_wrap_positive(atan2(y, x) / full_turn, 1.0);
+        nt_wrap_positive(nt_atan2(y, x) / full_turn, 1.0);
     case NT_PAINT_WAVE: return x + amplitude * sine(py + p);
     case NT_PAINT_PLASMA:
         return (sine(px + p) + sine(py - p) +
                 sine(fmod(x * 0.5, 1.0) + fmod(y * 0.5, 1.0) + p) +
-                sine(fmod(hypot(x, y), 1.0) - p)) / 4.0;
+                sine(fmod(nt_hypot(x, y), 1.0) - p)) / 4.0;
     case NT_PAINT_MOIRE:
         return sine(px + p) + sine(px + fmod(x * 0.03, 1.0) + fmod(y * 0.5, 1.0) - p);
     case NT_PAINT_AURORA:
@@ -304,8 +306,13 @@ static NtResult sample_opacity(const NtPaint *paint, NtPaintSample sample, doubl
 
 NtResult nt_paint_sample(const NtPaint *paint, NtPaintSample sample, NtColor *out)
 {
+    return nt_paint_sample_index(paint, sample, 0, out);
+}
+
+NtResult nt_paint_sample_index(const NtPaint *paint, NtPaintSample sample, double index, NtColor *out)
+{
     if (!paint || !out || !valid_sample(sample) || !nt_unit_interval(paint->opacity) ||
-        paint->kind < NT_PAINT_SOLID || paint->kind > NT_PAINT_PALETTE)
+        paint->kind < NT_PAINT_SOLID || paint->kind > NT_PAINT_SAMPLER)
         return NT_RESULT_INVALID_ARGUMENT;
     double opacity;
     NtResult result = sample_opacity(paint, sample, &opacity);
@@ -314,6 +321,10 @@ NtResult nt_paint_sample(const NtPaint *paint, NtPaintSample sample, NtColor *ou
     NtColor color;
     if (paint->kind == NT_PAINT_SOLID) {
         result = nt_color_convert(paint->content.solid, paint->content.solid.space, NT_GAMUT_CLIP, &color);
+    } else if (paint->kind == NT_PAINT_CHANNELS) {
+        result = nt_paint_channels_sample(&paint->content.channels, sample, index, &color);
+    } else if (paint->kind == NT_PAINT_SAMPLER) {
+        result = nt_paint_sampler_sample(&paint->content.sampler, sample, index, &color);
     } else {
         double coordinate;
         result = nt_paint_coordinate(&paint->field, sample, &coordinate);
@@ -333,6 +344,15 @@ NtResult nt_paint_sample_rgba(const NtPaint *paint, NtPaintSample sample,
 {
     if (!out || !nt_gamut_valid(gamut)) return NT_RESULT_INVALID_ARGUMENT;
     NtColor color;
-    const NtResult result = nt_paint_sample(paint, sample, &color);
+    const NtResult result = nt_paint_sample_index(paint, sample, 0, &color);
     return result == NT_RESULT_OK ? nt_color_to_rgba(color, gamut, out) : result;
+}
+
+NtResult nt_paint_sample_index_rgba(const NtPaint *paint, NtPaintSample sample, double index,
+                                    NtRgbaConversion conversion, NtRgba *out)
+{
+    if (!out || !nt_gamut_valid(conversion.gamut)) return NT_RESULT_INVALID_ARGUMENT;
+    NtColor color;
+    const NtResult result = nt_paint_sample_index(paint, sample, index, &color);
+    return result == NT_RESULT_OK ? nt_color_to_rgba_with(color, conversion, out) : result;
 }

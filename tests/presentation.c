@@ -12,7 +12,7 @@
 #define RECT(x,y,w,h) ((NtCellRect){{x,y},{w,h}})
 #define BYTES(s) ((NtByteView){s,sizeof(s)-1})
 
-static const NtCellStyle ink = {{255,255,255,255},{0}};
+static const NtCellStyle ink = {.foreground={255,255,255,255},.background={0}};
 
 static NtFrame *make_frame(uint32_t columns, uint32_t rows)
 {
@@ -38,7 +38,7 @@ static void styled_text(void)
 {
     static const char text[] = "e\xcc\x81\t\xe7\x95\x8c " "\xd7\x90\xd7\x91";
     const NtTextLayoutOptions layout_options = {
-        .width={NT_WIDTH_ONE,NT_WIDTH_TWO}, .tab_stop=4, .base_direction=NT_DIRECTION_LTR
+        .width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}, .tab_stop=4, .base_direction=NT_DIRECTION_LTR
     };
     NtTextLayout *layout;
     CHECK(nt_text_layout_create_borrowed(NULL,BYTES(text),&layout_options,&layout) == NT_RESULT_OK);
@@ -47,14 +47,14 @@ static void styled_text(void)
     NtSurfaceView root;
     CHECK(nt_surface_root(frame,&root) == NT_RESULT_OK);
 
-    const NtPaint tint = {.kind=NT_PAINT_SOLID,.content.solid={NT_COLOR_SRGB,{1,0,0},1},.opacity=1};
+    const NtPaint tint = {.kind=NT_PAINT_SOLID,.content.solid={.space=NT_COLOR_SRGB,.channel={1,0,0},.alpha=1},.opacity=1};
     NtTextPaintSpan spans[] = {
-        {{0,3},{.color=ink,.owner=18}},
-        {{0,1},{.color=ink,.owner=19,.foreground=&tint}},
-        {{1,3},{.color=ink,.owner=20}},
-        {{3,4},{.color={{255,255,255,255},{30,45,55,255}},.owner=21}},
-        {{4,7},{.color={{0,255,0,255},{60,40,20,255}},.owner=22}},
-        {{8,10},{.color={{0,0,255,255},{0}},.owner=23}}
+        {.source={0,3},.style={.color=ink,.owner=18}},
+        {.source={0,1},.style={.color=ink,.owner=19,.foreground=&tint}},
+        {.source={1,3},.style={.color=ink,.owner=20}},
+        {.source={3,4},.style={.color={.foreground={255,255,255,255},.background={30,45,55,255}},.owner=21}},
+        {.source={4,7},.style={.color={.foreground={0,255,0,255},.background={60,40,20,255}},.owner=22}},
+        {.source={8,10},.style={.color={.foreground={0,0,255,255},.background={0}},.owner=23}}
     };
     const NtTextPaintOptions styles = {.base={.color=ink,.owner=7}, .spans=spans,
                                        .count=sizeof spans/sizeof spans[0]};
@@ -89,24 +89,24 @@ static void cells_and_images(void)
 {
     char original[] = "\xe7\x95\x8c";
     const NtContentCell cells[] = {
-        {POINT(0,0),BYTES(original),2,{{255,0,0,255},{0}},31},
-        {POINT(1,0),{0},0,{{0},{0,255,0,255}},32},
-        {POINT(2,0),BYTES("Z"),1,{{0,0,255,255},{0}},33}
+        {.position=POINT(0,0),.glyph=BYTES(original),.columns=2,.style={.foreground={255,0,0,255},.background={0}},.owner=31},
+        {.position=POINT(1,0),.glyph={0},.columns=0,.style={.foreground={0},.background={0,255,0,255}},.owner=32},
+        {.position=POINT(2,0),.glyph=BYTES("Z"),.columns=1,.style={.foreground={0,0,255,255},.background={0}},.owner=33}
     };
     NtFrame *frame;
     CHECK(nt_frame_from_cells(NULL,(NtCellSize){3,1},cells,3,&frame) == NT_RESULT_OK);
     original[0] = 'X';
     CHECK(glyph(cell(frame,1,0),BYTES("\xe7\x95\x8c")) && cell(frame,1,0).owner == 31 &&
           cell(frame,1,0).style.background.green == 255);
-    const NtContentCell bad = {POINT(0,0),BYTES("x"),0,{{0},{0}},0};
+    const NtContentCell bad = {.position=POINT(0,0),.glyph=BYTES("x"),.columns=0,.style={.foreground={0},.background={0}},.owner=0};
     CHECK(nt_frame_from_cells(NULL,(NtCellSize){1,1},&bad,1,&frame) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_frame_size(frame).columns == 3);
     nt_frame_destroy(frame);
 
     const NtRgba pixels[] = {{255,0,0,255},{0,0,255,0},{0,0,0,0},
                              {2,2,2,255},{9,9,9,255}};
-    NtImageView image = {pixels,{2,2},3,5};
-    NtImageSampling sampling = {NT_IMAGE_BILINEAR,NT_PAINT_PAD,NT_PAINT_PAD};
+    NtImageView image = {.pixels=pixels,.size={2,2},.stride=3,.count=5};
+    NtImageSampling sampling = {.filter=NT_IMAGE_BILINEAR,.horizontal=NT_PAINT_PAD,.vertical=NT_PAINT_PAD};
     NtRgba color;
     CHECK(nt_image_sample(&image,sampling,.5,.25,&color) == NT_RESULT_OK &&
           color.red == 255 && color.blue == 0 && color.alpha == 128);
@@ -134,13 +134,13 @@ static void texture_edge_midpoints(void)
     const NtRgba pixels[] = {{0,0,0,8},{0,0,0,3},{0,0,0,255},{1,1,1,255}};
     const NtRgba alpha_plane[] = {{0,0,0,8},{0,0,0,3},{0,0,0,2},{0,0,0,9}};
     const NtRgba color_plane[] = {{0,0,0,255},{2,2,2,255},{5,5,5,255},{3,3,3,255}};
-    const NtImageView alpha_image = {alpha_plane,{2,2},2,4};
-    const NtImageView color_image = {color_plane,{2,2},2,4};
-    const NtImageSampling sampling = {NT_IMAGE_BILINEAR,NT_PAINT_PAD,NT_PAINT_PAD};
+    const NtImageView alpha_image = {.pixels=alpha_plane,.size={2,2},.stride=2,.count=4};
+    const NtImageView color_image = {.pixels=color_plane,.size={2,2},.stride=2,.count=4};
+    const NtImageSampling sampling = {.filter=NT_IMAGE_BILINEAR,.horizontal=NT_PAINT_PAD,.vertical=NT_PAINT_PAD};
     for (unsigned i = 0; i <= 100; ++i) {
         const double perpendicular = i / 100.0;
-        NtImageView row = {pixels,{2,1},2,2};
-        NtImageView column = {pixels,{1,2},1,2};
+        NtImageView row = {.pixels=pixels,.size={2,1},.stride=2,.count=2};
+        NtImageView column = {.pixels=pixels,.size={1,2},.stride=1,.count=2};
         NtRgba color;
         CHECK(nt_image_sample(&row,sampling,.5,perpendicular,&color) == NT_RESULT_OK &&
               color.alpha == 6);
@@ -185,10 +185,10 @@ static void sinks(void)
           NT_RESULT_INVALID_ARGUMENT);
     Output output = {0};
     NtAnsiPresenter presenter = {
-        .capabilities={.color=NT_COLOR_TRUECOLOR,.utf8=true,.width={NT_WIDTH_ONE,NT_WIDTH_TWO}},
+        .capabilities={.color=NT_COLOR_TRUECOLOR,.utf8=true,.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}},
         .matte={8,16,24,255},.write=collect,.write_context=&output
     };
-    const NtFrameSink sink = {&presenter,nt_ansi_present};
+    const NtFrameSink sink = {.context=&presenter,.present=nt_ansi_present};
     CHECK(nt_frame_present(&sink,frame,9) == NT_RESULT_OK);
     CHECK(!strcmp(output.bytes,"\xe7\x95\x8c" "??X\n     \n"));
     presenter.capabilities.utf8 = false;
@@ -203,7 +203,7 @@ static void sinks(void)
           strstr(output.bytes,"\xe7\x95\x8c\xe2\x96\x80\xe2\xa0\x81X"));
     const NtRgba palette[] = {{8,16,24,255},{255,255,255,255}};
     presenter.capabilities.color = NT_COLOR_INDEXED;
-    presenter.palette = (NtPaletteView){palette,2};
+    presenter.palette = (NtPaletteView){.colors=palette,.count=2};
     output = (Output){0};
     CHECK(nt_frame_present(&sink,frame,12) == NT_RESULT_OK &&
           strstr(output.bytes,"\x1b[38;5;1;48;5;0m"));
@@ -217,29 +217,29 @@ static void sinks(void)
 static void sink_grapheme_boundaries(void)
 {
     const NtContentCell cells[] = {
-        {POINT(0,0),BYTES("\xf0\x9f\x87\xba"),2,ink,1},
-        {POINT(2,0),BYTES("\xf0\x9f\x87\xb8"),2,ink,1},
-        {POINT(0,1),BYTES("\xf0\x9f\x91\xa9\xe2\x80\x8d"),2,ink,1},
-        {POINT(2,1),BYTES("\xf0\x9f\x92\xbb"),2,ink,1},
-        {POINT(0,2),BYTES("\xe1\x84\x80"),2,ink,1},
-        {POINT(2,2),BYTES("\xe1\x85\xa1"),1,ink,1},
-        {POINT(3,2),BYTES("D"),1,ink,1},
-        {POINT(0,3),BYTES("\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"),2,ink,1},
-        {POINT(2,3),BYTES("X"),1,ink,1},
-        {POINT(3,3),BYTES("\xe1\x86\xa8"),1,ink,1},
-        {POINT(0,4),BYTES("A"),1,ink,1},
-        {POINT(1,4),BYTES("\xe1\x85\x9f\xe1\x85\xa1"),1,ink,1},
-        {POINT(2,4),BYTES("B"),1,ink,1}
+        {.position=POINT(0,0),.glyph=BYTES("\xf0\x9f\x87\xba"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(2,0),.glyph=BYTES("\xf0\x9f\x87\xb8"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(0,1),.glyph=BYTES("\xf0\x9f\x91\xa9\xe2\x80\x8d"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(2,1),.glyph=BYTES("\xf0\x9f\x92\xbb"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(0,2),.glyph=BYTES("\xe1\x84\x80"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(2,2),.glyph=BYTES("\xe1\x85\xa1"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(3,2),.glyph=BYTES("D"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(0,3),.glyph=BYTES("\xf0\x9f\x87\xba\xf0\x9f\x87\xb8"),.columns=2,.style=ink,.owner=1},
+        {.position=POINT(2,3),.glyph=BYTES("X"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(3,3),.glyph=BYTES("\xe1\x86\xa8"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(0,4),.glyph=BYTES("A"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(1,4),.glyph=BYTES("\xe1\x85\x9f\xe1\x85\xa1"),.columns=1,.style=ink,.owner=1},
+        {.position=POINT(2,4),.glyph=BYTES("B"),.columns=1,.style=ink,.owner=1}
     };
     NtFrame *frame;
     CHECK(nt_frame_from_cells(NULL,(NtCellSize){4,5},cells,sizeof(cells)/sizeof(*cells),&frame) ==
           NT_RESULT_OK);
     Output output = {0};
     NtAnsiPresenter presenter = {
-        .capabilities={.utf8=true,.width={NT_WIDTH_ONE,NT_WIDTH_TWO}},
+        .capabilities={.utf8=true,.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}},
         .write=collect,.write_context=&output
     };
-    const NtFrameSink sink = { &presenter, nt_ansi_present };
+    const NtFrameSink sink = { .context = &presenter, .present = nt_ansi_present };
     CHECK(nt_frame_present(&sink,frame,0) == NT_RESULT_OK);
     const char expected[] = "??" "??\n" "\xf0\x9f\x91\xa9\xe2\x80\x8d" "??\n"
                             "\xe1\x84\x80" "?D\n" "\xf0\x9f\x87\xba\xf0\x9f\x87\xb8" "X?\n"

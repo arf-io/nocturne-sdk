@@ -64,7 +64,7 @@ static NtResult update(void *value, NtUpdateInfo info, NtUpdateReply *reply)
     ++app->updates;
     app->marker = app->updates == 1 ? 'A' : 'B';
     reply->invalidate = NT_INVALIDATE_PAINT;
-    if (app->updates == 1) reply->next = (NtDeadline){true, info.now + 100000};
+    if (app->updates == 1) reply->next = (NtDeadline){.scheduled = true, .at = info.now + 100000};
     return NT_RESULT_OK;
 }
 
@@ -72,7 +72,7 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
 {
     const App *app = value;
     if (!assigned.columns || !assigned.rows) return NT_RESULT_OK;
-    const NtCellStyle style = {{125, 220, 80, 255}, {15, 10, 8, 255}};
+    const NtCellStyle style = {.foreground = {125, 220, 80, 255}, .background = {15, 10, 8, 255}};
     return nt_paint_glyph(context, (NtCellPoint){0, 0}, (NtByteView){&app->marker, 1}, 1, style);
 }
 
@@ -203,14 +203,14 @@ int main(int argc, char **argv)
 
     App app = {.fail_after_input=fail_after_input};
     CHECK(nt_tree_create(NULL, &app.tree) == NT_RESULT_OK);
-    const NtComponentOps ops = {measure, layout, update, paint, event, NULL};
-    CHECK(nt_tree_mount(app.tree, (NtNodeId){0}, &ops, &app, (NtMountOptions){true, true, true},
+    const NtComponentOps ops = {.measure = measure, .layout = layout, .update = update, .paint = paint, .event = event, .dispose = NULL};
+    CHECK(nt_tree_mount(app.tree, (NtNodeId){0}, &ops, &app, (NtMountOptions){.enabled = true, .focusable = true, .hit_testable = true},
                         &app.node) == NT_RESULT_OK);
     const NtInputOptions input = {.escape_delay = 25, .paste_limit = 64};
     NtPosixHostOptions options = {
         .input_fd = STDIN_FILENO, .output_fd = STDOUT_FILENO,
         .capabilities = {.color = NT_COLOR_TRUECOLOR, .interactive = true, .utf8 = true,
-                         .pointer = true, .bracketed_paste = true, .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}},
+                         .pointer = true, .bracketed_paste = true, .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}},
         .input = &input, .motion = NT_MOTION_REDUCED, .output_timeout_ms = 100,
         .alternate_screen = true, .hide_cursor = true, .report_focus = true, .catch_signals = true,
         .reserved_key = reserved_key, .reserved_context = &app,
@@ -254,8 +254,8 @@ int main(int argc, char **argv)
     CHECK(sentinel.input_events == 17);
     fprintf(stderr, "READY\n");
 
-    const NtKeyChord chords[] = {{'x', 0}, {'c', NT_MOD_CONTROL}};
-    const NtDispatchPolicy policy = {chords, sizeof(chords) / sizeof(chords[0]), true};
+    const NtKeyChord chords[] = {{.key = 'x', .modifiers = 0}, {.key = 'c', .modifiers = NT_MOD_CONTROL}};
+    const NtDispatchPolicy policy = {.reserved = chords, .reserved_count = sizeof(chords) / sizeof(chords[0]), .traverse_focus = true};
     for (;;) {
         char line[80];
         if (!fgets(line, sizeof(line), commands)) {

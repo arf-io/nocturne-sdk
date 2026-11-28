@@ -41,7 +41,11 @@ NtResult nt_frame_cell(const NtFrame *frame, NtCellPoint position, NtCellView *o
 NtResult nt_frame_background(const NtFrame *frame, NtCellPoint position, NtCellBackground *out);
 
 /* Copy one renderable extended grapheme, with the caller's chosen one-
- * or two-cell footprint. Start on an empty cell or a glyph lead. A
+ * or two-cell footprint. A lone combining mark is renderable: the cell
+ * holds the bytes given, and a presenter draws it on a dotted circle
+ * (U+25CC) so a terminal keeps it in its own cell. Text layout adds that
+ * base itself, so laid-out text never stores a bare mark unless its
+ * component is asked to. Start on an empty cell or a glyph lead. A
  * starting continuation is invalid. Overlapping glyphs are removed in
  * full. Bounds, placement and allocation are checked before mutation.
  * The glyph may borrow from this frame. Owner zero means no owner. */
@@ -51,6 +55,19 @@ NtResult nt_frame_set_glyph(NtFrame *frame, NtCellPoint lead, NtByteView glyph,
 /* Clear the whole footprint at a lead or continuation, including styles
  * and owners. With no glyph, clear the background of the physical cell. */
 NtResult nt_frame_clear_glyph(NtFrame *frame, NtCellPoint cell);
+
+/* One colour of a finished frame, offered to a colour map. */
+typedef struct NtFrameColor {
+    NtCellPoint cell;
+    bool foreground;               /* Otherwise the cell's background. */
+    NtRgba color;
+} NtFrameColor;
+typedef NtResult (*NtFrameColorMap)(void *user, const NtFrameColor *color, NtRgba *out);
+/* Rewrite the foreground of every glyph and the background of every cell
+ * through a callback: palette reduction, tinting, dimming. Glyphs, owners
+ * and geometry are untouched. A callback failure leaves the frame as it
+ * was. */
+NtResult nt_frame_map_colors(NtFrame *frame, NtFrameColorMap map, void *user);
 
 #ifdef __cplusplus
 }

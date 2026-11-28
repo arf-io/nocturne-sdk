@@ -117,7 +117,7 @@ static bool line_break_row(char *row)
             CHECK(final_break || strcmp(tok, "\xc3\x97") == 0);
             if (final_break) {
                 CHECK(expected_count < ARRAY_COUNT(expected));
-                expected[expected_count++] = (NtLineBreak){sample.byte_count, hard_break(previous)};
+                expected[expected_count++] = (NtLineBreak){.offset = sample.byte_count, .mandatory = hard_break(previous)};
             }
         } else {
             CHECK(number(tok, 16, 0x10ffff, &previous));

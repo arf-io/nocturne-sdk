@@ -79,20 +79,24 @@ func (tree *Tree) MountWindowWorkspace(parent Node, options MountOptions, prefer
 }
 
 func (tree *Tree) MountWindow(workspace Node, options MountOptions, window WindowOptions) (Node, error) {
-	return tree.mountNative(workspace, func(tree *C.NtTree, parent C.NtNodeId, out *C.NtNodeId) C.NtResult {
+	return tree.mountLeased(workspace, func(handle *C.NtTree, parent C.NtNodeId, out *C.NtNodeId, held *lease) C.NtResult {
 		native := C.nt_window_options_default()
 		if window.Placement != nil {
 			native.placement = window.Placement.native()
 		}
 		if window.Panel != nil {
-			native.panel = window.Panel.native()
+			panel, err := window.Panel.native(tree.state, held)
+			if err != nil {
+				return nativeStatus(err)
+			}
+			native.panel = panel
 		}
 		if window.Title != "" {
 			native.panel.title.text = nativeBytes(window.Title)
 		}
 		native.draggable = C.bool(!window.DisableDrag)
 		native.resizable = C.bool(!window.DisableResize)
-		result := C.go_window_mount(tree, parent, options.native(), native, out)
+		result := C.go_window_mount(handle, parent, options.native(), native, out)
 		runtime.KeepAlive(window)
 		return result
 	})
@@ -106,10 +110,28 @@ func (tree *Tree) SetWindowPlacement(node Node, placement WindowPlacement) error
 
 // SetWindowPanel copies the chrome and padding without replacing the window body.
 func (tree *Tree) SetWindowPanel(node Node, panel PanelOptions) error {
-	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
-		result := C.go_window_set_panel(native, id, panel.native())
+	return tree.setLeased(node, func(native *C.NtTree, id C.NtNodeId, held *lease) C.NtResult {
+		record, err := panel.native(tree.state, held)
+		if err != nil {
+			return nativeStatus(err)
+		}
+		result := C.go_window_set_panel(native, id, record)
 		runtime.KeepAlive(panel)
 		return result
+	})
+}
+
+// SetWindowBehavior enables or disables dragging and resizing.
+func (tree *Tree) SetWindowBehavior(node Node, draggable, resizable bool) error {
+	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
+		return C.nt_window_set_behavior(native, id, C.bool(draggable), C.bool(resizable))
+	})
+}
+
+// SetWindowWorkspace changes the preferred size of a workspace.
+func (tree *Tree) SetWindowWorkspace(node Node, preferred Size) error {
+	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
+		return C.nt_window_workspace_set(native, id, preferred.native())
 	})
 }
 

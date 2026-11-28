@@ -13,8 +13,8 @@
 #define OK(call) CHECK((call) == NT_RESULT_OK)
 
 static const char cluster[] = "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb";
-static const NtCellStyle ink = {{230,240,255,255},{16,24,32,255}};
-static const NtMountOptions interactive = {true,true,true};
+static const NtCellStyle ink = {.foreground={230,240,255,255},.background={16,24,32,255}};
+static const NtMountOptions interactive = {.enabled=true,.focusable=true,.hit_testable=true};
 
 typedef struct Fixture {
     NtTree *tree;
@@ -48,7 +48,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *reply)
     fixture->elapsed = info.elapsed;
     fixture->reentrant = nt_tree_invalidate(fixture->tree, fixture->node, NT_INVALIDATE_PAINT);
     ++fixture->updates;
-    *reply = (NtUpdateReply){NT_INVALIDATE_PAINT,{fixture->updates == 1,info.now+250}};
+    *reply = (NtUpdateReply){.invalidate=NT_INVALIDATE_PAINT,.next={.scheduled=fixture->updates == 1,.at=info.now+250}};
     return NT_RESULT_OK;
 }
 
@@ -103,13 +103,13 @@ int nocturne_abi_conformance(void)
         "NT_RESULT_STALE_REFERENCE", "NT_RESULT_WRONG_PHASE", "NT_RESULT_UNSUPPORTED_CAPABILITY",
         "NT_RESULT_TRANSPORT_FAILED", "NT_RESULT_CALLBACK_FAILED"
     };
-    CHECK(nt_abi_version() == NT_ABI_VERSION && NT_ABI_VERSION == 1);
+    CHECK(nt_abi_version() == NT_ABI_VERSION && NT_ABI_VERSION == 2);
     for (int32_t i = 0; i < (int32_t)(sizeof expected_names/sizeof *expected_names); ++i) {
         const char *name = nt_result_name(i);
         CHECK(name && strcmp(name,expected_names[i]) == 0);
     }
     CHECK(nt_result_name(-1) == NULL && nt_result_name(INT32_MAX) == NULL);
-    const NtTween tween = {0,1,1000,0,NT_LINEAR,NT_ONCE};
+    const NtTween tween = {.from=0,.to=1,.duration_us=1000,.delay_us=0,.easing=NT_LINEAR,.repeat=NT_ONCE};
     NtAnimationSample animation;
     CHECK(nt_tween_sample(&tween,375,&animation) == NT_OK && animation.value == .375);
 
@@ -132,9 +132,9 @@ int nocturne_abi_conformance(void)
     Fixture fixture = {0};
     OK(nt_tree_create(NULL,&fixture.tree));
     NtNodeId root;
-    const NtBoxLayout stack = {.kind=NT_BOX_LAYOUT_STACK,.padding={1,0,0,0}};
-    OK(nt_box_layout_mount(fixture.tree,(NtNodeId){0},(NtMountOptions){true,false,false},&stack,&root));
-    const NtComponentOps callbacks = {measure,layout,update,paint,event,dispose};
+    const NtBoxLayout stack = {.kind=NT_BOX_LAYOUT_STACK,.padding={.left=1,.top=0,.right=0,.bottom=0}};
+    OK(nt_box_layout_mount(fixture.tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&stack,&root));
+    const NtComponentOps callbacks = {.measure=measure,.layout=layout,.update=update,.paint=paint,.event=event,.dispose=dispose};
     NtComponentOps borrowed = callbacks;
     OK(nt_tree_mount(fixture.tree,root,&borrowed,&fixture,interactive,&fixture.node));
     borrowed = (NtComponentOps){0};

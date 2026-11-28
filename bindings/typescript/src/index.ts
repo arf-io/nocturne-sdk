@@ -1,6 +1,54 @@
-import { RawAPI, type RawArena, type RawCallbackFrame, type RawCallbacks, type RawExports } from "./raw.js";
+import { RawAPI, type RawArena, type RawCallback, type RawCallbackFrame, type RawCallbacks, type RawExports } from "./raw.js";
+import { mapFrameColors, postProcessCallbacks, type FrameColorMap, type LentFrame } from "./hooks.js";
+export type { FrameColor, FrameColorMap, LentFrame } from "./hooks.js";
+import { cellShade, guarded, paintHookRecord, Registration, surfaceTapRecord, type CellShade, type HookHost, type HookPhase, type PaintHook,
+  type SurfaceTap } from "./hooks.js";
+export type { PaintBlendCell, PaintBlendResult, PaintCell, PaintCellChange, PaintFillCell, PaintFillChange,
+  CellShade, PaintHook, ShadeCell, ShadeSample, SurfaceTap, SurfaceTapBlend, SurfaceTapFill, SurfaceTapGlyph } from "./hooks.js";
+import { mixRoundings, type MixRounding, type MixRules, type MixScope } from "./charts.js";
+import { averageCode, cellRuleCode, writeMixRules, digitsCellFaceRecord, digitsInkRecord, lineRuleCode, plotInkRecord,
+  plotTurnRecord, writeGround, type CellRule, type DigitsCellFace, type DigitsInk, type LineRule, type PlotGround,
+  type PlotInk, type SampleAverage } from "./charts.js";
+export type { CellRule, DigitsCellFace, DigitsInk, DigitsSegment, Flatten, LineRule, MixRounding, MixRules, PlotGround,
+  PlotInk, PlotInkAt, SampleAverage } from "./charts.js";
+import { createScene, type Scene, type SceneOptions } from "./scene.js";
+export type { Scene, SceneArg, SceneArgs, SceneCallback, SceneContext, SceneField, SceneFieldType, SceneNativeScope,
+  SceneOp, SceneOptions } from "./scene.js";
+import { cellLayerBindings, type CellLayers } from "./cell_layer.js";
+export type { CellCompositeOptions, CellLayer, CellLayers, LayerCell } from "./cell_layer.js";
+import { cameraPoses, deterministicMath, mathPointer, type CameraPoses, type DeterministicMath,
+  type MathSource } from "./math.js";
+export type { CameraPose, CameraPoses, DeterministicMath, MathSource } from "./math.js";
+import { assetBindings, cellArtOptions, type Assets, type CellArt, type CellArtOptions } from "./assets.js";
+export type { AnsiArtOptions, ArtCell, Assets, CellArt, CellArtOptions, NamedPalette } from "./assets.js";
+import { spatialGraphs, type SpatialGraphs } from "./graph3d.js";
+export type { SpatialGraphEdge, SpatialGraphLayout, SpatialGraphLayoutOptions, SpatialGraphNode, SpatialGraphPlacement,
+  SpatialGraphs } from "./graph3d.js";
+import { layerRasterBindings, type LayerRasters } from "./layer_raster.js";
+export type { LayerCamera, LayerFragment, LayerInk, LayerRaster, LayerRasterOptions, LayerRasters, LayerTag } from "./layer_raster.js";
+import { depositBindings, type DepositStores } from "./deposits.js";
+export type { Deposit, DepositRules, Deposits, DepositShape, DepositsOptions, DepositStores, DepositTile,
+  StoredDeposit } from "./deposits.js";
+import { writeRecord, type SimulationViewOptions } from "./simulation_view.js";
+export type { SimCamera, SimTriangle, SimulationOptions, SimulationViewOptions } from "./simulation_view.js";
+import { readInputEffect, writeModalOptions, writePromptLook, type InputEffect, type ModalEditorOptions,
+  type PromptLook } from "./prompt.js";
+export type { CaretChange, CaretOptions, CaretShape, CaretState, InputEffect, InputEffectOptions, ModalBinding,
+  ModalEditorOptions, ModalMode, PromptLabel, PromptLook } from "./prompt.js";
+import type { HostEvent } from "./native.js";
+export type { HostEvent } from "./native.js";
+export type { BorderGlyphs, BorderGlyphSet, BorderStyle, ControlMarks, Glyph, GlyphPattern, GlyphRamp,
+  GlyphRampKind } from "./skin.js";
+import { borderGlyphs, defaultControlMarks, glyph as checkedGlyph, glyphPattern, glyphRamp, readGlyph, readPattern,
+  readRamp, writeBorder, writeGlyph, writeMarks, writePattern, writeRamp, type BorderGlyphs, type BorderGlyphSet,
+  type BorderStyle, type ControlMarks, type Glyph, type GlyphPattern, type GlyphRamp, type GlyphRampKind } from "./skin.js";
+import { writeTint } from "./native.js";
+import { writeEvent } from "./native.js";
+import { boolSlot, cellPointSlot, colorAt, copyNativeValue, enumSlot, floatSlot, nativeBounds, nativeCellPoint, nativeField, nativeSize, packedColor, pointerSlot, readCellStyle, readRGBA, rgbaSlot, setNativeField, sizeSlot, timeSlot, toI32, toI64, toU32, toU64, valueArray, writeCellPoint, writeCellStyle, writeNativeBounds, writeNativeSize } from "./native.js";
 import { spatialGeometry, type SpatialGeometry } from "./spatial.js";
-import { spatialMeshBindings, type SpatialMeshes, type SpatialRaster, type SpatialSampling } from "./spatial_mesh.js";
+import { geometryArray, spatialMeshBindings, spatialShade, writeLight, writeSampleOptions as writeSpatialSampleOptions,
+  type SpatialCellSampling, type SpatialCellHit, type SpatialLight, type SpatialLines, type SpatialMesh, type SpatialMeshes,
+  type SpatialPoints, type SpatialRaster, type SpatialSampling, type SpatialShade, type SpatialTexture } from "./spatial_mesh.js";
 import { flowSimulation, type FlowSimulation } from "./simulation_flow.js";
 import { surfaceTransportSimulation, type SurfaceTransportSimulation } from "./simulation_transport.js";
 import { bodySimulation, type BodySimulation } from "./simulation_body.js";
@@ -16,8 +64,11 @@ export type { TransportBudget, TransportCell, TransportCellOptions, TransportEdg
   TransportStep } from "./simulation_transport.js";
 export type { AngularPair, AngularStore, BodyLoad, Buoyancy, DragResult, FloatingBody, Hull, HullGeometry,
   HullImmersion, HullTriangle, LinearPair, LinearStore, WaterPlane, WaterTriangle } from "./simulation_body.js";
-export type { SpatialCellHit, SpatialFace, SpatialMesh, SpatialMeshData, SpatialMeshInstance, SpatialMeshes,
-  SpatialRaster, SpatialRasterOptions, SpatialRasterSample, SpatialSampling, SpatialTexture, SpatialVertex } from "./spatial_mesh.js";
+export type { SpatialCellHit, SpatialCellSampling, SpatialFace, SpatialFragment, SpatialLight, SpatialLines, SpatialMesh,
+  SpatialMeshData, SpatialMeshInstance, SpatialMeshes, SpatialObjOptions, SpatialPoints, SpatialRaster, SpatialRasterOptions,
+  SpatialRasterSample, SpatialSampling, SpatialShade, SpatialTexture, SpatialVertex } from "./spatial_mesh.js";
+import { cameraPointer, transformPointer, writeProjection, type SpatialCamera, type SpatialProjection,
+  type SpatialTransform } from "./spatial.js";
 
 type NativeWasm = WebAssembly.Exports & RawExports & {
   memory: WebAssembly.Memory;
@@ -87,6 +138,8 @@ type NativeWasm = WebAssembly.Exports & RawExports & {
   nocturne_wasm_tree_capture(tree: number, pointer: bigint, out: number): void;
   nocturne_wasm_tree_intent(tree: number, out: number): number;
   nocturne_wasm_tree_pop_intent(tree: number): void;
+  nocturne_wasm_scene_op_size(): number;
+  nocturne_wasm_scene_op_trampoline(kind: number): number;
 };
 
 const encoder = new TextEncoder();
@@ -560,7 +613,6 @@ export interface AnsiOptions {
   readonly palette?: readonly Color[];
 }
 
-
 export interface Style {
   readonly foreground: Color;
   readonly background: Color;
@@ -582,6 +634,14 @@ export interface PaintColor {
   readonly space: ColorSpace;
   readonly channels: readonly [number, number, number, number?];
   readonly alpha: number;
+}
+
+export interface RgbaConversion {
+  readonly gamut?: GamutPolicy;
+  /** Round in encoded sRGB, or to the byte nearest in linear light. */
+  readonly quantize?: "encoded" | "linear";
+  readonly chromaSteps?: number;
+  readonly math?: MathSource;
 }
 
 export interface ColorInterpolation {
@@ -797,6 +857,8 @@ export interface TextTrails {
   readonly count: number;
   readonly spacingUs: bigint;
   readonly decay: number;
+  /** History samples earlier times; echo draws layers at the current time just before each cluster. */
+  readonly mode?: "history" | "echo";
 }
 
 export interface TextPose {
@@ -822,6 +884,14 @@ export interface TextEffectSample {
   readonly travel: number;
   readonly seed: bigint;
   readonly identity: bigint;
+  /** The cluster's phase: 0 before, 1 running, 2 finished. Reduced motion reports finished. */
+  readonly phase: number;
+  /** The cluster slot and the evaluation time minus its start, unquantized. */
+  readonly startUs: number;
+  readonly spanUs: number;
+  readonly ageUs: number;
+  /** Zero for the current pose, n for trail layer n. */
+  readonly trail: number;
 }
 
 export interface TextMotion {
@@ -837,6 +907,9 @@ export interface TextMotion {
 
 /** Return a pose, leave it unchanged, or return an explicit signed native status. */
 export type TextTransform = (sample: TextEffectSample, pose: TextPose) => TextPose | number | void;
+/** A cluster's slot, in unquantized microseconds. Return a new one, or nothing to keep it. */
+export type TextSchedule = (sample: TextEffectSample, slot: { readonly startUs: number; readonly durationUs: number }) =>
+  { readonly startUs: number; readonly durationUs: number } | undefined | void;
 
 export interface TextEffect {
   readonly delayUs?: bigint;
@@ -849,6 +922,18 @@ export interface TextEffect {
   readonly seed?: bigint;
   readonly trails?: TextTrails;
   readonly transform?: TextTransform;
+  /** Replace each cluster's slot before painting; it arrives holding the stock schedule. */
+  readonly scheduleHook?: TextSchedule;
+  /** Offer every cluster in every phase to the transform, not only running ones. */
+  readonly transformAll?: boolean;
+  /** Hue rotation of the painted foreground. */
+  readonly hue?: "hsl" | "oklab";
+  readonly quantize?: "encoded" | "linear";
+  /** Flatten writes opaque ink mixed from the color beneath. */
+  readonly ink?: "over" | "flatten";
+  readonly rounding?: "nearest" | "halfUp" | "floor";
+  /** The flatten and mix of flatten ink. */
+  readonly mix?: MixRules;
 }
 
 export interface Cell {
@@ -876,6 +961,8 @@ export interface OffscreenFrame extends Frame {
   setGlyph(at: Point, glyph: Utf8, columns: number, style: Style, owner?: bigint): void;
   clearGlyph(at: Point): void;
   surface(): Surface;
+  /** Rewrite every glyph foreground and cell background through map; a thrown cause leaves the frame as it was. */
+  mapColors(map: FrameColorMap): void;
   close(): void;
 }
 
@@ -893,6 +980,20 @@ export interface Surface {
   paintTextEffect(at: Point, layout: TextLayout, options: TextPaintOptions, effect: TextEffect): void;
   compose(layers: readonly SurfaceLayer[]): void;
   projectPanels(layers: readonly SurfacePanelLayer[]): void;
+  /** The same view with a tap that is offered every glyph and fill written through it or its children. */
+  withTap(tap: SurfaceTap): TappedSurface;
+  /** Rewrite every visible cell of a view-local region from what is already drawn there. */
+  shade(bounds: Bounds, shade: CellShade, now?: bigint, motion?: Motion, owner?: bigint): void;
+}
+
+/** A tapped view. Close it to release the tap; the view and its children then report a stale reference. */
+export interface TappedSurface extends Surface {
+  close(): void;
+}
+
+interface TapState {
+  live: boolean;
+  readonly causes: CallbackFailure[];
 }
 
 export interface Node {
@@ -913,6 +1014,10 @@ export interface ControlStyle {
   readonly engaged: Style;
   readonly ambiguousWidth?: 1 | 2;
   readonly emojiWidth?: 1 | 2;
+  /** Draw these marks instead of the stock ones. Omitted keys keep the stock mark; "" draws none. */
+  readonly marks?: ControlMarks;
+  /** Button, item and checkbox labels wrap over the assigned rows. */
+  readonly wrap?: "none" | "word" | "cluster";
 }
 
 export interface NotificationAction {
@@ -983,18 +1088,33 @@ export interface ProgressOptions {
   readonly filled: Style;
   readonly remaining: Style;
   readonly vertical?: boolean;
+  /** Fill from the far end. */
+  readonly reversed?: boolean;
+  /** The old '-' and '#' bar. */
+  readonly ascii?: boolean;
+  /** The boundary cell's coverage steps; the stock ramp is eighth blocks. */
+  readonly ramp?: GlyphRamp;
 }
 
 export interface CursorOptions {
   readonly style: Style;
   readonly phaseUs?: bigint;
   readonly visible: boolean;
+  /** The cursor glyph; the stock glyph is a full block. */
+  readonly glyph?: Glyph;
 }
 
 export interface WaitOptions {
   readonly style: Style;
   readonly phaseUs?: bigint;
   readonly ascii?: boolean;
+  /** Up to eight frames, one per phase. Offset and step are unused. */
+  readonly frames?: GlyphPattern;
+  /** Any number of frames, one grapheme cluster each; takes precedence over frames. */
+  readonly sequence?: Utf8;
+  /** With a positive inkAlpha, mix this ink over the cell beneath instead of the style colors. */
+  readonly ink?: Color;
+  readonly inkAlpha?: number;
 }
 
 export interface ScrollbarOptions {
@@ -1004,6 +1124,12 @@ export interface ScrollbarOptions {
   readonly thumb: Style;
   readonly track: Style;
   readonly vertical?: boolean;
+  /** The old '.', '#' and focused '@' strokes. */
+  readonly ascii?: boolean;
+  readonly thumbGlyph?: Glyph;
+  readonly trackGlyph?: Glyph;
+  readonly focusedThumbGlyph?: Glyph;
+  readonly focusedTrackGlyph?: Glyph;
 }
 
 export interface PanelOptions {
@@ -1014,6 +1140,12 @@ export interface PanelOptions {
   readonly border?: Style;
   readonly title?: Utf8;
   readonly titleStyle?: Style;
+  /** Frame strokes: a preset or single strokes. The stock frame is light square corners. */
+  readonly glyphs?: BorderGlyphs;
+  /** Drawn over the fill and beneath the frame; sees every cell already drawn under the panel. */
+  readonly background?: CellShade;
+  /** Columns from the frame's left edge to the title; zero is one. */
+  readonly titleInset?: number;
 }
 
 export interface ViewportOptions {
@@ -1070,6 +1202,49 @@ export interface CanvasPixel {
   readonly color: Color;
   readonly owner: bigint;
   readonly covered: boolean;
+  /** Draw order: the canvas numbers each sample write from one. */
+  readonly stamp?: bigint;
+}
+
+/** A sampling mode with the rule that combines the colors behind one cell. */
+export interface SampleOptions {
+  readonly mode: SamplingMode;
+  readonly average?: SampleAverage;
+}
+
+export interface CanvasRenderOptions {
+  readonly sample: SamplingMode | SampleOptions;
+  /** Contrast counts only covered samples that differ from the canvas background. */
+  readonly coverage?: "geometric" | "contrast";
+}
+
+export interface FragmentBlend {
+  readonly sample: Point;
+  readonly backdrop: Color;
+  readonly source: Color;
+  readonly depth: number;
+  readonly storedDepth: number;
+  readonly opacity: number;
+  readonly opacityScale: number;
+}
+
+/** Omitted members are the zero rule: nearer is smaller, composite by ink alpha, always write depth. */
+export interface DepthRule {
+  readonly compare?: "less" | "lessEqual" | "greater" | "greaterEqual" | "always";
+  /** "stock" composites ink through its compositor; any other rounding mixes by opacity over opacityScale. */
+  readonly mix?: MixRounding;
+  readonly opacityScale?: number;
+  readonly writeThreshold?: number;
+  /** Replace the mix and return the new sample color. */
+  blend?(fragment: FragmentBlend): Color;
+}
+
+export interface CanvasFragment {
+  readonly sample: Point;
+  readonly depth: number;
+  readonly ink: CanvasInk;
+  /** Numerator over the rule's opacityScale. */
+  readonly opacity?: number;
 }
 
 export interface CanvasInk {
@@ -1094,10 +1269,19 @@ export interface Canvas {
   triangle(a: Point, b: Point, c: Point, ink: CanvasInk): void;
   fill(bounds: Bounds, ink: CanvasInk): void;
   border(bounds: Bounds, ink: CanvasInk): void;
-  render(mode: SamplingMode): OffscreenFrame;
+  render(mode: SamplingMode | CanvasRenderOptions): OffscreenFrame;
+  /** A line under a sample-choice rule. */
+  lineWith(from: Point, to: Point, ink: CanvasInk, rule: LineRule): void;
+  /** Give the canvas a depth plane if needed and set every sample to depth. */
+  depthClear(depth: number): void;
+  /** WRONG_PHASE until the canvas has a depth plane. */
+  depth(at: Point): number;
+  /** Draw one sample through a depth test, a mix and a conditional depth write. Returns whether it drew. */
+  fragment(fragment: CanvasFragment, rule?: DepthRule): boolean;
+  /** Reduce the tile of one cell without building a frame. */
+  cell(at: Point, options: CanvasRenderOptions): SampledCell;
   close(): void;
 }
-
 
 export interface PlotDatum {
   readonly x: number;
@@ -1131,6 +1315,17 @@ export interface PlotReveal {
   readonly startUs?: bigint;
   readonly durationUs: bigint;
   readonly easing?: typeof Easing[keyof typeof Easing];
+  /** A wipe uncovers from the leading edge; grow raises bars from the baseline. */
+  readonly style?: "wipe" | "grow";
+}
+
+/** A paint sampled at each lit sample's center, replacing the datum ink. Kept for the life of the options. */
+export interface PlotSamplePaint {
+  readonly paint: PaintSource;
+  /** The node's upper left in paint coordinates, in cells. */
+  readonly origin?: Point;
+  readonly index?: number;
+  readonly repaintUs?: bigint;
 }
 
 export interface PlotOptions {
@@ -1152,6 +1347,38 @@ export interface PlotOptions {
   readonly preferred?: Size;
   readonly foreground?: Color;
   readonly background?: Color;
+  /** Bars: the centered fraction of a slot each bar covers, in (0, 1]; zero selects 0.8. */
+  readonly barFill?: number;
+  /** Bars: sample columns cut from the trailing edge of a wider bar. */
+  readonly barGap?: number;
+  /** Bars: whole-sample slots packed from the leading edge. */
+  readonly barSnap?: boolean;
+  /** Bars run left to right from the baseline in slots stacked from the top. */
+  readonly barHorizontal?: boolean;
+  /** Pie and donut: where the first slice begins, clockwise from twelve o'clock. */
+  readonly startDegrees?: number;
+  /** The arc the slices share; zero selects 360. */
+  readonly sweepDegrees?: number;
+  /** The arc drawn from the start; zero draws the whole sweep. */
+  readonly visibleDegrees?: number;
+  readonly counterclockwise?: boolean;
+  /** Sample columns cut from the outer radius. */
+  readonly rimInset?: number;
+  /** Outer radius in sample columns about center; zero fits the box. */
+  readonly radius?: number;
+  /** With a radius: the circle's center in cells from the upper left. */
+  readonly center?: Point;
+  /** The turn in [0, 1) of a sample at this offset from the center, x right and y down. */
+  readonly turn?: (offset: Point) => number;
+  /** Map the domain onto sample centers. */
+  readonly sampleCenters?: boolean;
+  readonly marker?: "point" | "plus";
+  readonly average?: SampleAverage;
+  readonly lineRule?: LineRule;
+  readonly ground?: PlotGround;
+  readonly cellRule?: CellRule;
+  readonly ink?: PlotInk;
+  readonly samplePaint?: PlotSamplePaint;
 }
 
 export interface DigitsOptions {
@@ -1160,6 +1387,153 @@ export interface DigitsOptions {
   readonly ascii?: boolean;
   readonly foreground?: Color;
   readonly background?: Color;
+  readonly face?: "strokes" | "segments" | "blocks" | "cells";
+  /** Pad the whole part with leading zeros, up to 19. */
+  readonly minimumDigits?: number;
+  /** Strokes face: the cell glyph. Blocks face: the vertical stroke. */
+  readonly glyph?: Glyph;
+  /** Segments face: thickness in samples; zero selects 2. */
+  readonly stroke?: number;
+  readonly sampling?: SamplingMode;
+  readonly average?: SampleAverage;
+  /** Segments and blocks faces. */
+  readonly ink?: DigitsInk;
+  /** Draw these characters instead of the value, one slot per byte, at most 40. */
+  readonly text?: Utf8;
+  /** Strokes and blocks faces: each face cell covers scale by scale cells. */
+  readonly scale?: number;
+  /** Blocks face: the lower- and upper-half strokes. */
+  readonly lowGlyph?: Glyph;
+  readonly highGlyph?: Glyph;
+  /** Cells face. */
+  readonly cells?: DigitsCellFace;
+  /** Segments face: a wipe from the left. */
+  readonly reveal?: PlotReveal;
+  readonly ground?: PlotGround;
+  readonly cellRule?: CellRule;
+  readonly samplePaint?: PlotSamplePaint;
+}
+
+/**
+ * A mounted view of one mesh. Omitted members keep nt_model_view_options: braille sampling, a light that
+ * follows the camera from its upper left and a three-quarter orbit that fits the mesh bounds.
+ * The view keeps the mesh alive until the node is removed or set again, even if the mesh is closed.
+ */
+export interface ModelViewOptions {
+  readonly mesh: SpatialMesh;
+  readonly preferred?: Size;
+  readonly transform?: SpatialTransform;
+  readonly tint?: Color;
+  readonly background?: Color;
+  /** Edge and point color for the wire and point modes. */
+  readonly wire?: Color;
+  readonly draw?: "faces" | "wire" | "facesAndWire" | "points";
+  /** A fixed camera with its projection instead of the fitted orbit. */
+  readonly camera?: { readonly pose: SpatialCamera; readonly projection: SpatialProjection };
+  readonly orthographic?: boolean;
+  readonly azimuth?: number;
+  readonly elevation?: number;
+  readonly distance?: number;
+  readonly fieldOfView?: number;
+  readonly turnPerSecond?: number;
+  readonly frameUs?: bigint;
+  /** Flat light; a zero direction leaves colors unlit. */
+  readonly light?: SpatialLight;
+  readonly pointRadius?: number;
+  readonly sample?: SpatialCellSampling;
+  readonly lines?: readonly SpatialLines[];
+  readonly points?: readonly SpatialPoints[];
+  readonly layers?: number;
+  readonly composite?: CompositeOptions;
+  readonly shade?: SpatialShade;
+}
+
+/** A color mixed in at alpha. */
+export interface Tint {
+  readonly color: Color;
+  readonly alpha: number;
+}
+
+/** A translucent region that shows posted messages. Omitted members are zero: stock text, no fill or frame. */
+export interface StatusAreaOptions {
+  readonly fill?: Tint;
+  readonly framed?: boolean;
+  readonly border?: BorderGlyphs;
+  readonly borderInk?: Tint;
+  readonly padding?: number;
+  readonly margin?: number;
+  readonly layout?: "ordered" | "queue" | "direct";
+  /** Cells per second. */
+  readonly speedX?: number;
+  readonly speedY?: number;
+  readonly fadeUs?: bigint;
+  readonly gapUs?: bigint;
+  readonly hideEmpty?: boolean;
+  readonly text?: Tint;
+  /** Override one glyph's ink: message identity, cluster index, node-local cell, time and the ink as given. */
+  ink?(message: bigint, cluster: number, cell: Point, now: bigint, ink: Tint): Tint | undefined | void;
+}
+
+export interface StatusAction {
+  readonly id: bigint;
+  readonly label: Utf8;
+  readonly value?: number;
+  readonly dismiss?: boolean;
+}
+
+export interface StatusMessage {
+  /** Omit to take the next free identity. */
+  readonly id?: bigint;
+  readonly text: Utf8;
+  readonly key?: Utf8;
+  readonly mode?: "static" | "horizontal" | "vertical" | "fade" | "pop" | "horizontalFade" | "verticalFade";
+  readonly priority?: number;
+  readonly readyUs?: bigint;
+  /** Zero or omission never expires. */
+  readonly durationUs?: bigint;
+  readonly dwellPerClusterUs?: bigint;
+  readonly minDurationUs?: bigint;
+  readonly maxDurationUs?: bigint;
+  readonly position?: Point;
+  readonly coalesce?: "none" | "count" | "replaceQueued";
+  readonly important?: boolean;
+  readonly actions?: readonly StatusAction[];
+}
+
+export interface StatusRecord {
+  readonly id: bigint;
+  readonly state: "queued" | "shown" | "expired" | "dismissed";
+  readonly shownAt: bigint;
+  readonly durationUs: bigint;
+  readonly occurrences: number;
+  readonly replacements: number;
+  readonly important: boolean;
+  readonly acknowledged: boolean;
+}
+
+export interface ModalLayerOptions {
+  /** Stack-local content rectangle; omission or a zero size fills the stack. */
+  readonly bounds?: Bounds;
+  /** Escape asks a dismissible layer to close with a modal-dismiss intent. */
+  readonly dismissible?: boolean;
+  /** Drawn over everything beneath the layer, such as a dim. */
+  readonly backdrop?: CellShade;
+}
+
+/** A prompt over a borrowed editor, which the node keeps alive. Omitted look members keep the stock prompt. */
+export interface PromptOptions extends PromptLook {
+  readonly editor: Editor;
+  /** A key map, or "stock" for nt_editor_stock_keys. Omitted enables no key commands. */
+  readonly keys?: EditorKeyMap | "stock";
+  /** A modal editor over the same editor takes key, text and paste input. */
+  readonly modal?: ModalEditor;
+}
+
+/** Host storage for the callbacks and borrowed records of a mount's options. */
+interface OptionCallbacks {
+  readonly runtime: Runtime;
+  readonly host: HookHost;
+  keep(registration: Registration): void;
 }
 
 const particleRecipes = ["burst", "nova", "glitter", "rain", "snow", "embers", "leaves", "sparks", "firework"] as const;
@@ -1266,58 +1640,6 @@ export interface VisualBranchSegment {
   readonly color: Color;
 }
 
-export interface ParticleReleaseOptions {
-  readonly count?: number;
-  readonly lifetimeMinUs?: bigint;
-  readonly lifetimeMaxUs?: bigint;
-  readonly velocity?: ParticleRange;
-  readonly acceleration?: Point;
-  readonly endColor?: Color;
-  readonly colorEasing?: typeof Easing[keyof typeof Easing];
-}
-
-export interface ParticleDepositsOptions {
-  readonly seed?: bigint;
-  readonly stream?: bigint;
-  readonly capacity?: number;
-  readonly holdUs?: bigint;
-  readonly release?: ParticleReleaseOptions;
-}
-
-export interface ParticleContact {
-  readonly cell: Point;
-  readonly at: bigint;
-  readonly mass: number;
-  readonly color: Color;
-}
-
-export interface ParticlePile {
-  readonly cell: Point;
-  readonly contacts: number;
-  readonly mass: bigint;
-  readonly color: Color;
-}
-
-export interface ParticleRelease {
-  readonly depositId: bigint;
-  readonly particle: ParticleSample;
-}
-
-export interface ParticleDepositPaint {
-  readonly pileGlyph?: Utf8;
-  readonly pileWidth?: WidthPolicy;
-  readonly release?: ParticlePaintOptions;
-}
-
-export interface ParticleDeposits {
-  add(contact: ParticleContact): bigint;
-  advance(now: bigint): void;
-  piles(now: bigint): readonly ParticlePile[];
-  releases(now: bigint): readonly ParticleRelease[];
-  deadline(now: bigint, motion?: Motion, frameIntervalUs?: bigint): bigint | undefined;
-  close(): void;
-}
-
 export interface ParticleEmitter {
   sample(now: bigint): readonly ParticleSample[];
   particle(id: bigint, now: bigint): ParticleSample | undefined;
@@ -1344,12 +1666,16 @@ export interface BoxLayout {
   readonly vertical?: BoxAlign;
   readonly fallback?: BoxItem;
   readonly items?: readonly BoxItem[];
+  /** Shift every child; content placed before the box is clipped to it. */
+  readonly offset?: Point;
 }
 
 export interface RuleOptions {
   readonly vertical?: boolean;
   readonly ascii?: boolean;
   readonly style?: Style;
+  /** Glyphs repeated along the rule; a step makes them travel. */
+  readonly pattern?: GlyphPattern;
 }
 
 export type Motion = "full" | "reduced";
@@ -1523,6 +1849,15 @@ export interface ScheduleRun {
 }
 
 /** An admitted run consumed the failed batch represented in report. */
+/** A refused scene command, advance, render or restore, with the scene's "where: why" explanation. */
+export class SceneError extends NativeError {
+  constructor(code: number, nativeName: string | null, public readonly explanation: string) {
+    super(code, nativeName);
+    this.name = "SceneError";
+    if (explanation) this.message = `${nativeName ?? "unknown Nocturne result"} (${code}): ${explanation}`;
+  }
+}
+
 export class ScheduleError extends NativeError {
   constructor(cause: NativeError, public readonly report: ScheduleRun) {
     super(cause.code, cause.nativeName);
@@ -1564,8 +1899,6 @@ export interface Paint {
   paintTextEffect(at: Point, layout: TextLayout, options: TextPaintOptions, effect: TextEffect): void;
   /** Sample field backgrounds at cell centers inside this mount's clip. */
   drawField(bounds: Bounds, field: Field, ink: FieldInk, now: bigint, motion?: Motion): void;
-  /** Draw held piles and releases through this mount's local clip and owner. */
-  drawParticleDeposits(store: ParticleDeposits, now: bigint, options?: ParticleDepositPaint, motion?: Motion): void;
   /** Draw the emitter through this mount's local clip and owner. */
   drawParticles(emitter: ParticleEmitter, now: bigint, options?: ParticlePaintOptions, motion?: Motion): void;
   /** Draw sampled branch segments through this mount's local clip and owner. */
@@ -1573,7 +1906,12 @@ export interface Paint {
   /** Project published frames into this component's paint clip. */
   projectPanels(layers: readonly PanelLayer[]): void;
   /** Draw the samples through this mount's clip and owner. */
-  paintRaster(raster: SpatialRaster, origin: Point, mode: SpatialSampling): void;
+  paintRaster(raster: SpatialRaster, origin: Point, mode: SpatialCellSampling): void;
+  /** Rewrite every cell of a local region from what is already drawn there. */
+  shade(bounds: Bounds, shade: CellShade): void;
+  /** The tree time and motion policy of the latest tick. */
+  readonly now: bigint;
+  readonly motion: Motion;
 }
 
 export interface Update {
@@ -1699,7 +2037,6 @@ export interface InputDecoder {
   close(): void;
 }
 
-
 export interface RuleEvent {
   readonly input: ObservedInput;
   readonly at: bigint;
@@ -1779,7 +2116,7 @@ export interface PanelContentProvider {
 
 export interface CallbackFailure {
   readonly phase: keyof Component | "bindingCompute" | "eventPredicate" | "eventDerive" | "intentReceive"
-    | "propertyRead" | "propertyPrepare" | "propertyFinish";
+    | "propertyRead" | "propertyPrepare" | "propertyFinish" | HookPhase;
   readonly cause: unknown;
 }
 
@@ -1882,9 +2219,56 @@ export interface Tree {
   mountBoxLayout(layout: BoxLayout, options?: MountOptions): Node;
   setBoxLayout(node: Node, layout: BoxLayout): void;
   mountRule(rule: RuleOptions, options?: MountOptions): Node;
+  /** A modal stack: children are the base content; pushed layers cover it, capture pointers and scope focus. */
+  mountModalStack(options?: MountOptions): Node;
+  /** Mount a prompt; it takes focus input as the editor view does and emits the same control intents. */
+  mountPrompt(prompt: PromptOptions, options?: MountOptions): Node;
+  setPrompt(node: Node, prompt: PromptOptions): void;
+  /** Replace the document and place the caret at a byte offset, as an accepted draft. */
+  draftPrompt(node: Node, text: Utf8, caret: number): void;
+  /** Move the queued input effect records out, oldest first. */
+  promptEffects(node: Node): InputEffect[];
+  /** Mount the stock simulation scene (simulation module): it steps on the tree clock and paints its raster. */
+  mountSimulationView(view: SimulationViewOptions, options?: MountOptions): Node;
+  /** Redefine the simulation, now or as of an earlier time. */
+  setSimulationView(node: Node, view: SimulationViewOptions, atUs?: bigint): void;
+  /** The simulation's step and time. */
+  simulationClock(node: Node): { readonly step: bigint; readonly atUs: bigint };
+  simulationParticleCount(node: Node): number;
+  /** A leaf that measures to its art and draws it; the cells are copied. */
+  mountCellArt(art: CellArt, draw?: CellArtOptions, options?: MountOptions): Node;
+  updateCellArt(node: Node, art: CellArt, draw?: CellArtOptions): void;
+  mountStatusArea(area: StatusAreaOptions, options?: MountOptions): Node;
+  setStatusArea(node: Node, area: StatusAreaOptions): void;
+  /** Post at the latest tree time; returns the message identity. */
+  postStatus(node: Node, message: StatusMessage): bigint;
+  statusRecord(node: Node, id: bigint): StatusRecord;
+  acknowledgeStatus(node: Node, id: bigint): void;
+  dismissStatus(node: Node, id: bigint): void;
+  /** Push a layer and return it; mount the layer's content as its children. */
+  pushModal(stack: Node, layer?: ModalLayerOptions): Node;
+  setModalLayer(layer: Node, options: ModalLayerOptions): void;
+  /** Remove the top layer if dismissible, or regardless when forced; reports whether one was removed. */
+  dismissModal(stack: Node, force?: boolean): boolean;
+  clearModal(stack: Node): void;
+  modalDepth(stack: Node): number;
+  modalTop(stack: Node): Node | undefined;
+  /** Mount a view of one mesh (spatial module). */
+  mountModelView(view: ModelViewOptions, options?: MountOptions): Node;
+  setModelView(node: Node, view: ModelViewOptions): void;
+  /** The mesh fragment under a component-local cell of the last painted frame. */
+  modelViewHit(node: Node, cell: Point): SpatialCellHit | undefined;
+  /** Run process on every painted frame before it is published; undefined clears it. A thrown cause fails the publish. */
+  setPostProcess(process?: (frame: LentFrame, now: bigint, motion: Motion) => void): void;
+  /** Install, replace or clear (undefined) the paint hook of one node. */
+  setPaintHook(node: Node, hook?: PaintHook): void;
   setRule(node: Node, rule: RuleOptions): void;
   mountLabel(value: Utf8, options?: MountOptions, style?: Style): Node;
   mountButton(label: Utf8, options?: MountOptions, style?: ControlStyle): Node;
+  /** Replace a mounted control's label and style, keeping its node, focus, state and any press. */
+  configureButton(node: Node, label: Utf8, style?: ControlStyle): void;
+  configureItem(node: Node, label: Utf8, style?: ControlStyle): void;
+  configureCheckbox(node: Node, label: Utf8, style?: ControlStyle): void;
   buttonPressed(node: Node): boolean;
   mountItem(label: Utf8, selected: boolean, options?: MountOptions, style?: ControlStyle): Node;
   item(node: Node): boolean;
@@ -1980,13 +2364,32 @@ export interface Tree {
   close(): void;
 }
 
-export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, BodySimulation {
+export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, BodySimulation, CellLayers, Assets,
+  DepositStores {
   readonly abiVersion: number;
   readonly unicodeVersion: string;
   readonly availableComponents: readonly NocturneModule[];
   readonly raw: RawAPI;
-  readonly spatial: SpatialGeometry & SpatialMeshes;
+  readonly spatial: SpatialGeometry & SpatialMeshes & CameraPoses & SpatialGraphs & LayerRasters;
+  /** Bundled deterministic math: the same bits on every host. */
+  readonly math: DeterministicMath;
   createText(value: Utf8): Text;
+  /** The conventional editor key map (nt_editor_stock_keys), as bindings to pass or change. */
+  editorStockKeys(): EditorKeyMap;
+  /** Modal editing over an editor; mode tables are copied. Close it before the editor's last use. */
+  createModalEditor(editor: Editor, options: ModalEditorOptions): ModalEditor;
+  /** A retained scene driven by JSON commands, with the stock vocabulary of every linked library. */
+  createScene(options?: SceneOptions): Scene;
+  /** Validate one single-column grapheme cluster; throws INVALID_ARGUMENT otherwise. */
+  glyph(value: string): Glyph;
+  /** The steps of a stock coverage ramp. */
+  glyphRamp(kind: GlyphRampKind): Glyph[];
+  /** One glyph per scalar of value, at most eight. */
+  glyphPattern(value: string, stepUs?: bigint): GlyphPattern;
+  /** The six strokes of a stock frame. */
+  borderGlyphs(style: BorderStyle): Required<BorderGlyphSet>;
+  /** The stock ASCII control marks, as a starting point to change. */
+  defaultControlMarks(): Required<ControlMarks>;
   /** Return opportunities in byte order, ending in a mandatory break. */
   lineBreaks(value: Utf8): readonly LineBreak[];
   scriptRuns(value: Utf8): readonly ScriptRun[];
@@ -2001,6 +2404,8 @@ export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, Bo
   importStateSnapshot(bytes: Uint8Array): StateSnapshot;
   colorFromRGBA(color: Color): PaintColor;
   colorToRGBA(color: PaintColor, gamut?: GamutPolicy): Color;
+  /** Bytes under an explicit conversion: gamut, quantization, chroma bisection steps and a math source. */
+  colorToRGBAWith(color: PaintColor, conversion: RgbaConversion): Color;
   convertColor(color: PaintColor, space: ColorSpace, gamut?: GamutPolicy): PaintColor;
   mixColor(a: PaintColor, b: PaintColor, progress: number, interpolation?: ColorInterpolation): PaintColor;
   parseBlendMode(name: string): BlendMode;
@@ -2036,14 +2441,15 @@ export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, Bo
   /** Resolve the native name, including "half-block" for the "halfBlock" mode. */
   parseSamplingMode(name: string): SamplingMode;
   /** Reduce eight row-major final pixels and their underlying background colors. */
-  reduceCellSamples(pixels: readonly CanvasPixel[], background: readonly Color[], mode: SamplingMode): SampledCell;
+  /** Reduce eight samples to a cell; options choose the average, and a cell rule what a covered tile writes. */
+  reduceCellSamples(pixels: readonly CanvasPixel[], background: readonly Color[], mode: SamplingMode | SampleOptions,
+    cellRule?: CellRule): SampledCell;
   createOffscreenFrame(size: Size): OffscreenFrame;
   frameFromCells(size: Size, cells: readonly ContentCell[]): OffscreenFrame;
   sampleImage(image: ImageView, u: number, v: number, sampling?: ImageSampling): Color;
   rasterizeImage(image: ImageView, extent: Size, options?: ImageRasterOptions): OffscreenFrame;
   sampleVisualBranch(options: VisualBranchOptions, now: bigint, motion?: Motion): readonly VisualBranchSegment[];
   visualBranchDeadline(options: VisualBranchOptions, now: bigint, motion?: Motion, frameIntervalUs?: bigint): bigint | undefined;
-  createParticleDeposits(options?: ParticleDepositsOptions): ParticleDeposits;
   /** Read editable defaults for a native effect recipe. */
   particleEffectRecipe(recipe: ParticleRecipe): ParticleEffect;
   /** Create an owned emitter from the effect's emitter and motion settings. */
@@ -2135,7 +2541,8 @@ class Runtime {
 
   get spatialMeshes(): ReturnType<typeof spatialMeshBindings> {
     return this.#spatialMeshes ??= spatialMeshBindings(this.raw, code => this.failure(code),
-      handle => new OwnedOffscreenFrame(this, handle));
+      handle => new OwnedOffscreenFrame(this, handle), { composite: compositePointer,
+        callError: (native, failures) => new CallError(native instanceof NativeError ? native : null, failures) });
   }
 
   view(): DataView {
@@ -2245,34 +2652,6 @@ function vectorAt(data: DataView, address: number): Vec3 {
   };
 }
 
-function toU32(value: number): number {
-  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
-    throw new RangeError("Expected an unsigned 32-bit integer");
-  }
-  return value;
-}
-
-function toI32(value: number): number {
-  if (!Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
-    throw new RangeError("Expected a signed 32-bit integer");
-  }
-  return value;
-}
-
-function toI64(value: bigint): bigint {
-  if (typeof value !== "bigint" || BigInt.asIntN(64, value) !== value) {
-    throw new RangeError("Expected a signed 64-bit bigint");
-  }
-  return value;
-}
-
-function toU64(value: bigint): bigint {
-  if (typeof value !== "bigint" || value < 0n || value > 0xffffffffffffffffn) {
-    throw new RangeError("Expected an unsigned 64-bit bigint");
-  }
-  return value;
-}
-
 class OwnedText implements Text {
   readonly #runtime: Runtime;
   #handle: number;
@@ -2360,37 +2739,6 @@ const defaultStyle: Style = { foreground: [235, 240, 250, 255], background: [0, 
 
 function mountFlags(options: MountOptions): number {
   return (options.enabled === false ? 0 : 1) | (options.focusable ? 2 : 0) | (options.hitTestable ? 4 : 0);
-}
-
-function packedColor(color: Color): number {
-  return color.reduce((value, channel, index) => {
-    if (toU32(channel) > 255) throw new RangeError("Expected a color channel from zero to 255");
-    return value | (channel << (index * 8));
-  }, 0) >>> 0;
-}
-
-function pointerSlot(arena: RawArena, target: number): number {
-  const address = arena.value("pointer");
-  arena.setPointer(address, target);
-  return address;
-}
-
-function boolSlot(arena: RawArena, value: boolean): number {
-  const address = arena.value("_Bool");
-  arena.setUnsigned(address, arena.api.size("_Bool"), value ? 1n : 0n);
-  return address;
-}
-
-function sizeSlot(arena: RawArena, count: number): number {
-  const address = arena.value("size_t");
-  arena.setUnsigned(address, arena.api.size("size_t"), BigInt(toU32(count)));
-  return address;
-}
-
-function enumSlot(arena: RawArena, type: string, value: number): number {
-  const address = arena.value(type);
-  arena.setUnsigned(address, arena.api.size(type), BigInt(toU32(value)));
-  return address;
 }
 
 function readNativeRows<Row>(arena: RawArena, name: string, type: string, args: readonly number[],
@@ -2606,18 +2954,6 @@ class OwnedBidi implements Bidi {
   }
 }
 
-function floatSlot(arena: RawArena, value: number): number {
-  const address = arena.value("double");
-  arena.setFloat64(address, value);
-  return address;
-}
-
-function timeSlot(arena: RawArena, value: bigint): number {
-  const address = arena.value("uint64_t");
-  arena.setUnsigned(address, arena.api.size("uint64_t"), toU64(value));
-  return address;
-}
-
 function animationCall(runtime: Runtime, arena: RawArena, name: string, ...args: number[]): void {
   const result = arena.call(name, ...args);
   runtime.check(Number(arena.unsigned(result, arena.api.size("NtStatus"))) | 0);
@@ -2691,58 +3027,6 @@ function thermalStore(arena: RawArena, address: number): ThermalStore {
     energy: arena.float64(address + arena.api.field(type, "energy").offset) };
 }
 
-function setNativeField(arena: RawArena, address: number, type: string, field: string, value: number | bigint): void {
-  const { offset, size } = arena.api.field(type, field);
-  arena.setUnsigned(address + offset, size, BigInt(value));
-}
-
-function nativeField(arena: RawArena, address: number, type: string, field: string, signed = false): number {
-  const { offset, size } = arena.api.field(type, field);
-  const bits = arena.unsigned(address + offset, size);
-  return Number(signed ? BigInt.asIntN(8 * size, bits) : bits);
-}
-
-function nativeBounds(arena: RawArena, address: number): Bounds {
-  const point = address + arena.api.field("NtCellRect", "origin").offset;
-  const size = address + arena.api.field("NtCellRect", "size").offset;
-  return {
-    origin: nativeCellPoint(arena, point),
-    size: nativeSize(arena, size),
-  };
-}
-
-function nativeCellPoint(arena: RawArena, address: number): Point {
-  return { x: nativeField(arena, address, "NtCellPoint", "x", true),
-    y: nativeField(arena, address, "NtCellPoint", "y", true) };
-}
-
-function writeCellPoint(arena: RawArena, address: number, point: Point): void {
-  setNativeField(arena, address, "NtCellPoint", "x", toI32(point.x));
-  setNativeField(arena, address, "NtCellPoint", "y", toI32(point.y));
-}
-
-function cellPointSlot(arena: RawArena, point: Point): number {
-  const out = arena.value("NtCellPoint");
-  writeCellPoint(arena, out, point);
-  return out;
-}
-
-function nativeSize(arena: RawArena, address: number): Size {
-  return { columns: nativeField(arena, address, "NtCellSize", "columns"),
-    rows: nativeField(arena, address, "NtCellSize", "rows") };
-}
-
-function writeNativeSize(arena: RawArena, address: number, size: Size): void {
-  setNativeField(arena, address, "NtCellSize", "columns", toU32(size.columns));
-  setNativeField(arena, address, "NtCellSize", "rows", toU32(size.rows));
-}
-
-function writeNativeBounds(arena: RawArena, address: number, bounds: Bounds): void {
-  const point = address + arena.api.field("NtCellRect", "origin").offset;
-  writeCellPoint(arena, point, bounds.origin);
-  writeNativeSize(arena, address + arena.api.field("NtCellRect", "size").offset, bounds.size);
-}
-
 function nativeNode(scope: RawTree, address: number): Node | undefined {
   return nativeField(scope.arena, address, "NtNodeId", "tree") ? scope.adopt(address) : undefined;
 }
@@ -2805,14 +3089,6 @@ function propertyInput(arena: RawArena, input: PropertyValue): number {
       break;
   }
   return address;
-}
-
-function copyNativeValue(arena: RawArena, type: string, destination: number, source: number): void {
-  arena.write(destination, arena.read(source, arena.api.size(type)));
-}
-
-function valueArray(arena: RawArena, type: string, count: number): number {
-  return count === 0 ? 0 : arena.allocate(arena.api.size(type) * count);
 }
 
 function writePropertyRef(scope: NativeNodes, address: number, property: PropertyRef): void {
@@ -3521,7 +3797,8 @@ class EditorResource {
   #closed = false;
 
   constructor(readonly runtime: Runtime, handle: number,
-              private readonly destroy: "nt_editor_destroy" | "nt_editor_registers_destroy") {
+              private readonly destroy: "nt_editor_destroy" | "nt_editor_registers_destroy" | "nt_modal_editor_destroy",
+              private readonly destroyed?: () => void) {
     this.#handle = handle;
   }
 
@@ -3567,11 +3844,197 @@ class EditorResource {
     if (this.#closed && this.#views === 0 && this.#handle) {
       this.runtime.raw.withArena(arena => arena.call(this.destroy, pointerSlot(arena, this.#handle)));
       this.#handle = 0;
+      this.destroyed?.();
     }
   }
 }
 
 const editorResources = new WeakMap<Editor, EditorResource>();
+const modalResources = new WeakMap<ModalEditor, EditorResource>();
+
+/** Vim-style modal editing over an editor, which it keeps alive until closed. */
+export interface ModalEditor {
+  /** Handle one key, text or paste event; reports whether it was consumed. Refused keys throw and change nothing. */
+  input(event: HostEvent, rows?: (caret: number, direction: -1 | 1) => number): boolean;
+  readonly mode: number;
+  setMode(mode: number): void;
+  readonly commandLine: string;
+  readonly message: string;
+  setMessage(message: Utf8): void;
+  /** A register's text and whether it holds whole lines; name is one character. */
+  register(name: string): { readonly text: string; readonly linewise: boolean };
+  readonly pending: { readonly count: number; readonly register: string; readonly operating: boolean; readonly naming: boolean };
+  /** Undo or redo steps with the carets the modal editor recorded. */
+  history(redo: boolean, steps?: number): void;
+  close(): void;
+}
+
+class OwnedModalEditor implements ModalEditor {
+  readonly #resource: EditorResource;
+  readonly #editor: EditorResource;
+  readonly #runtime: Runtime;
+  readonly #failures: CallbackFailure[];
+
+  constructor(runtime: Runtime, handle: number, editor: EditorResource, registrations: Registration[],
+    failures: CallbackFailure[]) {
+    this.#runtime = runtime;
+    this.#editor = editor;
+    this.#failures = failures;
+    this.#resource = new EditorResource(runtime, handle, "nt_modal_editor_destroy", () => {
+      for (const registration of registrations) registration.close();
+      editor.dropView();
+    });
+    modalResources.set(this, this.#resource);
+  }
+
+  #use<T>(call: (arena: RawArena, modal: number) => T): T {
+    return this.#resource.use(handle => {
+      this.#editor.borrow(this.#resource);
+      try {
+        return this.#runtime.raw.withArena(arena => {
+          try {
+            return call(arena, pointerSlot(arena, handle));
+          } catch (cause) {
+            const causes = this.#failures.splice(0);
+            if (causes.length) throw new CallError(cause instanceof NativeError ? cause : null, causes);
+            throw cause;
+          }
+        });
+      } finally {
+        this.#editor.release(this.#resource);
+      }
+    });
+  }
+
+  input(event: HostEvent, rows?: (caret: number, direction: -1 | 1) => number): boolean {
+    let view: RawCallbacks | undefined;
+    try {
+      return this.#use((arena, modal) => {
+        const native = arena.value("NtEvent");
+        writeEvent(arena, native, 0n, event);
+        let viewSlot = pointerSlot(arena, 0);
+        if (rows) {
+          view = this.#runtime.raw.callbacks({
+            "NtModalView.row": frame => {
+              const local = frame.arena;
+              try {
+                const caret = Number(local.unsigned(frame.argument(0), local.api.size("size_t")));
+                const direction = Number(BigInt.asIntN(32, local.unsigned(frame.argument(1), 4))) < 0 ? -1 : 1;
+                const out = local.value("size_t");
+                local.setUnsigned(out, local.api.size("size_t"), BigInt(toU32(rows(caret, direction))));
+                frame.writeOutput(2, out, local.api.size("size_t"));
+              } catch (cause) {
+                this.#failures.push({ phase: "modalExecute", cause });
+                const status = local.value("NtResult");
+                local.setUnsigned(status, local.api.size("NtResult"), 9n);
+                return frame.returnValue(status);
+              }
+              return undefined;
+            },
+          });
+          const record = arena.value("NtModalView");
+          setNativeField(arena, record, "NtModalView", "row", view.function("NtModalView.row"));
+          setNativeField(arena, record, "NtModalView", "user", view.context);
+          viewSlot = pointerSlot(arena, record);
+        }
+        const handled = arena.value("_Bool");
+        arena.result("nt_modal_editor_input", modal, pointerSlot(arena, native), viewSlot, pointerSlot(arena, handled));
+        return arena.unsigned(handled, arena.api.size("_Bool")) !== 0n;
+      });
+    } finally {
+      view?.close();
+    }
+  }
+
+  get mode(): number {
+    return this.#use((arena, modal) => Number(arena.unsigned(arena.call("nt_modal_editor_mode", modal), 4)));
+  }
+
+  setMode(mode: number): void {
+    this.#use((arena, modal) => {
+      const slot = arena.value("uint32_t");
+      arena.setUnsigned(slot, 4, BigInt(toU32(mode)));
+      arena.result("nt_modal_editor_set_mode", modal, slot);
+    });
+  }
+
+  get commandLine(): string {
+    return this.#use((arena, modal) => readByteView(this.#runtime, arena, arena.call("nt_modal_editor_command_line", modal)));
+  }
+
+  get message(): string {
+    return this.#use((arena, modal) => readByteView(this.#runtime, arena, arena.call("nt_modal_editor_message", modal)));
+  }
+
+  setMessage(message: Utf8): void {
+    this.#use((arena, modal) => arena.result("nt_modal_editor_set_message", modal, arena.byteView(message)));
+  }
+
+  register(name: string): { readonly text: string; readonly linewise: boolean } {
+    return this.#use((arena, modal) => {
+      const scalar = name.codePointAt(0);
+      if (scalar === undefined || [...name].length !== 1) throw this.#runtime.failure(1);
+      const slot = arena.value("uint32_t"), text = arena.value("NtByteView"), linewise = arena.value("_Bool");
+      arena.setUnsigned(slot, 4, BigInt(scalar));
+      arena.result("nt_modal_editor_register", modal, slot, pointerSlot(arena, text), pointerSlot(arena, linewise));
+      return { text: readByteView(this.#runtime, arena, text), linewise: arena.unsigned(linewise, arena.api.size("_Bool")) !== 0n };
+    });
+  }
+
+  get pending() {
+    return this.#use((arena, modal) => {
+      const type = "NtModalPending", out = arena.call("nt_modal_editor_pending", modal);
+      const scalar = nativeField(arena, out, type, "register_name");
+      return { count: nativeField(arena, out, type, "count"), register: scalar ? String.fromCodePoint(scalar) : "",
+        operating: nativeField(arena, out, type, "operating") !== 0, naming: nativeField(arena, out, type, "naming") !== 0 };
+    });
+  }
+
+  history(redo: boolean, steps = 1): void {
+    this.#use((arena, modal) => {
+      const count = arena.value("uint32_t");
+      arena.setUnsigned(count, 4, BigInt(toU32(steps)));
+      arena.result("nt_modal_editor_history", modal, boolSlot(arena, redo), count);
+    });
+  }
+
+  close(): void {
+    this.#resource.close();
+  }
+}
+
+function createModalEditor(runtime: Runtime, editor: Editor, options: ModalEditorOptions): ModalEditor {
+  const resource = sameRuntimeResource(runtime, editorResources.get(editor));
+  const registrations: Registration[] = [], failures: CallbackFailure[] = [];
+  const host: HookHost = { raw: runtime.raw, fail: (phase, cause) => failures.push({ phase, cause }),
+    paint: () => { throw runtime.failure(7); }, isolate: call => runtime.withoutComponentContext(call) };
+  const lasting = runtime.raw.openArena();
+  let retained = false;
+  try {
+    const token = {};
+    const handle = resource.retainView(token);
+    resource.release(token);
+    retained = true;
+    const record = lasting.value("NtModalOptions");
+    writeModalOptions(host, lasting, record, options, registration => registrations.push(registration), (frame, line, modal) => {
+      options.execute!.call(options, line, { setMessage(message) {
+        frame.arena.result("nt_modal_editor_set_message", pointerSlot(frame.arena, modal), frame.arena.byteView(message));
+      } });
+    });
+    const out = lasting.value("pointer");
+    lasting.result("nt_modal_editor_create", pointerSlot(lasting, 0), pointerSlot(lasting, handle),
+      pointerSlot(lasting, record), pointerSlot(lasting, out));
+    // Mode tables and bindings are copied; mode labels, the not-found message and the
+    // callbacks are borrowed, so they live as long as the modal editor.
+    registrations.push(new Registration(undefined, undefined, [], lasting));
+    return new OwnedModalEditor(runtime, lasting.pointer(out), resource, registrations, failures);
+  } catch (cause) {
+    for (const registration of registrations) registration.close();
+    if (retained) resource.dropView();
+    lasting.close();
+    throw cause;
+  }
+}
 const registerResources = new WeakMap<EditorRegisters, EditorResource>();
 
 function sameRuntimeResource(runtime: Runtime, resource: EditorResource | undefined): EditorResource {
@@ -3960,30 +4423,6 @@ class OwnedTimeline implements Timeline {
   }
 }
 
-function writeCellStyle(arena: RawArena, address: number, style: Style): void {
-  setNativeField(arena, address, "NtCellStyle", "foreground", packedColor(style.foreground));
-  setNativeField(arena, address, "NtCellStyle", "background", packedColor(style.background));
-}
-
-function readCellStyle(arena: RawArena, address: number): Style {
-  const color = (field: "foreground" | "background"): Color => {
-    const layout = arena.api.field("NtCellStyle", field);
-    const rgba = arena.read(address + layout.offset, layout.size);
-    return [rgba[0], rgba[1], rgba[2], rgba[3]];
-  };
-  return { foreground: color("foreground"), background: color("background") };
-}
-
-function rgbaSlot(arena: RawArena, color: Color): number {
-  const out = arena.value("NtRgba");
-  arena.setUnsigned(out, arena.api.size("NtRgba"), BigInt(packedColor(color)));
-  return out;
-}
-
-function readRGBA(arena: RawArena, address: number): Color {
-  return colorAt(new DataView(arena.read(address, arena.api.size("NtRgba")).buffer), 0);
-}
-
 function contentCells(runtime: Runtime, arena: RawArena, cells: readonly ContentCell[], count: number): number {
   const type = "NtContentCell", size = arena.api.size(type);
   const native = valueArray(arena, type, count);
@@ -4342,8 +4781,23 @@ function textEffectAddress(arena: RawArena, effect: TextEffect): number {
     setNativeField(arena, address, trailType, "count", toU32(trails.count));
     setNativeField(arena, address, trailType, "spacing_us", toU64(trails.spacingUs));
     arena.setFloat64(address + arena.api.field(trailType, "decay").offset, trails.decay);
+    setNativeField(arena, address, trailType, "mode", choiceCode(arena, ["history", "echo"], trails.mode));
   }
+  setNativeField(arena, out, type, "transform_all", effect.transformAll ? 1 : 0);
+  setNativeField(arena, out, type, "hue", choiceCode(arena, ["hsl", "oklab"], effect.hue));
+  setNativeField(arena, out, type, "quantize", choiceCode(arena, ["encoded", "linear"], effect.quantize));
+  setNativeField(arena, out, type, "ink", choiceCode(arena, ["over", "flatten"], effect.ink));
+  setNativeField(arena, out, type, "rounding", choiceCode(arena, ["nearest", "halfUp", "floor"], effect.rounding));
+  writeMixRules(arena, out + arena.api.field(type, "mix").offset, effect.mix);
   return out;
+}
+
+/** The index of an optional choice name; omission is the zero constant. */
+function choiceCode(arena: RawArena, names: readonly string[], value: string | undefined): number {
+  if (value === undefined) return 0;
+  const index = names.indexOf(value);
+  if (index < 0) throw arena.error(1);
+  return index;
 }
 
 function readTextEffectSample(runtime: Runtime, arena: RawArena, address: number): TextEffectSample {
@@ -4360,7 +4814,10 @@ function readTextEffectSample(runtime: Runtime, arena: RawArena, address: number
     elapsedUs: wide("elapsed_us"), localUs: wide("local_us"), durationUs: wide("duration_us"),
     progress: arena.float64(address + arena.api.field(type, "progress").offset),
     travel: arena.float64(address + arena.api.field(type, "travel").offset),
-    seed: wide("seed"), identity: wide("identity"),
+    seed: wide("seed"), identity: wide("identity"), phase: field("phase"),
+    startUs: arena.float64(address + arena.api.field(type, "start_us").offset),
+    spanUs: arena.float64(address + arena.api.field(type, "span_us").offset),
+    ageUs: arena.float64(address + arena.api.field(type, "age_us").offset), trail: field("trail"),
   };
 }
 
@@ -4408,9 +4865,23 @@ function textMotionSlot(arena: RawArena, motion: TextMotion): number {
   return pointerSlot(arena, out);
 }
 
-function transformText(runtime: Runtime, paintArena: RawArena, transform: TextTransform): RawCallbacks {
-  return runtime.raw.callbacks({
-    NtTextTransform(frame) {
+function transformText(runtime: Runtime, paintArena: RawArena, transform: TextTransform | undefined,
+  schedule: TextSchedule | undefined): RawCallbacks {
+  const handlers: Record<string, RawCallback> = {};
+  if (schedule) handlers.NtTextSchedule = frame => {
+    const arena = frame.arena;
+    const sample = readTextEffectSample(runtime, arena, arena.pointer(frame.argument(0)));
+    const slot = arena.pointer(frame.argument(1)), type = "NtTextSlot";
+    const current = { startUs: arena.float64(slot + arena.api.field(type, "start_us").offset),
+      durationUs: arena.float64(slot + arena.api.field(type, "duration_us").offset) };
+    const next = synchronousCompositionValue(schedule(sample, current), "Text schedule hooks must return synchronously");
+    if (!next) return;
+    const out = arena.value(type);
+    arena.setFloat64(out + arena.api.field(type, "start_us").offset, next.startUs);
+    arena.setFloat64(out + arena.api.field(type, "duration_us").offset, next.durationUs);
+    frame.writeOutput(1, out, arena.api.size(type));
+  };
+  if (transform) handlers.NtTextTransform = frame => {
       const arena = frame.arena;
       const sample = readTextEffectSample(runtime, arena, arena.pointer(frame.argument(0)));
       const source = arena.pointer(frame.argument(1));
@@ -4433,8 +4904,8 @@ function transformText(runtime: Runtime, paintArena: RawArena, transform: TextTr
       const bytes = replacement === glyph ? source + glyphField.offset : paintArena.byteView(replacement);
       arena.write(out + glyphField.offset, arena.read(bytes, glyphField.size));
       frame.writeOutput(1, out, arena.api.size(type));
-    },
-  });
+  };
+  return runtime.raw.callbacks(handlers);
 }
 
 function drawTextEffect(runtime: Runtime, arena: RawArena, name: string, target: number,
@@ -4442,13 +4913,16 @@ function drawTextEffect(runtime: Runtime, arena: RawArena, name: string, target:
   const position = cellPointSlot(arena, at);
   const settings = textPaintOptions(runtime, arena, options);
   const native = textEffectAddress(arena, effect);
-  const transform = effect.transform;
+  const transform = effect.transform, schedule = effect.scheduleHook;
   let callback: RawCallbacks | undefined;
   try {
-    if (transform !== undefined) {
-      if (typeof transform !== "function") throw runtime.failure(1);
-      callback = transformText(runtime, arena, transform);
-      setNativeField(arena, native, "NtTextEffect", "transform", callback.function("NtTextTransform"));
+    if (transform !== undefined || schedule !== undefined) {
+      if ((transform !== undefined && typeof transform !== "function") || (schedule !== undefined && typeof schedule !== "function")) {
+        throw runtime.failure(1);
+      }
+      callback = transformText(runtime, arena, transform, schedule);
+      if (transform) setNativeField(arena, native, "NtTextEffect", "transform", callback.function("NtTextTransform"));
+      if (schedule) setNativeField(arena, native, "NtTextEffect", "schedule_hook", callback.function("NtTextSchedule"));
       setNativeField(arena, native, "NtTextEffect", "context", callback.context);
     }
     OwnedTextLayout.use(runtime, layout, handle => {
@@ -4477,6 +4951,14 @@ function controlStyle(arena: RawArena, style?: ControlStyle): number {
   const width = address + arena.api.field(type, "width").offset;
   setNativeField(arena, width, "NtWidthPolicy", "ambiguous", style.ambiguousWidth ?? 1);
   setNativeField(arena, width, "NtWidthPolicy", "emoji", style.emojiWidth ?? 2);
+  if (style.marks !== undefined) {
+    setNativeField(arena, address, type, "custom_marks", 1);
+    writeMarks(arena, address + arena.api.field(type, "marks").offset, style.marks);
+  }
+  if (style.wrap !== undefined) {
+    if (!Object.hasOwn(wrapCode, style.wrap)) throw arena.error(1);
+    setNativeField(arena, address, type, "wrap", wrapCode[style.wrap]);
+  }
   return pointerSlot(arena, address);
 }
 
@@ -4560,8 +5042,11 @@ function progressOptions(arena: RawArena, progress: ProgressOptions): number {
   setNativeField(arena, address, type, "value", toU32(progress.value));
   setNativeField(arena, address, type, "maximum", toU32(progress.maximum));
   setNativeField(arena, address, type, "vertical", Number(Boolean(progress.vertical)));
+  setNativeField(arena, address, type, "reversed", Number(Boolean(progress.reversed)));
+  setNativeField(arena, address, type, "ascii", Number(Boolean(progress.ascii)));
   writeCellStyle(arena, address + arena.api.field(type, "filled").offset, progress.filled);
   writeCellStyle(arena, address + arena.api.field(type, "remaining").offset, progress.remaining);
+  writeRamp(arena, address + arena.api.field(type, "ramp").offset, progress.ramp);
   return address;
 }
 
@@ -4574,6 +5059,25 @@ function timedIndicator(arena: RawArena, type: "NtCursorOptions" | "NtWaitOption
   return address;
 }
 
+function cursorOptions(arena: RawArena, cursor: CursorOptions): number {
+  const type = "NtCursorOptions";
+  const address = timedIndicator(arena, type, cursor.style, cursor.phaseUs, "visible", cursor.visible);
+  writeGlyph(arena, address + arena.api.field(type, "glyph").offset, cursor.glyph);
+  return address;
+}
+
+function waitOptions(arena: RawArena, wait: WaitOptions): number {
+  const type = "NtWaitOptions";
+  const address = timedIndicator(arena, type, wait.style, wait.phaseUs, "ascii", wait.ascii ?? false);
+  writePattern(arena, address + arena.api.field(type, "frames").offset, wait.frames);
+  if (wait.sequence !== undefined) {
+    copyNativeValue(arena, "NtByteView", address + arena.api.field(type, "sequence").offset, arena.byteView(wait.sequence));
+  }
+  if (wait.ink !== undefined) setNativeField(arena, address, type, "ink", packedColor(wait.ink));
+  if (wait.inkAlpha !== undefined) arena.setFloat64(address + arena.api.field(type, "ink_alpha").offset, wait.inkAlpha);
+  return address;
+}
+
 function scrollbarOptions(arena: RawArena, bar: ScrollbarOptions): number {
   const type = "NtScrollBarOptions";
   const address = arena.value(type);
@@ -4581,10 +5085,17 @@ function scrollbarOptions(arena: RawArena, bar: ScrollbarOptions): number {
   setNativeField(arena, address, type, "viewport", toU32(bar.viewport));
   setNativeField(arena, address, type, "offset", toU32(bar.offset));
   setNativeField(arena, address, type, "vertical", bar.vertical ? 1 : 0);
+  setNativeField(arena, address, type, "ascii", bar.ascii ? 1 : 0);
   writeCellStyle(arena, address + arena.api.field(type, "thumb").offset, bar.thumb);
   writeCellStyle(arena, address + arena.api.field(type, "track").offset, bar.track);
+  for (const [key, field] of scrollbarGlyphFields) {
+    writeGlyph(arena, address + arena.api.field(type, field).offset, bar[key]);
+  }
   return address;
 }
+
+const scrollbarGlyphFields = [["thumbGlyph", "thumb_glyph"], ["trackGlyph", "track_glyph"],
+  ["focusedThumbGlyph", "focused_thumb_glyph"], ["focusedTrackGlyph", "focused_track_glyph"]] as const;
 
 function writeBoxItem(arena: RawArena, address: number, item?: BoxItem): void {
   const type = "NtBoxItem";
@@ -4614,6 +5125,7 @@ function boxLayout(runtime: Runtime, arena: RawArena, layout: BoxLayout): number
     setNativeField(arena, address, type, "items", data);
     setNativeField(arena, address, type, "item_count", count);
   }
+  if (layout.offset) writeCellPoint(arena, address + arena.api.field(type, "offset").offset, layout.offset);
   return address;
 }
 
@@ -4622,6 +5134,7 @@ function ruleOptions(arena: RawArena, rule: RuleOptions): number {
   setNativeField(arena, address, type, "vertical", rule.vertical ? 1 : 0);
   setNativeField(arena, address, type, "ascii", rule.ascii ? 1 : 0);
   writeCellStyle(arena, address + arena.api.field(type, "color").offset, rule.style ?? defaultStyle);
+  writePattern(arena, address + arena.api.field(type, "pattern").offset, rule.pattern);
   return address;
 }
 
@@ -4639,6 +5152,8 @@ function panelOptions(arena: RawArena, panel: PanelOptions): number {
   if (panel.title !== undefined) {
     writePanelTitle(arena, address, panel.title, panel.titleStyle ?? defaultStyle);
   }
+  writeBorder(arena, address + arena.api.field(type, "glyphs").offset, panel.glyphs);
+  setNativeField(arena, address, type, "title_inset", toU32(panel.titleInset ?? 0));
   return pointerSlot(arena, address);
 }
 
@@ -4888,7 +5403,97 @@ function projectPanelLayers(runtime: Runtime, destination: OwnedTree, paint: num
   });
 }
 
-function plotOptions(arena: RawArena, plot: PlotOptions): number {
+function statusAreaOptions(arena: RawArena, area: StatusAreaOptions): number {
+  const type = "NtStatusAreaOptions", out = arena.value(type);
+  const at = (name: string) => out + arena.api.field(type, name).offset;
+  writeTint(arena, at("fill"), area.fill);
+  setNativeField(arena, out, type, "framed", area.framed ? 1 : 0);
+  writeBorder(arena, at("border"), area.border);
+  writeTint(arena, at("border_ink"), area.borderInk);
+  setNativeField(arena, out, type, "padding", toU32(area.padding ?? 0));
+  setNativeField(arena, out, type, "margin", toU32(area.margin ?? 0));
+  setNativeField(arena, out, type, "layout", choiceCode(arena, ["ordered", "queue", "direct"], area.layout));
+  arena.setFloat64(at("speed_x"), area.speedX ?? 0);
+  arena.setFloat64(at("speed_y"), area.speedY ?? 0);
+  setNativeField(arena, out, type, "fade_us", toU64(area.fadeUs ?? 0n));
+  setNativeField(arena, out, type, "gap_us", toU64(area.gapUs ?? 0n));
+  setNativeField(arena, out, type, "hide_empty", area.hideEmpty ? 1 : 0);
+  writeTint(arena, at("text"), area.text);
+  return pointerSlot(arena, out);
+}
+
+function statusMessage(arena: RawArena, message: StatusMessage): number {
+  const type = "NtStatusMessage", out = arena.value(type);
+  const at = (name: string) => out + arena.api.field(type, name).offset;
+  const time = (name: string, value?: bigint) => setNativeField(arena, out, type, name, toU64(value ?? 0n));
+  time("id", message.id);
+  copyNativeValue(arena, "NtByteView", at("text"), arena.byteView(message.text));
+  if (message.key !== undefined) copyNativeValue(arena, "NtByteView", at("key"), arena.byteView(message.key));
+  setNativeField(arena, out, type, "mode", choiceCode(arena,
+    ["static", "horizontal", "vertical", "fade", "pop", "horizontalFade", "verticalFade"], message.mode));
+  setNativeField(arena, out, type, "priority", toU32(message.priority ?? 0));
+  time("ready_us", message.readyUs);
+  time("duration_us", message.durationUs);
+  time("dwell_per_cluster_us", message.dwellPerClusterUs);
+  time("min_duration_us", message.minDurationUs);
+  time("max_duration_us", message.maxDurationUs);
+  if (message.position) writeCellPoint(arena, at("position"), message.position);
+  setNativeField(arena, out, type, "coalesce", choiceCode(arena, ["none", "count", "replaceQueued"], message.coalesce));
+  setNativeField(arena, out, type, "important", message.important ? 1 : 0);
+  const actions = message.actions ?? [];
+  if (actions.length) {
+    const actionType = "NtStatusAction", size = arena.api.size(actionType), base = valueArray(arena, actionType, actions.length);
+    actions.forEach((action, index) => {
+      const entry = base + index * size;
+      setNativeField(arena, entry, actionType, "id", toU64(action.id));
+      copyNativeValue(arena, "NtByteView", entry + arena.api.field(actionType, "label").offset, arena.byteView(action.label));
+      arena.setFloat64(entry + arena.api.field(actionType, "value").offset, action.value ?? 0);
+      setNativeField(arena, entry, actionType, "dismiss", action.dismiss ? 1 : 0);
+    });
+    setNativeField(arena, out, type, "actions", base);
+    setNativeField(arena, out, type, "action_count", actions.length);
+  }
+  return pointerSlot(arena, out);
+}
+
+/** Mix rule callbacks of mounted options live as long as the options. */
+function mixScopeOf(callbacks: OptionCallbacks | undefined): MixScope | undefined {
+  return callbacks && { raw: callbacks.runtime.raw, keep: made => callbacks.keep(new Registration(made)),
+    fail: cause => callbacks.host.fail("mixRule", cause) };
+}
+
+function writePlotReveal(arena: RawArena, reveal: number, value: PlotReveal): void {
+  setNativeField(arena, reveal, "NtPlotReveal", "start_us", toU64(value.startUs ?? 0n));
+  setNativeField(arena, reveal, "NtPlotReveal", "duration_us", toU64(value.durationUs));
+  setNativeField(arena, reveal, "NtPlotReveal", "easing", toU32(value.easing ?? Easing.linear));
+  const style = value.style === undefined ? 0 : ["wipe", "grow"].indexOf(value.style);
+  if (style < 0) throw arena.error(1);
+  setNativeField(arena, reveal, "NtPlotReveal", "style", style);
+}
+
+function writeSamplePaint(arena: RawArena, address: number, sample: PlotSamplePaint | undefined,
+  callbacks: OptionCallbacks | undefined): void {
+  if (!sample) return;
+  if (!callbacks) throw arena.error(7);
+  // The options borrow the paint for as long as they are mounted.
+  const lasting = callbacks.runtime.raw.openArena();
+  try {
+    const paint = paintSourceAddress(callbacks.runtime, lasting, sample.paint);
+    const type = "NtPlotPaint";
+    setNativeField(arena, address, type, "paint", paint);
+    const origin = address + arena.api.field(type, "origin").offset;
+    arena.setFloat64(origin, sample.origin?.x ?? 0);
+    arena.setFloat64(origin + 8, sample.origin?.y ?? 0);
+    arena.setFloat64(address + arena.api.field(type, "index").offset, sample.index ?? 0);
+    setNativeField(arena, address, type, "repaint_us", toU64(sample.repaintUs ?? 0n));
+  } catch (cause) {
+    lasting.close();
+    throw cause;
+  }
+  callbacks.keep(new Registration(undefined, undefined, [], lasting));
+}
+
+function plotOptions(arena: RawArena, plot: PlotOptions, callbacks?: OptionCallbacks): number {
   const type = "NtPlotOptions";
   const options = arena.value(type);
   const data = plot.data;
@@ -4925,16 +5530,41 @@ function plotOptions(arena: RawArena, plot: PlotOptions): number {
   setNativeField(arena, options, type, "foreground", packedColor(plot.foreground ?? defaultStyle.foreground));
   setNativeField(arena, options, type, "background", packedColor(plot.background ?? defaultStyle.background));
   if (plot.preferred) writeNativeSize(arena, options + arena.api.field(type, "preferred").offset, plot.preferred);
-  if (plot.reveal) {
-    const reveal = options + arena.api.field(type, "reveal").offset;
-    setNativeField(arena, reveal, "NtPlotReveal", "start_us", toU64(plot.reveal.startUs ?? 0n));
-    setNativeField(arena, reveal, "NtPlotReveal", "duration_us", toU64(plot.reveal.durationUs));
-    setNativeField(arena, reveal, "NtPlotReveal", "easing", toU32(plot.reveal.easing ?? Easing.linear));
+  if (plot.reveal) writePlotReveal(arena, options + arena.api.field(type, "reveal").offset, plot.reveal);
+  const real = (name: string, value?: number) => arena.setFloat64(options + arena.api.field(type, name).offset, value ?? 0);
+  real("bar_fill", plot.barFill);
+  setNativeField(arena, options, type, "bar_gap", toU32(plot.barGap ?? 0));
+  setNativeField(arena, options, type, "bar_snap", plot.barSnap ? 1 : 0);
+  setNativeField(arena, options, type, "bar_horizontal", plot.barHorizontal ? 1 : 0);
+  real("start_degrees", plot.startDegrees);
+  real("sweep_degrees", plot.sweepDegrees);
+  real("visible_degrees", plot.visibleDegrees);
+  setNativeField(arena, options, type, "counterclockwise", plot.counterclockwise ? 1 : 0);
+  real("rim_inset", plot.rimInset);
+  real("radius", plot.radius);
+  if (plot.center) {
+    const center = options + arena.api.field(type, "center").offset;
+    arena.setFloat64(center, plot.center.x);
+    arena.setFloat64(center + 8, plot.center.y);
   }
+  setNativeField(arena, options, type, "sample_centers", plot.sampleCenters ? 1 : 0);
+  const marker = plot.marker === undefined ? 0 : ["point", "plus"].indexOf(plot.marker);
+  if (marker < 0) throw arena.error(1);
+  setNativeField(arena, options, type, "marker", marker);
+  setNativeField(arena, options, type, "average", averageCode(arena, plot.average));
+  setNativeField(arena, options, type, "line_rule", lineRuleCode(arena, plot.lineRule));
+  writeGround(arena, options + arena.api.field(type, "ground").offset, plot.ground, mixScopeOf(callbacks));
+  setNativeField(arena, options, type, "cell_rule", cellRuleCode(arena, plot.cellRule));
+  if (plot.ink || plot.turn) {
+    if (!callbacks) throw arena.error(7);
+    if (plot.ink) callbacks.keep(plotInkRecord(callbacks.host, arena, options + arena.api.field(type, "ink").offset, plot.ink));
+    if (plot.turn) callbacks.keep(plotTurnRecord(callbacks.host, arena, options, plot.turn));
+  }
+  writeSamplePaint(arena, options + arena.api.field(type, "sample_paint").offset, plot.samplePaint, callbacks);
   return pointerSlot(arena, options);
 }
 
-function digitsOptions(arena: RawArena, digits: DigitsOptions): number {
+function digitsOptions(arena: RawArena, digits: DigitsOptions, callbacks?: OptionCallbacks): number {
   const type = "NtDigitsOptions";
   const address = arena.value(type);
   const fractionalDigits = toU32(digits.fractionalDigits ?? 0);
@@ -4944,6 +5574,30 @@ function digitsOptions(arena: RawArena, digits: DigitsOptions): number {
   setNativeField(arena, address, type, "ascii", digits.ascii ? 1 : 0);
   setNativeField(arena, address, type, "foreground", packedColor(digits.foreground ?? defaultStyle.foreground));
   setNativeField(arena, address, type, "background", packedColor(digits.background ?? defaultStyle.background));
+  const face = digits.face === undefined ? 0 : ["strokes", "segments", "blocks", "cells"].indexOf(digits.face);
+  if (face < 0) throw arena.error(1);
+  setNativeField(arena, address, type, "face", face);
+  const minimum = toU32(digits.minimumDigits ?? 0);
+  if (minimum > 255) throw new RangeError("Expected an unsigned 8-bit integer");
+  setNativeField(arena, address, type, "minimum_digits", minimum);
+  const glyphAt = (name: string) => address + arena.api.field(type, name).offset;
+  writeGlyph(arena, glyphAt("glyph"), digits.glyph);
+  writeGlyph(arena, glyphAt("low_glyph"), digits.lowGlyph);
+  writeGlyph(arena, glyphAt("high_glyph"), digits.highGlyph);
+  setNativeField(arena, address, type, "stroke", toU32(digits.stroke ?? 0));
+  setNativeField(arena, address, type, "sampling", toU32(samplingModes.indexOf(digits.sampling ?? "cell")));
+  setNativeField(arena, address, type, "average", averageCode(arena, digits.average));
+  setNativeField(arena, address, type, "scale", toU32(digits.scale ?? 0));
+  if (digits.text !== undefined) copyNativeValue(arena, "NtByteView", glyphAt("text"), arena.byteView(digits.text));
+  if (digits.reveal) writePlotReveal(arena, glyphAt("reveal"), digits.reveal);
+  writeGround(arena, glyphAt("ground"), digits.ground, mixScopeOf(callbacks));
+  setNativeField(arena, address, type, "cell_rule", cellRuleCode(arena, digits.cellRule));
+  if (digits.ink || digits.cells) {
+    if (!callbacks) throw arena.error(7);
+    if (digits.ink) callbacks.keep(digitsInkRecord(callbacks.host, arena, glyphAt("ink"), digits.ink));
+    if (digits.cells) callbacks.keep(digitsCellFaceRecord(callbacks.host, arena, glyphAt("cells"), digits.cells));
+  }
+  writeSamplePaint(arena, glyphAt("sample_paint"), digits.samplePaint, callbacks);
   return pointerSlot(arena, address);
 }
 
@@ -5165,59 +5819,9 @@ function visualBranchOptions(arena: RawArena, options: VisualBranchOptions): num
   return pointerSlot(arena, address);
 }
 
-function depositsOptions(arena: RawArena, options: ParticleDepositsOptions): number {
-  const type = "NtParticleDepositsOptions", address = arena.call("nt_particle_deposits_options_default");
-  const { seed, stream, capacity, holdUs, release } = options;
-  if (seed !== undefined) setNativeField(arena, address, type, "seed", toU64(seed));
-  if (stream !== undefined) setNativeField(arena, address, type, "stream", toU64(stream));
-  if (capacity !== undefined) setNativeField(arena, address, type, "capacity", toU32(capacity));
-  if (holdUs !== undefined) setNativeField(arena, address, type, "hold_us", toU64(holdUs));
-  if (release !== undefined) {
-    const kind = "NtParticleReleaseOptions", native = address + arena.api.field(type, "release").offset;
-    const { count, lifetimeMinUs, lifetimeMaxUs, velocity, acceleration, endColor, colorEasing } = release;
-    if (count !== undefined) setNativeField(arena, native, kind, "count", toU32(count));
-    if (lifetimeMinUs !== undefined) setNativeField(arena, native, kind, "lifetime_min_us", toU64(lifetimeMinUs));
-    if (lifetimeMaxUs !== undefined) setNativeField(arena, native, kind, "lifetime_max_us", toU64(lifetimeMaxUs));
-    if (velocity !== undefined) writeParticleRange(arena, native + arena.api.field(kind, "velocity").offset, velocity);
-    if (acceleration !== undefined) {
-      writeContinuousPoint(arena, native + arena.api.field(kind, "acceleration").offset, acceleration);
-    }
-    if (endColor !== undefined) {
-      copyNativeValue(arena, "NtRgba", native + arena.api.field(kind, "end_color").offset, rgbaSlot(arena, endColor));
-    }
-    if (colorEasing !== undefined) setNativeField(arena, native, kind, "color_easing", toU32(colorEasing));
-  }
-  return pointerSlot(arena, address);
-}
-
-function depositContact(arena: RawArena, contact: ParticleContact): number {
-  const type = "NtParticleContact", address = arena.value(type);
-  const { cell, at, mass, color } = contact;
-  writeCellPoint(arena, address + arena.api.field(type, "cell").offset, cell);
-  setNativeField(arena, address, type, "at", toU64(at));
-  setNativeField(arena, address, type, "mass", toU32(mass));
-  copyNativeValue(arena, "NtRgba", address + arena.api.field(type, "color").offset, rgbaSlot(arena, color));
-  return address;
-}
-
-function depositPaint(arena: RawArena, options: ParticleDepositPaint): number {
-  const type = "NtParticleDepositPaint", address = arena.call("nt_particle_deposit_paint_default");
-  const { pileGlyph, pileWidth, release } = options;
-  if (pileGlyph !== undefined) {
-    copyNativeValue(arena, "NtByteView", address + arena.api.field(type, "pile_glyph").offset, arena.byteView(pileGlyph));
-  }
-  if (pileWidth !== undefined) writeWidthPolicy(arena, address + arena.api.field(type, "pile_width").offset, pileWidth);
-  if (release !== undefined) {
-    copyNativeValue(arena, "NtParticlePaintOptions", address + arena.api.field(type, "release").offset,
-      particlePaint(arena, release));
-  }
-  return pointerSlot(arena, address);
-}
-
 type UseParticleSource = <T>(call: (arena: RawArena, native: number) => T) => T;
 type ParticleSource = { readonly runtime: Runtime; readonly use: UseParticleSource };
 const particleEmitterSources = new WeakMap<ParticleEmitter, ParticleSource>();
-const particleDepositSources = new WeakMap<ParticleDeposits, ParticleSource>();
 
 function ownedNativeSource(runtime: Runtime, handle: number, destroy: string) {
   let busy = false;
@@ -5322,44 +5926,6 @@ function ownedParticleEmitter(runtime: Runtime, handle: number): ParticleEmitter
   });
   particleEmitterSources.set(emitter, source);
   return emitter;
-}
-
-function ownedParticleDeposits(runtime: Runtime, handle: number): ParticleDeposits {
-  const source = ownedNativeSource(runtime, handle, "nt_particle_deposits_destroy");
-  const { use, close } = source;
-  const store = Object.freeze<ParticleDeposits>({
-    add: contact => use((arena, native) => {
-      const out = arena.value("uint64_t");
-      arena.result("nt_particle_deposits_add", native, depositContact(arena, contact), pointerSlot(arena, out));
-      return arena.unsigned(out, arena.api.size("uint64_t"));
-    }),
-    advance: now => use((arena, native) => { arena.result("nt_particle_deposits_advance", native, timeSlot(arena, now)); }),
-    piles: now => use((arena, native) => {
-      const type = "NtParticlePile";
-      return readNativeRows(arena, "nt_particle_deposits_piles", type, [native, timeSlot(arena, now)], address => ({
-        cell: nativeCellPoint(arena, address + arena.api.field(type, "cell").offset),
-        contacts: nativeField(arena, address, type, "contacts"),
-        mass: unsignedNativeField(arena, address, type, "mass"),
-        color: readRGBA(arena, address + arena.api.field(type, "color").offset),
-      }));
-    }),
-    releases: now => use((arena, native) => {
-      const type = "NtParticleRelease";
-      return readNativeRows(arena, "nt_particle_deposits_releases", type, [native, timeSlot(arena, now)], address => ({
-        depositId: unsignedNativeField(arena, address, type, "deposit_id"),
-        particle: readParticle(arena, address + arena.api.field(type, "particle").offset),
-      }));
-    }),
-    deadline: (now, motion = "full", frameIntervalUs = 0n) => use((arena, native) =>
-      particleDeadline(arena, runtime, native, "nt_particle_deposits_deadline", now, motion, frameIntervalUs)),
-    close,
-  });
-  particleDepositSources.set(store, source);
-  return store;
-}
-
-function colorAt(data: DataView, address: number): Color {
-  return [data.getUint8(address), data.getUint8(address + 1), data.getUint8(address + 2), data.getUint8(address + 3)];
 }
 
 function storeInput(runtime: Runtime, address: number, now: bigint, input: Input): Utf8 {
@@ -5498,6 +6064,10 @@ function requireGraph(runtime: Runtime): void {
   if (!runtime.raw.signature("nt_graph_layout_create")) throw runtime.failure(7);
 }
 
+function requireSpatial(runtime: Runtime): void {
+  if (!runtime.raw.signature("nt_model_view_mount")) throw runtime.failure(7);
+}
+
 function graphInput(runtime: Runtime, arena: RawArena, graph: Graph): [number, number] {
   const { nodes, edges, layout, forceIterations } = graph;
   const nodeCount = toU32(nodes.length), edgeCount = toU32(edges.length);
@@ -5620,11 +6190,39 @@ function canvasPixel(arena: RawArena, address: number): CanvasPixel {
   const type = "NtCanvasPixel";
   return { color: readRGBA(arena, address + arena.api.field(type, "color").offset),
     owner: unsignedNativeField(arena, address, type, "owner"),
-    covered: nativeField(arena, address, type, "covered") !== 0 };
+    covered: nativeField(arena, address, type, "covered") !== 0,
+    stamp: unsignedNativeField(arena, address, type, "stamp") };
 }
 
+function writeSampleOptions(runtime: Runtime, arena: RawArena, address: number, options: SamplingMode | SampleOptions): void {
+  const value = typeof options === "string" ? { mode: options } : options;
+  const mode = samplingModes.indexOf(value.mode);
+  if (mode < 0) throw runtime.failure(1);
+  setNativeField(arena, address, "NtSampleOptions", "mode", mode);
+  setNativeField(arena, address, "NtSampleOptions", "average", averageCode(arena, value.average));
+}
+
+function canvasRender(runtime: Runtime, arena: RawArena, options: CanvasRenderOptions): number {
+  const type = "NtCanvasRender", address = arena.value(type);
+  writeSampleOptions(runtime, arena, address + arena.api.field(type, "sample").offset, options.sample);
+  const coverage = options.coverage === undefined ? 0 : ["geometric", "contrast"].indexOf(options.coverage);
+  if (coverage < 0) throw runtime.failure(1);
+  setNativeField(arena, address, type, "coverage", coverage);
+  return address;
+}
+
+function sampledCell(runtime: Runtime, arena: RawArena, output: number): SampledCell {
+  const outputType = "NtSampledCell";
+  return { glyph: runtime.decode(output + arena.api.field(outputType, "glyph").offset,
+    nativeField(arena, output, outputType, "glyph_size")),
+    style: readCellStyle(arena, output + arena.api.field(outputType, "style").offset),
+    owner: unsignedNativeField(arena, output, outputType, "owner") };
+}
+
+const depthCompares = ["less", "lessEqual", "greater", "greaterEqual", "always"] as const;
+
 function reduceCellSamples(runtime: Runtime, pixels: readonly CanvasPixel[],
-  background: readonly Color[], mode: SamplingMode): SampledCell {
+  background: readonly Color[], mode: SamplingMode | SampleOptions, cellRule?: CellRule): SampledCell {
   if (pixels.length !== 8 || background.length !== 8) throw runtime.failure(1);
   return runtime.raw.withArena(arena => {
     const type = "NtCellSamples", input = arena.value(type), output = arena.value("NtSampledCell");
@@ -5636,14 +6234,22 @@ function reduceCellSamples(runtime: Runtime, pixels: readonly CanvasPixel[],
       setNativeField(arena, address, pixelType, "color", packedColor(pixel.color));
       setNativeField(arena, address, pixelType, "owner", toU64(pixel.owner));
       setNativeField(arena, address, pixelType, "covered", pixel.covered ? 1 : 0);
+      setNativeField(arena, address, pixelType, "stamp", toU64(pixel.stamp ?? 0n));
       arena.setUnsigned(backgroundStart + index * colorSize, colorSize, BigInt(packedColor(background[index])));
     }
-    const outputType = "NtSampledCell";
-    arena.result("nt_cell_sample", pointerSlot(arena, input), samplingModeSlot(runtime, arena, mode), pointerSlot(arena, output));
-    return { glyph: runtime.decode(output + arena.api.field(outputType, "glyph").offset,
-      nativeField(arena, output, outputType, "glyph_size")),
-      style: readCellStyle(arena, output + arena.api.field(outputType, "style").offset),
-      owner: unsignedNativeField(arena, output, outputType, "owner") };
+    if (typeof mode === "string" && cellRule === undefined) {
+      arena.result("nt_cell_sample", pointerSlot(arena, input), samplingModeSlot(runtime, arena, mode), pointerSlot(arena, output));
+    } else {
+      const options = arena.value("NtSampleOptions");
+      writeSampleOptions(runtime, arena, options, mode);
+      if (cellRule === undefined) {
+        arena.result("nt_cell_sample_with", pointerSlot(arena, input), options, pointerSlot(arena, output));
+      } else {
+        arena.result("nt_cell_sample_rule", pointerSlot(arena, input), options,
+          enumSlot(arena, "NtCellRule", cellRuleCode(arena, cellRule)), pointerSlot(arena, output));
+      }
+    }
+    return sampledCell(runtime, arena, output);
   });
 }
 
@@ -5676,9 +6282,80 @@ function ownedCanvas(runtime: Runtime, handle: number): Canvas {
     border: (bounds, ink) => drawRect("nt_canvas_border", bounds, ink),
     render: mode => use((arena, canvas) => {
       const output = arena.value("pointer");
-      arena.result("nt_canvas_render", canvas, samplingModeSlot(runtime, arena, mode),
-        pointerSlot(arena, 0), pointerSlot(arena, output));
+      if (typeof mode === "string") {
+        arena.result("nt_canvas_render", canvas, samplingModeSlot(runtime, arena, mode),
+          pointerSlot(arena, 0), pointerSlot(arena, output));
+      } else {
+        arena.result("nt_canvas_render_with", canvas, canvasRender(runtime, arena, mode),
+          pointerSlot(arena, 0), pointerSlot(arena, output));
+      }
       return new OwnedOffscreenFrame(runtime, arena.pointer(output));
+    }),
+    lineWith: (from, to, ink, rule) => use((arena, canvas) => {
+      arena.result("nt_canvas_line_with", canvas, cellPointSlot(arena, from), cellPointSlot(arena, to),
+        canvasInk(arena, ink), enumSlot(arena, "NtLineRule", lineRuleCode(arena, rule)));
+    }),
+    depthClear: depth => use((arena, canvas) => { arena.result("nt_canvas_depth_clear", canvas, floatSlot(arena, depth)); }),
+    depth: at => use((arena, canvas) => {
+      const out = arena.value("double");
+      arena.result("nt_canvas_depth", canvas, cellPointSlot(arena, at), pointerSlot(arena, out));
+      return arena.float64(out);
+    }),
+    fragment: (fragment, rule) => use((arena, canvas) => {
+      const type = "NtCanvasFragment", value = arena.value(type);
+      writeCellPoint(arena, value + arena.api.field(type, "sample").offset, fragment.sample);
+      arena.setFloat64(value + arena.api.field(type, "depth").offset, fragment.depth);
+      copyNativeValue(arena, "NtCanvasInk", value + arena.api.field(type, "ink").offset, canvasInk(arena, fragment.ink));
+      setNativeField(arena, value, type, "opacity", toU32(fragment.opacity ?? 0));
+      const drawn = arena.value("_Bool");
+      if (!rule) {
+        arena.result("nt_canvas_fragment", canvas, pointerSlot(arena, 0), value, pointerSlot(arena, drawn));
+        return arena.unsigned(drawn, arena.api.size("_Bool")) !== 0n;
+      }
+      const ruleType = "NtDepthRule", native = arena.value(ruleType);
+      const compare = rule.compare === undefined ? 0 : depthCompares.indexOf(rule.compare);
+      const mix = rule.mix === undefined ? 0 : mixRoundings.indexOf(rule.mix);
+      if (compare < 0 || mix < 0) throw runtime.failure(1);
+      setNativeField(arena, native, ruleType, "compare", compare);
+      setNativeField(arena, native, ruleType, "mix", mix);
+      setNativeField(arena, native, ruleType, "opacity_scale", toU32(rule.opacityScale ?? 0));
+      setNativeField(arena, native, ruleType, "write_threshold", toU32(rule.writeThreshold ?? 0));
+      const causes: CallbackFailure[] = [];
+      const host: HookHost = { raw: runtime.raw, fail: (phase, cause) => causes.push({ phase, cause }),
+        paint: () => { throw runtime.failure(7); }, isolate: call => runtime.withoutComponentContext(call) };
+      const blend = rule.blend;
+      const callbacks = blend ? runtime.raw.callbacks({
+        "NtDepthRule.blend": frame => guarded(host, "fragmentBlend", frame, () => {
+          const local = frame.arena, at = local.pointer(frame.argument(0)), blendType = "NtFragmentBlend";
+          const real = (name: string) => local.float64(at + local.api.field(blendType, name).offset);
+          const color = blend.call(rule, { sample: nativeCellPoint(local, at + local.api.field(blendType, "sample").offset),
+            backdrop: readRGBA(local, at + local.api.field(blendType, "backdrop").offset),
+            source: readRGBA(local, at + local.api.field(blendType, "source").offset),
+            depth: real("depth"), storedDepth: real("stored_depth"),
+            opacity: nativeField(local, at, blendType, "opacity"),
+            opacityScale: nativeField(local, at, blendType, "opacity_scale") });
+          frame.writeOutput(1, rgbaSlot(local, color), local.api.size("NtRgba"));
+        }),
+      }) : undefined;
+      try {
+        if (callbacks) {
+          setNativeField(arena, native, ruleType, "blend", callbacks.function("NtDepthRule.blend"));
+          setNativeField(arena, native, ruleType, "user", callbacks.context);
+        }
+        arena.result("nt_canvas_fragment", canvas, pointerSlot(arena, native), value, pointerSlot(arena, drawn));
+      } catch (cause) {
+        if (causes.length) throw new CallError(cause instanceof NativeError ? cause : null, causes);
+        throw cause;
+      } finally {
+        callbacks?.close();
+      }
+      return arena.unsigned(drawn, arena.api.size("_Bool")) !== 0n;
+    }),
+    cell: (at, options) => use((arena, canvas) => {
+      const output = arena.value("NtSampledCell");
+      arena.result("nt_canvas_cell", canvas, cellPointSlot(arena, at), canvasRender(runtime, arena, options),
+        pointerSlot(arena, output));
+      return sampledCell(runtime, arena, output);
     }),
     close,
   });
@@ -5720,6 +6397,17 @@ class OwnedOffscreenFrame implements OffscreenFrame {
 
   get size(): Size {
     return this.#call((arena, frame) => nativeSize(arena, arena.call("nt_frame_size", frame)));
+  }
+
+  mapColors(map: FrameColorMap): void {
+    const causes: CallbackFailure[] = [];
+    try {
+      this.#use(frame => this.#runtime.raw.withArena(arena =>
+        mapFrameColors(this.#runtime.raw, arena, frame, map, cause => causes.push({ phase: "frameColorMap", cause }))));
+    } catch (cause) {
+      if (causes.length) throw new CallError(cause instanceof NativeError ? cause : null, causes);
+      throw cause;
+    }
   }
 
   cell(at: Point): Cell {
@@ -5807,18 +6495,81 @@ class OwnedSurface implements Surface {
   readonly #view: Uint8Array;
   readonly #alpha?: Uint8Array;
   readonly #parent?: OwnedSurface;
+  protected readonly taps: readonly TapState[];
 
   constructor(runtime: Runtime, owner: OffscreenFrame, useFrame: UseOffscreen, view: Uint8Array,
-    alpha?: Uint8Array, parent?: OwnedSurface) {
+    alpha?: Uint8Array, parent?: OwnedSurface, tap?: TapState) {
     this.#runtime = runtime;
     this.#owner = owner;
     this.#useFrame = useFrame;
     this.#view = view;
     this.#alpha = alpha;
     this.#parent = parent;
+    this.taps = [...(parent?.taps ?? []), ...(tap ? [tap] : [])];
   }
 
   #call<T>(call: (arena: RawArena, surface: number, frame: number) => T): T {
+    if (this.taps.some(tap => !tap.live)) throw this.#runtime.failure(5);
+    try {
+      return this.#callView(call);
+    } catch (cause) {
+      const causes = this.taps.flatMap(tap => tap.causes.splice(0));
+      if (causes.length) throw new CallError(cause instanceof NativeError ? cause : null, causes);
+      throw cause;
+    }
+  }
+
+  shade(bounds: Bounds, shade: CellShade, now = 0n, motion: Motion = "full", owner = 0n): void {
+    const runtime = this.#runtime;
+    const causes: CallbackFailure[] = [];
+    const made = cellShade({ raw: runtime.raw, fail: (phase, cause) => causes.push({ phase, cause }),
+      paint: () => { throw runtime.failure(7); }, isolate: call => runtime.withoutComponentContext(call) }, shade);
+    try {
+      this.#call((arena, view) => {
+        const rect = arena.value("NtCellRect");
+        writeNativeBounds(arena, rect, bounds);
+        arena.result("nt_surface_shade", view, rect, timeSlot(arena, now),
+          enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion)), pointerSlot(arena, made.function),
+          pointerSlot(arena, made.context), ownerSlot(arena, owner));
+      });
+    } catch (cause) {
+      if (causes.length) throw new CallError(cause instanceof NativeError ? cause : null, causes);
+      throw cause;
+    } finally {
+      made.registration.close();
+    }
+  }
+
+  withTap(tap: SurfaceTap): TappedSurface {
+    if (this.taps.some(state => !state.live)) throw this.#runtime.failure(5);
+    const runtime = this.#runtime;
+    const keep = runtime.raw.openArena();
+    const state: TapState = { live: true, causes: [] };
+    try {
+      const record = keep.value("NtSurfaceTap");
+      const host: HookHost = { raw: runtime.raw, fail: (phase, cause) => state.causes.push({ phase, cause }),
+        paint: () => { throw runtime.failure(7); }, isolate: call => runtime.withoutComponentContext(call) };
+      const registration = surfaceTapRecord(host, keep, record, tap);
+      const view = runtime.raw.withArena(arena => {
+        const copy = arena.value(surfaceType);
+        arena.write(copy, this.#view);
+        setNativeField(arena, copy, surfaceType, "tap", record);
+        return arena.read(copy, arena.api.size(surfaceType));
+      });
+      const surface = new OwnedSurface(runtime, this.#owner, this.#useFrame, view, this.#alpha, this.#parent, state);
+      return Object.assign(surface, { close() {
+        if (!state.live) return;
+        state.live = false;
+        registration.close();
+        keep.close();
+      } });
+    } catch (cause) {
+      keep.close();
+      throw cause;
+    }
+  }
+
+  #callView<T>(call: (arena: RawArena, surface: number, frame: number) => T): T {
     return this.#useFrame(frame => this.#runtime.raw.withArena(arena => {
       const ancestry: OwnedSurface[] = [];
       for (let view: OwnedSurface | undefined = this; view; view = view.#parent) ancestry.push(view);
@@ -5989,6 +6740,8 @@ class OwnedTree implements Tree {
   readonly #editorViews = new Map<Node, EditorResource[]>();
   readonly #editorResources = new Map<EditorResource, number>();
   readonly #receivers = new Map<bigint, { owner: Node; handler: RawCallbacks }>();
+  /** Host callbacks a node's native records borrow, by node and by the option that holds them. */
+  readonly #nodeCallbacks = new Map<string, { node: Node; slots: Map<string, Registration> }>();
   #failures: CallbackFailure[] = [];
 
   constructor(private readonly runtime: Runtime, handle: number) {
@@ -6101,7 +6854,7 @@ class OwnedTree implements Tree {
   }
 
   #pruneNodeResources(tree: number): void {
-    if (this.#editorViews.size === 0 && this.#receivers.size === 0) return;
+    if (this.#editorViews.size === 0 && this.#receivers.size === 0 && this.#nodeCallbacks.size === 0) return;
     this.runtime.raw.withArena(arena => {
       const handle = pointerSlot(arena, tree);
       const id = arena.value("NtNodeId");
@@ -6118,6 +6871,80 @@ class OwnedTree implements Tree {
       for (const [registration, receiver] of this.#receivers) {
         if (stale(receiver.owner)) this.#dropReceiver(registration);
       }
+      for (const [key, entry] of this.#nodeCallbacks) {
+        if (!stale(entry.node)) continue;
+        this.#nodeCallbacks.delete(key);
+        for (const registration of entry.slots.values()) registration.close();
+      }
+    });
+  }
+
+  /** @internal Callbacks for native records that run during this tree's calls. */
+  get hookHost(): HookHost {
+    return { raw: this.runtime.raw, fail: (phase, cause) => this.callbackFailure(phase, cause),
+      paint: (context, borrow) => paintView(this.runtime, this, context, borrow),
+      isolate: call => this.runtime.withoutComponentContext(call) };
+  }
+
+  /** Keep a node's registration after its native call succeeded, closing the one it replaces. */
+  #retainCallbacks(node: Node, slot: string, registration: Registration | undefined): void {
+    const key = `${node.slot}:${node.generation}`;
+    let entry = this.#nodeCallbacks.get(key);
+    entry?.slots.get(slot)?.close();
+    entry?.slots.delete(slot);
+    if (!registration) return;
+    if (!entry) this.#nodeCallbacks.set(key, entry = { node, slots: new Map() });
+    entry.slots.set(slot, registration);
+  }
+
+  /** Build callback-bearing records, run the native call, and keep or release the callbacks. */
+  #withCallbacks<T>(slot: string, build: (arena: RawArena, keep: (registration: Registration) => void) => T,
+    call: (scope: RawTree, value: T) => Node): Node {
+    return this.withNative(scope => {
+      const made: Registration[] = [];
+      try {
+        const value = build(scope.arena, registration => made.push(registration));
+        const node = call(scope, value);
+        this.#retainCallbacks(node, slot, made.length ? new Registration(undefined, undefined, made) : undefined);
+        return node;
+      } catch (cause) {
+        for (const registration of made) registration.close();
+        throw cause;
+      }
+    });
+  }
+
+  #postProcess?: RawCallbacks;
+
+  setPostProcess(process?: (frame: LentFrame, now: bigint, motion: Motion) => void): void {
+    this.withNative(scope => {
+      const arena = scope.arena;
+      const callbacks = process ? postProcessCallbacks(this.hookHost, process) : undefined;
+      try {
+        const fn = arena.value("pointer"), user = arena.value("pointer");
+        if (callbacks) {
+          arena.setPointer(fn, callbacks.function("NtFramePostProcess"));
+          arena.setPointer(user, callbacks.context);
+        }
+        arena.result("nt_tree_set_post_process", scope.handle(), fn, user);
+      } catch (cause) {
+        callbacks?.close();
+        throw cause;
+      }
+      this.#postProcess?.close();
+      this.#postProcess = callbacks;
+    });
+  }
+
+  setPaintHook(node: Node, hook?: PaintHook): void {
+    this.#withCallbacks("paintHook", (arena, keep) => {
+      if (!hook) return 0;
+      const record = arena.value("NtPaintHook");
+      keep(paintHookRecord(this.hookHost, arena, record, hook));
+      return record;
+    }, (scope, record) => {
+      scope.arena.result("nt_tree_set_paint_hook", scope.handle(), scope.node(node), pointerSlot(scope.arena, record));
+      return node;
     });
   }
 
@@ -6204,6 +7031,23 @@ class OwnedTree implements Tree {
 
   mountButton(label: Utf8, options: MountOptions = {}, style?: ControlStyle): Node {
     return this.#mountStock("nt_button_mount", options, arena => [arena.byteView(label), controlStyle(arena, style)]);
+  }
+
+  configureButton(node: Node, label: Utf8, style?: ControlStyle): void {
+    this.#configureControl("nt_button_configure", node, label, style);
+  }
+
+  configureItem(node: Node, label: Utf8, style?: ControlStyle): void {
+    this.#configureControl("nt_item_configure", node, label, style);
+  }
+
+  configureCheckbox(node: Node, label: Utf8, style?: ControlStyle): void {
+    this.#configureControl("nt_checkbox_configure", node, label, style);
+  }
+
+  #configureControl(name: string, node: Node, label: Utf8, style?: ControlStyle): void {
+    this.withNative(scope => scope.arena.result(name, scope.handle(), scope.node(node),
+      scope.arena.byteView(label), controlStyle(scope.arena, style)));
   }
 
   buttonPressed(node: Node): boolean {
@@ -6294,31 +7138,35 @@ class OwnedTree implements Tree {
       const type = "NtProgressOptions";
       const out = arena.value(type);
       arena.result("nt_progress_get", scope.handle(), scope.node(node), pointerSlot(arena, out));
+      const ramp = readRamp(arena, out + arena.api.field(type, "ramp").offset);
       return { value: nativeField(arena, out, type, "value"), maximum: nativeField(arena, out, type, "maximum"),
         filled: readCellStyle(arena, out + arena.api.field(type, "filled").offset),
         remaining: readCellStyle(arena, out + arena.api.field(type, "remaining").offset),
-        vertical: nativeField(arena, out, type, "vertical") !== 0 };
+        vertical: nativeField(arena, out, type, "vertical") !== 0,
+        ...(nativeField(arena, out, type, "reversed") ? { reversed: true } : {}),
+        ...(nativeField(arena, out, type, "ascii") ? { ascii: true } : {}),
+        ...(ramp.length ? { ramp } : {}) };
     });
   }
 
   mountCursor(cursor: CursorOptions, options: MountOptions = {}): Node {
     return this.#mountStock("nt_cursor_mount", options, arena =>
-      [timedIndicator(arena, "NtCursorOptions", cursor.style, cursor.phaseUs, "visible", cursor.visible)]);
+      [cursorOptions(arena, cursor)]);
   }
 
   setCursor(node: Node, cursor: CursorOptions): void {
     this.withNative(scope => scope.arena.result("nt_cursor_set", scope.handle(), scope.node(node),
-      timedIndicator(scope.arena, "NtCursorOptions", cursor.style, cursor.phaseUs, "visible", cursor.visible)));
+      cursorOptions(scope.arena, cursor)));
   }
 
   mountWait(wait: WaitOptions, options: MountOptions = {}): Node {
     return this.#mountStock("nt_wait_mount", options, arena =>
-      [timedIndicator(arena, "NtWaitOptions", wait.style, wait.phaseUs, "ascii", wait.ascii ?? false)]);
+      [waitOptions(arena, wait)]);
   }
 
   setWait(node: Node, wait: WaitOptions): void {
     this.withNative(scope => scope.arena.result("nt_wait_set", scope.handle(), scope.node(node),
-      timedIndicator(scope.arena, "NtWaitOptions", wait.style, wait.phaseUs, "ascii", wait.ascii ?? false)));
+      waitOptions(scope.arena, wait)));
   }
 
   mountScrollbar(bar: ScrollbarOptions, options: MountOptions = {}): Node {
@@ -6340,7 +7188,10 @@ class OwnedTree implements Tree {
         offset: nativeField(arena, out, type, "offset"),
         thumb: readCellStyle(arena, out + arena.api.field(type, "thumb").offset),
         track: readCellStyle(arena, out + arena.api.field(type, "track").offset),
-        vertical: nativeField(arena, out, type, "vertical") !== 0 };
+        vertical: nativeField(arena, out, type, "vertical") !== 0,
+        ...(nativeField(arena, out, type, "ascii") ? { ascii: true } : {}),
+        ...Object.fromEntries(scrollbarGlyphFields.map(([key, field]) =>
+          [key, readGlyph(arena, out + arena.api.field(type, field).offset)]).filter(([, value]) => value !== "")) };
     });
   }
 
@@ -6402,11 +7253,39 @@ class OwnedTree implements Tree {
   }
 
   mountPanel(panel: PanelOptions, options: MountOptions = {}): Node {
-    return this.#mountStock("nt_panel_mount", options, arena => [panelOptions(arena, panel)]);
+    return this.#mountWithCallbacks("nt_panel_mount", "options", options, (arena, keep) =>
+      [this.#panelRecord(arena, panel, keep)]);
   }
 
   setPanel(node: Node, panel: PanelOptions): void {
-    this.withNative(scope => scope.arena.result("nt_panel_set", scope.handle(), scope.node(node), panelOptions(scope.arena, panel)));
+    this.#setWithCallbacks("nt_panel_set", "options", node, (arena, keep) => [this.#panelRecord(arena, panel, keep)]);
+  }
+
+  #panelRecord(arena: RawArena, panel: PanelOptions, keep: (registration: Registration) => void): number {
+    const slot = panelOptions(arena, panel);
+    if (panel.background) {
+      const shade = cellShade(this.hookHost, panel.background);
+      keep(shade.registration);
+      const background = arena.pointer(slot) + arena.api.field("NtPanelOptions", "background").offset;
+      setNativeField(arena, background, "NtPanelBackground", "shade", shade.function);
+      setNativeField(arena, background, "NtPanelBackground", "context", shade.context);
+    }
+    return slot;
+  }
+
+  /** Mount a stock node whose options hold host callbacks; the callbacks live as long as the options. */
+  #mountWithCallbacks(name: string, slot: string, options: MountOptions,
+    values: (arena: RawArena, keep: (registration: Registration) => void) => number[]): Node {
+    return this.#withCallbacks(slot, (arena, keep) => values(arena, keep),
+      (scope, args) => scope.adopt(this.#mountStockResult(scope, name, options, () => args)));
+  }
+
+  #setWithCallbacks(name: string, slot: string, node: Node,
+    values: (arena: RawArena, keep: (registration: Registration) => void) => number[]): void {
+    this.#withCallbacks(slot, (arena, keep) => values(arena, keep), (scope, args) => {
+      scope.arena.result(name, scope.handle(), scope.node(node), ...args);
+      return node;
+    });
   }
 
   mountViewport(viewport: ViewportOptions, options: MountOptions = {}): Node {
@@ -6539,21 +7418,377 @@ class OwnedTree implements Tree {
     this.withNative(scope => scope.arena.result("nt_notification_dismiss", scope.handle(), scope.node(node)));
   }
 
+  mountStatusArea(area: StatusAreaOptions, options: MountOptions = {}): Node {
+    return this.#mountWithCallbacks("nt_status_area_mount", "options", options, (arena, keep) =>
+      [this.#statusAreaRecord(arena, area, keep)]);
+  }
+
+  setStatusArea(node: Node, area: StatusAreaOptions): void {
+    this.#setWithCallbacks("nt_status_area_set", "options", node, (arena, keep) => [this.#statusAreaRecord(arena, area, keep)]);
+  }
+
+  #statusAreaRecord(arena: RawArena, area: StatusAreaOptions, keep: (registration: Registration) => void): number {
+    const slot = statusAreaOptions(arena, area), ink = area.ink;
+    if (!ink) return slot;
+    const host = this.hookHost;
+    const callbacks = this.runtime.raw.callbacks({
+      NtStatusInk: frame => guarded(host, "statusInk", frame, () => {
+        const local = frame.arena, tint = local.pointer(frame.argument(4));
+        const current = { color: readRGBA(local, tint), alpha: local.float64(tint + local.api.field("NtTint", "alpha").offset) };
+        const next = ink.call(area, local.unsigned(frame.argument(0), 8),
+          Number(local.unsigned(frame.argument(1), local.api.size("size_t"))), nativeCellPoint(local, frame.argument(2)),
+          local.unsigned(frame.argument(3), 8), current);
+        if (!next) return;
+        const out = local.value("NtTint");
+        writeTint(local, out, next);
+        frame.writeOutput(4, out, local.api.size("NtTint"));
+      }),
+    });
+    keep(new Registration(callbacks));
+    const record = arena.pointer(slot);
+    setNativeField(arena, record, "NtStatusAreaOptions", "ink", callbacks.function("NtStatusInk"));
+    setNativeField(arena, record, "NtStatusAreaOptions", "ink_user", callbacks.context);
+    return slot;
+  }
+
+  postStatus(node: Node, message: StatusMessage): bigint {
+    return this.withNative(scope => {
+      const arena = scope.arena, id = arena.value("uint64_t");
+      arena.result("nt_status_post", scope.handle(), scope.node(node), statusMessage(arena, message), pointerSlot(arena, id));
+      return arena.unsigned(id, 8);
+    });
+  }
+
+  statusRecord(node: Node, id: bigint): StatusRecord {
+    return this.withNative(scope => {
+      const arena = scope.arena, type = "NtStatusRecord", out = arena.value(type);
+      arena.result("nt_status_record", scope.handle(), scope.node(node), timeSlot(arena, id), pointerSlot(arena, out));
+      return { id: unsignedNativeField(arena, out, type, "id"),
+        state: (["queued", "shown", "expired", "dismissed"] as const)[nativeField(arena, out, type, "state")],
+        shownAt: unsignedNativeField(arena, out, type, "shown_at"), durationUs: unsignedNativeField(arena, out, type, "duration_us"),
+        occurrences: nativeField(arena, out, type, "occurrences"), replacements: nativeField(arena, out, type, "replacements"),
+        important: nativeField(arena, out, type, "important") !== 0, acknowledged: nativeField(arena, out, type, "acknowledged") !== 0 };
+    });
+  }
+
+  acknowledgeStatus(node: Node, id: bigint): void {
+    this.withNative(scope => scope.arena.result("nt_status_acknowledge", scope.handle(), scope.node(node), timeSlot(scope.arena, id)));
+  }
+
+  dismissStatus(node: Node, id: bigint): void {
+    this.withNative(scope => scope.arena.result("nt_status_dismiss", scope.handle(), scope.node(node), timeSlot(scope.arena, id)));
+  }
+
+  mountCellArt(art: CellArt, draw: CellArtOptions = {}, options: MountOptions = {}): Node {
+    return this.#mountStock("nt_cell_art_mount", options, arena => [cellArtOptions(arena, art, draw, code => this.runtime.failure(code))]);
+  }
+
+  updateCellArt(node: Node, art: CellArt, draw: CellArtOptions = {}): void {
+    this.withNative(scope => scope.arena.result("nt_cell_art_update", scope.handle(), scope.node(node),
+      cellArtOptions(scope.arena, art, draw, code => this.runtime.failure(code))));
+  }
+
+  #simulationRecord(arena: RawArena, view: SimulationViewOptions): number {
+    if (!this.runtime.raw.signature("nt_simulation_view_mount")) throw this.runtime.failure(7);
+    const type = "NtSimulationViewOptions", record = arena.value(type);
+    writeRecord(arena, "NtSimulationOptions", record + arena.api.field(type, "simulation").offset, view.simulation);
+    if (view.preferred) writeNativeSize(arena, record + arena.api.field(type, "preferred").offset, view.preferred);
+    return pointerSlot(arena, record);
+  }
+
+  mountSimulationView(view: SimulationViewOptions, options: MountOptions = {}): Node {
+    return this.#mountStock("nt_simulation_view_mount", options, arena => [this.#simulationRecord(arena, view)]);
+  }
+
+  setSimulationView(node: Node, view: SimulationViewOptions, atUs?: bigint): void {
+    this.withNative(scope => {
+      const record = this.#simulationRecord(scope.arena, view);
+      if (atUs === undefined) scope.arena.result("nt_simulation_view_set", scope.handle(), scope.node(node), record);
+      else scope.arena.result("nt_simulation_view_set_at", scope.handle(), scope.node(node), record, timeSlot(scope.arena, atUs));
+    });
+  }
+
+  #simulation<T>(node: Node, call: (arena: RawArena, simulation: number) => T): T {
+    return this.withNative(scope => {
+      const arena = scope.arena, out = arena.value("pointer");
+      arena.result("nt_simulation_view_get", scope.handle(), scope.node(node), pointerSlot(arena, out));
+      return call(arena, pointerSlot(arena, arena.pointer(out)));
+    });
+  }
+
+  simulationClock(node: Node): { readonly step: bigint; readonly atUs: bigint } {
+    return this.#simulation(node, (arena, simulation) => {
+      const step = arena.value("uint64_t"), at = arena.value("NtTimeUs");
+      arena.result("nt_simulation_clock", simulation, pointerSlot(arena, step), pointerSlot(arena, at));
+      return { step: arena.unsigned(step, 8), atUs: arena.unsigned(at, 8) };
+    });
+  }
+
+  simulationParticleCount(node: Node): number {
+    return this.#simulation(node, (arena, simulation) => {
+      const count = arena.value("size_t");
+      arena.result("nt_simulation_particles", simulation, pointerSlot(arena, 0), sizeSlot(arena, 0), pointerSlot(arena, count));
+      return Number(arena.unsigned(count, arena.api.size("size_t")));
+    });
+  }
+
+  #promptResources(prompt: PromptOptions): EditorResource[] {
+    const resources = [sameRuntimeResource(this.runtime, editorResources.get(prompt.editor))];
+    if (prompt.modal) resources.push(sameRuntimeResource(this.runtime, modalResources.get(prompt.modal)));
+    const keys = prompt.keys;
+    if (keys && keys !== "stock" && keys.registers) {
+      resources.push(sameRuntimeResource(this.runtime, registerResources.get(keys.registers)));
+    }
+    return resources;
+  }
+
+  #promptRecord(arena: RawArena, prompt: PromptOptions, handles: number[], keep: (registration: Registration) => void): number {
+    const type = "NtPromptOptions", options = arena.call("nt_prompt_options_default");
+    setNativeField(arena, options, type, "editor", handles[0]);
+    if (prompt.modal) setNativeField(arena, options, type, "modal", handles[1]);
+    const keys = prompt.keys;
+    if (keys === "stock") setNativeField(arena, options, type, "keys", arena.pointer(arena.call("nt_editor_stock_keys")));
+    else if (keys) setNativeField(arena, options, type, "keys",
+      arena.pointer(editorKeyMap(arena, keys, keys.registers ? handles[handles.length - 1] : 0)));
+    writePromptLook(this.hookHost, arena, options, prompt, keep);
+    return pointerSlot(arena, options);
+  }
+
+  /** Mount or set a prompt, retaining its editor resources and callbacks for the node. */
+  #withPrompt(prompt: PromptOptions, call: (scope: RawTree, record: number) => Node): Node {
+    return this.withNative(scope => {
+      const resources = this.#promptResources(prompt);
+      const retained: EditorResource[] = [], made: Registration[] = [];
+      let done = false;
+      try {
+        const handles = resources.map(resource => {
+          const handle = this.#retainEditorResource(resource);
+          retained.push(resource);
+          return handle;
+        });
+        const record = this.#promptRecord(scope.arena, prompt, handles, registration => made.push(registration));
+        const node = call(scope, record);
+        for (const [key, views] of this.#editorViews) {
+          if (key.slot === node.slot && key.generation === node.generation) this.#dropEditorView(key, views);
+        }
+        this.#editorViews.set(node, retained);
+        this.#retainCallbacks(node, "options", made.length ? new Registration(undefined, undefined, made) : undefined);
+        done = true;
+        return node;
+      } finally {
+        if (!done) {
+          for (const resource of retained) this.#dropEditorResource(resource);
+          for (const registration of made) registration.close();
+        }
+      }
+    });
+  }
+
+  mountPrompt(prompt: PromptOptions, options: MountOptions = {}): Node {
+    return this.#withPrompt(prompt, (scope, record) =>
+      this.#nodeFromNative(scope.arena, this.#mountStockResult(scope, "nt_prompt_mount", options, () => [record])));
+  }
+
+  setPrompt(node: Node, prompt: PromptOptions): void {
+    this.#withPrompt(prompt, (scope, record) => {
+      scope.arena.result("nt_prompt_set", scope.handle(), scope.node(node), record);
+      return node;
+    });
+  }
+
+  draftPrompt(node: Node, text: Utf8, caret: number): void {
+    this.withNative(scope => scope.arena.result("nt_prompt_draft", scope.handle(), scope.node(node),
+      scope.arena.byteView(text), sizeSlot(scope.arena, caret)));
+  }
+
+  promptEffects(node: Node): InputEffect[] {
+    return this.withNative(scope => {
+      const arena = scope.arena, count = arena.value("size_t"), type = "NtInputEffect";
+      arena.result("nt_prompt_input_effects", scope.handle(), scope.node(node), pointerSlot(arena, 0), sizeSlot(arena, 0),
+        pointerSlot(arena, count));
+      const needed = Number(arena.unsigned(count, arena.api.size("size_t")));
+      if (!needed) return [];
+      const size = arena.api.size(type), base = arena.allocate(size * needed);
+      arena.result("nt_prompt_input_effects", scope.handle(), scope.node(node), pointerSlot(arena, base), sizeSlot(arena, needed),
+        pointerSlot(arena, count));
+      return Array.from({ length: Number(arena.unsigned(count, arena.api.size("size_t"))) },
+        (_, index) => readInputEffect(arena, base + index * size));
+    });
+  }
+
+  mountModalStack(options: MountOptions = {}): Node {
+    return this.#mountStock("nt_modal_stack_mount", options, () => []);
+  }
+
+  #modalLayer(arena: RawArena, layer: ModalLayerOptions, keep: (registration: Registration) => void): number {
+    const type = "NtModalLayerOptions", record = arena.value(type);
+    if (layer.bounds) writeNativeBounds(arena, record + arena.api.field(type, "bounds").offset, layer.bounds);
+    setNativeField(arena, record, type, "dismissible", layer.dismissible ? 1 : 0);
+    if (layer.backdrop) {
+      const shade = cellShade(this.hookHost, layer.backdrop);
+      keep(shade.registration);
+      setNativeField(arena, record, type, "backdrop", shade.function);
+      setNativeField(arena, record, type, "backdrop_context", shade.context);
+    }
+    return pointerSlot(arena, record);
+  }
+
+  pushModal(stack: Node, layer: ModalLayerOptions = {}): Node {
+    return this.#withCallbacks("options", (arena, keep) => this.#modalLayer(arena, layer, keep), (scope, record) => {
+      const out = scope.arena.value("NtNodeId");
+      scope.arena.result("nt_modal_push", scope.handle(), scope.node(stack), record, pointerSlot(scope.arena, out));
+      return scope.adopt(out);
+    });
+  }
+
+  setModalLayer(layer: Node, options: ModalLayerOptions): void {
+    this.#setWithCallbacks("nt_modal_layer_set", "options", layer, (arena, keep) => [this.#modalLayer(arena, options, keep)]);
+  }
+
+  dismissModal(stack: Node, force = false): boolean {
+    return this.withNative(scope => {
+      const arena = scope.arena, removed = arena.value("_Bool");
+      arena.result("nt_modal_dismiss", scope.handle(), scope.node(stack), boolSlot(arena, force), pointerSlot(arena, removed));
+      return arena.unsigned(removed, arena.api.size("_Bool")) !== 0n;
+    });
+  }
+
+  clearModal(stack: Node): void {
+    this.withNative(scope => scope.arena.result("nt_modal_clear", scope.handle(), scope.node(stack)));
+  }
+
+  modalDepth(stack: Node): number {
+    return this.withNative(scope => {
+      const arena = scope.arena, out = arena.value("size_t");
+      arena.result("nt_modal_depth", scope.handle(), scope.node(stack), pointerSlot(arena, out));
+      return Number(arena.unsigned(out, arena.api.size("size_t")));
+    });
+  }
+
+  modalTop(stack: Node): Node | undefined {
+    return this.withNative(scope => {
+      const arena = scope.arena, out = arena.value("NtNodeId");
+      arena.result("nt_modal_top", scope.handle(), scope.node(stack), pointerSlot(arena, out));
+      return nativeNode(scope, out);
+    });
+  }
+
+  mountModelView(view: ModelViewOptions, options: MountOptions = {}): Node {
+    return this.#mountWithCallbacks("nt_model_view_mount", "options", options, (arena, keep) =>
+      [this.#modelViewRecord(arena, view, keep)]);
+  }
+
+  setModelView(node: Node, view: ModelViewOptions): void {
+    this.#setWithCallbacks("nt_model_view_set", "options", node, (arena, keep) => [this.#modelViewRecord(arena, view, keep)]);
+  }
+
+  modelViewHit(node: Node, cell: Point): SpatialCellHit | undefined {
+    return this.withNative(scope => {
+      requireSpatial(this.runtime);
+      const arena = scope.arena, type = "NtSpatialCellHit", out = arena.value(type), found = arena.value("_Bool");
+      arena.result("nt_model_view_hit", scope.handle(), scope.node(node), cellPointSlot(arena, cell),
+        pointerSlot(arena, found), pointerSlot(arena, out));
+      if (arena.unsigned(found, arena.api.size("_Bool")) === 0n) return undefined;
+      const sample = out + arena.api.field(type, "sample").offset, sampleType = "NtSpatialRasterSample";
+      const uv = sample + arena.api.field(sampleType, "uv").offset;
+      return { samplePosition: nativeCellPoint(arena, out + arena.api.field(type, "sample_position").offset),
+        sample: { color: readRGBA(arena, sample + arena.api.field(sampleType, "color").offset),
+          owner: unsignedNativeField(arena, sample, sampleType, "owner"),
+          covered: nativeField(arena, sample, sampleType, "covered") !== 0,
+          objectId: unsignedNativeField(arena, sample, sampleType, "object_id"),
+          primitiveId: unsignedNativeField(arena, sample, sampleType, "primitive_id"),
+          depth: arena.float64(sample + arena.api.field(sampleType, "depth").offset),
+          uv: { x: arena.float64(uv), y: arena.float64(uv + 8) } } };
+    });
+  }
+
+  #modelViewRecord(arena: RawArena, view: ModelViewOptions, keep: (registration: Registration) => void): number {
+    requireSpatial(this.runtime);
+    const runtime = this.runtime, fail = (code: number) => runtime.failure(code);
+    const type = "NtModelViewOptions";
+    // The node borrows the mesh and every extra array until it is removed or set again.
+    const lasting = runtime.raw.openArena();
+    let held: { address: number; release(): void } | undefined;
+    try {
+      held = runtime.spatialMeshes.retainMesh(view.mesh);
+      const options = lasting.call("nt_model_view_options", pointerSlot(lasting, held.address));
+      const field = (name: string) => options + arena.api.field(type, name).offset;
+      const real = (name: string, value: number | undefined) => { if (value !== undefined) lasting.setFloat64(field(name), value); };
+      if (view.preferred) writeNativeSize(lasting, field("preferred"), view.preferred);
+      if (view.transform) copyNativeValue(lasting, "NtSpatialTransform", field("transform"),
+        lasting.pointer(transformPointer(lasting, view.transform, fail)));
+      for (const [key, name] of [["tint", "tint"], ["background", "background"], ["wire", "wire"]] as const) {
+        const color = view[key];
+        if (color) setNativeField(lasting, options, type, name, packedColor(color));
+      }
+      if (view.draw !== undefined) {
+        const draw = ["faces", "wire", "facesAndWire", "points"].indexOf(view.draw);
+        if (draw < 0) throw fail(1);
+        setNativeField(lasting, options, type, "draw", draw);
+      }
+      if (view.camera) {
+        setNativeField(lasting, options, type, "custom_camera", 1);
+        copyNativeValue(lasting, "NtSpatialCamera", field("camera"), lasting.pointer(cameraPointer(lasting, view.camera.pose)));
+        writeProjection(lasting, field("projection"), view.camera.projection, fail);
+      }
+      if (view.orthographic !== undefined) setNativeField(lasting, options, type, "orthographic", view.orthographic ? 1 : 0);
+      real("azimuth", view.azimuth);
+      real("elevation", view.elevation);
+      real("distance", view.distance);
+      real("field_of_view", view.fieldOfView);
+      real("turn_per_second", view.turnPerSecond);
+      real("point_radius", view.pointRadius);
+      if (view.frameUs !== undefined) setNativeField(lasting, options, type, "frame_us", toU64(view.frameUs));
+      if (view.light) writeLight(lasting, field("light"), view.light);
+      if (view.sample !== undefined) writeSpatialSampleOptions(lasting, field("sample"), view.sample, fail);
+      for (const [kind, items] of [["lines", view.lines], ["points", view.points]] as const) {
+        if (!items?.length) continue;
+        setNativeField(lasting, options, type, kind, geometryArray(lasting, kind, items, fail));
+        setNativeField(lasting, options, type, kind === "lines" ? "line_count" : "point_count", items.length);
+      }
+      if (view.layers !== undefined) setNativeField(lasting, options, type, "layers", toU32(view.layers));
+      if (view.composite) setNativeField(lasting, options, type, "composite",
+        lasting.pointer(compositePointer(lasting, view.composite)));
+      let shade: RawCallbacks | undefined;
+      if (view.shade) {
+        shade = spatialShade(runtime.raw, view.shade, failure => this.callbackFailure(failure.phase, failure.cause),
+          "NtModelViewOptions.shade");
+        setNativeField(lasting, options, type, "shade", shade.function("NtModelViewOptions.shade"));
+        setNativeField(lasting, options, type, "shade_user", shade.context);
+      }
+      keep(new Registration(shade, undefined, [], lasting, held.release));
+      const record = arena.value(type);
+      copyNativeValue(arena, type, record, options);
+      return pointerSlot(arena, record);
+    } catch (cause) {
+      held?.release();
+      lasting.close();
+      throw cause;
+    }
+  }
+
+  #optionCallbacks(keep: (registration: Registration) => void): OptionCallbacks {
+    return { runtime: this.runtime, host: this.hookHost, keep };
+  }
+
   mountPlot(plot: PlotOptions, options: MountOptions = {}): Node {
-    return this.#mountStock("nt_plot_mount", options, arena => [plotOptions(arena, plot)]);
+    return this.#mountWithCallbacks("nt_plot_mount", "options", options, (arena, keep) =>
+      [plotOptions(arena, plot, this.#optionCallbacks(keep))]);
   }
 
   setPlot(node: Node, plot: PlotOptions): void {
-    this.withNative(scope => scope.arena.result("nt_plot_set", scope.handle(), scope.node(node), plotOptions(scope.arena, plot)));
+    this.#setWithCallbacks("nt_plot_set", "options", node, (arena, keep) =>
+      [plotOptions(arena, plot, this.#optionCallbacks(keep))]);
   }
 
   mountDigits(digits: DigitsOptions, options: MountOptions = {}): Node {
-    return this.#mountStock("nt_digits_mount", options, arena => [digitsOptions(arena, digits)]);
+    return this.#mountWithCallbacks("nt_digits_mount", "options", options, (arena, keep) =>
+      [digitsOptions(arena, digits, this.#optionCallbacks(keep))]);
   }
 
   setDigits(node: Node, digits: DigitsOptions): void {
-    this.withNative(scope => scope.arena.result("nt_digits_set", scope.handle(), scope.node(node),
-      digitsOptions(scope.arena, digits)));
+    this.#setWithCallbacks("nt_digits_set", "options", node, (arena, keep) =>
+      [digitsOptions(arena, digits, this.#optionCallbacks(keep))]);
   }
 
   mountParticleEffect(effect: ParticleEffectOptions | ParticleEffect, options: MountOptions = {}): Node {
@@ -7194,6 +8429,12 @@ class OwnedTree implements Tree {
         this.#handle = 0;
         for (const [node, resources] of this.#editorViews) this.#dropEditorView(node, resources);
         for (const id of this.#receivers.keys()) this.#dropReceiver(id);
+        for (const entry of this.#nodeCallbacks.values()) {
+          for (const registration of entry.slots.values()) registration.close();
+        }
+        this.#nodeCallbacks.clear();
+        this.#postProcess?.close();
+        this.#postProcess = undefined;
         this.#finish(0);
       });
     }
@@ -7293,162 +8534,7 @@ function hostCallbacks(getRuntime: () => Runtime) {
     paint(id: number, context: number, columns: number, rows: number): number {
       const runtime = getRuntime();
       return runtime.invoke(id, "paint", (component, borrow, owner) => {
-        let preparing = false;
-        const writable = () => {
-          borrow();
-          if (preparing) throw runtime.failure(6);
-        };
-        const paint: Paint = {
-          get clip() {
-            writable();
-            return runtime.raw.withArena(arena =>
-              nativeBounds(arena, arena.call("nt_paint_clip", pointerSlot(arena, context))));
-          },
-          eraseGlyph(at) {
-            writable();
-            runtime.raw.withArena(arena =>
-              arena.result("nt_paint_erase_glyph", pointerSlot(arena, context), cellPointSlot(arena, at)));
-          },
-          glyph(at, value, columns, style) {
-            writable();
-            runtime.withBytes(value, (address, count) => {
-              runtime.check(runtime.native.nocturne_wasm_paint_glyph(context, toI32(at.x), toI32(at.y), address, count,
-                toU32(columns), packedColor(style.foreground), packedColor(style.background)));
-            });
-          },
-          fill(bounds, fill) {
-            writable();
-            runtime.check(runtime.native.nocturne_wasm_paint_fill(context, toI32(bounds.origin.x), toI32(bounds.origin.y),
-              toU32(bounds.size.columns), toU32(bounds.size.rows), packedColor(fill)));
-          },
-          paintText(at, layout, options) {
-            writable();
-            preparing = true;
-            try {
-              runtime.raw.withArena(arena => {
-                const position = cellPointSlot(arena, at);
-                const settings = textPaintOptions(runtime, arena, options);
-                const styles = pointerSlot(arena, arena.value("NtTextStyles"));
-                borrow();
-                OwnedTextLayout.use(runtime, layout, handle =>
-                  arena.result("nt_paint_styled_text", pointerSlot(arena, context), position,
-                    pointerSlot(arena, handle), settings, styles));
-              });
-            } finally {
-              preparing = false;
-            }
-          },
-          paintStyledText(at, layout, options, styles) {
-            writable();
-            preparing = true;
-            try {
-              runtime.raw.withArena(arena => drawStyledText(runtime, arena, "nt_paint_styled_text",
-                pointerSlot(arena, context), at, layout, options, styles, borrow));
-            } finally {
-              preparing = false;
-            }
-          },
-          paintTextEffect(at, layout, options, effect) {
-            writable();
-            preparing = true;
-            try {
-              runtime.raw.withArena(arena =>
-                drawTextEffect(runtime, arena, "nt_paint_text_effect", pointerSlot(arena, context),
-                  at, layout, options, effect, borrow));
-            } finally {
-              preparing = false;
-            }
-          },
-          drawField(bounds, field, ink, now, motion = "full") {
-            writable();
-            preparing = true;
-            try {
-              runtime.raw.withArena(arena => {
-                const rect = arena.value("NtCellRect");
-                writeNativeBounds(arena, rect, bounds);
-                const descriptor = fieldPointer(runtime, arena, field);
-                const style = fieldInkPointer(arena, ink);
-                const at = timeSlot(arena, now);
-                const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
-                borrow();
-                arena.result("nt_field_draw", descriptor, style, pointerSlot(arena, context), rect, at, policy);
-              });
-            } finally {
-              preparing = false;
-            }
-          },
-          drawVisualBranch(options, now, glyph, width, motion = "full") {
-            writable();
-            preparing = true;
-            try {
-              runtime.raw.withArena(arena => {
-                const spec = visualBranchOptions(arena, options);
-                const at = timeSlot(arena, now);
-                const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
-                const ink = arena.byteView(glyph);
-                const glyphWidth = arena.value("NtWidthPolicy");
-                writeWidthPolicy(arena, glyphWidth, width);
-                borrow();
-                arena.result("nt_visual_branch_draw", spec, pointerSlot(arena, context), at, policy, ink, glyphWidth);
-              });
-            } finally {
-              preparing = false;
-            }
-          },
-          drawParticleDeposits(store, now, options = {}, motion = "full") {
-            writable();
-            const source = particleDepositSources.get(store);
-            if (source?.runtime !== runtime) throw runtime.failure(1);
-            preparing = true;
-            try {
-              source.use((arena, native) => {
-                const style = depositPaint(arena, options);
-                const at = timeSlot(arena, now);
-                const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
-                borrow();
-                arena.result("nt_particle_deposits_draw", native, pointerSlot(arena, context), at, policy, style);
-              });
-            } finally {
-              preparing = false;
-            }
-          },
-          drawParticles(emitter, now, options = {}, motion = "full") {
-            writable();
-            const source = particleEmitterSources.get(emitter);
-            if (source?.runtime !== runtime) throw runtime.failure(1);
-            preparing = true;
-            try {
-              source.use((arena, native) => {
-                const style = particlePaint(arena, options);
-                const at = timeSlot(arena, now);
-                const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
-                borrow();
-                arena.result("nt_particle_emitter_draw", native, pointerSlot(arena, context), at, policy,
-                  pointerSlot(arena, style));
-              });
-            } finally {
-              preparing = false;
-            }
-          },
-          projectPanels(layers) {
-            writable();
-            preparing = true;
-            try {
-              projectPanelLayers(runtime, owner, context, layers);
-            } finally {
-              preparing = false;
-            }
-          },
-          paintRaster(raster, origin, mode) {
-            writable();
-            preparing = true;
-            try {
-              runtime.spatialMeshes.paint(raster, context, origin, mode, borrow);
-            } finally {
-              preparing = false;
-            }
-          },
-        };
+        const paint = paintView(runtime, owner, context, borrow);
         component.paint?.(paint, { columns: columns >>> 0, rows: rows >>> 0 });
       });
     },
@@ -7567,6 +8653,180 @@ function hostCallbacks(getRuntime: () => Runtime) {
   };
 }
 
+/** The drawing surface of one live paint context, owned by the mounted node. */
+function paintView(runtime: Runtime, owner: OwnedTree | undefined, context: number, borrow: () => void,
+  host: HookHost | undefined = owner?.hookHost): Paint {
+  let preparing = false;
+  const writable = () => {
+    borrow();
+    if (preparing) throw runtime.failure(6);
+  };
+  const paint: Paint = {
+    get clip() {
+      writable();
+      return runtime.raw.withArena(arena =>
+        nativeBounds(arena, arena.call("nt_paint_clip", pointerSlot(arena, context))));
+    },
+    eraseGlyph(at) {
+      writable();
+      runtime.raw.withArena(arena =>
+        arena.result("nt_paint_erase_glyph", pointerSlot(arena, context), cellPointSlot(arena, at)));
+    },
+    glyph(at, value, columns, style) {
+      writable();
+      runtime.withBytes(value, (address, count) => {
+        runtime.check(runtime.native.nocturne_wasm_paint_glyph(context, toI32(at.x), toI32(at.y), address, count,
+          toU32(columns), packedColor(style.foreground), packedColor(style.background)));
+      });
+    },
+    fill(bounds, fill) {
+      writable();
+      runtime.check(runtime.native.nocturne_wasm_paint_fill(context, toI32(bounds.origin.x), toI32(bounds.origin.y),
+        toU32(bounds.size.columns), toU32(bounds.size.rows), packedColor(fill)));
+    },
+    paintText(at, layout, options) {
+      writable();
+      preparing = true;
+      try {
+        runtime.raw.withArena(arena => {
+          const position = cellPointSlot(arena, at);
+          const settings = textPaintOptions(runtime, arena, options);
+          const styles = pointerSlot(arena, arena.value("NtTextStyles"));
+          borrow();
+          OwnedTextLayout.use(runtime, layout, handle =>
+            arena.result("nt_paint_styled_text", pointerSlot(arena, context), position,
+              pointerSlot(arena, handle), settings, styles));
+        });
+      } finally {
+        preparing = false;
+      }
+    },
+    paintStyledText(at, layout, options, styles) {
+      writable();
+      preparing = true;
+      try {
+        runtime.raw.withArena(arena => drawStyledText(runtime, arena, "nt_paint_styled_text",
+          pointerSlot(arena, context), at, layout, options, styles, borrow));
+      } finally {
+        preparing = false;
+      }
+    },
+    paintTextEffect(at, layout, options, effect) {
+      writable();
+      preparing = true;
+      try {
+        runtime.raw.withArena(arena =>
+          drawTextEffect(runtime, arena, "nt_paint_text_effect", pointerSlot(arena, context),
+            at, layout, options, effect, borrow));
+      } finally {
+        preparing = false;
+      }
+    },
+    drawField(bounds, field, ink, now, motion = "full") {
+      writable();
+      preparing = true;
+      try {
+        runtime.raw.withArena(arena => {
+          const rect = arena.value("NtCellRect");
+          writeNativeBounds(arena, rect, bounds);
+          const descriptor = fieldPointer(runtime, arena, field);
+          const style = fieldInkPointer(arena, ink);
+          const at = timeSlot(arena, now);
+          const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
+          borrow();
+          arena.result("nt_field_draw", descriptor, style, pointerSlot(arena, context), rect, at, policy);
+        });
+      } finally {
+        preparing = false;
+      }
+    },
+    drawVisualBranch(options, now, glyph, width, motion = "full") {
+      writable();
+      preparing = true;
+      try {
+        runtime.raw.withArena(arena => {
+          const spec = visualBranchOptions(arena, options);
+          const at = timeSlot(arena, now);
+          const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
+          const ink = arena.byteView(glyph);
+          const glyphWidth = arena.value("NtWidthPolicy");
+          writeWidthPolicy(arena, glyphWidth, width);
+          borrow();
+          arena.result("nt_visual_branch_draw", spec, pointerSlot(arena, context), at, policy, ink, glyphWidth);
+        });
+      } finally {
+        preparing = false;
+      }
+    },
+    drawParticles(emitter, now, options = {}, motion = "full") {
+      writable();
+      const source = particleEmitterSources.get(emitter);
+      if (source?.runtime !== runtime) throw runtime.failure(1);
+      preparing = true;
+      try {
+        source.use((arena, native) => {
+          const style = particlePaint(arena, options);
+          const at = timeSlot(arena, now);
+          const policy = enumSlot(arena, "NtMotionPolicy", enumCode(runtime, motionCode, motion));
+          borrow();
+          arena.result("nt_particle_emitter_draw", native, pointerSlot(arena, context), at, policy,
+            pointerSlot(arena, style));
+        });
+      } finally {
+        preparing = false;
+      }
+    },
+    projectPanels(layers) {
+      writable();
+      preparing = true;
+      try {
+        if (!owner) throw runtime.failure(7);
+        projectPanelLayers(runtime, owner, context, layers);
+      } finally {
+        preparing = false;
+      }
+    },
+    shade(bounds, shade) {
+      writable();
+      preparing = true;
+      if (!host) throw runtime.failure(7);
+      const made = cellShade(host, shade);
+      try {
+        runtime.raw.withArena(arena => {
+          const rect = arena.value("NtCellRect");
+          writeNativeBounds(arena, rect, bounds);
+          borrow();
+          arena.result("nt_paint_shade", pointerSlot(arena, context), rect, pointerSlot(arena, made.function),
+            pointerSlot(arena, made.context));
+        });
+      } finally {
+        made.registration.close();
+        preparing = false;
+      }
+    },
+    get now() {
+      writable();
+      return runtime.raw.withArena(arena =>
+        arena.unsigned(arena.call("nt_paint_time", pointerSlot(arena, context)), 8));
+    },
+    get motion() {
+      writable();
+      return runtime.raw.withArena(arena => Number(arena.unsigned(arena.call("nt_paint_motion",
+        pointerSlot(arena, context)), arena.api.size("NtMotionPolicy"))) === 0 ? "full" : "reduced");
+    },
+    paintRaster(raster, origin, mode) {
+      writable();
+      preparing = true;
+      try {
+        runtime.spatialMeshes.paint(raster, context, origin, mode, borrow);
+      } finally {
+        preparing = false;
+      }
+    },
+  };
+  return paint;
+}
+
 /** Instantiate the core SDK with browser-compatible WebAssembly imports. */
 export async function loadNocturne(source: BufferSource | WebAssembly.Module): Promise<Nocturne> {
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
@@ -7600,7 +8860,7 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
   native._initialize();
   runtime = new Runtime(native);
   const abiVersion = native.nocturne_wasm_abi_version();
-  if (abiVersion !== 1) throw runtime.failure(7);
+  if (abiVersion !== 2) throw runtime.failure(7);
   const availableComponents: NocturneModule[] = ["nocturne"];
   if (native.nocturne_wasm_tree_mount_graph && native.nocturne_wasm_tree_set_graph) availableComponents.push("graph");
   if (native.nocturne_wasm_vector_cross && native.nocturne_wasm_vector_normalize) availableComponents.push("spatial");
@@ -7616,12 +8876,66 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
     },
     availableComponents: Object.freeze(availableComponents),
     get raw() { return runtime.raw; },
-    spatial: Object.freeze({ ...spatialGeometry(runtime.raw, code => runtime.failure(code)), ...runtime.spatialMeshes.methods }),
+    spatial: Object.freeze({ ...spatialGeometry(runtime.raw, code => runtime.failure(code)), ...runtime.spatialMeshes.methods,
+      ...cameraPoses(runtime.raw, code => runtime.failure(code)), ...spatialGraphs(runtime.raw, code => runtime.failure(code)),
+      ...layerRasterBindings(runtime.raw, code => runtime.failure(code), handle => new OwnedOffscreenFrame(runtime, handle)) }),
+    math: deterministicMath(runtime.raw, code => runtime.failure(code)),
     ...flowSimulation(runtime.raw, code => runtime.failure(code)),
     ...surfaceTransportSimulation(runtime.raw, code => runtime.failure(code)),
     ...bodySimulation(runtime.raw, code => runtime.failure(code)),
+    ...cellLayerBindings(runtime.raw, code => runtime.failure(code)),
+    ...assetBindings(runtime.raw, code => runtime.failure(code)),
+    ...depositBindings(runtime.raw, code => runtime.failure(code),
+      (native, failures) => new CallError(native instanceof NativeError ? native : null, failures)),
     createText(value) {
       return createText(runtime, value);
+    },
+    editorStockKeys() {
+      return runtime.raw.withArena(arena => {
+        const map = arena.pointer(arena.call("nt_editor_stock_keys"));
+        const type = "NtEditorKeyMap", bindingType = "NtEditorBinding", size = arena.api.size(bindingType);
+        const view = arena.read(map, arena.api.size(type));
+        const copy = arena.value(type);
+        arena.write(copy, view);
+        const base = nativeField(arena, copy, type, "bindings"), count = nativeField(arena, copy, type, "count");
+        const moves = Object.keys(editorMove) as EditorMove[];
+        return { bindings: Array.from({ length: count }, (_, index): EditorBinding => {
+          const entry = arena.value(bindingType);
+          arena.write(entry, arena.read(base + index * size, size));
+          const chord = entry + arena.api.field(bindingType, "chord").offset;
+          return { chord: { code: nativeField(arena, chord, "NtKeyChord", "key"), modifiers: nativeField(arena, chord, "NtKeyChord", "modifiers") },
+            action: nativeField(arena, entry, bindingType, "action") as EditorBinding["action"],
+            move: moves[nativeField(arena, entry, bindingType, "move")], slot: nativeField(arena, entry, bindingType, "slot"),
+            extend: nativeField(arena, entry, bindingType, "extend") !== 0, repeat: nativeField(arena, entry, bindingType, "repeat") !== 0 };
+        }) };
+      });
+    },
+    createModalEditor(editor, options) {
+      return createModalEditor(runtime, editor, options);
+    },
+    createScene(options) {
+      return createScene({ raw: runtime.raw, failure: code => runtime.failure(code),
+        sceneError: (code, explanation) => new SceneError(code, (runtime.failure(code) as NativeError).nativeName, explanation),
+        callError: (native, failures) => new CallError(native instanceof NativeError ? native : null, failures),
+        isolate: call => runtime.withoutComponentContext(call),
+        paint: (context, borrow, host) => paintView(runtime, undefined, context, borrow, host),
+        sceneTrampoline: kind => runtime.native.nocturne_wasm_scene_op_trampoline(kind) >>> 0,
+        sceneOpSize: runtime.native.nocturne_wasm_scene_op_size() >>> 0 }, options);
+    },
+    glyph(value) {
+      return runtime.raw.withArena(arena => checkedGlyph(arena, value));
+    },
+    glyphRamp(kind) {
+      return runtime.raw.withArena(arena => glyphRamp(arena, kind));
+    },
+    glyphPattern(value, stepUs = 0n) {
+      return runtime.raw.withArena(arena => glyphPattern(arena, value, stepUs));
+    },
+    borderGlyphs(style) {
+      return runtime.raw.withArena(arena => borderGlyphs(arena, style));
+    },
+    defaultControlMarks() {
+      return runtime.raw.withArena(arena => defaultControlMarks(arena));
     },
     lineBreaks(value) {
       return runtime.raw.withArena(arena => {
@@ -7688,6 +9002,20 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
         const out = arena.value("NtRgba");
         arena.result("nt_color_to_rgba", paintColorSlot(arena, color),
           enumSlot(arena, "NtGamutPolicy", gamut), pointerSlot(arena, out));
+        return readRGBA(arena, out);
+      });
+    },
+    colorToRGBAWith(color, conversion) {
+      return runtime.raw.withArena(arena => {
+        const type = "NtRgbaConversion", settings = arena.value(type), out = arena.value("NtRgba");
+        setNativeField(arena, settings, type, "gamut", toU32(conversion.gamut ?? GamutPolicy.clip));
+        setNativeField(arena, settings, type, "rounding", choiceCode(arena, ["encoded", "linear"], conversion.quantize));
+        const steps = toU32(conversion.chromaSteps ?? 0);
+        if (steps > 255) throw new RangeError("Expected an unsigned 8-bit integer");
+        setNativeField(arena, settings, type, "chroma_steps", steps);
+        if (conversion.math) setNativeField(arena, settings, type, "math",
+          arena.pointer(mathPointer(arena, conversion.math, code => runtime.failure(code))));
+        arena.result("nt_color_to_rgba_with", paintColorSlot(arena, color), settings, pointerSlot(arena, out));
         return readRGBA(arena, out);
       });
     },
@@ -7940,8 +9268,8 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
     parseSamplingMode(name) {
       return samplingModes[parseNativeName(runtime, name, "NtSamplingMode", "nt_sampling_mode_parse")];
     },
-    reduceCellSamples(pixels, background, mode) {
-      return reduceCellSamples(runtime, pixels, background, mode);
+    reduceCellSamples(pixels, background, mode, cellRule) {
+      return reduceCellSamples(runtime, pixels, background, mode, cellRule);
     },
     createOffscreenFrame(size) {
       return runtime.raw.withArena(arena => {
@@ -7999,14 +9327,6 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
     visualBranchDeadline(options, now, motion = "full", frameIntervalUs = 0n) {
       return runtime.raw.withArena(arena => particleDeadline(arena, runtime, visualBranchOptions(arena, options),
         "nt_visual_branch_deadline", now, motion, frameIntervalUs));
-    },
-    createParticleDeposits(options = {}) {
-      return runtime.raw.withArena(arena => {
-        const out = arena.value("pointer");
-        arena.result("nt_particle_deposits_create", pointerSlot(arena, 0),
-          depositsOptions(arena, options), pointerSlot(arena, out));
-        return ownedParticleDeposits(runtime, arena.pointer(out));
-      });
     },
     particleEffectRecipe(recipe) {
       return runtime.raw.withArena(arena => readParticleEffect(runtime, arena,

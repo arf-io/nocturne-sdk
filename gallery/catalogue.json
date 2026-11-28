@@ -1,0 +1,4825 @@
+{
+ "format": "nocturne-gallery-catalogue",
+ "version": 1,
+ "families": [
+  "Widgets",
+  "Text",
+  "Prompt",
+  "Assets",
+  "Spatial",
+  "Graph",
+  "Stage",
+  "Window",
+  "Camera",
+  "Weather",
+  "Simulation",
+  "Old atlas",
+  "Old effects",
+  "Old projects"
+ ],
+ "entries": [
+  {
+   "id": "widget-text-default",
+   "title": "Text",
+   "family": "Widgets",
+   "description": "A label with the old atlas text treatment. The atlas default state.",
+   "document": "examples/scene-json/widgets/text-default.json",
+   "tags": [
+    "widget",
+    "text",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-text-active",
+   "title": "Text, active",
+   "family": "Widgets",
+   "description": "A label with the old atlas text treatment. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/text-active.json",
+   "tags": [
+    "widget",
+    "text",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-box-default",
+   "title": "Box",
+   "family": "Widgets",
+   "description": "A bordered box: border style, padding and fill from options. The atlas default state.",
+   "document": "examples/scene-json/widgets/box-default.json",
+   "tags": [
+    "widget",
+    "box",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-box-active",
+   "title": "Box, active",
+   "family": "Widgets",
+   "description": "A bordered box: border style, padding and fill from options. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/box-active.json",
+   "tags": [
+    "widget",
+    "box",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-rule-default",
+   "title": "Rule",
+   "family": "Widgets",
+   "description": "A horizontal rule inked by the rule-hue paint hook: an OKLCH hue travelling along the rule with time. The atlas default state.",
+   "document": "examples/scene-json/widgets/rule-default.json",
+   "tags": [
+    "widget",
+    "rule",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-rule-active",
+   "title": "Rule, active",
+   "family": "Widgets",
+   "description": "A horizontal rule inked by the rule-hue paint hook: an OKLCH hue travelling along the rule with time. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/rule-active.json",
+   "tags": [
+    "widget",
+    "rule",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-button-default",
+   "title": "Button",
+   "family": "Widgets",
+   "description": "A pressable label with normal, focused and engaged styles. The atlas default state.",
+   "document": "examples/scene-json/widgets/button-default.json",
+   "tags": [
+    "widget",
+    "button",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-button-active",
+   "title": "Button, active",
+   "family": "Widgets",
+   "description": "A pressable label with normal, focused and engaged styles. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/button-active.json",
+   "tags": [
+    "widget",
+    "button",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-item-default",
+   "title": "Item",
+   "family": "Widgets",
+   "description": "A selectable list item with its marks. The atlas default state.",
+   "document": "examples/scene-json/widgets/item-default.json",
+   "tags": [
+    "widget",
+    "item",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-item-active",
+   "title": "Item, active",
+   "family": "Widgets",
+   "description": "A selectable list item with its marks. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/item-active.json",
+   "tags": [
+    "widget",
+    "item",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-cursor-default",
+   "title": "Cursor",
+   "family": "Widgets",
+   "description": "A pulsing caret cell. The atlas default state.",
+   "document": "examples/scene-json/widgets/cursor-default.json",
+   "tags": [
+    "widget",
+    "cursor",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-cursor-active",
+   "title": "Cursor, active",
+   "family": "Widgets",
+   "description": "A pulsing caret cell. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/cursor-active.json",
+   "tags": [
+    "widget",
+    "cursor",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-progress-default",
+   "title": "Progress",
+   "family": "Widgets",
+   "description": "A progress bar driven by a scene value. The atlas default state.",
+   "document": "examples/scene-json/widgets/progress-default.json",
+   "tags": [
+    "widget",
+    "progress",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-progress-active",
+   "title": "Progress, active",
+   "family": "Widgets",
+   "description": "A progress bar driven by a scene value. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/progress-active.json",
+   "tags": [
+    "widget",
+    "progress",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-bars-default",
+   "title": "Bars",
+   "family": "Widgets",
+   "description": "A bar chart plot from a data series. The atlas default state.",
+   "document": "examples/scene-json/widgets/bars-default.json",
+   "tags": [
+    "widget",
+    "bars",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-bars-active",
+   "title": "Bars, active",
+   "family": "Widgets",
+   "description": "A bar chart plot from a data series. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/bars-active.json",
+   "tags": [
+    "widget",
+    "bars",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-pie-default",
+   "title": "Pie",
+   "family": "Widgets",
+   "description": "A pie chart plot with per-slice colours. The atlas default state.",
+   "document": "examples/scene-json/widgets/pie-default.json",
+   "tags": [
+    "widget",
+    "pie",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-pie-active",
+   "title": "Pie, active",
+   "family": "Widgets",
+   "description": "A pie chart plot with per-slice colours. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/pie-active.json",
+   "tags": [
+    "widget",
+    "pie",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-donut-default",
+   "title": "Donut",
+   "family": "Widgets",
+   "description": "A donut chart plot. The atlas default state.",
+   "document": "examples/scene-json/widgets/donut-default.json",
+   "tags": [
+    "widget",
+    "donut",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-donut-active",
+   "title": "Donut, active",
+   "family": "Widgets",
+   "description": "A donut chart plot. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/donut-active.json",
+   "tags": [
+    "widget",
+    "donut",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-scatter-default",
+   "title": "Scatter",
+   "family": "Widgets",
+   "description": "A scatter plot sampled into braille. The atlas default state.",
+   "document": "examples/scene-json/widgets/scatter-default.json",
+   "tags": [
+    "widget",
+    "scatter",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-scatter-active",
+   "title": "Scatter, active",
+   "family": "Widgets",
+   "description": "A scatter plot sampled into braille. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/scatter-active.json",
+   "tags": [
+    "widget",
+    "scatter",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-line-default",
+   "title": "Line",
+   "family": "Widgets",
+   "description": "A line plot sampled into braille. The atlas default state.",
+   "document": "examples/scene-json/widgets/line-default.json",
+   "tags": [
+    "widget",
+    "line",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-line-active",
+   "title": "Line, active",
+   "family": "Widgets",
+   "description": "A line plot sampled into braille. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/line-active.json",
+   "tags": [
+    "widget",
+    "line",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-digits-default",
+   "title": "Digits",
+   "family": "Widgets",
+   "description": "Seven-segment digits inked per segment and slot by the segment-hue callback. The atlas default state.",
+   "document": "examples/scene-json/widgets/digits-default.json",
+   "tags": [
+    "widget",
+    "digits",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-digits-active",
+   "title": "Digits, active",
+   "family": "Widgets",
+   "description": "Seven-segment digits inked per segment and slot by the segment-hue callback. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/digits-active.json",
+   "tags": [
+    "widget",
+    "digits",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-edge-default",
+   "title": "Edge",
+   "family": "Widgets",
+   "description": "The atlas edge: a connecting line drawn by the plot component. The atlas default state.",
+   "document": "examples/scene-json/widgets/edge-default.json",
+   "tags": [
+    "widget",
+    "edge",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-edge-active",
+   "title": "Edge, active",
+   "family": "Widgets",
+   "description": "The atlas edge: a connecting line drawn by the plot component. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/edge-active.json",
+   "tags": [
+    "widget",
+    "edge",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-checkbox-default",
+   "title": "Checkbox",
+   "family": "Widgets",
+   "description": "A checkbox with its on and off marks. The atlas default state.",
+   "document": "examples/scene-json/widgets/checkbox-default.json",
+   "tags": [
+    "widget",
+    "checkbox",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-checkbox-active",
+   "title": "Checkbox, active",
+   "family": "Widgets",
+   "description": "A checkbox with its on and off marks. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/checkbox-active.json",
+   "tags": [
+    "widget",
+    "checkbox",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-radio-default",
+   "title": "Radio",
+   "family": "Widgets",
+   "description": "A radio choice with its marks. The atlas default state.",
+   "document": "examples/scene-json/widgets/radio-default.json",
+   "tags": [
+    "widget",
+    "radio",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-radio-active",
+   "title": "Radio, active",
+   "family": "Widgets",
+   "description": "A radio choice with its marks. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/radio-active.json",
+   "tags": [
+    "widget",
+    "radio",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-select-default",
+   "title": "Select",
+   "family": "Widgets",
+   "description": "A choice control showing the selected option. The atlas default state.",
+   "document": "examples/scene-json/widgets/select-default.json",
+   "tags": [
+    "widget",
+    "select",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-select-active",
+   "title": "Select, active",
+   "family": "Widgets",
+   "description": "A choice control showing the selected option. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/select-active.json",
+   "tags": [
+    "widget",
+    "select",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-scrollbar-default",
+   "title": "Scrollbar",
+   "family": "Widgets",
+   "description": "A vertical scrollbar with thumb and track glyphs. The atlas default state.",
+   "document": "examples/scene-json/widgets/scrollbar-default.json",
+   "tags": [
+    "widget",
+    "scrollbar",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-scrollbar-active",
+   "title": "Scrollbar, active",
+   "family": "Widgets",
+   "description": "A vertical scrollbar with thumb and track glyphs. The atlas active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/scrollbar-active.json",
+   "tags": [
+    "widget",
+    "scrollbar",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "scene-text-glyph-rain",
+   "title": "Text transition: glyph rain",
+   "family": "Text",
+   "description": "The text-transitions example's glyph-rain transition, driven by the text-transition callback.",
+   "document": "examples/scene-json/scenes/text-glyph-rain.json",
+   "tags": [
+    "scene",
+    "text"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2100000,
+    "defaultUs": 600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     600,
+     1100
+    ]
+   }
+  },
+  {
+   "id": "scene-model-view-knot",
+   "title": "Model view: torus knot",
+   "family": "Spatial",
+   "description": "An OBJ torus knot with per-vertex colour, lit and sampled into braille, turning 0.6 rad/s.",
+   "document": "examples/scene-json/scenes/model-view-knot.json",
+   "tags": [
+    "scene",
+    "spatial"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2800000,
+    "defaultUs": 900000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     900,
+     1800
+    ]
+   }
+  },
+  {
+   "id": "scene-prompt-typing",
+   "title": "Prompt with typing effects",
+   "family": "Prompt",
+   "description": "The compact marquee prompt typing on the scene clock: text and paste input with ember effects.",
+   "document": "examples/scene-json/scenes/prompt-typing.json",
+   "tags": [
+    "scene",
+    "prompt"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "lead",
+    "samplesMs": [
+     300,
+     900,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-status-modes",
+   "title": "Status areas",
+   "family": "Prompt",
+   "description": "Seven status areas, one message each in every mode: static, marquee, vertical, fade and pop.",
+   "document": "examples/scene-json/scenes/status-modes.json",
+   "tags": [
+    "scene",
+    "prompt"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "lead",
+    "samplesMs": [
+     300,
+     900,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-tdf-text",
+   "title": "TheDraw lettering",
+   "family": "Assets",
+   "description": "A TheDraw font rendering NOCTURNE as cell art.",
+   "document": "examples/scene-json/scenes/tdf-text.json",
+   "tags": [
+    "scene",
+    "assets"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     500,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "scene-material-label",
+   "title": "Material on a label",
+   "family": "Assets",
+   "description": "An OKLCH hue material painted over a label as time passes.",
+   "document": "examples/scene-json/scenes/material-label.json",
+   "tags": [
+    "scene",
+    "assets"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3050000,
+    "defaultUs": 1250000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     350,
+     1250,
+     2050
+    ]
+   }
+  },
+  {
+   "id": "scene-graph-3d",
+   "title": "3D graph",
+   "family": "Graph",
+   "description": "A graph laid out and projected in 3D with the original table trigonometry and card painters.",
+   "document": "examples/scene-json/scenes/graph-3d.json",
+   "tags": [
+    "scene",
+    "graph"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2200000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     400,
+     1200
+    ]
+   }
+  },
+  {
+   "id": "scene-graph-3d-source",
+   "title": "3D graph, source layout",
+   "family": "Graph",
+   "description": "The same graph with the source layout profile.",
+   "document": "examples/scene-json/scenes/graph-3d-source.json",
+   "tags": [
+    "scene",
+    "graph"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2200000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     400,
+     1200
+    ]
+   }
+  },
+  {
+   "id": "scene-stage-sheet",
+   "title": "Stage sheet",
+   "family": "Stage",
+   "description": "The stage-sheet example's components arranged on one sheet.",
+   "document": "examples/scene-json/scenes/stage-sheet.json",
+   "tags": [
+    "scene",
+    "stage"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     700,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-window-lamp-genie",
+   "title": "Window transition with glass",
+   "family": "Window",
+   "description": "A panel mesh entering with the lamp-genie transition over a glass panel.",
+   "document": "examples/scene-json/scenes/window-lamp-genie.json",
+   "tags": [
+    "scene",
+    "window"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1900000,
+    "defaultUs": 500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "window",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     250,
+     500,
+     900
+    ]
+   }
+  },
+  {
+   "id": "scene-sky-stars",
+   "title": "Backdrop with stars",
+   "family": "Camera",
+   "description": "A starfield backdrop layer from the camera-sky example.",
+   "document": "examples/scene-json/scenes/sky-stars.json",
+   "tags": [
+    "scene",
+    "camera"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3500000,
+    "defaultUs": 1000000,
+    "loop": true
+   },
+   "check": {
+    "runner": "sky",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000,
+     2500
+    ]
+   }
+  },
+  {
+   "id": "scene-sky-flight",
+   "title": "Camera flight",
+   "family": "Camera",
+   "description": "A banked camera flight through the starfield.",
+   "document": "examples/scene-json/scenes/sky-flight.json",
+   "tags": [
+    "scene",
+    "camera"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 13000000,
+    "defaultUs": 6000000,
+    "loop": true
+   },
+   "check": {
+    "runner": "sky",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     2000,
+     6000,
+     12000
+    ]
+   }
+  },
+  {
+   "id": "scene-weather-rain-threads",
+   "title": "Weather: rain threads",
+   "family": "Weather",
+   "description": "An analytic weather identity: rain threads drawn into a layer view.",
+   "document": "examples/scene-json/scenes/weather-rain-threads.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-weather-snowglobe",
+   "title": "Weather: snowglobe",
+   "family": "Weather",
+   "description": "A stepped weather identity: snow in a globe, simulated in steps.",
+   "document": "examples/scene-json/scenes/weather-snowglobe.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-field-silk-tide",
+   "title": "Surface field: silk tide",
+   "family": "Weather",
+   "description": "A surface field identity drawn by the weather catalogue painters.",
+   "document": "examples/scene-json/scenes/surface-field-silk-tide.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-float",
+   "title": "Float simulation",
+   "family": "Simulation",
+   "description": "Floating bodies on a simulated surface with weather, at 120 steps a second.",
+   "document": "examples/scene-json/scenes/surface-float.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-surface",
+   "title": "Surface simulation",
+   "family": "Simulation",
+   "description": "A simulated surface with its status area, drawn by the stock simulation view from data alone.",
+   "document": "examples/scene-json/scenes/surface-surface.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-flow",
+   "title": "Flow simulation",
+   "family": "Simulation",
+   "description": "Surface flow transporting a tracer field, from data alone.",
+   "document": "examples/scene-json/scenes/surface-flow.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-waterfall",
+   "title": "Waterfall simulation",
+   "family": "Simulation",
+   "description": "A waterfall falling into a simulated pool, from data alone.",
+   "document": "examples/scene-json/scenes/surface-waterfall.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-channel",
+   "title": "Channel simulation",
+   "family": "Simulation",
+   "description": "Flow through a channel with a prompt over it, from data alone.",
+   "document": "examples/scene-json/scenes/surface-channel.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-thickness",
+   "title": "Thickness simulation",
+   "family": "Simulation",
+   "description": "A film whose thickness drives its colour, from data alone.",
+   "document": "examples/scene-json/scenes/surface-thickness.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-foam",
+   "title": "Foam simulation",
+   "family": "Simulation",
+   "description": "Foam deposited and carried on a simulated surface, from data alone.",
+   "document": "examples/scene-json/scenes/surface-foam.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-area",
+   "title": "area (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe status (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-area.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-background",
+   "title": "background (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe silk (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-background.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-camera",
+   "title": "camera (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe flight (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-camera.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-cell-art",
+   "title": "cell-art (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (written from the ops (the atlas recipe is not in the public old tree)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-cell-art.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-copper-causeway",
+   "title": "copper-causeway (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe original-copper-causeway (resize first, unpaused, continuous)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-copper-causeway.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-electrical",
+   "title": "electrical (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (written from the ops (the atlas recipe is not in the public old tree)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-electrical.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-emitter",
+   "title": "emitter (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe autumn (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-emitter.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-field",
+   "title": "field (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe silk (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-field.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-flight",
+   "title": "flight (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe flight-banked (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-flight.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-float",
+   "title": "float (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe scenic-shared-ocean-isolated (resize last, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-float.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-floor",
+   "title": "floor (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe leaf-anatomy (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-floor.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-flow",
+   "title": "flow (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (written from the ops (the atlas recipe is not in the public old tree)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-flow.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-graph",
+   "title": "graph (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe work-graph (resize last, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-graph.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-indicator",
+   "title": "indicator (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe status (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-indicator.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-material",
+   "title": "material (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe mixed-materials (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-material.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-modal",
+   "title": "modal (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe source-modal-center (resize first, unpaused with actions)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-modal.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-model",
+   "title": "model (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe original-orbital-loom (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-model.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-path",
+   "title": "path (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe scenic-shared-ocean-isolated (resize last, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-path.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-pearl-cascade",
+   "title": "pearl-cascade (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe original-pearl-cascade (resize first, unpaused, continuous)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-pearl-cascade.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-prompt",
+   "title": "prompt (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (written from the ops (the atlas recipe is not in the public old tree)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-prompt.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-reader",
+   "title": "reader (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (written from the ops (the atlas recipe is not in the public old tree)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-reader.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-silt",
+   "title": "silt (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe original-silt (resize first, unpaused, continuous)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-silt.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-stage",
+   "title": "stage (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe pearl-fleet-original (resize first, unpaused with actions)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-stage.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-status",
+   "title": "status (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe notifications (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-status.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-surface",
+   "title": "surface (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe surface-lab (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-surface.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-text",
+   "title": "text (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe text (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-text.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-tidal-glass",
+   "title": "tidal-glass (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe original-tidal-glass (resize first, unpaused, continuous)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-tidal-glass.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-atlas-widget-bars",
+   "title": "widget-bars (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-bars.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-box",
+   "title": "widget-box (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-box.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-button",
+   "title": "widget-button (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-button.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-checkbox",
+   "title": "widget-checkbox (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-checkbox.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-cursor",
+   "title": "widget-cursor (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-cursor.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-digits",
+   "title": "widget-digits (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-digits.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-donut",
+   "title": "widget-donut (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-donut.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-edge",
+   "title": "widget-edge (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-edge.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-item",
+   "title": "widget-item (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-item.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-line",
+   "title": "widget-line (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-line.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-pie",
+   "title": "widget-pie (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-pie.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-progress",
+   "title": "widget-progress (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-progress.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-radio",
+   "title": "widget-radio (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-radio.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-rule",
+   "title": "widget-rule (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-rule.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-scatter",
+   "title": "widget-scatter (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-scatter.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-scrollbar",
+   "title": "widget-scrollbar (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-scrollbar.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-select",
+   "title": "widget-select (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-select.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-widget-text",
+   "title": "widget-text (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (components.json), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-text.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "old-atlas-window",
+   "title": "window (old commands)",
+   "family": "Old atlas",
+   "description": "The old engine's own command sequence (recipe windows (resize first, unpaused)), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-window.json",
+   "tags": [
+    "old",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-effects-surface-field-interference-tide",
+   "title": "surface-field/interference-tide (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-surface-field-interference-tide-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-interference-tide.json",
+   "tags": [
+    "old",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-surface-field-opal-fronts",
+   "title": "surface-field/opal-fronts (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-surface-field-opal-fronts-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-opal-fronts.json",
+   "tags": [
+    "old",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-surface-field-satin-rings",
+   "title": "surface-field/satin-rings (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-surface-field-satin-rings-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-satin-rings.json",
+   "tags": [
+    "old",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-surface-field-silk-tide",
+   "title": "surface-field/silk-tide (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-surface-field-silk-tide-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-silk-tide.json",
+   "tags": [
+    "old",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-text-ash-type",
+   "title": "text/ash-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ash-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ash-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-cipher-resolve",
+   "title": "text/cipher-resolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-cipher-resolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-cipher-resolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-comet-stitch",
+   "title": "text/comet-stitch (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-comet-stitch-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-comet-stitch.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-constellation-type",
+   "title": "text/constellation-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-constellation-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-constellation-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-curtain-type",
+   "title": "text/curtain-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-curtain-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-curtain-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-departure-board",
+   "title": "text/departure-board (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-departure-board-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-departure-board.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-direct-ink",
+   "title": "text/direct-ink (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-direct-ink-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-direct-ink.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-elastic-type",
+   "title": "text/elastic-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-elastic-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-elastic-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-falling-ink",
+   "title": "text/falling-ink (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-falling-ink-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-falling-ink.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-folded-type",
+   "title": "text/folded-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-folded-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-folded-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-glyph-fall",
+   "title": "text/glyph-fall (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-glyph-fall-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-glyph-fall.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-glyph-rain",
+   "title": "text/glyph-rain (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-glyph-rain-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-glyph-rain.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-gravity-loom",
+   "title": "text/gravity-loom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-gravity-loom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-gravity-loom.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-ink-dissolve",
+   "title": "text/ink-dissolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ink-dissolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ink-dissolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-ink-tide",
+   "title": "text/ink-tide (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ink-tide-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ink-tide.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-instant-ink",
+   "title": "text/instant-ink (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-instant-ink-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-instant-ink.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-iris-type",
+   "title": "text/iris-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-iris-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-iris-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-keystep",
+   "title": "text/keystep (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-keystep-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-keystep.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-orbital-type",
+   "title": "text/orbital-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-orbital-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-orbital-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-prism-stitch",
+   "title": "text/prism-stitch (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-prism-stitch-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-prism-stitch.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-prism-weave",
+   "title": "text/prism-weave (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-prism-weave-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-prism-weave.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-ribbon-left",
+   "title": "text/ribbon-left (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ribbon-left-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ribbon-left.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-ribbon-right",
+   "title": "text/ribbon-right (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ribbon-right-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ribbon-right.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-rising-ink",
+   "title": "text/rising-ink (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-rising-ink-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-rising-ink.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-satellite-type",
+   "title": "text/satellite-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-satellite-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-satellite-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-scanline-type",
+   "title": "text/scanline-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-scanline-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-scanline-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-skyfall-type",
+   "title": "text/skyfall-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-skyfall-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-skyfall-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-star-map-type",
+   "title": "text/star-map-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-star-map-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-star-map-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-static-resolve",
+   "title": "text/static-resolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-static-resolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-static-resolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-station-board",
+   "title": "text/station-board (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-station-board-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-station-board.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-ticker-type",
+   "title": "text/ticker-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-ticker-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ticker-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-travelling-line",
+   "title": "text/travelling-line (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-travelling-line-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-travelling-line.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-velvet-dissolve",
+   "title": "text/velvet-dissolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-velvet-dissolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-velvet-dissolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-weft-left",
+   "title": "text/weft-left (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-weft-left-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-weft-left.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-weft-right",
+   "title": "text/weft-right (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-weft-right-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-weft-right.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-text-zipper-type",
+   "title": "text/zipper-type (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-text-zipper-type-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-zipper-type.json",
+   "tags": [
+    "old",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-weather-autumn-drift",
+   "title": "weather/autumn-drift (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-autumn-drift-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-autumn-drift.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-branchlight",
+   "title": "weather/branchlight (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-branchlight-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-branchlight.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-chrysanthemum",
+   "title": "weather/chrysanthemum (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-chrysanthemum-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-chrysanthemum.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-copper-cinders",
+   "title": "weather/copper-cinders (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-copper-cinders-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-copper-cinders.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-corona-flare",
+   "title": "weather/corona-flare (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-corona-flare-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-corona-flare.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-crystalline-drift",
+   "title": "weather/crystalline-drift (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-crystalline-drift-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-crystalline-drift.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-ejecta-shell",
+   "title": "weather/ejecta-shell (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-ejecta-shell-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-ejecta-shell.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-forked-voltage",
+   "title": "weather/forked-voltage (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-forked-voltage-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-forked-voltage.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-fractured-sun",
+   "title": "weather/fractured-sun (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-fractured-sun-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-fractured-sun.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-hearth-spray",
+   "title": "weather/hearth-spray (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-hearth-spray-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-hearth-spray.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-lantern-motes",
+   "title": "weather/lantern-motes (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-lantern-motes-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-lantern-motes.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-leaf-ribbon",
+   "title": "weather/leaf-ribbon (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-leaf-ribbon-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-leaf-ribbon.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-livewire",
+   "title": "weather/livewire (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-livewire-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-livewire.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-pearl-bloom",
+   "title": "weather/pearl-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-pearl-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pearl-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-pearl-flurry",
+   "title": "weather/pearl-flurry (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-pearl-flurry-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pearl-flurry.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-pinfire",
+   "title": "weather/pinfire (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-pinfire-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pinfire.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-pressure-shell",
+   "title": "weather/pressure-shell (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-pressure-shell-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pressure-shell.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-rain-threads",
+   "title": "weather/rain-threads (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-rain-threads-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-rain-threads.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-silver-squall",
+   "title": "weather/silver-squall (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-silver-squall-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-silver-squall.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-slantfall",
+   "title": "weather/slantfall (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-slantfall-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-slantfall.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-snow-dust",
+   "title": "weather/snow-dust (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-snow-dust-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snow-dust.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-snowfall-volume",
+   "title": "weather/snowfall-volume (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-snowfall-volume-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snowfall-volume.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-snowglobe",
+   "title": "weather/snowglobe (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-snowglobe-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snowglobe.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-solar-cinders",
+   "title": "weather/solar-cinders (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-solar-cinders-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-solar-cinders.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-starburst",
+   "title": "weather/starburst (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-starburst-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-starburst.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-storm-volume",
+   "title": "weather/storm-volume (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-storm-volume-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-storm-volume.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-thermal-cinders",
+   "title": "weather/thermal-cinders (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-thermal-cinders-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-thermal-cinders.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-weather-wire-rain",
+   "title": "weather/wire-rain (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-weather-wire-rain-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-wire-rain.json",
+   "tags": [
+    "old",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "old-effects-window-transition-accordion-fold",
+   "title": "window-transition/accordion-fold (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-accordion-fold-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-accordion-fold.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-center-aperture",
+   "title": "window-transition/center-aperture (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-center-aperture-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-center-aperture.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-center-bloom",
+   "title": "window-transition/center-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-center-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-center-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-circle-bloom",
+   "title": "window-transition/circle-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-circle-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-circle-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-circular-iris",
+   "title": "window-transition/circular-iris (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-circular-iris-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-circular-iris.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-concertina",
+   "title": "window-transition/concertina (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-concertina-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-concertina.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-elastic-pop",
+   "title": "window-transition/elastic-pop (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-elastic-pop-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-elastic-pop.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-fragment-scatter",
+   "title": "window-transition/fragment-scatter (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-fragment-scatter-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-fragment-scatter.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-glass-dissolve",
+   "title": "window-transition/glass-dissolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-glass-dissolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-glass-dissolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-gravity-well",
+   "title": "window-transition/gravity-well (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-gravity-well-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-gravity-well.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-lamp-genie",
+   "title": "window-transition/lamp-genie (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-lamp-genie-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-lamp-genie.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-northeast-aperture",
+   "title": "window-transition/northeast-aperture (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-northeast-aperture-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northeast-aperture.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-northeast-bloom",
+   "title": "window-transition/northeast-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-northeast-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northeast-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-northwest-aperture",
+   "title": "window-transition/northwest-aperture (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-northwest-aperture-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northwest-aperture.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-northwest-bloom",
+   "title": "window-transition/northwest-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-northwest-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northwest-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-orbital-bloom",
+   "title": "window-transition/orbital-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-orbital-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-orbital-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-origami",
+   "title": "window-transition/origami (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-origami-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-origami.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-petal-bloom",
+   "title": "window-transition/petal-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-petal-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-petal-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-pocket-bottom",
+   "title": "window-transition/pocket-bottom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-pocket-bottom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-bottom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-pocket-left",
+   "title": "window-transition/pocket-left (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-pocket-left-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-left.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-pocket-right",
+   "title": "window-transition/pocket-right (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-pocket-right-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-right.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-pocket-top",
+   "title": "window-transition/pocket-top (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-pocket-top-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-top.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-portal-fold",
+   "title": "window-transition/portal-fold (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-portal-fold-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-portal-fold.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-rail-bottom",
+   "title": "window-transition/rail-bottom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-rail-bottom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-bottom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-rail-left",
+   "title": "window-transition/rail-left (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-rail-left-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-left.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-rail-right",
+   "title": "window-transition/rail-right (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-rail-right-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-right.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-rail-top",
+   "title": "window-transition/rail-top (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-rail-top-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-top.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-reel-down",
+   "title": "window-transition/reel-down (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-reel-down-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-reel-down.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-reel-up",
+   "title": "window-transition/reel-up (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-reel-up-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-reel-up.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-ribbon-genie",
+   "title": "window-transition/ribbon-genie (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-ribbon-genie-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-genie.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-ribbon-unfurl",
+   "title": "window-transition/ribbon-unfurl (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-ribbon-unfurl-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-unfurl.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-ribbon-unspool",
+   "title": "window-transition/ribbon-unspool (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-ribbon-unspool-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-unspool.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-scroll-down",
+   "title": "window-transition/scroll-down (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-scroll-down-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-scroll-down.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-scroll-up",
+   "title": "window-transition/scroll-up (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-scroll-up-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-scroll-up.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-shard-burst",
+   "title": "window-transition/shard-burst (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-shard-burst-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-shard-burst.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-silk-dissolve",
+   "title": "window-transition/silk-dissolve (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-silk-dissolve-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-silk-dissolve.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-southeast-aperture",
+   "title": "window-transition/southeast-aperture (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-southeast-aperture-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southeast-aperture.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-southeast-bloom",
+   "title": "window-transition/southeast-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-southeast-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southeast-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-southwest-aperture",
+   "title": "window-transition/southwest-aperture (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-southwest-aperture-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southwest-aperture.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-southwest-bloom",
+   "title": "window-transition/southwest-bloom (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-southwest-bloom-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southwest-bloom.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-spring-pop",
+   "title": "window-transition/spring-pop (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-spring-pop-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-spring-pop.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-venetian",
+   "title": "window-transition/venetian (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-venetian-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-venetian.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-effects-window-transition-vortex-fold",
+   "title": "window-transition/vortex-fold (old commands)",
+   "family": "Old effects",
+   "description": "The old engine's own command sequence (gallery case study-window-transition-vortex-fold-isolated), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-vortex-fold.json",
+   "tags": [
+    "old",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "old-projects-flight-deck",
+   "title": "flight-deck (old commands)",
+   "family": "Old projects",
+   "description": "The old engine's own command sequence (composition_presets.mjs + projectPlan), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-flight-deck.json",
+   "tags": [
+    "old",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2000000,
+    "defaultUs": 2000000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-projects-signal-desk",
+   "title": "signal-desk (old commands)",
+   "family": "Old projects",
+   "description": "The old engine's own command sequence (composition_presets.mjs + projectPlan), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-signal-desk.json",
+   "tags": [
+    "old",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1850000,
+    "defaultUs": 1850000,
+    "loop": false
+   }
+  },
+  {
+   "id": "old-projects-tidal-console",
+   "title": "tidal-console (old commands)",
+   "family": "Old projects",
+   "description": "The old engine's own command sequence (composition_presets.mjs + projectPlan), replayed through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-tidal-console.json",
+   "tags": [
+    "old",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2100000,
+    "defaultUs": 2100000,
+    "loop": false
+   }
+  }
+ ]
+}

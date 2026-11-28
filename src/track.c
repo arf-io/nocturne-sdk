@@ -6,7 +6,7 @@
 
 static NtTrackRate rate_default(NtTrackRate rate)
 {
-    return !rate.numerator && !rate.denominator ? (NtTrackRate){1,1} : rate;
+    return !rate.numerator && !rate.denominator ? (NtTrackRate){.numerator=1,.denominator=1} : rate;
 }
 
 static bool rate_less(NtTrackRate a, NtTrackRate b)
@@ -131,6 +131,6 @@ NtResult nt_track_schedule(const NtTrackSchedule *schedule, uint64_t rank, uint6
     } else {
         span_us = variation > span_us ? 0 : span_us - variation;
     }
-    *out = (NtTrackSlot){batch * schedule->stagger_us + jitter,span_us};
+    *out = (NtTrackSlot){.delay_us=batch * schedule->stagger_us + jitter,.span_us=span_us};
     return NT_RESULT_OK;
 }

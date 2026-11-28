@@ -41,6 +41,26 @@ static void dispose_model(const NtAllocator *allocator, ChoiceModel model)
     nt_release(allocator,model.entries,model.count * sizeof(*model.entries),NT_ALIGNMENT(ChoiceEntry));
 }
 
+static uint32_t wider(uint32_t a, uint32_t b)
+{
+    return a > b ? a : b;
+}
+
+/* Columns reserved before a row label, so that selecting or disabling an
+ * entry never moves its text. */
+static uint32_t row_columns(const NtControlMarks *marks, bool radio)
+{
+    const uint32_t state = radio ?
+        wider(nt_mark_columns(&marks->radio_off),nt_mark_columns(&marks->radio_on)) :
+        wider(nt_mark_columns(&marks->list_off),nt_mark_columns(&marks->list_on));
+    return wider(state,nt_mark_columns(&marks->choice_disabled));
+}
+
+static uint32_t header_columns(const NtControlMarks *marks)
+{
+    return wider(nt_mark_columns(&marks->select_closed),nt_mark_columns(&marks->select_open));
+}
+
 static NtResult copy_model(const NtAllocator *allocator, const NtChoiceOptions *options, ChoiceModel *out)
 {
     if (!options || options->kind < NT_CHOICE_LIST || options->kind > NT_CHOICE_SELECT ||
@@ -53,8 +73,11 @@ static NtResult copy_model(const NtAllocator *allocator, const NtChoiceOptions *
         if (options->selected >= options->count) return NT_RESULT_OUT_OF_RANGE;
         if (options->entries[options->selected].disabled) return NT_RESULT_INVALID_ARGUMENT;
     }
+    const NtControlMarks *marks = nt_control_marks(&style);
+    const uint32_t chrome = wider(row_columns(marks,options->kind == NT_CHOICE_RADIO),
+                                  options->kind == NT_CHOICE_SELECT ? header_columns(marks) : 0);
     ChoiceModel model = {.count=options->count,.selected=options->selected,.visible_rows=options->visible_rows,
-                         .kind=options->kind,.style=style,.width=4};
+                         .kind=options->kind,.style=style,.width=chrome};
     if (model.count) {
         model.entries = nt_allocate(allocator,model.count * sizeof(*model.entries),NT_ALIGNMENT(ChoiceEntry));
         if (!model.entries) return NT_RESULT_ALLOCATION_FAILED;
@@ -67,9 +90,10 @@ static NtResult copy_model(const NtAllocator *allocator, const NtChoiceOptions *
         if (result == NT_RESULT_OK) {
             NtTextLayout *layout;
             result = nt_control_text_layout(allocator,entry->text,style.width,NT_WRAP_NONE,
-                                            (NtConstraints){.rows={0,1,true}},false,&layout);
+                                            (NtConstraints){.rows={.min=0,.max=1,.bounded=true}},false,&layout);
             if (result == NT_RESULT_OK) {
-                const uint32_t width = nt_text_layout_size(layout).columns + 4;
+                const uint32_t label = nt_text_layout_size(layout).columns;
+                const uint32_t width = label > UINT32_MAX - chrome ? UINT32_MAX : label + chrome;
                 if (width > model.width) model.width = width;
                 nt_text_layout_destroy(layout);
             }
@@ -116,13 +140,14 @@ static NtResult paint_row(const Choice *choice, NtPaintContext *paint, NtCellSiz
     const NtCellStyle colors = entry && entry->disabled ? model->style.normal :
         nt_control_colors(choice->node,model->style,selected && !header);
     NtResult result = nt_paint_fill(paint,(NtCellRect){{0,(int32_t)row},{size.columns,1}},colors.background);
-    const char *marker = header ? (choice->expanded ? "^ " : "v ") :
-        entry->disabled ? " -  " :
-        model->kind == NT_CHOICE_RADIO ? (selected ? "(*) " : "( ) ") : (selected ? " >  " : "    ");
-    const uint32_t prefix = header ? 2 : 4;
-    for (uint32_t x = 0; x < size.columns && x < prefix && result == NT_RESULT_OK; ++x)
-        result = nt_paint_glyph(paint,(NtCellPoint){(int32_t)x,(int32_t)row},
-                               (NtByteView){marker+x,1},1,colors);
+    const NtControlMarks *marks = nt_control_marks(&model->style);
+    const bool radio = model->kind == NT_CHOICE_RADIO;
+    const NtMark *marker = header ? (choice->expanded ? &marks->select_open : &marks->select_closed) :
+        entry->disabled ? &marks->choice_disabled :
+        radio ? (selected ? &marks->radio_on : &marks->radio_off) :
+        (selected ? &marks->list_on : &marks->list_off);
+    const uint32_t prefix = header ? header_columns(marks) : row_columns(marks,radio);
+    if (result == NT_RESULT_OK) result = nt_mark_paint(paint,marker,0,row,size.columns,colors);
     if (result != NT_RESULT_OK || !entry || size.columns <= prefix) return result;
     return nt_control_draw_label(&choice->allocator,entry->text,model->style.width,paint,
                                  prefix,row,size.columns-prefix,colors);
@@ -241,7 +266,7 @@ static void dispose_choice(void *value)
     nt_release(&allocator,choice,sizeof(*choice),NT_ALIGNMENT(Choice));
 }
 
-static const NtComponentOps choice_ops = {measure_choice,nt_control_leaf,NULL,paint_choice,event_choice,dispose_choice};
+static const NtComponentOps choice_ops = {.measure=measure_choice,.layout=nt_control_leaf,.update=NULL,.paint=paint_choice,.event=event_choice,.dispose=dispose_choice};
 
 static NtResult validate_selection(const Choice *choice, size_t selected)
 {
@@ -276,8 +301,8 @@ static void finish_choice_selected(void *value, NtValue index, void *prepared, b
 }
 
 static const NtPropertyDescriptor choice_property = {
-    NT_PROPERTY_SELECTED, NT_VALUE_U64, NT_INVALIDATE_PAINT,
-    read_choice_selected, prepare_choice_selected, finish_choice_selected
+    .id = NT_PROPERTY_SELECTED, .kind = NT_VALUE_U64, .invalidation = NT_INVALIDATE_PAINT,
+    .read = read_choice_selected, .prepare = prepare_choice_selected, .finish = finish_choice_selected
 };
 
 NtResult nt_choice_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
@@ -341,7 +366,7 @@ NtResult nt_choice_get(const NtTree *tree, NtNodeId node, NtChoiceState *out)
     const NtResult result = nt_control_lookup(tree,node,&choice_ops,&state);
     if (result == NT_RESULT_OK) {
         const Choice *choice = state;
-        *out = (NtChoiceState){choice->model.selected,choice->expanded};
+        *out = (NtChoiceState){.selected=choice->model.selected,.expanded=choice->expanded};
     }
     return result;
 }

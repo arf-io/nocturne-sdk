@@ -165,12 +165,12 @@ func TestTypedIndicatorsAndPressedState(t *testing.T) {
 	}
 	mustOK(t, tree.Tick(phase-1, MotionFull))
 	mustOK(t, tree.Publish(frameSize))
-	if glyph(cursor) != "|" || glyph(wait) != "|" {
+	if glyph(cursor) != "█" || glyph(wait) != "|" {
 		t.Fatal("initial cursor or wait glyph is wrong")
 	}
 	mustOK(t, tree.Tick(phase, MotionFull))
 	mustOK(t, tree.Publish(frameSize))
-	if glyph(cursor) == "|" || glyph(wait) != "/" {
+	if glyph(cursor) == "█" || glyph(wait) != "/" {
 		t.Fatal("indicators did not advance at the exact phase")
 	}
 	deadline, err := tree.NextUpdate()
@@ -179,14 +179,14 @@ func TestTypedIndicatorsAndPressedState(t *testing.T) {
 	}
 	mustOK(t, tree.Tick(2*phase, MotionReduced))
 	mustOK(t, tree.Publish(frameSize))
-	if glyph(cursor) != "|" || glyph(wait) != "|" {
+	if glyph(cursor) != "█" || glyph(wait) != "|" {
 		t.Fatal("reduced motion did not settle the indicators")
 	}
 	cursorOptions.Visible = false
 	mustOK(t, tree.SetCursor(cursor, cursorOptions))
 	mustOK(t, tree.SetWait(wait, WaitOptions{Style: testInk}))
 	mustOK(t, tree.Publish(frameSize))
-	if glyph(cursor) == "|" || glyph(wait) != "⠋" {
+	if glyph(cursor) == "█" || glyph(wait) != "⠋" {
 		t.Fatal("updated visibility and Unicode wait mode were not published")
 	}
 

@@ -112,7 +112,7 @@ static void dispose_viewport(void *value)
 }
 
 static const NtComponentOps viewport_ops = {
-    measure_viewport, arrange_viewport, NULL, paint_viewport, NULL, dispose_viewport
+    .measure = measure_viewport, .layout = arrange_viewport, .update = NULL, .paint = paint_viewport, .event = NULL, .dispose = dispose_viewport
 };
 
 NtResult nt_viewport_mount(NtTree *tree, NtNodeId parent, NtMountOptions options,

@@ -2,6 +2,7 @@
 #include <nocturne/animation.h>
 #include <nocturne/component.h>
 #include <nocturne/layout.h>
+#include <nocturne/scene.h>
 #include <nocturne/text.h>
 #include <nocturne/widgets.h>
 #include <nocturne/window.h>
@@ -605,4 +606,67 @@ EXPORT_WASM(nocturne_wasm_tree_pop_intent)
 void nocturne_wasm_tree_pop_intent(NtTree *tree)
 {
     nt_tree_pop_intent(tree);
+}
+
+/* Scene op trampolines. An op has one user pointer for apply, check,
+ * collect, save and load, and the generated proxies identify a callback
+ * only by its type, so apply, check and collect (all NtSceneApply) would be
+ * indistinguishable. The host points user at a table holding the generated
+ * proxy for each type and one host context per member; each trampoline
+ * forwards to its member's context. */
+typedef struct WasmSceneOp {
+    NtSceneApply apply_proxy;
+    NtSceneSave save_proxy;
+    NtSceneLoad load_proxy;
+    void *apply, *check, *collect, *save, *load;
+} WasmSceneOp;
+
+static NtResult scene_op_apply(NtSceneContext *context, const NtSceneArgs *args, void *user)
+{
+    const WasmSceneOp *op = user;
+    return op->apply_proxy(context, args, op->apply);
+}
+
+static NtResult scene_op_check(NtSceneContext *context, const NtSceneArgs *args, void *user)
+{
+    const WasmSceneOp *op = user;
+    return op->apply_proxy(context, args, op->check);
+}
+
+static NtResult scene_op_collect(NtSceneContext *context, const NtSceneArgs *args, void *user)
+{
+    const WasmSceneOp *op = user;
+    return op->apply_proxy(context, args, op->collect);
+}
+
+static NtResult scene_op_save(NtSceneContext *context, NtJsonWriter *out, void *user)
+{
+    const WasmSceneOp *op = user;
+    return op->save_proxy(context, out, op->save);
+}
+
+static NtResult scene_op_load(NtSceneContext *context, const NtJson *json, uint32_t token, void *user)
+{
+    const WasmSceneOp *op = user;
+    return op->load_proxy(context, json, token, op->load);
+}
+
+EXPORT_WASM(nocturne_wasm_scene_op_size)
+uint32_t nocturne_wasm_scene_op_size(void)
+{
+    return (uint32_t)sizeof(WasmSceneOp);
+}
+
+/* 0 apply, 1 check, 2 collect, 3 save, 4 load. */
+EXPORT_WASM(nocturne_wasm_scene_op_trampoline)
+uintptr_t nocturne_wasm_scene_op_trampoline(uint32_t kind)
+{
+    switch (kind) {
+    case 0: return (uintptr_t)scene_op_apply;
+    case 1: return (uintptr_t)scene_op_check;
+    case 2: return (uintptr_t)scene_op_collect;
+    case 3: return (uintptr_t)scene_op_save;
+    case 4: return (uintptr_t)scene_op_load;
+    }
+    return 0;
 }

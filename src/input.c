@@ -19,7 +19,7 @@ NtResult nt_input_create(const NtAllocator *allocator, const NtInputOptions *opt
     NtInputDecoder *decoder = nt_allocate(&memory, sizeof(*decoder), NT_ALIGNMENT(NtInputDecoder));
     if (!decoder) return NT_RESULT_ALLOCATION_FAILED;
     *decoder = (NtInputDecoder){.allocator=memory,
-        .options=options ? *options : (NtInputOptions){25000,1024u * 1024u,NT_KEYBOARD_XTERM}};
+        .options=options ? *options : (NtInputOptions){.escape_delay=25000,.paste_limit=1024u * 1024u,.keyboard=NT_KEYBOARD_XTERM}};
     *out = decoder;
     return NT_RESULT_OK;
 }
@@ -63,7 +63,7 @@ NtResult nt_input_cancel(NtInputDecoder *decoder, NtTimeUs now, NtCancelReason r
 void nt_input_key(NtInputRead *out, NtTimeUs now, uint32_t key, uint32_t mods, NtKeyState state)
 {
     out->status = NT_INPUT_READY;
-    out->event = (NtEvent){.kind=NT_EVENT_KEY,.at=now,.data.key={key,mods,state}};
+    out->event = (NtEvent){.kind=NT_EVENT_KEY,.at=now,.data.key={.key=key,.modifiers=mods,.state=state}};
 }
 
 void nt_input_scalar(NtInputDecoder *decoder, NtInputRead *out, NtTimeUs now, uint32_t scalar)

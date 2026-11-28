@@ -11,8 +11,8 @@
 } } while (0)
 #define OK(call) CHECK((call) == NT_RESULT_OK)
 
-static const NtSpatialProjection perspective = {NT_SPATIAL_PERSPECTIVE, 2, 1, 1, 10};
-static const NtSpatialProjection orthographic = {NT_SPATIAL_ORTHOGRAPHIC, 4, 2, 1, 10};
+static const NtSpatialProjection perspective = {.kind = NT_SPATIAL_PERSPECTIVE, .half_width = 2, .half_height = 1, .near_depth = 1, .far_depth = 10};
+static const NtSpatialProjection orthographic = {.kind = NT_SPATIAL_ORTHOGRAPHIC, .half_width = 4, .half_height = 2, .near_depth = 1, .far_depth = 10};
 
 static int projection(void)
 {
@@ -29,18 +29,18 @@ static int projection(void)
     CHECK(visible && sample.screen.x == 1 && sample.screen.y == -.5 && sample.depth == 10);
     OK(nt_spatial_unproject(&orthographic, sample.screen, 2, &view));
     CHECK(view.x == 4 && view.y == -1 && view.z == -2);
-    CHECK(nt_spatial_unproject(&perspective, (NtSpatialScreen){2, 0}, 2, &view) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_spatial_unproject(&perspective, (NtSpatialScreen){.x = 2, .y = 0}, 2, &view) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(view.x == 4);
     CHECK(nt_spatial_project(&perspective, (NtVec3){NAN, 0, 0}, &visible, &sample) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(visible && sample.depth == 10);
-    const NtSpatialProjection wide = {NT_SPATIAL_PERSPECTIVE, DBL_MAX, 1, 1, DBL_MAX};
+    const NtSpatialProjection wide = {.kind = NT_SPATIAL_PERSPECTIVE, .half_width = DBL_MAX, .half_height = 1, .near_depth = 1, .far_depth = DBL_MAX};
     OK(nt_spatial_project(&wide, (NtVec3){DBL_MAX, 1, -2}, &visible, &sample));
     CHECK(visible && sample.screen.x == .5 && sample.screen.y == .5);
     OK(nt_spatial_unproject(&wide, sample.screen, 2, &view));
     CHECK(view.x == DBL_MAX);
-    CHECK(nt_spatial_unproject(&wide, (NtSpatialScreen){1, 0}, 2, &view) == NT_RESULT_OUT_OF_RANGE);
-    const NtSpatialProjection skinny = {NT_SPATIAL_PERSPECTIVE, 0x1p-1074, 1, 1, DBL_MAX};
-    OK(nt_spatial_unproject(&skinny, (NtSpatialScreen){0x1p-50, 0}, 0x1p1023, &view));
+    CHECK(nt_spatial_unproject(&wide, (NtSpatialScreen){.x = 1, .y = 0}, 2, &view) == NT_RESULT_OUT_OF_RANGE);
+    const NtSpatialProjection skinny = {.kind = NT_SPATIAL_PERSPECTIVE, .half_width = 0x1p-1074, .half_height = 1, .near_depth = 1, .far_depth = DBL_MAX};
+    OK(nt_spatial_unproject(&skinny, (NtSpatialScreen){.x = 0x1p-50, .y = 0}, 0x1p1023, &view));
     CHECK(view.x == 0x1p-101);
     return 0;
 }
@@ -94,10 +94,10 @@ static int clipping(void)
 static int picking(void)
 {
     NtSpatialPickTriangle geometry[] = {
-        {{{-2,-2,-6},{2,-2,-6},{0,2,-6}}, 41, 7},
-        {{{-2,-2,-3},{0,2,-3},{2,-2,-3}}, 42, 9},
-        {{{-2,-2,-3},{2,-2,-3},{0,2,-3}}, 1, 1},
-        {{{-2,-2,1},{2,-2,1},{0,2,1}}, 0, 0}
+        {.view = {{-2,-2,-6},{2,-2,-6},{0,2,-6}}, .object_id = 41, .primitive_id = 7},
+        {.view = {{-2,-2,-3},{0,2,-3},{2,-2,-3}}, .object_id = 42, .primitive_id = 9},
+        {.view = {{-2,-2,-3},{2,-2,-3},{0,2,-3}}, .object_id = 1, .primitive_id = 1},
+        {.view = {{-2,-2,1},{2,-2,1},{0,2,1}}, .object_id = 0, .primitive_id = 0}
     };
     bool found = false;
     NtSpatialHit hit;
@@ -106,9 +106,9 @@ static int picking(void)
     CHECK(found && hit.object_id == 42 && hit.primitive_id == 9 && hit.triangle_index == 1);
     CHECK(hit.depth == 3 && hit.view.x == 0 && hit.view.y == 0 && hit.view.z == -3);
     CHECK(hit.weights.x == .25 && hit.weights.y == .5 && hit.weights.z == .25);
-    OK(nt_spatial_pick(&orthographic, (NtSpatialScreen){.5,-1}, geometry, 4, &found, &hit));
+    OK(nt_spatial_pick(&orthographic, (NtSpatialScreen){.x=.5,.y=-1}, geometry, 4, &found, &hit));
     CHECK(found && hit.weights.z == 1);
-    OK(nt_spatial_pick(&orthographic, (NtSpatialScreen){1, 1}, geometry, 4, &found, &hit));
+    OK(nt_spatial_pick(&orthographic, (NtSpatialScreen){.x = 1, .y = 1}, geometry, 4, &found, &hit));
     CHECK(!found && hit.object_id == 42);
     OK(nt_spatial_pick(&perspective, center, NULL, 0, &found, &hit));
     CHECK(!found && hit.object_id == 42);
@@ -117,10 +117,10 @@ static int picking(void)
     CHECK(!found && hit.object_id == 42);
 
     NtSpatialPickTriangle close[] = {
-        {{{-1,-1,-3},{1,-1,-3},{0,1,-3}}, 11, 0},
-        {{{-1,-1,-3},{1,-1,-3},{0,1,nextafter(-3, 0)}}, 12, 0}
+        {.view = {{-1,-1,-3},{1,-1,-3},{0,1,-3}}, .object_id = 11, .primitive_id = 0},
+        {.view = {{-1,-1,-3},{1,-1,-3},{0,1,nextafter(-3, 0)}}, .object_id = 12, .primitive_id = 0}
     };
-    OK(nt_spatial_pick(&perspective, (NtSpatialScreen){0,-.25}, close, 2, &found, &hit));
+    OK(nt_spatial_pick(&perspective, (NtSpatialScreen){.x=0,.y=-.25}, close, 2, &found, &hit));
     CHECK(found && hit.depth == 3 && hit.object_id == 12);
     return 0;
 }
@@ -131,7 +131,7 @@ static int numeric_environment(void)
     fenv_t saved;
     CHECK(fegetenv(&saved) == 0 && fesetround(FE_DOWNWARD) == 0);
     CHECK(feclearexcept(FE_ALL_EXCEPT) == 0 && feraiseexcept(FE_DIVBYZERO) == 0);
-    const NtSpatialProjection p = {NT_SPATIAL_ORTHOGRAPHIC, 10, 1, 0x1p-1074, 1};
+    const NtSpatialProjection p = {.kind = NT_SPATIAL_ORTHOGRAPHIC, .half_width = 10, .half_height = 1, .near_depth = 0x1p-1074, .far_depth = 1};
     bool visible = false;
     NtSpatialProjected value;
     OK(nt_spatial_project(&p, (NtVec3){1, 0, -0x1p-1074}, &visible, &value));
@@ -142,7 +142,7 @@ static int numeric_environment(void)
     memcpy(&signaling_nan, &signaling_bits, sizeof(signaling_nan));
     CHECK(nt_spatial_project(&p, (NtVec3){signaling_nan,0,-1}, &visible, &value) == NT_RESULT_INVALID_ARGUMENT);
     NtVec3 view = {17,18,19};
-    CHECK(nt_spatial_unproject(&p, (NtSpatialScreen){0,0}, signaling_nan, &view) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_spatial_unproject(&p, (NtSpatialScreen){.x=0,.y=0}, signaling_nan, &view) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(visible && value.screen.x == 0x1.999999999999ap-4 && view.x == 17);
     CHECK(fegetround() == FE_DOWNWARD && fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     CHECK(fesetenv(&saved) == 0);

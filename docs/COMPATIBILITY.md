@@ -65,7 +65,7 @@ application already pins that prefix.
 
 For a binary adapter, compare `nt_abi_version()` with the installed
 `NT_ABI_VERSION` before creating handles. The current ABI version is
-`1`. Public declarations and documented behavior are the compatibility
+`2`. Public declarations and documented behavior are the compatibility
 surface. A native calling-contract break requires a new ABI version.
 Keep handles, callback storage, and borrowed frame or text views within
 the lifetime rules of their originating SDK. Serialize access to each
@@ -77,12 +77,19 @@ terminal widths as properties of the selected SDK data and width policy.
 Persist application text as counted UTF-8 and application state in a
 documented format for that state. [Text contracts](CONTRACTS.md#terminal-text-layout-and-caret-mapping)
 
-| Platform evidence for the current candidate | Terminal path |
+## Platform qualification
+
+An ABI 2 release archive records its source commit, ABI, target, compiler
+and installed components in `BUILD-INFO.json`. Use the receipts for that
+commit to check the tested profiles and terminal paths. The CMake project
+and language package versions are separate from the native ABI number.
+
+| Target | ABI 2 validation |
 | --- | --- |
-| macOS arm64 | Release and ASan/UBSan native and relocated tests, five installed language consumers and POSIX tty profiles. |
-| Linux arm64 and x86_64 | Alpine native and relocated tests and five installed language consumers on both architectures. Debian arm64 core and Python checks, tmux, and xterm 398 truecolor, indexed and monochrome checks. |
-| Windows x86_64 | Win32 native and relocated C/C++ builds, Go and Rust executables, the CPython extension, and a controlled console model. Actual Windows console and package execution are pending. |
-| wasm32-wasi | The TypeScript reactor runs with a WebAssembly-enabled JavaScript host and caller-supplied I/O. |
+| macOS arm64 | Build both native profiles and run the relocated C/C++ consumers. The complete profile includes the POSIX tty tests. |
+| Linux arm64 and x86_64 | Qualify GNU libc and musl separately. Match the architecture, libc and profile of the archive to the runtime. |
+| Windows x86_64 | The MinGW build produces PE/COFF binaries. Native MSVC installation, conhost and Windows Terminal require a Windows runner and remain pending. |
+| wasm32-wasi | The TypeScript reactor runs in a WebAssembly host with caller-supplied I/O. The Gallery also compares browser renders with native output. |
 
 On Linux, use a wheel built for the environment's architecture, Python
 version and C library. Choose the terminal color and width policy for the

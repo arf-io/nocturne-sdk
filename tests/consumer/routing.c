@@ -69,8 +69,8 @@ static NtResult layout(const void *value, NtLayoutContext *context, NtCellSize a
     (void)assigned;
     const Part *part = value;
     if (part->hide) return NT_RESULT_OK;
-    const NtRowSpan spans[] = {{{0,0},2},{{1,1},1}};
-    const NtClipMask mask = {spans,2};
+    const NtRowSpan spans[] = {{.first={0,0},.columns=2},{.first={1,1},.columns=1}};
+    const NtClipMask mask = {.spans=spans,.count=2};
     NtNodeId child = {0};
     for (size_t i = 0; i < nt_layout_child_count(context); ++i) {
         NtResult result = nt_layout_child_after(context,child,&child);
@@ -150,8 +150,8 @@ static void dispose(void *value)
 static void mount(App *app, Part *part, NtNodeId parent, char name, bool interactive)
 {
     *part = (Part){.app=app,.name=name};
-    const NtComponentOps ops = {measure,layout,NULL,paint,event,dispose};
-    const NtMountOptions options = {true,interactive,interactive};
+    const NtComponentOps ops = {.measure=measure,.layout=layout,.update=NULL,.paint=paint,.event=event,.dispose=dispose};
+    const NtMountOptions options = {.enabled=true,.focusable=interactive,.hit_testable=interactive};
     CHECK(nt_tree_mount(app->tree,parent,&ops,part,options,&part->id) == NT_RESULT_OK);
 }
 
@@ -171,7 +171,7 @@ static void prepare(Rig *rig, bool peer)
 static NtDispatchResult pointer(App *app, NtEventKind kind, NtPointerId id, int32_t x, int32_t y,
                                 uint32_t button, uint32_t pressed, NtResult expected)
 {
-    const NtEvent input = {.kind=kind,.at=25,.data.pointer={id,{x,y},button,pressed,true,0}};
+    const NtEvent input = {.kind=kind,.at=25,.data.pointer={.id=id,.position={x,y},.button=button,.pressed=pressed,.has_position=true,.modifiers=0}};
     NtDispatchResult result = {0};
     CHECK(nt_tree_dispatch(app->tree,&input,(NtByteView){0},NULL,&result) == expected);
     return result;
@@ -335,14 +335,14 @@ static void focus_and_shortcuts(void)
     Rig rig;
     prepare(&rig,true);
     App *app = &rig.app;
-    const NtKeyChord reserved = {NT_KEY_TAB,NT_MOD_SHIFT};
-    const NtDispatchPolicy policy = {&reserved,1,true};
+    const NtKeyChord reserved = {.key=NT_KEY_TAB,.modifiers=NT_MOD_SHIFT};
+    const NtDispatchPolicy policy = {.reserved=&reserved,.reserved_count=1,.traverse_focus=true};
     const NtByteView no_text = {0};
     CHECK(nt_tree_set_focus(app->tree,rig.child.id) == NT_RESULT_OK);
     press(&rig,5);
     press(&rig,7);
     app->count = 0;
-    dispatch(app,(NtEvent){.kind=NT_EVENT_POINTER_CANCEL,.data.pointer_cancel={5,NT_CANCEL_HOST}},
+    dispatch(app,(NtEvent){.kind=NT_EVENT_POINTER_CANCEL,.data.pointer_cancel={.id=5,.reason=NT_CANCEL_HOST}},
              no_text,NULL);
     path(app,"C");
     CHECK(same(nt_tree_capture(app->tree,7),rig.child.id) && same(nt_tree_focus(app->tree),rig.child.id));
@@ -352,7 +352,7 @@ static void focus_and_shortcuts(void)
     CHECK(app->seen[0].pointer == 7 && app->seen[1].kind == NT_EVENT_FOCUS_LOSS);
 
     app->count = 0;
-    NtEvent tab = {.kind=NT_EVENT_KEY,.data.key={NT_KEY_TAB,NT_MOD_SHIFT,NT_KEY_PRESS}};
+    NtEvent tab = {.kind=NT_EVENT_KEY,.data.key={.key=NT_KEY_TAB,.modifiers=NT_MOD_SHIFT,.state=NT_KEY_PRESS}};
     CHECK(dispatch(app,tab,(NtByteView){"x",1},&policy).reserved);
     CHECK(!app->count && same(nt_tree_focus(app->tree),none));
     const NtEvent text = {.kind=NT_EVENT_TEXT,.data.text={"é",2}};
@@ -367,7 +367,7 @@ static void focus_and_shortcuts(void)
     CHECK(app->text_count == 2 && !memcmp(app->text,"é",2));
     CHECK(same(dispatch(app,paste,no_text,NULL).target,rig.child.id));
     CHECK(app->text_count == 3 && !memcmp(app->text,"a\0b",3));
-    const NtEvent letter = {.kind=NT_EVENT_KEY,.data.key={'a',0,NT_KEY_PRESS}};
+    const NtEvent letter = {.kind=NT_EVENT_KEY,.data.key={.key='a',.modifiers=0,.state=NT_KEY_PRESS}};
     CHECK(dispatch(app,letter,(NtByteView){"a",1},NULL).text_delivered);
     rig.child.consume_key = true;
     NtDispatchResult consumed = dispatch(app,letter,(NtByteView){"b",1},NULL);
@@ -436,12 +436,12 @@ static void absent_event_callback_has_no_text_delivery(void)
     App app = {0};
     CHECK(nt_tree_create(NULL,&app.tree) == NT_RESULT_OK);
     Part root = {.name='R',.app=&app};
-    const NtComponentOps ops = {measure,layout,NULL,paint,NULL,dispose};
-    CHECK(nt_tree_mount(app.tree,none,&ops,&root,(NtMountOptions){true,true,false},&root.id)
+    const NtComponentOps ops = {.measure=measure,.layout=layout,.update=NULL,.paint=paint,.event=NULL,.dispose=dispose};
+    CHECK(nt_tree_mount(app.tree,none,&ops,&root,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=false},&root.id)
           == NT_RESULT_OK);
     CHECK(nt_tree_publish(app.tree,(NtCellSize){4,2}) == NT_RESULT_OK);
     CHECK(nt_tree_set_focus(app.tree,root.id) == NT_RESULT_OK);
-    const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={'a',0,NT_KEY_PRESS}};
+    const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={.key='a',.modifiers=0,.state=NT_KEY_PRESS}};
     const NtDispatchResult result = dispatch(&app,key,(NtByteView){"a",1},NULL);
     CHECK(same(result.target,root.id) && !result.text_delivered);
     nt_tree_destroy(app.tree);

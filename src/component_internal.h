@@ -22,6 +22,11 @@ typedef struct NtNode {
     struct NtPropertyProviderTable *property_provider;
     size_t property_count;
     bool owns_properties;
+    NtPaintHook hook;
+    NtDeadline hook_deadline;
+    bool hooked;
+    bool focus_scope;           /* Focus and traversal stay inside while this is the top scope. */
+    NtNodeId focus_restore;     /* Focus to restore when the scope is removed. */
 } NtNode;
 
 typedef struct NtPlacement {
@@ -40,6 +45,9 @@ struct NtPaintContext {
     const NtSurfaceView *surface;
     NtOwnerToken owner;
     NtPlacement *placement;
+    NtCellSize assigned;
+    NtTimeUs now;
+    NtMotionPolicy motion;
 };
 
 typedef struct NtPaintOrder {
@@ -71,9 +79,13 @@ struct NtTree {
     uint32_t root, vacancy;
     NtSnapshot committed;
     NtTimeUs watermark;
+    NtMotionPolicy motion;
+    NtFramePostProcess post_process;
+    void *post_user;
     NtInvalidation dirty;
     bool busy;
     NtNodeId focus;
+    NtNodeId hover, pressed;       /* Latest positioned pointer hit; target of a held press. */
     NtGesture *gestures;
     NtIntent *intent_first, *intent_last;
     NtTreeAttachment *attachments;
@@ -93,7 +105,7 @@ static inline bool nt_node_null(NtNodeId id)
 static inline NtNodeId nt_node_ref(const NtTree *tree, uint32_t slot)
 {
     return slot == NT_NO_SLOT ? (NtNodeId){0} :
-           (NtNodeId){tree, slot, tree->nodes[slot].generation};
+           (NtNodeId){.tree = tree, .slot = slot, .generation = tree->nodes[slot].generation};
 }
 
 static inline bool nt_node_live(const NtTree *tree, NtNodeId id)
@@ -112,6 +124,16 @@ static inline void nt_tree_dirty(NtTree *tree, NtInvalidation flags)
 {
     if (flags > tree->dirty) tree->dirty = flags;
 }
+
+/* Make a node a focus scope that restores the given focus on removal.
+ * The topmost eligible scope in paint order confines Tab traversal, and
+ * focus outside it moves to its first focusable descendant (or itself)
+ * whenever input is pruned. */
+void nt_tree_set_focus_scope(NtTree *tree, NtNodeId node, NtNodeId restore);
+/* Prune input after a change; when focus was lost, give it to restore if
+ * that is focusable and inside the active scope, before the scope settles.
+ * Focus changes are notified and the prior holder's captures cancelled. */
+void nt_tree_prune_input_restoring(NtTree *tree, NtNodeId restore);
 
 /* Preorder successor within the given subtree. */
 uint32_t nt_tree_preorder(const NtTree *tree, uint32_t root, uint32_t slot, bool descend);

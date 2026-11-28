@@ -3,16 +3,17 @@
 
 #include <nocturne/color.h>
 #include <math.h>
+#include "nt_math.h"
 
 static inline double nt_srgb_decode(double channel)
 {
-    return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4);
+    return channel <= 0.04045 ? channel / 12.92 : nt_pow((channel + 0.055) / 1.055, 2.4);
 }
 
 static inline double nt_srgb_encode(double channel)
 {
     if (channel >= 1.0) return 1.0;
-    return channel <= 0.0031308 ? 12.92 * channel : 1.055 * pow(channel, 1.0 / 2.4) - 0.055;
+    return channel <= 0.0031308 ? 12.92 * channel : 1.055 * nt_pow(channel, 1.0 / 2.4) - 0.055;
 }
 
 static inline bool nt_unit_interval(double value)

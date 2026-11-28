@@ -33,14 +33,14 @@ int main(void)
     const NtGraphNode nodes[] = {{.id=92}, {.id=17}, {.id=41},
         {.id=100, .pinned=true, .position={.25,.75}}};
     const NtGraphNode reordered[] = {nodes[3], nodes[0], nodes[2], nodes[1]};
-    const NtGraphEdge edges[] = {{643,41,92,true}, {23,17,41,true},
-        {15,17,100,false}, {34,100,100,true}};
+    const NtGraphEdge edges[] = {{.id=643,.source=41,.target=92,.directed=true}, {.id=23,.source=17,.target=41,.directed=true},
+        {.id=15,.source=17,.target=100,.directed=false}, {.id=34,.source=100,.target=100,.directed=true}};
     const NtGraphEdge swapped[] = {edges[2], edges[1], edges[3], edges[0]};
-    NtGraphData data = {nodes, 4, edges, 4};
-    const NtGraphData permutation = {reordered, 4, swapped, 4};
+    NtGraphData data = {.nodes = nodes, .node_count = 4, .edges = edges, .edge_count = 4};
+    const NtGraphData permutation = {.nodes = reordered, .node_count = 4, .edges = swapped, .edge_count = 4};
     NtGraphLayout *layout = NULL, *other = NULL;
     for (NtGraphLayoutKind kind = NT_GRAPH_LAYERED; kind <= NT_GRAPH_FORCE; ++kind) {
-        const NtGraphLayoutOptions options = {kind, 12};
+        const NtGraphLayoutOptions options = {.kind = kind, .force_iterations = 12};
         CHECK(nt_graph_layout_create(NULL, data, options, &layout) == NT_RESULT_OK);
         CHECK(nt_graph_layout_create(NULL, permutation, options, &other) == NT_RESULT_OK);
         size_t count = 0, other_count = 0;
@@ -68,11 +68,11 @@ int main(void)
         nt_graph_layout_destroy(other);
     }
 
-    const NtGraphLayoutOptions options = {NT_GRAPH_LAYERED, 0};
+    const NtGraphLayoutOptions options = {.kind = NT_GRAPH_LAYERED, .force_iterations = 0};
     CHECK(nt_graph_layout_create(NULL, (NtGraphData){0}, options, &layout) == NT_RESULT_OK);
     size_t count = 1;
     CHECK(!nt_graph_layout_nodes(layout, &count) && count == 0);
-    const NtGraphEdge dangling = {1,17,500,true};
+    const NtGraphEdge dangling = {.id=1,.source=17,.target=500,.directed=true};
     NtGraphLayout *canary = layout;
     data.edges = &dangling;
     data.edge_count = 1;
@@ -85,8 +85,8 @@ int main(void)
     CHECK(layout == canary);
     data.node_count = 4;
 
-    const NtGraphEdge cycle[] = {{1,17,41,true},{2,41,17,true},{3,17,41,true},
-                                 {4,41,92,true}};
+    const NtGraphEdge cycle[] = {{.id=1,.source=17,.target=41,.directed=true},{.id=2,.source=41,.target=17,.directed=true},{.id=3,.source=17,.target=41,.directed=true},
+                                 {.id=4,.source=41,.target=92,.directed=true}};
     data.edges = cycle;
     CHECK(nt_graph_layout_create(NULL,data,options,&other) == NT_RESULT_OK);
     const NtGraphPlacement *ordered = nt_graph_layout_nodes(other,&count);
@@ -99,12 +99,12 @@ int main(void)
     const NtGraphNode invalid_pin = {.id=17,.pinned=true,.position={NAN,0}};
     CHECK(nt_graph_layout_create(NULL,(NtGraphData){.nodes=&invalid_pin,.node_count=1},
                                  options,&layout) == NT_RESULT_INVALID_ARGUMENT);
-    CHECK(nt_graph_layout_create(NULL,data,(NtGraphLayoutOptions){NT_GRAPH_FORCE,NT_GRAPH_MAX_ITERATIONS+1},
+    CHECK(nt_graph_layout_create(NULL,data,(NtGraphLayoutOptions){.kind=NT_GRAPH_FORCE,.force_iterations=NT_GRAPH_MAX_ITERATIONS+1},
                                  &layout) == NT_RESULT_OUT_OF_RANGE);
     CHECK(layout == canary);
 
     Allocation observed = {0};
-    NtAllocator allocator = {&observed, allocate, release};
+    NtAllocator allocator = {.context = &observed, .allocate = allocate, .release = release};
     NtGraphLayout *candidate = NULL;
     CHECK(nt_graph_layout_create(&allocator, data, options, &candidate) == NT_RESULT_OK);
     const size_t allocations = observed.calls;

@@ -214,22 +214,22 @@
       ]
     },
     {
-      "id": "particle-deposits",
+      "id": "deposits",
       "module": "visual-effects",
       "status": "implemented",
       "capability_ids": ["FX-02"],
       "partial_capability_ids": ["FX-02"],
       "contract": "docs/CONTRACTS.md",
-      "public_headers": ["nocturne/particle_deposits.h"],
-      "ownership": "The caller owns a fixed-capacity store. It copies deposited contacts and release settings and borrows appearance during paint.",
+      "public_headers": ["nocturne/deposit.h"],
+      "ownership": "The caller owns a fixed-capacity store of deposits and tiles. It copies deposits, rules and tile shapes; a stepped emitter borrows it.",
       "operations": [
-        {"id": "create", "phase": "any", "symbol": "nt_particle_deposits_create", "behavior": "Allocate one bounded store and copy its release policy.", "errors": ["invalid-argument", "out-of-range", "unsupported-capability", "allocation-failed"]},
-        {"id": "deposit", "phase": "any", "symbol": "nt_particle_deposits_add", "behavior": "Accept an explicit-time contact without displacing live deposits.", "errors": ["invalid-argument", "out-of-range"]},
-        {"id": "advance", "phase": "any", "symbol": "nt_particle_deposits_advance", "behavior": "Advance the stored clock and reclaim completed cohorts.", "errors": ["invalid-argument"]},
-        {"id": "piles", "phase": "any", "symbol": "nt_particle_deposits_piles", "behavior": "Aggregate current contacts by cell with integer mass and channel means.", "errors": ["invalid-argument", "insufficient-buffer"]},
-        {"id": "releases", "phase": "any", "symbol": "nt_particle_deposits_releases", "behavior": "Sample deterministic release particles in stable identity order.", "errors": ["invalid-argument", "insufficient-buffer", "out-of-range", "unsupported-capability"]},
-        {"id": "deadline", "phase": "any", "symbol": "nt_particle_deposits_deadline", "behavior": "Compute the next representable hold, expiry or full-motion sampling time.", "errors": ["invalid-argument"]},
-        {"id": "draw", "phase": "paint", "symbol": "nt_particle_deposits_draw", "behavior": "Draw aggregated piles and released particles through the local paint context.", "errors": ["invalid-argument", "out-of-range", "unsupported-capability", "allocation-failed"]}
+        {"id": "create", "phase": "any", "symbol": "nt_deposits_create", "behavior": "Allocate one bounded store of deposits and tiles.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "rules", "phase": "any", "symbol": "nt_deposits_set_rules", "behavior": "Set a surface's caps, overflow, retention, fade, normal agreement and tile color.", "errors": ["invalid-argument"]},
+        {"id": "deposit", "phase": "any", "symbol": "nt_deposits_add", "behavior": "Keep, merge into a tile, open a tile or reject a deposit, in the lowest free slot.", "errors": ["invalid-argument"]},
+        {"id": "advance", "phase": "any", "symbol": "nt_deposits_advance", "behavior": "Remove entries whose retention ran out, reporting each to the expiry hook.", "errors": ["invalid-argument"]},
+        {"id": "query", "phase": "any", "symbol": "nt_deposits_get", "behavior": "Read deposits and tiles slot by slot.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "take", "phase": "any", "symbol": "nt_deposits_take", "behavior": "Take deposits out of a tile, freeing it at zero.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "copy", "phase": "any", "symbol": "nt_deposits_copy", "behavior": "Copy every slot and rule into a store of equal capacity.", "errors": ["invalid-argument"]}
       ]
     },
     {
@@ -778,6 +778,64 @@
         {"id": "sample-pose", "phase": "any", "symbol": "nt_panel_pose_at", "behavior": "Sample a transition at the explicit clock or select its target under reduced motion.", "errors": ["invalid-argument", "out-of-range", "unsupported-capability"]},
         {"id": "project-layers", "phase": "any", "symbol": "nt_surface_project_panels", "behavior": "Project masked layers through affine poses and a consumer remap, then publish all contributions together.", "errors": ["invalid-argument", "out-of-range", "insufficient-buffer", "allocation-failed", "unsupported-capability"]},
         {"id": "project-mounted", "phase": "paint", "symbol": "nt_paint_project_panels", "behavior": "Project panel layers through the mounted component clip using the node's owner.", "errors": ["invalid-argument", "out-of-range", "insufficient-buffer", "allocation-failed", "unsupported-capability"]}
+      ]
+    },
+    {
+      "id": "panel-meshes",
+      "module": "transitions",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/parity/WINDOW.md",
+      "public_headers": ["nocturne/panel_mesh.h"],
+      "ownership": "Borrow frames, depth values and callbacks during a call. The destination owns every published glyph.",
+      "operations": [
+        {"id": "project-meshes", "phase": "any", "symbol": "nt_surface_project_meshes", "behavior": "Place grid vertices through a callback, rasterize perspective-correct textured quads with optional shared depth and a per-cell shade, then publish cells and depth together.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "unsupported-capability"]},
+        {"id": "project-mounted-meshes", "phase": "paint", "symbol": "nt_paint_project_meshes", "behavior": "Project meshes through the mounted component clip using the node owner.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "unsupported-capability"]},
+        {"id": "splat-panels", "phase": "any", "symbol": "nt_surface_splat_panels", "behavior": "Place every source cell through a callback, cover the gap to its diagonal neighbour with its background up to a maximum extent, land its glyph on its own cell, and publish atomically.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "unsupported-capability"]}
+      ]
+    },
+    {
+      "id": "cell-shades",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/parity/WINDOW.md",
+      "public_headers": ["nocturne/shade.h"],
+      "ownership": "Borrow callbacks and their contexts during a call. Shaded glyph bytes are copied.",
+      "operations": [
+        {"id": "shade-region", "phase": "any", "symbol": "nt_surface_shade", "behavior": "Rewrite each visible cell of a region from what is drawn beneath it and publish atomically.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "shade-mounted", "phase": "paint", "symbol": "nt_paint_shade", "behavior": "Shade a region of the mounted component with its time, motion and owner.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "subcell-paint", "phase": "any", "symbol": "nt_shade_subcells", "behavior": "Sample a field at cell, half-block or braille subcell points and encode glyph and colors.", "errors": ["invalid-argument"]}
+      ]
+    },
+    {
+      "id": "modal-stack",
+      "module": "data-views",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/parity/WINDOW.md",
+      "public_headers": ["nocturne/modal.h"],
+      "ownership": "The tree owns the stack and its layers. Backdrop contexts are borrowed while a layer is mounted.",
+      "operations": [
+        {"id": "mount-stack", "phase": "any", "symbol": "nt_modal_stack_mount", "behavior": "Mount a stack whose direct children are base content.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "stale-reference", "wrong-phase"]},
+        {"id": "push-layer", "phase": "any", "symbol": "nt_modal_push", "behavior": "Push a full-area layer that captures pointers beneath its content, holds Tab and turns Escape into a dismiss intent.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "stale-reference", "wrong-phase"]},
+        {"id": "dismiss-layer", "phase": "any", "symbol": "nt_modal_dismiss", "behavior": "Remove the top layer when dismissible or forced and restore its remembered focus.", "errors": ["invalid-argument", "stale-reference", "wrong-phase"]},
+        {"id": "settle-focus", "phase": "any", "symbol": "nt_modal_settle", "behavior": "Move focus into the top layer when it is outside it.", "errors": ["invalid-argument", "stale-reference", "wrong-phase"]}
+      ]
+    },
+    {
+      "id": "window-chrome",
+      "module": "data-views",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/parity/WINDOW.md",
+      "public_headers": ["nocturne/window_chrome.h"],
+      "ownership": "The mounted chrome owns copies of its labels.",
+      "operations": [
+        {"id": "layout-chrome", "phase": "any", "symbol": "nt_window_chrome_layout", "behavior": "Place controls from the chosen side with inset and gap.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "hit-chrome", "phase": "any", "symbol": "nt_window_chrome_hit", "behavior": "Report the control under a point.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "mount-chrome", "phase": "any", "symbol": "nt_window_chrome_mount", "behavior": "Paint controls and emit a chrome intent when a press and release land on one control.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "stale-reference", "wrong-phase"]},
+        {"id": "replace-chrome", "phase": "any", "symbol": "nt_window_chrome_set", "behavior": "Replace the controls of mounted chrome.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "stale-reference", "wrong-phase"]}
       ]
     },
     {

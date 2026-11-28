@@ -205,7 +205,7 @@ static void mouse(NtInputDecoder *decoder, NtByteView bytes, unsigned char final
         }
     }
     out->event = (NtEvent){.kind=kind,.at=now,
-        .data.pointer={0,position,motion ? 0 : button,decoder->pressed,true,mods}};
+        .data.pointer={.id=0,.position=position,.button=motion ? 0 : button,.pressed=decoder->pressed,.has_position=true,.modifiers=mods}};
     out->status = NT_INPUT_READY;
 }
 

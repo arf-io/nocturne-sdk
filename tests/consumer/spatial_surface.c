@@ -19,7 +19,7 @@ static bool close_vec(NtVec3 actual, NtVec3 expected)
 
 static int pose_and_velocity(void)
 {
-    const NtSpatialSurfaceMotion motion = {{2,3,4},{2,-1,.5},{0,0,1}};
+    const NtSpatialSurfaceMotion motion = {.pivot={2,3,4},.linear_velocity={2,-1,.5},.angular_velocity={0,0,1}};
     const NtVec3 initial = {4,3,4};
     const double quarter = 0x1.921fb54442d18p0;
     NtSpatialSurfaceSample sample;
@@ -38,14 +38,14 @@ static int pose_and_velocity(void)
     OK(nt_spatial_surface_sample(&motion,0,initial,&sample));
     CHECK(close_vec(sample.position,initial) && close_vec(sample.velocity,(NtVec3){2,1,.5}));
 
-    const NtSpatialSurfaceMotion wide = {{-DBL_MAX,0,0},{DBL_MAX,0,0},{0,0,0}};
+    const NtSpatialSurfaceMotion wide = {.pivot={-DBL_MAX,0,0},.linear_velocity={DBL_MAX,0,0},.angular_velocity={0,0,0}};
     OK(nt_spatial_surface_sample(&wide,2,(NtVec3){-DBL_MAX,0,0},&sample));
     CHECK(sample.position.x == DBL_MAX && sample.velocity.x == DBL_MAX);
     const NtSpatialTransform prior = pose;
     CHECK(nt_spatial_surface_pose(&wide,2,&pose) == NT_RESULT_OUT_OF_RANGE);
     CHECK(pose.translation.x == prior.translation.x && pose.linear[0][1] == prior.linear[0][1]);
 
-    const NtSpatialSurfaceMotion fast = {{0,0,0},{0,0,0},{DBL_MAX,DBL_MAX,0}};
+    const NtSpatialSurfaceMotion fast = {.pivot={0,0,0},.linear_velocity={0,0,0},.angular_velocity={DBL_MAX,DBL_MAX,0}};
     OK(nt_spatial_surface_pose(&fast,DBL_MIN,&pose));
     OK(nt_spatial_transform_direction(&pose,(NtVec3){1,1,0},&transformed));
     CHECK(close_vec(transformed,(NtVec3){1,1,0}));
@@ -56,10 +56,10 @@ static int pose_and_velocity(void)
 static int contacts(void)
 {
     const NtSpatialSweepTriangle triangles[] = {
-        {{{0,0,0},{2,0,0},{0,2,0}},{0,0,0},11,101},
-        {{{0,0,0},{2,0,0},{0,2,0}},{0,0,2},12,102},
-        {{{0,0,0},{0,2,0},{2,0,0}},{0,0,2},13,103},
-        {{{0,0,2},{0,0,2},{0,0,2}},{0,0,0},14,104}
+        {.initial={{0,0,0},{2,0,0},{0,2,0}},.displacement={0,0,0},.object_id=11,.primitive_id=101},
+        {.initial={{0,0,0},{2,0,0},{0,2,0}},.displacement={0,0,2},.object_id=12,.primitive_id=102},
+        {.initial={{0,0,0},{0,2,0},{2,0,0}},.displacement={0,0,2},.object_id=13,.primitive_id=103},
+        {.initial={{0,0,2},{0,0,2},{0,0,2}},.displacement={0,0,0},.object_id=14,.primitive_id=104}
     };
     NtSpatialContact hit;
     bool found;
@@ -88,8 +88,8 @@ static int contacts(void)
 static int wide_range_and_rollback(void)
 {
     NtSpatialSweepTriangle triangles[] = {
-        {{{-DBL_MAX,0,0},{DBL_MAX,0,0},{0,2,0}},{0,0,0},1,20},
-        {{{-DBL_MAX,0,0x1p-1074},{DBL_MAX,0,0x1p-1074},{0,2,0x1p-1074}},{0,0,0},2,21}
+        {.initial={{-DBL_MAX,0,0},{DBL_MAX,0,0},{0,2,0}},.displacement={0,0,0},.object_id=1,.primitive_id=20},
+        {.initial={{-DBL_MAX,0,0x1p-1074},{DBL_MAX,0,0x1p-1074},{0,2,0x1p-1074}},.displacement={0,0,0},.object_id=2,.primitive_id=21}
     };
     const NtVec3 first = {0,0,DBL_MAX}, last = {0,0,-DBL_MAX};
     NtSpatialContact hit = {0};
@@ -107,8 +107,8 @@ static int wide_range_and_rollback(void)
 #endif
     CHECK(nt_spatial_sweep_point(first,last,triangles,2,&found,&hit) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(found && hit.object_id == 2);
-    const NtSpatialSurfaceMotion invalid = {{0,0,0},triangles[1].displacement,{0,0,0}};
-    NtSpatialSurfaceSample sample = {{1,2,3},{4,5,6}};
+    const NtSpatialSurfaceMotion invalid = {.pivot={0,0,0},.linear_velocity=triangles[1].displacement,.angular_velocity={0,0,0}};
+    NtSpatialSurfaceSample sample = {.position={1,2,3},.velocity={4,5,6}};
     CHECK(nt_spatial_surface_sample(&invalid,0,(NtVec3){0},&sample) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(sample.position.x == 1 && sample.velocity.z == 6);
 #if !defined(__wasm__)

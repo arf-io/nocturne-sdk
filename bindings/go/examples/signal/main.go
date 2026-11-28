@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/arf-io/nocturne-sdk/bindings/go"
+	"github.com/arf-io/nocturne-sdk/bindings/go/v2"
 )
 
 const width = 12

@@ -11,7 +11,7 @@
 } } while (0)
 #define OK(expr) CHECK((expr) == NT_RESULT_OK)
 #define BYTES(s) ((NtByteView){(s), sizeof(s) - 1})
-#define REF(n, p) ((NtPropertyRef){(n), (p)})
+#define REF(n, p) ((NtPropertyRef){.node = (n), .id = (p)})
 #define NUMBER(n) ((NtValue){.kind = NT_VALUE_U64, .as.u64 = (n)})
 #define TEXT(t) ((NtValue){.kind = NT_VALUE_TEXT, .as.text = (t)})
 
@@ -147,7 +147,7 @@ static void expect_unsigned(NtTree *tree, NtPropertyRef property, uint64_t expec
 static void bindings(void)
 {
     AllocationLog log = {0};
-    const NtAllocator allocator = {&log, allocate, release};
+    const NtAllocator allocator = {.context = &log, .allocate = allocate, .release = release};
     const NtMountOptions enabled = {.enabled = true};
     const NtComponentOps ops = {.measure = measure, .layout = layout, .paint = paint, .dispose = dispose};
     NtTree *tree;
@@ -156,14 +156,14 @@ static void bindings(void)
     OK(nt_box_layout_mount(tree, (NtNodeId){0}, enabled,
                            &(NtBoxLayout){.kind = NT_BOX_LAYOUT_COLUMN}, &root));
     NtLabelOptions label_options = {.text = BYTES("old"), .style = {
-        .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}, .tab_stop = 4, .color.foreground = {255,255,255,255}
+        .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .tab_stop = 4, .color.foreground = {255,255,255,255}
     }};
     OK(nt_label_mount(tree, root, enabled, &label_options, &label));
     OK(nt_progress_mount(tree, root, enabled, (NtProgressOptions){.value = 2, .maximum = 100}, &progress));
     OK(nt_scrollbar_mount(tree, root, enabled, (NtScrollBarOptions){.content = 13, .viewport = 2}, &scroll));
     OK(nt_item_mount(tree, root, enabled, BYTES("item"), NULL, false, &item));
     OK(nt_checkbox_mount(tree, root, enabled, BYTES("check"), NULL, false, &check));
-    const NtChoiceEntry entries[] = {{BYTES("first"), false}, {BYTES("second"), true}};
+    const NtChoiceEntry entries[] = {{.label = BYTES("first"), .disabled = false}, {.label = BYTES("second"), .disabled = true}};
     const NtChoiceOptions choices = {.entries = entries, .count = 2, .selected = NT_CHOICE_NONE};
     OK(nt_choice_mount(tree, root, enabled, &choices, &choice));
     State model = {.tree = tree, .amount = 17};
@@ -171,8 +171,8 @@ static void bindings(void)
 
     enum { CUSTOM_AMOUNT = 400, READ_ONLY = 401 };
     NtPropertyDescriptor properties[] = {
-        {CUSTOM_AMOUNT, NT_VALUE_REAL, NT_INVALIDATE_PAINT, read_amount, stage_amount, finish_amount},
-        {READ_ONLY, NT_VALUE_REAL, NT_INVALIDATE_NONE, read_amount, NULL, NULL}
+        {.id = CUSTOM_AMOUNT, .kind = NT_VALUE_REAL, .invalidation = NT_INVALIDATE_PAINT, .read = read_amount, .prepare = stage_amount, .finish = finish_amount},
+        {.id = READ_ONLY, .kind = NT_VALUE_REAL, .invalidation = NT_INVALIDATE_NONE, .read = read_amount, .prepare = NULL, .finish = NULL}
     };
     size_t count = SIZE_MAX;
     OK(nt_tree_property_count(tree, model.id, &count));
@@ -210,15 +210,15 @@ static void bindings(void)
 
     size_t summands[] = {2, 3}, dependent[] = {0};
     NtBindingValue values[] = {
-        {.kind=NT_VALUE_U64, .source=NT_BINDING_COMPUTED, .from.computed={summands, 2, add, &model}},
+        {.kind=NT_VALUE_U64, .source=NT_BINDING_COMPUTED, .from.computed={.dependencies = summands, .count = 2, .evaluate = add, .context = &model}},
         {.kind=NT_VALUE_TEXT, .source=NT_BINDING_INPUT},
         {.kind=NT_VALUE_U64, .source=NT_BINDING_PROPERTY, .from.property=REF(progress, NT_PROPERTY_VALUE)},
         {.kind=NT_VALUE_U64, .source=NT_BINDING_INPUT},
-        {.kind=NT_VALUE_REAL, .source=NT_BINDING_COMPUTED, .from.computed={dependent, 1, to_real, NULL}},
+        {.kind=NT_VALUE_REAL, .source=NT_BINDING_COMPUTED, .from.computed={.dependencies = dependent, .count = 1, .evaluate = to_real, .context = NULL}},
     };
     NtBindingTarget targets[] = {
-        {REF(label, NT_PROPERTY_TEXT), 1}, {REF(model.id, CUSTOM_AMOUNT), 4},
-        {REF(progress, NT_PROPERTY_VALUE), 0}, {REF(scroll, NT_PROPERTY_OFFSET), 0}
+        {.property = REF(label, NT_PROPERTY_TEXT), .value = 1}, {.property = REF(model.id, CUSTOM_AMOUNT), .value = 4},
+        {.property = REF(progress, NT_PROPERTY_VALUE), .value = 0}, {.property = REF(scroll, NT_PROPERTY_OFFSET), .value = 0}
     };
     NtBindingGraph *sentinel = NULL;
     summands[0] = 0;
@@ -226,7 +226,7 @@ static void bindings(void)
     summands[0] = 2;
     const NtBindingTarget duplicates[] = {targets[0], targets[0]};
     CHECK(nt_binding_graph_create(tree, values, 5, duplicates, 2, &sentinel) == NT_RESULT_INVALID_ARGUMENT);
-    const NtBindingTarget mismatched = {REF(progress, NT_PROPERTY_VALUE), 1};
+    const NtBindingTarget mismatched = {.property = REF(progress, NT_PROPERTY_VALUE), .value = 1};
     CHECK(nt_binding_graph_create(tree, values, 5, &mismatched, 1, &sentinel) == NT_RESULT_INVALID_ARGUMENT);
     size_t create_failures = 0;
     for (size_t offset = 1; offset < 20; ++offset) {
@@ -332,10 +332,10 @@ static void deep_order(void)
     for (size_t i = 0; i < DEPTH; ++i) {
         edges[i] = (i + 1) % DEPTH;
         spec[i] = (NtBindingValue){.kind=NT_VALUE_U64,.source=NT_BINDING_COMPUTED,
-            .from.computed={&edges[i], 1, one_more, NULL}};
+            .from.computed={.dependencies = &edges[i], .count = 1, .evaluate = one_more, .context = NULL}};
     }
     NtBindingGraph *graph = NULL;
-    const NtBindingTarget target = {REF(progress, NT_PROPERTY_VALUE), 0};
+    const NtBindingTarget target = {.property = REF(progress, NT_PROPERTY_VALUE), .value = 0};
     CHECK(nt_binding_graph_create(tree, spec, DEPTH, &target, 1, &graph) == NT_RESULT_INVALID_ARGUMENT && !graph);
     spec[DEPTH - 1].source = NT_BINDING_INPUT;
     OK(nt_binding_graph_create(tree, spec, DEPTH, &target, 1, &graph));

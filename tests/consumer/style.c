@@ -8,11 +8,11 @@
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "style line %d: %s\n", __LINE__, #e); exit(EXIT_FAILURE); } } while (0)
 #define OK(e) CHECK((e) == NT_RESULT_OK)
 #define VIEW(s) ((NtByteView){(s), sizeof(s)-1})
-#define REF(n,p) ((NtPropertyRef){(n),(p)})
+#define REF(n,p) ((NtPropertyRef){.node=(n),.id=(p)})
 #define TEXT(s) ((NtValue){.kind=NT_VALUE_TEXT,.as.text=VIEW(s)})
 #define NUM(n) ((NtValue){.kind=NT_VALUE_U64,.as.u64=(n)})
 #define RED(n) ((NtValue){.kind=NT_VALUE_RGBA,.as.rgba={(n),0,0,255}})
-#define LIST(a) ((NtStyleSheets){(a),sizeof(a)/sizeof(*(a))})
+#define LIST(a) ((NtStyleSheets){.items=(a),.count=sizeof(a)/sizeof(*(a))})
 
 enum { ROOT = 1, SIDEBAR, CONTENT, CARD, LABEL, OTHER };
 enum { ACTIVE = 1, MUTED = 2, ALERT = 4 };
@@ -37,8 +37,8 @@ static NtNodeId box(NtTree *tree, NtNodeId parent, NtBoxLayoutKind orientation)
 static NtNodeId label(NtTree *tree, NtNodeId parent, NtByteView text)
 {
     const NtLabelOptions options = {.text=text,
-        .style={.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.tab_stop=4,
-                .color={{255,255,255,255},{0,0,0,0}}}};
+        .style={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.tab_stop=4,
+                .color={.foreground={255,255,255,255},.background={0,0,0,0}}}};
     NtNodeId node;
     OK(nt_label_mount(tree,parent,(NtMountOptions){.enabled=true},&options,&node));
     return node;
@@ -143,7 +143,7 @@ static void release(void *context, void *memory, size_t bytes, size_t alignment)
 static void mounted_styles(void)
 {
     Allocation allocation = {0};
-    const NtAllocator allocator = {&allocation,allocate,release};
+    const NtAllocator allocator = {.context=&allocation,.allocate=allocate,.release=release};
     NtTree *tree;
     OK(nt_tree_create(&allocator, &tree));
     const NtNodeId root = box(tree, (NtNodeId){0}, NT_BOX_LAYOUT_ROW);
@@ -155,8 +155,8 @@ static void mounted_styles(void)
     const NtComponentOps custom = {.measure=measure,.layout=no_layout,.paint=no_paint};
     OK(nt_tree_mount(tree,left,&custom,&model,(NtMountOptions){.enabled=true},&model.node));
     const NtPropertyDescriptor descriptors[] = {
-        {AMOUNT,NT_VALUE_U64,NT_INVALIDATE_PAINT,read_amount,prepare_amount,write_amount},
-        {UNRELATED,NT_VALUE_U64,NT_INVALIDATE_NONE,read_unrelated,NULL,write_unrelated}
+        {.id=AMOUNT,.kind=NT_VALUE_U64,.invalidation=NT_INVALIDATE_PAINT,.read=read_amount,.prepare=prepare_amount,.finish=write_amount},
+        {.id=UNRELATED,.kind=NT_VALUE_U64,.invalidation=NT_INVALIDATE_NONE,.read=read_unrelated,.prepare=NULL,.finish=write_unrelated}
     };
     OK(nt_tree_define_properties(tree, model.node, descriptors, 2));
     OK(nt_tree_publish(tree, (NtCellSize){25,4}));
@@ -198,8 +198,8 @@ static void mounted_styles(void)
     };
     NtStyleSheet *override_sheet = sheet(override_rules, 1);
     const NtStyleSheet *full[] = {first,late,override_sheet};
-    NtStyleMount mounts[] = {{root,{.role=ROOT}}, {left,{.role=SIDEBAR}}, {right,{.role=CONTENT}},
-        {header,{.role=LABEL}}, {other,{.role=OTHER}}, {model.node,{CARD,DETAIL,ACTIVE}}};
+    NtStyleMount mounts[] = {{.node=root,.element={.role=ROOT}}, {.node=left,.element={.role=SIDEBAR}}, {.node=right,.element={.role=CONTENT}},
+        {.node=header,.element={.role=LABEL}}, {.node=other,.element={.role=OTHER}}, {.node=model.node,.element={.role=CARD,.region=DETAIL,.states=ACTIVE}}};
     const NtPropertyRef targets[] = {REF(header,NT_PROPERTY_TEXT), REF(header,NT_PROPERTY_FOREGROUND),
         REF(model.node,AMOUNT), REF(other,NT_PROPERTY_FOREGROUND)};
     for (size_t offset = 1; offset <= 2; ++offset) {
@@ -306,7 +306,7 @@ static void text_styles(void)
     OK(nt_text_cluster(text,3,&b));
     CHECK(b.source.begin == 7);
     NtTextLayout *layout;
-    const NtTextLayoutOptions layout_options = {.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.tab_stop=4,
+    const NtTextLayoutOptions layout_options = {.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.tab_stop=4,
                                                .base_direction=NT_DIRECTION_RTL};
     OK(nt_text_layout_create(NULL,text,&layout_options,&layout));
     nt_text_destroy(text);
@@ -324,13 +324,13 @@ static void text_styles(void)
     };
     NtStyleSheet *rules = sheet(text_rules, sizeof(text_rules)/sizeof(*text_rules));
     const NtStyleSheet *layers[] = {rules};
-    const NtStyleRegion regions[] = {{TEXT_NOTE,{1,7}}, {TEXT_OVERLAP,{1,2}}, {TEXT_INTERIOR,{2,4}}};
-    const NtTextStyles styles = {.sheets=LIST(layers), .path.element={LABEL,0,ACTIVE},
+    const NtStyleRegion regions[] = {{.tag=TEXT_NOTE,.bytes={1,7}}, {.tag=TEXT_OVERLAP,.bytes={1,2}}, {.tag=TEXT_INTERIOR,.bytes={2,4}}};
+    const NtTextStyles styles = {.sheets=LIST(layers), .path.element={.role=LABEL,.region=0,.states=ACTIVE},
                                  .regions=regions,.region_count=3};
-    const NtTextPaintSpan span = {{1,7},{.color={{255,255,255,255},{8,0,0,255}},.owner=53}};
+    const NtTextPaintSpan span = {.source={1,7},.style={.color={.foreground={255,255,255,255},.background={8,0,0,255}},.owner=53}};
     const NtPaint procedural = {.kind=NT_PAINT_SOLID,.content.solid={.space=NT_COLOR_SRGB,
         .channel={1,0,0},.alpha=1},.opacity=.25};
-    const NtTextPaintOptions options = {.base={.color={{255,255,255,255},{5,0,0,255}},
+    const NtTextPaintOptions options = {.base={.color={.foreground={255,255,255,255},.background={5,0,0,255}},
         .owner=17,.foreground=&procedural},.spans=&span,.count=1};
     const NtCellSize size = nt_text_layout_size(layout);
     NtFrame *frame;

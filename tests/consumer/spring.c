@@ -10,7 +10,7 @@
     fprintf(stderr, "spring line %d: %s\n", __LINE__, #condition); exit(EXIT_FAILURE); \
 } } while (0)
 
-static const NtSpringTuning tuning = {125000, 1e-5, 1e-4};
+static const NtSpringTuning tuning = {.response_us = 125000, .position_tolerance = 1e-5, .velocity_tolerance = 1e-4};
 
 static NtSpringSample sample(const NtSpring *spring, uint64_t at, bool reduced)
 {
@@ -26,9 +26,9 @@ static NtSpringSample reference(double initial, double speed, double target, dou
     double slope = speed + offset * frequency;
     double decay = exp(-frequency * seconds);
     return (NtSpringSample){
-        target + decay * (offset + seconds * slope),
-        decay * (speed - frequency * seconds * slope),
-        NT_RUNNING
+        .value=target + decay * (offset + seconds * slope),
+        .velocity=decay * (speed - frequency * seconds * slope),
+        .phase=NT_RUNNING
     };
 }
 
@@ -116,7 +116,7 @@ static void settling_and_playback(void)
 static void range_and_validation(void)
 {
     const double minimum = nextafter(0.0, 1.0);
-    NtSpringTuning strict = {1000000, minimum, minimum};
+    NtSpringTuning strict = {.response_us = 1000000, .position_tolerance = minimum, .velocity_tolerance = minimum};
     NtSpring spring;
     CHECK(nt_spring_init(&spring, strict, DBL_MAX, 0, -DBL_MAX, 0) == NT_OK);
     NtSpringSample middle = sample(&spring, 1000000, false);
@@ -136,14 +136,14 @@ static void range_and_validation(void)
     CHECK(sample(&spring, UINT64_MAX, false).value == short_step.value);
 
     CHECK(nt_spring_init(&spring, tuning, DBL_MAX, DBL_MAX, DBL_MAX, 0) == NT_OK);
-    NtSpringSample output = {3, 4, NT_DELAYED};
+    NtSpringSample output = {.value = 3, .velocity = 4, .phase = NT_DELAYED};
     CHECK(nt_spring_sample(&spring, 100000, false, &output) == NT_OUT_OF_RANGE);
     CHECK(output.value == 3 && output.velocity == 4 && output.phase == NT_DELAYED);
     CHECK(nt_spring_retarget(&spring, 100000, 1, NT_RETARGET_KEEP_VELOCITY) == NT_OUT_OF_RANGE);
     CHECK(sample(&spring, 0, false).velocity == DBL_MAX);
     CHECK(nt_spring_retarget(&spring, 100000, 1, NT_RETARGET_SETTLE) == NT_OK);
     CHECK(sample(&spring, 100000, false).value == 1);
-    CHECK(nt_spring_init(&spring, (NtSpringTuning){0, 1, 1}, 0, 0, 0, 0) == NT_INVALID_ARGUMENT);
+    CHECK(nt_spring_init(&spring, (NtSpringTuning){.response_us = 0, .position_tolerance = 1, .velocity_tolerance = 1}, 0, 0, 0, 0) == NT_INVALID_ARGUMENT);
     CHECK(nt_spring_retarget(&spring, 100001, NAN, NT_RETARGET_KEEP_VELOCITY) == NT_INVALID_ARGUMENT);
     CHECK(nt_spring_retarget(&spring, 100001, 1, (NtRetargetPolicy)4) == NT_INVALID_ARGUMENT);
     CHECK(sample(&spring, 100001, false).value == 1);
@@ -153,7 +153,7 @@ static void range_and_validation(void)
 static void cancellation_and_clock_edges(void)
 {
     NtSpring spring;
-    const NtSpringTuning seconds = {1000000, 1e-7, 1e-7};
+    const NtSpringTuning seconds = {.response_us = 1000000, .position_tolerance = 1e-7, .velocity_tolerance = 1e-7};
     const uint64_t clock = UINT64_C(1) << 63;
     for (int sign = -1; sign <= 1; sign += 2) {
         CHECK(nt_spring_init(&spring, seconds, sign * 0x1p100, -sign * 0x1p101, sign, 0) == NT_OK);
@@ -162,7 +162,7 @@ static void cancellation_and_clock_edges(void)
         CHECK(fabs(position - sign * (1 - 2 * exp(-1.0))) < 1e-13);
         CHECK(fabs(velocity - sign * 2 * exp(-2.0)) < 1e-13);
 
-        const NtSpringTuning long_clock = {clock, 1e-7, 1e-7};
+        const NtSpringTuning long_clock = {.response_us = clock, .position_tolerance = 1e-7, .velocity_tolerance = 1e-7};
         CHECK(nt_spring_init(&spring, long_clock, 0, sign * 0x1p500, 0, 0) == NT_OK);
         const double adjacent = sign * 0x1p437 * exp(-1.0);
         CHECK(fabs(sample(&spring, clock - 1, false).velocity / adjacent - 1) < 1e-13);
@@ -170,14 +170,14 @@ static void cancellation_and_clock_edges(void)
         CHECK(fabs(sample(&spring, clock + 1, false).velocity / adjacent + 1) < 1e-13);
 
         CHECK(nt_spring_init(&spring, seconds, sign * DBL_MAX, sign, sign * DBL_MAX, 0) == NT_OK);
-        NtSpringSample unchanged = {0, 0, NT_DELAYED};
+        NtSpringSample unchanged = {.value = 0, .velocity = 0, .phase = NT_DELAYED};
         CHECK(nt_spring_sample(&spring, 1, false, &unchanged) == NT_OUT_OF_RANGE);
         CHECK(unchanged.phase == NT_DELAYED && unchanged.value == 0 && unchanged.velocity == 0);
         CHECK(nt_spring_retarget(&spring, 1, 7, NT_RETARGET_KEEP_VELOCITY) == NT_OUT_OF_RANGE);
         CHECK(sample(&spring, 0, false).value == sign * DBL_MAX);
         CHECK(sample(&spring, 1, true).value == sign * DBL_MAX);
 
-        const NtSpringTuning early = {64000000, 1e-7, 1e-7};
+        const NtSpringTuning early = {.response_us = 64000000, .position_tolerance = 1e-7, .velocity_tolerance = 1e-7};
         const double goal = sign * DBL_MAX;
         const double inward = nextafter(goal, 0);
         const double tangent = sign * 0x1.02p+972;
@@ -187,7 +187,7 @@ static void cancellation_and_clock_edges(void)
         CHECK(nt_spring_sample(&spring, 500000, false, &unchanged) == NT_OUT_OF_RANGE);
         CHECK(unchanged.phase == NT_DELAYED && unchanged.value == 0 && unchanged.velocity == 0);
 
-        const NtSpringTuning slow = {1000000000, 1e-10, 1e-10};
+        const NtSpringTuning slow = {.response_us = 1000000000, .position_tolerance = 1e-10, .velocity_tolerance = 1e-10};
         CHECK(nt_spring_init(&spring, slow, inward, 0, 0, 0) == NT_OK);
         NtSpringSample contraction = sample(&spring, 2, false);
         CHECK(contraction.phase == NT_RUNNING && fabs(contraction.value) <= fabs(inward));
@@ -198,7 +198,7 @@ static void cancellation_and_clock_edges(void)
         CHECK(fabs(moving.velocity) <= DBL_MAX);
 
         const double derivative_edge = -sign * 0x1.6fc2a2c515da4p+1022;
-        const NtSpringTuning half_second = {500000, 1e-10, 1e-10};
+        const NtSpringTuning half_second = {.response_us = 500000, .position_tolerance = 1e-10, .velocity_tolerance = 1e-10};
         CHECK(nt_spring_init(&spring, half_second, derivative_edge, 0, goal, 0) == NT_OK);
         CHECK(sample(&spring, 500000, false).velocity == goal);
         const double faster = nextafter(derivative_edge, -sign * INFINITY);
@@ -228,7 +228,7 @@ static void floating_point_environment(void)
     const double minimum = nextafter(0.0, 1.0);
     CHECK(fesetenv(FE_DFL_DISABLE_DENORMS_ENV) == 0);
     CHECK(feraiseexcept(FE_DIVBYZERO) == 0);
-    const NtSpringTuning strict = {125000, minimum, minimum};
+    const NtSpringTuning strict = {.response_us = 125000, .position_tolerance = minimum, .velocity_tolerance = minimum};
     CHECK(nt_spring_init(&directed, strict, minimum, 0, 1, 0) == NT_OK);
     const NtSpringSample tiny = sample(&directed, 0, false);
     CHECK(tiny.phase == NT_RUNNING && fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);

@@ -3,9 +3,22 @@ from threading import RLock
 from weakref import ref
 
 from ._base import NativeError, check, copy_view, counted, ensure_abi
-from .component import CallError, OPS, point, size, style
+from ._bridge import CallbackOwner, CallError
+from ._cells import Cell, read_cell  # noqa: F401  (Cell is re-exported)
+from ._components import available_components
+from ._values import mount_options
+from .assets import AssetsMixin
+from .component import OPS, point, size, style
+from .controls import ControlsMixin
 from .input import DispatchError, Input
+from .material import MaterialMixin
+from .paint import PaintHookMixin
+from .plot import PlotMixin
+from .prompt import PromptMixin
 from .raw import ffi, lib
+from .status import StatusMixin
+from .surface import PostProcessMixin
+from .window import WindowMixin
 
 
 @dataclass(frozen=True)
@@ -22,16 +35,6 @@ class Geometry:
     clip: tuple
     placed: bool
     enabled: bool
-
-
-@dataclass(frozen=True)
-class Cell:
-    glyph: str
-    lead: tuple
-    columns: int
-    owner: int
-    foreground: tuple
-    background: tuple
 
 
 @dataclass(frozen=True)
@@ -55,17 +58,34 @@ class _Mount:
     component: object
 
 
-def _mount_options(enabled, focusable, hit_testable):
-    return ffi.new("NtMountOptions *", {"enabled": enabled, "focusable": focusable,
-                                       "hit_testable": hit_testable})[0]
+def _unpin(objects):
+    for item in objects:
+        if hasattr(item, "_unpin"):
+            item._unpin()
+
+
+def _extent(limits):
+    low, high = limits
+    return {"min": low, "max": high or 0, "bounded": high is not None}
+
+
+def _box_item(item):
+    columns, rows, grow_columns, grow_rows = item
+    return {"columns": _extent(columns), "rows": _extent(rows),
+            "grow_columns": grow_columns, "grow_rows": grow_rows}
+
+
+def _box_layout(kind, padding, gap, horizontal, vertical, fallback, items, offset, keep):
+    entries = ffi.new("NtBoxItem[]", [_box_item(item) for item in items]) if items else ffi.NULL
+    keep.append(entries)
+    return {"kind": kind, "padding": dict(zip(("left", "top", "right", "bottom"), padding, strict=True)),
+            "gap": gap, "horizontal": horizontal, "vertical": vertical,
+            "fallback": _box_item(fallback) if fallback else {}, "items": entries,
+            "item_count": len(items), "offset": point(offset)}
 
 
 def _bounds(rect):
     return rect.origin.x, rect.origin.y, rect.size.columns, rect.size.rows
-
-
-def _channels(color):
-    return color.red, color.green, color.blue, color.alpha
 
 
 def _label(text, foreground, background):
@@ -107,25 +127,40 @@ class Frame:
     def cell(self, at):
         tree = self._owner()
         with tree._lock:
-            result = ffi.new("NtCellView *")
-            point_value = ffi.new("NtCellPoint *", point(at))[0]
-            check(lib.nt_frame_cell(self._frame(tree), point_value, result))
-            return Cell(copy_view(result.glyph).decode("utf-8"), (result.lead.x, result.lead.y),
-                        result.glyph_columns, result.owner, _channels(result.style.foreground),
-                        _channels(result.style.background))
+            return read_cell(self._frame(tree), at)
 
 
-class Tree:
+def _optional_mixins():
+    """Tree methods that need an optional native component."""
+    mixins = []
+    if "spatial" in available_components():
+        from .backdrop import BackdropMixin
+        from .spatial import ModelViewMixin
+        mixins.extend((ModelViewMixin, BackdropMixin))
+        if "simulation" in available_components():
+            from .simulation_view import SimulationViewMixin
+            mixins.append(SimulationViewMixin)
+    return tuple(mixins)
+
+
+class Tree(CallbackOwner, ControlsMixin, PlotMixin, PaintHookMixin, PostProcessMixin, WindowMixin,
+           StatusMixin, AssetsMixin, MaterialMixin, PromptMixin,
+           *_optional_mixins()):
     """Owns a native component tree and forwards caller-driven operations."""
 
-    def __init__(self):
-        ensure_abi()
+    def _setup_state(self):
         self._lock = RLock()
-        self._native = ffi.NULL
         self._revision = 0
         self._busy = False
         self._mounts = {}
-        self._failures = []
+        self._retained = {}
+        self._tree_retained = {}
+        self._init_callbacks()
+
+    def __init__(self):
+        ensure_abi()
+        self._native = ffi.NULL
+        self._setup_state()
         out = ffi.new("NtTree **")
         check(lib.nt_tree_create(ffi.NULL, out))
         self._native = out[0]
@@ -162,18 +197,45 @@ class Tree:
         try:
             return operation(self._handle(), *args)
         except BaseException:
-            self._failures.clear()
+            self._abandon()
             raise
         finally:
             self._busy = False
 
-    def _finish(self, result):
-        callbacks = tuple(self._failures)
-        self._failures.clear()
-        if callbacks:
-            native = NativeError(result) if result != lib.NT_RESULT_OK else None
-            raise CallError(native, callbacks)
-        check(result)
+    def retain(self, node, name, *objects):
+        """Keep objects the native node borrows alive until it is removed or `name` is retained again.
+
+        An object with `_pin` and `_unpin` methods (an owned mesh) is pinned for that time, so it
+        refuses to close while a node still borrows it."""
+        with self._lock:
+            key = (node.slot, node.generation)
+            slots = self._retained.setdefault(key, {})
+            for item in objects:
+                if hasattr(item, "_pin"):
+                    item._pin()
+            if name in slots:
+                _unpin(slots[name])
+            if objects:
+                slots[name] = objects
+            else:
+                slots.pop(name, None)
+
+    def _forget_all(self):
+        """Drop everything the tree keeps for its nodes, unpinning owned objects."""
+        for slots in self._retained.values():
+            for objects in slots.values():
+                _unpin(objects)
+        self._retained.clear()
+        self._tree_retained.clear()
+
+    def _sweep(self):
+        """Drop what removed nodes borrowed, including descendants of a removed parent."""
+        out = ffi.new("NtNodeGeometry *")
+        for slot, generation in list(self._retained):
+            node = ffi.new("NtNodeId *", {"tree": self._handle(), "slot": slot, "generation": generation})[0]
+            if lib.nt_tree_geometry(self._handle(), node, out) == lib.NT_RESULT_STALE_REFERENCE:
+                for objects in self._retained.pop((slot, generation)).values():
+                    _unpin(objects)
 
     def mount(self, component, *, parent=None, enabled=True, focusable=False, hit_testable=True):
         with self._lock:
@@ -181,7 +243,7 @@ class Tree:
             state = _Mount(ref(self), component)
             keep = ffi.new_handle(state)
             out = ffi.new("NtNodeId *")
-            options = _mount_options(enabled, focusable, hit_testable)
+            options = mount_options(enabled, focusable, hit_testable)
             key = id(state)
             self._mounts[key] = keep
             try:
@@ -192,15 +254,31 @@ class Tree:
             self._finish(result)
             return self._node(out[0])
 
-    def mount_box(self, *, parent=None, kind=lib.NT_BOX_LAYOUT_STACK, padding=(0, 0, 0, 0)):
+    def mount_box(self, *, parent=None, kind=lib.NT_BOX_LAYOUT_STACK, padding=(0, 0, 0, 0), gap=0,
+                  horizontal=lib.NT_BOX_START, vertical=lib.NT_BOX_START, fallback=None, items=(),
+                  offset=(0, 0), mount=None):
+        """Mount a box layout. `fallback` and each of `items` are (columns, rows, grow_columns,
+        grow_rows) with columns and rows as (min, max) or (min, None) for unbounded;
+        `mount` is (enabled, focusable, hit_testable)."""
         with self._lock:
-            insets = dict(zip(("left", "top", "right", "bottom"), padding, strict=True))
-            options = ffi.new("NtBoxLayout *", {"kind": kind, "padding": insets})
+            keep = []
+            layout = ffi.new("NtBoxLayout *", _box_layout(kind, padding, gap, horizontal, vertical, fallback,
+                                                           items, offset, keep))
             out = ffi.new("NtNodeId *")
             result = self._call(lib.nt_box_layout_mount, self._id(parent),
-                                _mount_options(True, False, False), options, out)
+                                mount_options(*(mount or (True, False, False))), layout, out)
             self._finish(result)
             return self._node(out[0])
+
+    def set_box(self, node, *, kind=lib.NT_BOX_LAYOUT_STACK, padding=(0, 0, 0, 0), gap=0,
+                horizontal=lib.NT_BOX_START, vertical=lib.NT_BOX_START, fallback=None, items=(),
+                offset=(0, 0)):
+        """Replace the configuration of a mounted box layout."""
+        with self._lock:
+            keep = []
+            layout = ffi.new("NtBoxLayout *", _box_layout(kind, padding, gap, horizontal, vertical, fallback,
+                                                           items, offset, keep))
+            self._finish(self._call(lib.nt_box_layout_set, self._id(node), layout))
 
     def mount_native(self, operation, *, parent=None):
         """Mount through a native operation using (tree, parent, out).
@@ -224,7 +302,7 @@ class Tree:
 
     def mount_label(self, text, *, parent=None, foreground=(235, 240, 250, 255), background=(0, 0, 0, 0)):
         owner, options = _label(text, foreground, background)
-        mount = _mount_options(True, False, False)
+        mount = mount_options(True, False, False)
         return self.mount_native(lambda tree, host, out: lib.nt_label_mount(tree, host, mount, options, out),
                                  parent=parent)
 
@@ -235,6 +313,7 @@ class Tree:
     def remove(self, node):
         with self._lock:
             self._finish(self._call(lib.nt_tree_remove, self._id(node)))
+            self._sweep()
 
     def tick(self, now, motion=lib.NT_MOTION_FULL):
         with self._lock:
@@ -245,6 +324,16 @@ class Tree:
         with self._lock:
             deadline = lib.nt_tree_next_update(self._handle())
             return deadline.at if deadline.scheduled else None
+
+    @property
+    def pending(self):
+        """The invalidation flags awaiting the next publish."""
+        with self._lock:
+            return int(lib.nt_tree_pending(self._handle()))
+
+    def invalidate(self, node, flags=lib.NT_INVALIDATE_PAINT):
+        with self._lock:
+            self._finish(self._call(lib.nt_tree_invalidate, self._id(node), flags))
 
     def publish(self, width, height):
         with self._lock:
@@ -321,6 +410,7 @@ class Tree:
             self._native = ffi.NULL
             self._revision += 1
             self._mounts.clear()
+            self._forget_all()
             self._finish(lib.NT_RESULT_OK)
 
     def __enter__(self):

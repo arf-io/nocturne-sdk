@@ -15,7 +15,7 @@
 
 enum { WIDTH = 12 };
 static const NtCellSize frame_size = {WIDTH, 2};
-static const NtCellStyle ink = {{100, 230, 190, 255}, {24, 32, 46, 255}};
+static const NtCellStyle ink = {.foreground = {100, 230, 190, 255}, .background = {24, 32, 46, 255}};
 
 typedef struct Meter { uint32_t level; bool terminal, focused; } Meter;
 
@@ -114,7 +114,7 @@ static NtResult mount_signal(NtTree *tree, Meter *meter, NtNodeId *out)
     NtResult result = nt_box_layout_mount(tree, (NtNodeId){0}, passive, &box, &root);
     if (result != NT_RESULT_OK) return result;
     const NtLabelOptions label = {.text = {"Signal level", 12}, .style = {
-        .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}, .wrap = NT_WRAP_NONE, .align = NT_TEXT_ALIGN_START,
+        .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .wrap = NT_WRAP_NONE, .align = NT_TEXT_ALIGN_START,
         .direction = NT_DIRECTION_AUTO, .tab_stop = 4, .color = ink
     }};
     NtNodeId title;
@@ -153,7 +153,7 @@ static NtResult run_signal(NtTree *tree, Meter *meter)
         result = nt_tree_tick(tree, now, NT_MOTION_FULL);
         if (result != NT_RESULT_OK) return result;
         const NtEvent event = {.kind = NT_EVENT_KEY, .at = now,
-                               .data.key = {(uint32_t)command, 0, NT_KEY_PRESS}};
+                               .data.key = {.key = (uint32_t)command, .modifiers = 0, .state = NT_KEY_PRESS}};
         NtDispatchResult delivery;
         result = nt_tree_dispatch(tree, &event, (NtByteView){0}, NULL, &delivery);
         if (result == NT_RESULT_OK) result = render(tree);
@@ -203,7 +203,7 @@ static NtResult run_terminal(NtTree *tree, Meter *meter, NtTerminalCapabilities 
     if (caps.color == NT_COLOR_INDEXED) {
         const NtResult result = nt_xterm256_palette(entries, NT_XTERM256_COLORS);
         if (result != NT_RESULT_OK) return result;
-        palette = (NtPaletteView){entries, NT_XTERM256_COLORS};
+        palette = (NtPaletteView){.colors = entries, .count = NT_XTERM256_COLORS};
     }
     meter->terminal = true;
     TerminalSignal app = {.tree = tree};
@@ -218,8 +218,8 @@ static NtResult run_terminal(NtTree *tree, Meter *meter, NtTerminalCapabilities 
         .alternate_screen = true, .hide_cursor = true, .catch_signals = true,
         .reserved_key = quit_signal, .reserved_context = &app,
     };
-    const NtKeyChord quit[] = {{'q', 0}, {'c', NT_MOD_CONTROL}};
-    const NtDispatchPolicy policy = {quit, sizeof(quit) / sizeof(quit[0]), false};
+    const NtKeyChord quit[] = {{.key = 'q', .modifiers = 0}, {.key = 'c', .modifiers = NT_MOD_CONTROL}};
+    const NtDispatchPolicy policy = {.reserved = quit, .reserved_count = sizeof(quit) / sizeof(quit[0]), .traverse_focus = false};
     NtTimeUs now;
     NtPosixHost *host = NULL;
     result = current_time(&now);

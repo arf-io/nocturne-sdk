@@ -9,8 +9,14 @@
 #include <nocturne/field.h>
 #include <nocturne/motion.h>
 #include <nocturne/panel_transform.h>
+#include <nocturne/panel_mesh.h>
+#include <nocturne/shade.h>
+#include <nocturne/modal.h>
+#include <nocturne/window_chrome.h>
 #include <nocturne/particle_effect.h>
-#include <nocturne/particle_deposits.h>
+#include <nocturne/deposit.h>
+#include <nocturne/cell_layer.h>
+#include <nocturne/numeric.h>
 #include <nocturne/paint_sample.h>
 #include <nocturne/surface.h>
 #include <nocturne/blend.h>
@@ -18,6 +24,15 @@
 #include <nocturne/text_effect.h>
 #include <nocturne/controls.h>
 #include <nocturne/timeline.h>
+#include <nocturne/numeric.h>
+#include <nocturne/cell_art.h>
+#include <nocturne/tdf.h>
+#include <nocturne/outline_font.h>
+#include <nocturne/palette.h>
+#include <nocturne/material.h>
+#include <nocturne/json.h>
+#include <nocturne/expression.h>
+#include <nocturne/scene.h>
 
 static bool layout_snapshot()
 {
@@ -183,8 +198,12 @@ int main() {
     NtFieldSample field_sample{};
     if (nt_field_sample(&wave_field, {{2, 0}, 0, NT_MOTION_FULL}, &field_sample) != NT_RESULT_OK ||
         field_sample.value != 1 || field_sample.coverage != 1) return 23;
-    const auto deposition = nt_particle_deposits_options_default();
-    if (!deposition.capacity || !deposition.hold_us) return 24;
+    NtDeposits *deposition = nullptr;
+    if (nt_deposits_create(nullptr, nullptr, &deposition) != NT_RESULT_OK) return 24;
+    size_t deposit_capacity = 0, tile_capacity = 0;
+    const NtResult counted = nt_deposits_capacity(deposition, &deposit_capacity, &tile_capacity);
+    nt_deposits_destroy(deposition);
+    if (counted != NT_RESULT_OK || deposit_capacity != 512 || tile_capacity != 256) return 24;
     NtTimeUs source_time = 0;
     return nt_track_time(nullptr, 31, &source_time) == NT_RESULT_OK && source_time == 31 ? 0 : 14;
 }

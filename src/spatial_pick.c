@@ -50,12 +50,33 @@ bool nt_spatial_nearest_weights(const NtSpatialProjection *projection, NtSpatial
                                size_t count, size_t *index, NtSpatialWeights *selected,
                                NtSpatialExact *best_depth)
 {
+    return nt_spatial_nearest_weights_after(projection, screen, triangles, bounds, count, NULL, NULL, 0,
+                                            index, selected, best_depth);
+}
+
+bool nt_spatial_nearest_weights_after(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                               const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
+                               size_t count, const NtSpatialExact *floor_depth,
+                               const NtSpatialExact *floor_divisor, size_t floor_index, size_t *index,
+                               NtSpatialWeights *selected, NtSpatialExact *best_depth)
+{
+    return nt_spatial_nearest_candidate(projection, screen, triangles, bounds, NULL, count, floor_depth,
+                                        floor_divisor, floor_index, index, selected, best_depth);
+}
+
+bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                               const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
+                               const uint32_t *candidates, size_t count, const NtSpatialExact *floor_depth,
+                               const NtSpatialExact *floor_divisor, size_t floor_index, size_t *index,
+                               NtSpatialWeights *selected, NtSpatialExact *best_depth)
+{
     /* The screen bounds and this grid center use the same monotone rounding.
      * The exact ratio is still needed for triangle and depth predicates. */
-    const NtSpatialScreen rounded = {screen.numerator.x/screen.denominator.x,
-                                      screen.numerator.y/screen.denominator.y};
+    const NtSpatialScreen rounded = {.x=screen.numerator.x/screen.denominator.x,
+                                      .y=screen.numerator.y/screen.denominator.y};
     bool found = false;
-    for (size_t i = 0; i < count; ++i) {
+    for (size_t at = 0; at < count; ++at) {
+        const size_t i = candidates ? candidates[at] : at;
         if (bounds && (bounds[i].empty ||
             rounded.x < bounds[i].minimum.x || rounded.x > bounds[i].maximum.x ||
             rounded.y < bounds[i].minimum.y || rounded.y > bounds[i].maximum.y)) continue;
@@ -66,6 +87,10 @@ bool nt_spatial_nearest_weights(const NtSpatialProjection *projection, NtSpatial
         nt_spatial_weighted(&weights, -view[0].z, -view[1].z, -view[2].z, &depth);
         if (nt_spatial_exact_compare_scaled(&depth, &weights.divisor, projection->near_depth) < 0 ||
             nt_spatial_exact_compare_scaled(&depth, &weights.divisor, projection->far_depth) > 0) continue;
+        if (floor_depth) {
+            const int order = nt_spatial_compare_ratios(&depth, &weights.divisor, floor_depth, floor_divisor);
+            if (order < 0 || (!order && i <= floor_index)) continue;
+        }
         if (found && nt_spatial_compare_ratios(&depth, &weights.divisor, best_depth, &selected->divisor) >= 0) continue;
         nt_spatial_exact_copy(best_depth, &depth);
         nt_spatial_exact_copy(&selected->divisor, &weights.divisor);
@@ -94,7 +119,7 @@ NtResult nt_spatial_pick(const NtSpatialProjection *projection, NtSpatialScreen 
     NtSpatialWeights selected;
     NtSpatialExact depth;
     size_t index;
-    const NtSpatialScreenRatio ray = {screen,{1,1}};
+    const NtSpatialScreenRatio ray = {screen,{.x=1,.y=1}};
     const bool found = nt_spatial_screen_inside(screen) &&
         nt_spatial_nearest_weights(projection, ray, triangles, NULL, count, &index, &selected, &depth);
     NtSpatialHit value;

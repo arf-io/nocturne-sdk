@@ -1,36 +1,37 @@
-algorithm	profile	capability	required_behavior
-0	*	TEXT-09	Instant settle at the target visibility and position.
-1	0	TEXT-09	Reveal or hide by the selected easing of normalized playback progress.
-1	1	TEXT-09	Ease the reveal or hide visibility fraction through a separate in-out opacity curve.
-2	0	TEXT-10	Sample seeded lateral scatter, wind and upward offset across travel, with eased opacity and optional trails.
-2	1	TEXT-10	Sample seeded lateral scatter, wind and phase-directed vertical travel, with a linear-time opacity ramp and optional trails.
-3	0	TEXT-09	Use clock-quantized seeded glyph substitutions and eased reveal or hide opacity until the target settles.
-3	1	TEXT-09	Quantize seeded glyph substitution after onset and use a separate linear-time reveal or hide opacity ramp.
-4	0	TEXT-09	Cycle an ordered alphabet from a seeded start through configurable rotations to the target and modulate opacity between glyph steps.
-4	1	TEXT-09	Step an ordered alphabet at a configured rate to a target, admitting a target outside the alphabet, with a slight vertical flutter.
-5	0	TIME-07	Stagger stepped visibility in logical forward order.
-5	1	TEXT-10	Translate from the left with eased opacity.
-6	0	TIME-07	Stagger stepped visibility in logical reverse order.
-6	1	TEXT-10	Translate from the right with eased opacity.
-7	0	TEXT-10	Translate a whole line using the viewport width plus extra travel, with a separate reveal or hide opacity ramp.
-7	1	TEXT-10	Translate a whole line using a content-relative travel distance plus extra scatter and keep opacity independent of travel.
-8	0	TEXT-10	Use a seeded initial polar angle and cycle it by elapsed progress, tapering travel and applying separate opacity and trail sampling.
-8	1	TEXT-10	Sample a common orbital phase from remaining travel and configured cycles, with travel-scaled axes and optional trails.
-9	0	TEXT-10	Move clusters from a stable seeded polar direction toward laid-out positions and use a separate eased visibility ramp with optional trails.
-9	1	TEXT-10	Cycle each seeded polar angle by remaining travel, scale the hue shift by travel and use a separate linear-time visibility ramp with optional trails.
-10	0	TEXT-10	Alternate horizontal and vertical offsets with a time-varying hue.
-11	0	TEXT-10	Seeded oscillation, wind and vertical travel under eased displacement.
-12	0	TEXT-09	Brief glyph substitution with alternating lateral displacement and rapid visibility.
-13	0	TEXT-10	Vertical displacement with damped overshoot.
-14	0	TIME-07	Reveal or hide one cluster at a time from explicit staggered deadlines.
-15	0	TEXT-10	Translate opposite sides away from the line center with opacity.
-16	0	TEXT-10	Seeded fall with lateral drift and age-dependent travel.
-16	1	TEXT-10	Downward transition with eased opacity.
-17	0	TEXT-09	Disperse clusters along seeded lift-and-fall arcs with lateral drift and fading. After the travel threshold, substitute a width-compatible ash glyph selected by cluster index.
-18	1	TEXT-10	Upward transition with eased opacity.
-19	1	TEXT-10	Expand cluster coordinates from the line midpoint using actual laid-out cell positions.
-20	1	TEXT-10	Index-phased displacement with alternating vertical lanes, hue and optional trails.
-21	1	TEXT-10	Traveling sinusoidal vertical offsets with wind along the line.
-22	1	TEXT-10	Lateral travel with seeded arcing lift, hue and trail samples.
-23	1	TEXT-10	Alternating lateral lanes and a vertical fold arc.
-24	1	TEXT-10	Alternate horizontal and vertical offsets by cluster parity.
+algorithm	profile	capability	required_behavior	identity	measured
+0	0	TEXT-09	Settle at once: opacity 1 for show, 0 for hide; hue i*hueSpread is kept (OKLab).	text/direct-ink	exact
+1	0	TEXT-09	Opacity p for show, 1-p for hide, with p the eased progress; hue i*hueSpread.	text/ink-dissolve	exact
+2	0	TEXT-10	x += (r-.5)*2*scatter*away + sin(180*raw)*wind*(b-.5); y -= distance*(.4+.6b)*away; opacity min(1,2p) or 1-p.	text/glyph-rain	exact
+3	0	TEXT-09	Glyph alphabet[unit(seed^(i+1)*919, floor(age*scrambleHz))*n] while active, also before a hide's delay; opacity min(1,4p) or 1-p.	text/cipher-resolve	exact
+4	0	TEXT-09	Glyph alphabet[floor(start+raw*(n*cycles+distance)) mod n] from a seeded start; opacity scaled by .65+.35*(.18+.82|cos(180*frac)|).	text/station-board	exact
+5	0	TIME-07	Stepped visibility at rank*stagger in forward order; no jitter or duration variation.	text/ribbon-left	exact
+6	0	TIME-07	As algorithm 5 in reverse order.	text/ribbon-right	exact
+7	0	TEXT-10	x += +/-(width+scatter)*away (show from the right, hide to the left); opacity min(1,3p) or 1-p.	text/travelling-line	exact
+8	0	TEXT-10	Angle r*360 + raw*360*cycles; x += cos*scatter*away, y += sin*distance*away*.5; opacity min(1,2p) or 1-p.	text/satellite-type	exact
+9	0	TEXT-10	x += (cos(r*360)*.7*width + .5*width - column)*away, y += sin(r*360)*distance*away; opacity min(1,3p) or 1-p.	text/star-map-type	exact
+10	0	TEXT-10	Parity lanes x += +/-scatter*away, y += -/+.3*distance*away; hue i*hueSpread + 80*sin(180*raw); opacity p or 1-p.	text/prism-stitch	exact
+11	0	TEXT-10	x += sin(180*raw*(2+cycles) + r*360)*scatter*away + wind*away; y travels by distance*(.5+.5b); opacity min(1,2.5p) or 1-p.	text/gravity-loom	exact
+12	0	TEXT-09	Glyph U+2500 while raw < .18, also before a hide's delay; x += +/-2*away by parity; opacity min(1,5p) or 1-p.	text/scanline-type	exact
+13	0	TEXT-10	y += +/-distance*away + sin(540*raw)*overshoot*distance*(1-raw); opacity p or 1-p.	text/elastic-type	exact
+14	0	TIME-07	Stepped visibility at rank*stagger in forward order.	text/keystep	exact
+15	0	TEXT-10	x += -scatter*away left of width/2, +scatter*away right of it; opacity min(1,2p) or 1-p.	text/curtain-type	exact
+16	0	TEXT-10	Travel t = 1-p (show) or p (hide); x += (r-.5)*scatter*t + wind*t*t; y += distance*(.45+.55b)*t*t; opacity p or 1-p.	text/glyph-fall	exact
+17	0	TEXT-09	As 16 with a lift and fall arc and sine drift; above travel .3 the glyph is one of U+00B7 U+2219 U+2801 U+2808 by index.	text/ash-type	exact
+0	1	TEXT-09	Settle at once without hue.	text/instant-ink	exact
+1	1	TEXT-09	Opacity smoothstep of the linear visibility fraction.	text/velvet-dissolve	exact
+2	1	TEXT-10	x += (r-.5)*scatter*away + sin(180*raw)*(b-.5)*wind; y += -/+distance*(.4+.6b)*away; opacity min(1,3raw) or min(1,2(1-raw)); two echoes.	text/skyfall-type	exact
+3	1	TEXT-09	Glyph alphabet[unit(seed^i, floor(age*scrambleHz))*n] after onset; opacity min(1,5raw) or 1-raw.	text/static-resolve	exact
+4	1	TEXT-09	Step the alphabet at scrambleHz to the target (a target outside it is appended); y += .35*away*sin(.18*age*scrambleHz); blank before onset.	text/departure-board	exact
+5	1	TEXT-10	x += -scatter*away; opacity smoothstep of visibility.	text/weft-left	exact
+6	1	TEXT-10	x += scatter*away; opacity smoothstep of visibility.	text/weft-right	exact
+18	1	TEXT-10	y += distance*away (show rises into place; hide moves up); opacity smoothstep of visibility.	text/rising-ink	exact
+16	1	TEXT-10	y += -distance*away (mirror of 18); opacity smoothstep of visibility.	text/falling-ink	exact
+7	1	TEXT-10	x += +/-(count+scatter)*away; opacity linear visibility.	text/ticker-type	exact
+19	1	TEXT-10	x = line midpoint + (column - midpoint)*(1-away), rounded half up on the absolute coordinate.	text/iris-type	exact
+9	1	TEXT-10	Angle r*360 + away*cycles*360; x += cos*scatter*away, y += sin*distance*away; hue hueSpread*away; two echoes.	text/constellation-type	exact
+20	1	TEXT-10	x += sin((i mod 3)*120 + 360*away)*scatter*away; y += +/-distance*away by parity; hue ((i mod 3)-1)*hueSpread*away; two echoes.	text/prism-weave	exact
+21	1	TEXT-10	y += sin(i*.55 rad - 360*away)*distance*away; x += wind*away.	text/ink-tide	exact
+22	1	TEXT-10	x -= scatter*away; y -= sin(180*raw)*distance*(.4+.6r); hue hueSpread*away; two echoes.	text/comet-stitch	exact
+8	1	TEXT-10	x += sin(360*cycles*away)*scatter*away; y += cos(360*cycles*away)*distance*away; two echoes.	text/orbital-type	exact
+23	1	TEXT-10	x += +/-scatter*away by parity; y -= distance*sin(90*away).	text/folded-type	exact
+24	1	TEXT-10	x += +/-.4*scatter*away and y += +/-distance*away by parity.	text/zipper-type	exact

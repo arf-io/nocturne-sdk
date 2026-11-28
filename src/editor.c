@@ -243,7 +243,7 @@ NtResult nt_editor_move(NtEditor *editor, NtEditorMove move, bool extend)
     }
     const bool leading = previous || move == NT_EDITOR_LINE_START || move == NT_EDITOR_DOCUMENT_START;
     const NtCaret caret = (previous || next) && index == current ? selection.active :
-        (NtCaret){boundary_offset(text, index), leading ? NT_CARET_LEADING : NT_CARET_TRAILING};
+        (NtCaret){.offset = boundary_offset(text, index), .affinity = leading ? NT_CARET_LEADING : NT_CARET_TRAILING};
     place_caret(editor, caret, extend);
     return NT_RESULT_OK;
 }
@@ -310,7 +310,7 @@ NtEditorUndoState nt_editor_undo_state(const NtEditor *editor)
 {
     if (!editor) return (NtEditorUndoState){0};
     const NtEditJournal *journal = &editor->journal;
-    return (NtEditorUndoState){journal->cursor, journal->count - journal->cursor};
+    return (NtEditorUndoState){.undo_count = journal->cursor, .redo_count = journal->count - journal->cursor};
 }
 
 static void journal_append(NtEditor *editor, NtEditorEdit *edit)
@@ -364,11 +364,20 @@ static NtResult replace_range(NtEditor *editor, NtByteSpan span, NtByteView byte
         }
         ++editor->change_serial;
     }
-    if (selection) editor->selection = *selection;
+    if (selection) {
+        editor->selection = *selection;
+        /* A caret given for the edited text snaps to the boundary at or after it. */
+        NtCaret *ends[2] = {&editor->selection.anchor,&editor->selection.active};
+        for (int i = 0; i < 2; ++i)
+            if (validate_caret(editor->text,*ends[i]) != NT_RESULT_OK) {
+                const size_t offset = boundary_offset(editor->text,boundary_at_or_after(editor->text,ends[i]->offset));
+                *ends[i] = (NtCaret){.offset=offset,.affinity=offset ? NT_CARET_TRAILING : NT_CARET_LEADING};
+            }
+    }
     else if (removed || bytes.count) {
         const size_t after = span.begin + bytes.count;
         const size_t offset = boundary_offset(editor->text, boundary_at_or_after(editor->text, after));
-        place_caret(editor, (NtCaret){offset, offset ? NT_CARET_TRAILING : NT_CARET_LEADING}, false);
+        place_caret(editor, (NtCaret){.offset = offset, .affinity = offset ? NT_CARET_TRAILING : NT_CARET_LEADING}, false);
     }
     if (edit) {
         edit->after = editor->selection;
@@ -391,6 +400,23 @@ NtResult nt_editor_replace_selection(NtEditor *editor, NtByteView replacement)
     if (!editor) return NT_RESULT_INVALID_ARGUMENT;
     if (editor->options.read_only) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     return edit_document(editor, selected_span(editor->selection), replacement);
+}
+
+NtResult nt_editor_replace(NtEditor *editor, NtByteSpan range, NtByteView replacement, NtEditorSelection after)
+{
+    if (!editor || range.begin > range.end) return NT_RESULT_INVALID_ARGUMENT;
+    if (editor->options.read_only) return NT_RESULT_UNSUPPORTED_CAPABILITY;
+    const NtByteView document = nt_text_bytes(editor->text);
+    if (range.end > document.count) return NT_RESULT_OUT_OF_RANGE;
+    NtResult result = validate_caret(editor->text,(NtCaret){.offset=range.begin,.affinity=NT_CARET_LEADING});
+    if (result == NT_RESULT_OK) result = validate_caret(editor->text,(NtCaret){.offset=range.end,.affinity=NT_CARET_LEADING});
+    if (result != NT_RESULT_OK) return result;
+    const size_t limit = document.count - (range.end - range.begin) + replacement.count;
+    if (after.anchor.offset > limit || after.active.offset > limit) return NT_RESULT_OUT_OF_RANGE;
+    bool changed;
+    result = replace_range(editor,range,replacement,&after,&changed);
+    if (result == NT_RESULT_OK && changed) finish_history_browse(editor);
+    return result;
 }
 
 NtResult nt_editor_delete(NtEditor *editor, bool backward)
@@ -522,8 +548,8 @@ NtResult nt_editor_history_step(NtEditor *editor, bool older, bool *changed)
         memcpy(draft, document.data, document.count);
     }
     const NtByteView bytes = target ? history_bytes(target) : history->draft;
-    const NtCaret end = {bytes.count, bytes.count ? NT_CARET_TRAILING : NT_CARET_LEADING};
-    const NtEditorSelection selection = target ? (NtEditorSelection){end, end} : history->draft_selection;
+    const NtCaret end = {.offset = bytes.count, .affinity = bytes.count ? NT_CARET_TRAILING : NT_CARET_LEADING};
+    const NtEditorSelection selection = target ? (NtEditorSelection){.anchor = end, .active = end} : history->draft_selection;
     const NtResult result = replace_range(editor, (NtByteSpan){0, document.count}, bytes, &selection, NULL);
     if (result != NT_RESULT_OK) {
         nt_release(&editor->allocator, draft, document.count, 1);

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <string.h>
+#include "nt_math.h"
 
 NT_DECLARE_ALIGNMENT(NtGraphLayout);
 NT_DECLARE_ALIGNMENT(NtGraphPlacement);
@@ -54,8 +55,8 @@ static NtResult validate_records(NtGraphLayout *layout, NtGraphData data)
         if (!node.id || (node.pinned && (!unit_coordinate(node.position.x) ||
                                          !unit_coordinate(node.position.y))))
             return NT_RESULT_INVALID_ARGUMENT;
-        layout->nodes[i] = (NtGraphPlacement){node.id, node.pinned,
-                                              node.pinned ? node.position : (NtPoint){0}};
+        layout->nodes[i] = (NtGraphPlacement){.id = node.id, .pinned = node.pinned,
+                                              .position = node.pinned ? node.position : (NtPoint){0}};
     }
     if (data.node_count) qsort(layout->nodes, data.node_count, sizeof(*layout->nodes), order_nodes);
     for (size_t i = 1; i < data.node_count; ++i)
@@ -126,7 +127,7 @@ static void radial(NtGraphLayout *layout)
         if (layout->nodes[i].pinned) continue;
         const double angle = 6.28318530717958647692 * (double)i / layout->node_count;
         const double radius = layout->node_count > 1 ? .45 : 0;
-        layout->nodes[i].position = (NtPoint){.5 + radius * sin(angle), .5 - radius * cos(angle)};
+        layout->nodes[i].position = (NtPoint){.5 + radius * nt_sin(angle), .5 - radius * nt_cos(angle)};
     }
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "nocturne"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT"
@@ -17,3 +17,7 @@ simulation = ["spatial"]
 
 [build-dependencies]
 bindgen = { version = "0.73.2", default-features = false, features = ["runtime"] }
+
+[[example]]
+name = "original_look"
+required-features = ["spatial"]

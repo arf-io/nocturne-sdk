@@ -116,9 +116,9 @@ static void release(void *context, void *memory, size_t size, size_t alignment)
 static int paths(void)
 {
     NtVec3 points[] = {{0, 0, 0}, {3, 4, 0}, {3, 4, 12}};
-    NtSpatialPathOptions options = {points, 3, false, NT_PING_PONG};
+    NtSpatialPathOptions options = {.points = points, .count = 3, .closed = false, .boundary = NT_PING_PONG};
     Budget budget = {.refuse = true};
-    const NtAllocator allocator = {&budget, reserve, release};
+    const NtAllocator allocator = {.context = &budget, .allocate = reserve, .release = release};
     NtSpatialPath *path = NULL;
     CHECK(nt_spatial_path_create(&allocator, &options, &path) == NT_RESULT_ALLOCATION_FAILED && !path);
     budget.refuse = false;
@@ -160,7 +160,7 @@ static int paths(void)
     options.count = SIZE_MAX;
     CHECK(nt_spatial_path_create(NULL, &options, &path) == NT_RESULT_OUT_OF_RANGE && !path);
     const NtVec3 wide[] = {{0, 0, 0}, {0x1p1023, 0, 0}};
-    options = (NtSpatialPathOptions){wide, 2, false, NT_PING_PONG};
+    options = (NtSpatialPathOptions){.points = wide, .count = 2, .closed = false, .boundary = NT_PING_PONG};
     OK(nt_spatial_path_create(NULL, &options, &path));
     OK(nt_spatial_path_sample(path, -0x1p1022, &sample));
     CHECK(sample.position.x == 0x1p1022 && sample.tangent.x == -1);
@@ -173,13 +173,13 @@ static int paths(void)
     }
     nt_spatial_path_destroy(path);
     const NtVec3 edge[] = {{0}, {0x1.feff55d05f4e4p+1023, 0x1.ff41ddaceaf7fp+1019, 0x1.133451915936ep+1016}};
-    options = (NtSpatialPathOptions){edge, 2, false, NT_ONCE};
+    options = (NtSpatialPathOptions){.points = edge, .count = 2, .closed = false, .boundary = NT_ONCE};
     OK(nt_spatial_path_create(NULL, &options, &path));
     OK(nt_spatial_path_length(path, &length));
     CHECK(length == nextafter(DBL_MAX, 0));
     nt_spatial_path_destroy(path);
     const NtVec3 cumulative[] = {{0}, {1, 0, 0}, {2, 0x1.8p-26, 0}};
-    options = (NtSpatialPathOptions){cumulative, 3, false, NT_ONCE};
+    options = (NtSpatialPathOptions){.points = cumulative, .count = 3, .closed = false, .boundary = NT_ONCE};
     OK(nt_spatial_path_create(NULL, &options, &path));
     OK(nt_spatial_path_length(path, &length));
     CHECK(length == 0x1.0000000000001p+1);
@@ -234,7 +234,22 @@ static int numeric_environment(void)
     return 0;
 }
 
+/* A basis off orthonormal by about 1e-9, as tabulated sines give, is
+ * refused at the stock tolerance and used as given with a wider one. */
+static int camera_tolerance(void)
+{
+    NtSpatialCamera camera = {.position = {0, 0, 0}, .right = {1+1e-9, 0, 0}, .up = {0, 1, 0}, .backward = {0, 0, 1}, .tolerance = 0};
+    NtVec3 view;
+    CHECK(nt_spatial_camera_to_view(&camera, (NtVec3){2, 3, -4}, &view) == NT_RESULT_INVALID_ARGUMENT);
+    camera.tolerance = 1e-8;
+    OK(nt_spatial_camera_to_view(&camera, (NtVec3){2, 3, -4}, &view));
+    CHECK(view.x == 2*(1+1e-9) && view.y == 3 && view.z == -4);
+    camera.tolerance = -1;
+    CHECK(nt_spatial_camera_to_view(&camera, (NtVec3){2, 3, -4}, &view) == NT_RESULT_INVALID_ARGUMENT);
+    return 0;
+}
+
 int main(void)
 {
-    return vectors_and_affine() || paths() || cameras() || numeric_environment();
+    return vectors_and_affine() || paths() || cameras() || numeric_environment() || camera_tolerance();
 }

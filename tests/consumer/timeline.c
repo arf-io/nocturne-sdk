@@ -12,7 +12,7 @@
 static NtTimelineNode tween(uint64_t channel, NtTimeUs delay, NtTimeUs span, double from, double to)
 {
     return (NtTimelineNode){.kind=NT_TIMELINE_CLIP,.delay_us=delay,.data.clip={
-        .channel=channel,.span_us=span,.source.tween={from,to,span,0,NT_LINEAR,NT_ONCE}}};
+        .channel=channel,.span_us=span,.source.tween={.from=from,.to=to,.duration_us=span,.delay_us=0,.easing=NT_LINEAR,.repeat=NT_ONCE}}};
 }
 
 static NtTimelineSample sample(const NtTimeline *timeline, uint64_t channel, NtTimeUs elapsed)
@@ -32,18 +32,18 @@ static void at(const NtTimeline *timeline, uint64_t channel, NtTimeUs elapsed,
 
 static void composed_playback(void)
 {
-    NtKeyframe keys[] = {{0,100,NT_LINEAR},{6,160,NT_LINEAR}};
-    NtTrackEdit hold[] = {{NT_TRACK_DWELL,0,1}};
+    NtKeyframe keys[] = {{.at_us=0,.value=100,.easing=NT_LINEAR},{.at_us=6,.value=160,.easing=NT_LINEAR}};
+    NtTrackEdit hold[] = {{.kind=NT_TRACK_DWELL,.at_us=0,.length_us=1}};
     NtTimelineNode entries[] = {tween(9,0,10,0,10),tween(9,0,0,10,40),tween(9,2,5,50,75)};
     entries[2].data.clip.timing = (NtTrackTime){.edits=hold,.count=1,.quantum_us=2};
     const NtTimelineNode children[] = {
-        {.kind=NT_TIMELINE_SEQUENCE,.data.group={entries,3}},
+        {.kind=NT_TIMELINE_SEQUENCE,.data.group={.children=entries,.count=3}},
         {.kind=NT_TIMELINE_CLIP,.delay_us=3,.data.clip={
-            .channel=3,.span_us=9,.kind=NT_TRACK_KEYFRAMES,.source.keyframes={keys,2,0,NT_ONCE}}},
+            .channel=3,.span_us=9,.kind=NT_TRACK_KEYFRAMES,.source.keyframes={.keys=keys,.count=2,.delay_us=0,.repeat=NT_ONCE}}},
     };
-    const NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={children,2}};
+    const NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={.children=children,.count=2}};
     NtTimeline *timeline;
-    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){5,NT_PING_PONG,false},&timeline) == NT_RESULT_OK);
+    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){.delay_us=5,.repeat=NT_PING_PONG,.reverse=false},&timeline) == NT_RESULT_OK);
     keys[1].value = -1234;
     hold[0].length_us = 900;
     entries[0].data.clip.source.tween.to = -999;
@@ -92,7 +92,7 @@ static void composed_playback(void)
 static void ownership_and_limits(void)
 {
     NtTimelineNode nodes[] = {tween(8,0,8,0,8),tween(8,7,2,11,22)};
-    NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={nodes,2}};
+    NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={.children=nodes,.count=2}};
     NtTimeline *timeline = NULL;
     CHECK(nt_timeline_create(NULL,&root,NULL,&timeline) == NT_RESULT_INVALID_ARGUMENT && !timeline);
     nodes[1].delay_us = 8;
@@ -127,54 +127,54 @@ static void ownership_and_limits(void)
     at(timeline,8,0,0,0,9,NT_FINISHED);
     nt_timeline_destroy(timeline);
     timeline = NULL;
-    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){0,NT_LOOP,false},&timeline) ==
+    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){.delay_us=0,.repeat=NT_LOOP,.reverse=false},&timeline) ==
           NT_RESULT_INVALID_ARGUMENT && !timeline);
 
     root = tween(8,0,UINT64_MAX,10,20);
-    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){0,NT_LOOP,true},&timeline) == NT_RESULT_OK);
+    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){.delay_us=0,.repeat=NT_LOOP,.reverse=true},&timeline) == NT_RESULT_OK);
     const NtTimelineSample wrapped = sample(timeline,8,UINT64_MAX);
     CHECK(wrapped.playhead_us == UINT64_MAX && wrapped.iteration == 1 && wrapped.direction == -1);
     CHECK(wrapped.value == 20 && wrapped.phase == NT_RUNNING);
     nt_timeline_destroy(timeline);
     timeline = NULL;
-    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){1,NT_ONCE,false},&timeline) ==
+    CHECK(nt_timeline_create(NULL,&root,&(NtTimelineOptions){.delay_us=1,.repeat=NT_ONCE,.reverse=false},&timeline) ==
           NT_RESULT_OUT_OF_RANGE && !timeline);
     root.delay_us = 1;
     CHECK(nt_timeline_create(NULL,&root,NULL,&timeline) == NT_RESULT_OUT_OF_RANGE && !timeline);
 
-    root = (NtTimelineNode){.kind=NT_TIMELINE_SEQUENCE,.data.group={&root,1}};
+    root = (NtTimelineNode){.kind=NT_TIMELINE_SEQUENCE,.data.group={.children=&root,.count=1}};
     CHECK(nt_timeline_create(NULL,&root,NULL,&timeline) == NT_RESULT_OUT_OF_RANGE && !timeline);
     puts("channel ownership, same-start boundaries, zero spans, reversed loops and overflow");
 }
 
 static void clock_modifiers(void)
 {
-    const NtTrackEdit edits[] = {{NT_TRACK_DWELL,6,4},{NT_TRACK_SKIP,6,3},{NT_TRACK_DWELL,12,2}};
-    NtTrackTime timing = {{3,2},edits,3,2};
+    const NtTrackEdit edits[] = {{.kind=NT_TRACK_DWELL,.at_us=6,.length_us=4},{.kind=NT_TRACK_SKIP,.at_us=6,.length_us=3},{.kind=NT_TRACK_DWELL,.at_us=12,.length_us=2}};
+    NtTrackTime timing = {.rate={.numerator=3,.denominator=2},.edits=edits,.count=3,.quantum_us=2};
     const NtTimeUs mapped[] = {0,0,2,4,6,6,6,9,11,11,12,13,15};
     for (size_t i=0; i<sizeof(mapped)/sizeof(*mapped); ++i) {
         NtTimeUs out;
         CHECK(nt_track_time(&timing,i,&out) == NT_RESULT_OK && out == mapped[i]);
     }
-    NtTrackRate rate = {1,1};
-    CHECK(nt_track_rate_limit((NtTrackRate){1000,1001},(NtTrackRate){1,1},(NtTrackRate){3,2},&rate) ==
+    NtTrackRate rate = {.numerator=1,.denominator=1};
+    CHECK(nt_track_rate_limit((NtTrackRate){.numerator=1000,.denominator=1001},(NtTrackRate){.numerator=1,.denominator=1},(NtTrackRate){.numerator=3,.denominator=2},&rate) ==
           NT_RESULT_OK && rate.numerator == 1 && rate.denominator == 1);
-    CHECK(nt_track_rate_limit((NtTrackRate){UINT32_MAX,1},(NtTrackRate){1,1},(NtTrackRate){3,2},&rate) ==
+    CHECK(nt_track_rate_limit((NtTrackRate){.numerator=UINT32_MAX,.denominator=1},(NtTrackRate){.numerator=1,.denominator=1},(NtTrackRate){.numerator=3,.denominator=2},&rate) ==
           NT_RESULT_OK && rate.numerator == 3 && rate.denominator == 2);
-    CHECK(nt_track_rate_limit((NtTrackRate){1,1},(NtTrackRate){2,1},(NtTrackRate){1,1},&rate) ==
+    CHECK(nt_track_rate_limit((NtTrackRate){.numerator=1,.denominator=1},(NtTrackRate){.numerator=2,.denominator=1},(NtTrackRate){.numerator=1,.denominator=1},&rate) ==
           NT_RESULT_INVALID_ARGUMENT && rate.numerator == 3);
 
     NtTimeUs out = 100;
-    timing = (NtTrackTime){.rate={2,1}};
+    timing = (NtTrackTime){.rate={.numerator=2,.denominator=1}};
     CHECK(nt_track_time(&timing,UINT64_MAX,&out) == NT_RESULT_OUT_OF_RANGE && out == 100);
-    timing.rate = (NtTrackRate){UINT32_MAX,UINT32_MAX};
+    timing.rate = (NtTrackRate){.numerator=UINT32_MAX,.denominator=UINT32_MAX};
     CHECK(nt_track_time(&timing,UINT64_MAX,&out) == NT_RESULT_OK && out == UINT64_MAX);
-    timing.rate = (NtTrackRate){0,1};
+    timing.rate = (NtTrackRate){.numerator=0,.denominator=1};
     CHECK(nt_track_time(&timing,UINT64_MAX,&out) == NT_RESULT_OK && out == 0);
-    const NtTrackEdit wrong[] = {{NT_TRACK_SKIP,100,10},{NT_TRACK_DWELL,109,1}};
+    const NtTrackEdit wrong[] = {{.kind=NT_TRACK_SKIP,.at_us=100,.length_us=10},{.kind=NT_TRACK_DWELL,.at_us=109,.length_us=1}};
     timing = (NtTrackTime){.edits=wrong,.count=2};
     CHECK(nt_track_time(&timing,0,&out) == NT_RESULT_INVALID_ARGUMENT && out == 0);
-    const NtTrackEdit overflow[] = {{NT_TRACK_SKIP,UINT64_MAX,1}};
+    const NtTrackEdit overflow[] = {{.kind=NT_TRACK_SKIP,.at_us=UINT64_MAX,.length_us=1}};
     timing = (NtTrackTime){.edits=overflow,.count=1};
     CHECK(nt_track_time(&timing,0,&out) == NT_RESULT_OUT_OF_RANGE && out == 0);
     puts("bounded exact rates, quantization, ordered dwells and skips");
@@ -183,12 +183,12 @@ static void clock_modifiers(void)
 static void wide_step_end(void)
 {
     const NtTimeUs span = (UINT64_C(1) << 53) + 1;
-    const NtKeyframe keys[] = {{0,2,NT_STEP_END},{span,37,NT_LINEAR}};
+    const NtKeyframe keys[] = {{.at_us=0,.value=2,.easing=NT_STEP_END},{.at_us=span,.value=37,.easing=NT_LINEAR}};
     NtTimelineNode sources[] = {tween(3,0,span,2,37),{
         .kind=NT_TIMELINE_CLIP,.data.clip={.channel=5,.span_us=span,
-            .kind=NT_TRACK_KEYFRAMES,.source.keyframes={keys,2,0,NT_ONCE}}}};
+            .kind=NT_TRACK_KEYFRAMES,.source.keyframes={.keys=keys,.count=2,.delay_us=0,.repeat=NT_ONCE}}}};
     sources[0].data.clip.source.tween.easing = NT_STEP_END;
-    const NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={sources,2}};
+    const NtTimelineNode root = {.kind=NT_TIMELINE_PARALLEL,.data.group={.children=sources,.count=2}};
     NtTimeline *timeline;
     CHECK(nt_timeline_create(NULL,&root,NULL,&timeline) == NT_RESULT_OK);
     at(timeline,3,span-1,span-1,span-1,2,NT_RUNNING);
@@ -204,7 +204,7 @@ static void wide_step_end(void)
 
 static void schedule_and_noise(void)
 {
-    NtTrackSchedule schedule = {100,0,0,3,22};
+    NtTrackSchedule schedule = {.stagger_us=100,.jitter_us=0,.duration_variation_us=0,.batch_size=3,.seed=22};
     NtTrackSlot slot;
     CHECK(nt_track_schedule(&schedule,2,99,11,&slot) == NT_RESULT_OK && slot.delay_us == 0 && slot.span_us == 11);
     CHECK(nt_track_schedule(&schedule,3,60,11,&slot) == NT_RESULT_OK && slot.delay_us == 100);
@@ -227,7 +227,7 @@ static void schedule_and_noise(void)
     CHECK(nt_track_schedule(&schedule,UINT64_MAX,0,7,&slot) == NT_RESULT_OUT_OF_RANGE);
     CHECK(slot.delay_us == saved.delay_us && slot.span_us == saved.span_us);
 
-    NtRandomTrack track = {-2,6,8,18,44,false};
+    NtRandomTrack track = {.from=-2,.to=6,.interval_us=8,.seed=18,.stream=44,.smooth=false};
     NtRandomTrack smooth = track;
     smooth.smooth = true;
     double stepped[130], smoothed[129];
@@ -284,17 +284,17 @@ static void release(void *context, void *address, size_t bytes, size_t alignment
 
 static void refusal_is_atomic(void)
 {
-    const NtTrackEdit hold = {NT_TRACK_DWELL,2,1};
-    const NtKeyframe keys[] = {{0,1,NT_LINEAR},{10,2,NT_LINEAR}};
+    const NtTrackEdit hold = {.kind=NT_TRACK_DWELL,.at_us=2,.length_us=1};
+    const NtKeyframe keys[] = {{.at_us=0,.value=1,.easing=NT_LINEAR},{.at_us=10,.value=2,.easing=NT_LINEAR}};
     const NtTimelineNode node = {.kind=NT_TIMELINE_CLIP,.data.clip={
         .span_us=11,.timing={.edits=&hold,.count=1},.kind=NT_TRACK_KEYFRAMES,
-        .source.keyframes={keys,2,0,NT_ONCE}}};
+        .source.keyframes={.keys=keys,.count=2,.delay_us=0,.repeat=NT_ONCE}}};
     NtTimeline *prior;
     CHECK(nt_timeline_create(NULL,&node,NULL,&prior) == NT_RESULT_OK);
     size_t failures = 0;
     for (size_t refuse=1; ; ++refuse) {
         AllocationLog log = {.refuse=refuse};
-        const NtAllocator allocator = {&log,allocate,release};
+        const NtAllocator allocator = {.context=&log,.allocate=allocate,.release=release};
         NtTimeline *out = prior;
         const NtResult status = nt_timeline_create(&allocator,&node,NULL,&out);
         if (status == NT_RESULT_OK) {

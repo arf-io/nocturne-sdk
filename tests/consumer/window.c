@@ -56,13 +56,13 @@ static int step_endpoint(void)
     NtTree *tree;
     NtNodeId workspace, window;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},
+    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},
                                     (NtCellSize){30,10},&workspace) == NT_RESULT_OK);
     NtWindowOptions options = nt_window_options_default();
     options.placement.floating = (NtCellRect){{2,1},{8,4}};
-    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){true,true,true},&options,&window) == NT_RESULT_OK);
+    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&options,&window) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,1,NT_MOTION_FULL) == NT_RESULT_OK);
-    CHECK(nt_window_animate(tree,window,(NtWindowAnimation){{{10,1},{8,4}},2,UINT64_MAX-2,NT_STEP_END}) == NT_RESULT_OK);
+    CHECK(nt_window_animate(tree,window,(NtWindowAnimation){.destination={{10,1},{8,4}},.start=2,.duration=UINT64_MAX-2,.easing=NT_STEP_END}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,UINT64_MAX-1,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){30,10}) == NT_RESULT_OK);
     CHECK(bounds_are(tree,window,2,1,8,4));
@@ -79,14 +79,14 @@ static int rounding_and_chrome(void)
     NtTree *tree;
     NtNodeId workspace, first, upper, hit;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},
+    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},
                                     (NtCellSize){30,10},&workspace) == NT_RESULT_OK);
     NtWindowOptions options = nt_window_options_default();
     options.placement.floating = (NtCellRect){{0,0},{7,1}};
     options.draggable = false;
-    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){true,true,true},&options,&first) == NT_RESULT_OK);
+    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&options,&first) == NT_RESULT_OK);
     options.placement.floating.size.columns = 5;
-    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){true,true,true},&options,&upper) == NT_RESULT_OK);
+    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&options,&upper) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){30,10}) == NT_RESULT_OK);
     CHECK(nt_tree_hit(tree,(NtCellPoint){1,0},&hit) == NT_RESULT_OK && hit.slot == upper.slot);
     NtEvent secondary = {.kind=NT_EVENT_POINTER_DOWN,.at=1,.data.pointer=
@@ -102,7 +102,7 @@ static int rounding_and_chrome(void)
     CHECK(nt_tree_publish(tree,(NtCellSize){30,10}) == NT_RESULT_OK);
     CHECK(bounds_are(tree,first,0,0,9,2));
 
-    CHECK(nt_window_animate(tree,first,(NtWindowAnimation){{{-11,11},{20,13}},5,22,NT_LINEAR}) == NT_RESULT_OK);
+    CHECK(nt_window_animate(tree,first,(NtWindowAnimation){.destination={{-11,11},{20,13}},.start=5,.duration=22,.easing=NT_LINEAR}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,20,NT_MOTION_FULL) == NT_RESULT_OK);
     NtWindowState window;
     CHECK(nt_window_get(tree,first,&window) == NT_RESULT_OK);
@@ -112,7 +112,7 @@ static int rounding_and_chrome(void)
     placement.floating = (NtCellRect){{0,0},{9,2}};
     CHECK(nt_window_set(tree,first,placement) == NT_RESULT_OK);
     const NtTimeUs duration = UINT64_MAX-21;
-    CHECK(nt_window_animate(tree,first,(NtWindowAnimation){{{INT32_MIN,INT32_MAX},{9,2}},21,duration,NT_LINEAR}) == NT_RESULT_OK);
+    CHECK(nt_window_animate(tree,first,(NtWindowAnimation){.destination={{INT32_MIN,INT32_MAX},{9,2}},.start=21,.duration=duration,.easing=NT_LINEAR}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,21+duration/2,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_window_get(tree,first,&window) == NT_RESULT_OK);
     CHECK(window.requested.floating.origin.x == -1073741824 && window.requested.floating.origin.y == 1073741824);
@@ -124,11 +124,11 @@ int main(void)
 {
     CHECK(step_endpoint() == 0);
     CHECK(rounding_and_chrome() == 0);
-    const NtMountOptions visible = {true,true,true};
+    const NtMountOptions visible = {.enabled=true,.focusable=true,.hit_testable=true};
     NtTree *tree;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     NtNodeId workspace, window, dock, provider;
-    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},
+    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},
                                     (NtCellSize){40,16},&workspace) == NT_RESULT_OK);
     NtWindowOptions main = nt_window_options_default();
     char title[] = "Gauge";
@@ -169,7 +169,7 @@ int main(void)
     CHECK(nt_tree_publish(tree,(NtCellSize){40,16}) == NT_RESULT_OK);
     CHECK(bounds_are(tree,window,13,4,16,8));
 
-    CHECK(nt_window_animate(tree,window,(NtWindowAnimation){{{17,6},{18,10}},8,40000,NT_LINEAR}) == NT_RESULT_OK);
+    CHECK(nt_window_animate(tree,window,(NtWindowAnimation){.destination={{17,6},{18,10}},.start=8,.duration=40000,.easing=NT_LINEAR}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,20008,NT_MOTION_FULL) == NT_RESULT_OK);
     const NtFrame *pressed = nt_tree_frame(tree);
     state.fail = true;

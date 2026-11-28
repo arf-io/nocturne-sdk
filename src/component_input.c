@@ -27,8 +27,8 @@ NtResult nt_tree_geometry(const NtTree *tree, NtNodeId id, NtNodeGeometry *out)
     const NtResult result = nt_node_validate(tree, id);
     if (result != NT_RESULT_OK) return result;
     const NtPlacement *place = nt_tree_placement(tree, id);
-    *out = place ? (NtNodeGeometry){place->parent, place->surface.bounds, place->surface.clip,
-                                    true, place->enabled} : (NtNodeGeometry){0};
+    *out = place ? (NtNodeGeometry){.parent = place->parent, .bounds = place->surface.bounds, .clip = place->surface.clip,
+                                    .placed = true, .enabled = place->enabled} : (NtNodeGeometry){0};
     return NT_RESULT_OK;
 }
 
@@ -161,6 +161,9 @@ void nt_tree_release_gestures(NtTree *tree)
     while (tree->gestures) release_gesture(tree, &tree->gestures);
 }
 
+NtNodeId nt_tree_hover(const NtTree *tree) { return tree ? tree->hover : (NtNodeId){0}; }
+NtNodeId nt_tree_pressed(const NtTree *tree) { return tree ? tree->pressed : (NtNodeId){0}; }
+
 NtNodeId nt_tree_capture(const NtTree *tree, NtPointerId pointer)
 {
     const NtGesture *gesture = tree ? tree->gestures : NULL;
@@ -181,7 +184,7 @@ static void notify_cancelled(NtTree *tree, NtGesture *gesture, NtTimeUs time)
     const NtNodeId cancelled = gesture->cancelled;
     gesture->cancelled = (NtNodeId){0};
     notify(tree, cancelled, (NtEvent){.kind=NT_EVENT_POINTER_CANCEL,.at=time,
-                                     .data.pointer_cancel={gesture->id,gesture->reason}});
+                                     .data.pointer_cancel={.id=gesture->id,.reason=gesture->reason}});
 }
 
 static void notify_focus(NtTree *tree, NtNodeId prior, NtCancelReason reason, NtTimeUs time)
@@ -209,19 +212,33 @@ static NtCancelReason loss_reason(const NtTree *tree, NtNodeId id)
     return nt_node_live(tree, id) ? NT_CANCEL_INELIGIBLE : NT_CANCEL_REMOVED;
 }
 
-void nt_tree_prune_input(NtTree *tree)
+static void settle_scope(NtTree *tree);
+static NtNodeId active_scope(const NtTree *tree);
+static bool within(const NtTree *tree, NtNodeId node, NtNodeId root);
+
+void nt_tree_prune_input_restoring(NtTree *tree, NtNodeId restore)
 {
     const NtNodeId prior = tree->focus;
     if (!nt_node_null(prior) && !focusable(tree, prior)) tree->focus = (NtNodeId){0};
+    if (nt_node_null(tree->focus) && !nt_node_null(restore) && focusable(tree, restore)) {
+        const NtNodeId scope = active_scope(tree);
+        if (nt_node_null(scope) || within(tree, restore, scope)) tree->focus = restore;
+    }
+    settle_scope(tree);
     for (NtGesture *g = tree->gestures; g; g = g->next) {
         const NtNodeId owner = g->capture;
         if (nt_node_null(owner)) continue;
         if (!eligible(tree, owner)) mark_cancelled(g, loss_reason(tree, owner));
-        else if (nt_node_same(owner, prior) && nt_node_null(tree->focus))
+        else if (nt_node_same(owner, prior) && !nt_node_same(tree->focus, prior))
             mark_cancelled(g, NT_CANCEL_FOCUS_LOSS);
     }
     for (NtGesture *g = tree->gestures; g; g = g->next) notify_cancelled(tree, g, tree->watermark);
     notify_focus(tree, prior, loss_reason(tree, prior), tree->watermark);
+}
+
+void nt_tree_prune_input(NtTree *tree)
+{
+    nt_tree_prune_input_restoring(tree, (NtNodeId){0});
 }
 
 NtResult nt_tree_set_focus(NtTree *tree, NtNodeId id)
@@ -244,9 +261,60 @@ NtNodeId nt_tree_focus(const NtTree *tree)
     return tree ? tree->focus : (NtNodeId){0};
 }
 
+static bool within(const NtTree *tree, NtNodeId node, NtNodeId root)
+{
+    if (!nt_node_live(tree, node) || !nt_node_live(tree, root)) return false;
+    for (uint32_t slot = node.slot; slot != NT_NO_SLOT; slot = tree->nodes[slot].parent)
+        if (slot == root.slot) return true;
+    return false;
+}
+
+/* The last eligible scope in traversal order, which paints above earlier ones. */
+static NtNodeId active_scope(const NtTree *tree)
+{
+    const NtSnapshot *snapshot = &tree->committed;
+    NtNodeId scope = {0};
+    uint32_t slot = snapshot->count ? snapshot->order[0].slot : NT_NO_SLOT;
+    while (slot != NT_NO_SLOT) {
+        const NtPlacement *place = &snapshot->placements[slot];
+        slot = place->traversal_next;
+        if (nt_node_live(tree, place->id) && tree->nodes[place->id.slot].focus_scope && eligible(tree, place->id))
+            scope = place->id;
+    }
+    return scope;
+}
+
+static NtNodeId scope_entry(const NtTree *tree, NtNodeId scope)
+{
+    const NtSnapshot *snapshot = &tree->committed;
+    uint32_t slot = snapshot->count ? snapshot->order[0].slot : NT_NO_SLOT;
+    while (slot != NT_NO_SLOT) {
+        const NtPlacement *place = &snapshot->placements[slot];
+        slot = place->traversal_next;
+        if (!nt_node_same(place->id, scope) && within(tree, place->id, scope) && focusable(tree, place->id))
+            return place->id;
+    }
+    return focusable(tree, scope) ? scope : (NtNodeId){0};
+}
+
+static void settle_scope(NtTree *tree)
+{
+    const NtNodeId scope = active_scope(tree);
+    if (nt_node_null(scope) || within(tree, tree->focus, scope)) return;
+    const NtNodeId entry = scope_entry(tree, scope);
+    if (!nt_node_null(entry)) tree->focus = entry;
+}
+
+void nt_tree_set_focus_scope(NtTree *tree, NtNodeId node, NtNodeId restore)
+{
+    tree->nodes[node.slot].focus_scope = true;
+    tree->nodes[node.slot].focus_restore = restore;
+}
+
 static NtNodeId traversal_target(const NtTree *tree, bool reverse)
 {
     const NtSnapshot *snapshot = &tree->committed;
+    const NtNodeId scope = active_scope(tree);
     NtNodeId first = {0}, last = {0};
     bool seen_focus = false;
     uint32_t slot = snapshot->count ? snapshot->order[0].slot : NT_NO_SLOT;
@@ -255,6 +323,7 @@ static NtNodeId traversal_target(const NtTree *tree, bool reverse)
         slot = place->traversal_next;
         const NtNodeId id = place->id;
         if (!focusable(tree, id)) continue;
+        if (!nt_node_null(scope) && !within(tree, id, scope)) continue;
         if (nt_node_same(id, tree->focus)) {
             if (reverse && !nt_node_null(last)) return last;
             seen_focus = true;
@@ -411,6 +480,9 @@ static NtResult dispatch_pointer(NtTree *tree, const NtEvent *event, NtDispatchR
     *admitted = true;
     const NtPointerInput input = event->data.pointer;
     const bool final = gesture && !input.pressed;
+    if (input.has_position && nt_tree_hit(tree, input.position, &tree->hover) != NT_RESULT_OK) tree->hover = (NtNodeId){0};
+    if (event->kind == NT_EVENT_POINTER_DOWN && !(input.pressed & ~input.button)) tree->pressed = tree->hover;
+    if (final) tree->pressed = (NtNodeId){0};
     if (gesture && gesture->suppressed) out->consumed = true;
     else {
         const NtNodeId before = gesture ? gesture->capture : (NtNodeId){0};
@@ -448,6 +520,7 @@ static void dispatch_cancel(NtTree *tree, const NtEvent *event)
 
     const NtNodeId prior = tree->focus;
     tree->focus = (NtNodeId){0};
+    tree->pressed = (NtNodeId){0};
     for (NtGesture *g = tree->gestures; g; g = g->next) {
         mark_cancelled(g, event->data.reason);
         g->pressed = 0;
@@ -507,7 +580,7 @@ NtResult nt_key_policy_check(const NtDispatchPolicy *policy, const NtKeyInput *i
         return NT_RESULT_OUT_OF_RANGE;
     for (size_t i = 0; i < policy->reserved_count; ++i) {
         const NtKeyChord chord = policy->reserved[i];
-        const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={chord.key,chord.modifiers,NT_KEY_PRESS}};
+        const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={.key=chord.key,.modifiers=chord.modifiers,.state=NT_KEY_PRESS}};
         const NtResult result = nt_event_validate(&key);
         if (result != NT_RESULT_OK) return result;
         if (input && input->key == chord.key && input->modifiers == chord.modifiers)

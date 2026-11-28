@@ -37,12 +37,12 @@ static NtResult tick(void *state, NtUpdateInfo time, NtUpdateReply *out)
     Indicator *indicator = state;
     ++indicator->stats->updates;
     indicator->elapsed += time.elapsed;
-    const NtTween tween = {0,1,20,0,NT_LINEAR,NT_ONCE};
+    const NtTween tween = {.from=0,.to=1,.duration_us=20,.delay_us=0,.easing=NT_LINEAR,.repeat=NT_ONCE};
     NtAnimationSample sample;
     const NtTimeUs elapsed = time.motion == NT_MOTION_REDUCED ? 20 : indicator->elapsed;
     if (nt_tween_sample(&tween,elapsed,&sample) != NT_OK) return NT_RESULT_OUT_OF_RANGE;
     indicator->glyph = sample.value < .5 ? '-' : '+';
-    *out = (NtUpdateReply){NT_INVALIDATE_PAINT,{sample.phase != NT_FINISHED,time.now + 10}};
+    *out = (NtUpdateReply){.invalidate=NT_INVALIDATE_PAINT,.next={.scheduled=sample.phase != NT_FINISHED,.at=time.now + 10}};
     return NT_RESULT_OK;
 }
 
@@ -51,7 +51,7 @@ static NtResult paint(const void *state, NtPaintContext *context, NtCellSize ass
     const Indicator *indicator = state;
     if (indicator->stats->defer_paint) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     if (!assigned.columns || !assigned.rows) return NT_RESULT_OK;
-    const NtCellStyle style = {{200,245,255,255},{12,18,38,255}};
+    const NtCellStyle style = {.foreground={200,245,255,255},.background={12,18,38,255}};
     return nt_paint_glyph(context,(NtCellPoint){0,0},(NtByteView){&indicator->glyph,1},1,style);
 }
 
@@ -74,8 +74,8 @@ static void dispose(void *state)
 
 NtResult indicator_mount(NtTree *tree, NtNodeId parent, IndicatorStats *stats, NtNodeId *out)
 {
-    const NtComponentOps ops = {measure,layout,tick,paint,event,dispose};
-    const NtMountOptions options = {true,true,true};
+    const NtComponentOps ops = {.measure=measure,.layout=layout,.update=tick,.paint=paint,.event=event,.dispose=dispose};
+    const NtMountOptions options = {.enabled=true,.focusable=true,.hit_testable=true};
     Indicator *state = malloc(sizeof(*state));
     if (!state) return NT_RESULT_ALLOCATION_FAILED;
     *state = (Indicator){stats,'-',0};

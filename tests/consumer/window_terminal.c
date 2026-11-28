@@ -21,19 +21,19 @@ static void mount(App *app)
 {
     NtNodeId workspace;
     OK(nt_tree_create(NULL,&app->tree));
-    OK(nt_window_workspace_mount(app->tree,(NtNodeId){0},(NtMountOptions){true,false,false},
+    OK(nt_window_workspace_mount(app->tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},
                                  (NtCellSize){42,12},&workspace));
     NtWindowOptions window = nt_window_options_default();
     window.placement.floating = (NtCellRect){{2,2},{18,7}};
     window.panel.title.text = BYTES("Dispatch");
-    const NtMountOptions interactive = {true,true,true};
+    const NtMountOptions interactive = {.enabled=true,.focusable=true,.hit_testable=true};
     OK(nt_window_mount(app->tree,workspace,interactive,&window,&app->floating));
     window.placement.dock = NT_WINDOW_DOCK_RIGHT;
     window.placement.dock_extent = 8;
     window.panel.title.text = BYTES("Shelf");
     OK(nt_window_mount(app->tree,workspace,interactive,&window,&app->docked));
 
-    const NtNotificationAction action = {12,BYTES("Reserve"),false};
+    const NtNotificationAction action = {.id=12,.label=BYTES("Reserve"),.disabled=false};
     NtNotificationOptions options = nt_notification_options_default();
     options.id = 800;
     options.title = BYTES("Café queue");
@@ -51,7 +51,7 @@ static NtResult reserved(void *value, const NtEvent *event, NtByteView text)
     App *app = value;
     if (event->data.key.key == 'r') {
         return nt_window_animate(app->tree,app->floating,
-                (NtWindowAnimation){{{10,2},{18,7}},event->at,40000,NT_LINEAR});
+                (NtWindowAnimation){.destination={{10,2},{18,7}},.start=event->at,.duration=40000,.easing=NT_LINEAR});
     }
     const NtResult result = nt_tree_remove(app->tree,app->floating);
     return result == NT_RESULT_OK ? nt_window_focus(app->tree,app->docked,(NtNodeId){0}) : result;
@@ -97,13 +97,13 @@ int main(int argc, char **argv)
     const NtPosixHostOptions options = {
         .input_fd=STDIN_FILENO,.output_fd=STDOUT_FILENO,
         .capabilities={.color=NT_COLOR_TRUECOLOR,.interactive=true,.utf8=true,.pointer=true,
-                       .bracketed_paste=true,.width={NT_WIDTH_ONE,NT_WIDTH_TWO}},
+                       .bracketed_paste=true,.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}},
         .motion=NT_MOTION_FULL,.output_timeout_ms=100,.alternate_screen=true,.hide_cursor=true,
         .report_focus=true,.catch_signals=true,.reserved_key=reserved,.reserved_context=&app,
         .after_input=collect,.input_context=&app
     };
-    const NtKeyChord chords[] = {{'r',NT_MOD_CONTROL},{'x',NT_MOD_CONTROL}};
-    const NtDispatchPolicy policy = {chords,sizeof(chords)/sizeof(*chords),false};
+    const NtKeyChord chords[] = {{.key='r',.modifiers=NT_MOD_CONTROL},{.key='x',.modifiers=NT_MOD_CONTROL}};
+    const NtDispatchPolicy policy = {.reserved=chords,.reserved_count=sizeof(chords)/sizeof(*chords),.traverse_focus=false};
     NtPosixHost *host;
     OK(nt_posix_host_open(app.tree,0,NULL,&options,&host));
     fputs("READY\n",stderr);

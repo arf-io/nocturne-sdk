@@ -97,7 +97,7 @@ test("restores the draft and maps editor keys through an owned register bank", a
 
 test("owns counted UTF-8 and preserves grapheme identity", async () => {
   const sdk = await loadNocturne(source);
-  assert.equal(sdk.abiVersion, 1);
+  assert.equal(sdk.abiVersion, 2);
   const text = sdk.createText("x\0👩‍💻");
   try {
     assert.equal(text.value, "x\0👩‍💻");

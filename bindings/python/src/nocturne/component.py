@@ -1,24 +1,10 @@
 from dataclasses import dataclass
 from threading import get_ident
 
-from ._base import NativeError, check, copy_view, counted
+from ._base import check, copy_view, counted
+from ._bridge import CallbackFailure, CallError, failure_result  # noqa: F401  (re-exported)
+from ._values import rgba as _rgba
 from .raw import ffi, lib
-
-
-@dataclass(frozen=True)
-class CallbackFailure:
-    phase: str
-    cause: BaseException
-
-
-class CallError(Exception):
-    """A native result and the Python callback causes from the same call."""
-
-    def __init__(self, native, callbacks):
-        self.native = native
-        self.callbacks = tuple(callbacks)
-        detail = str(native) if native is not None else "native call completed"
-        super().__init__(f"{detail}; {len(self.callbacks)} callback failure(s)")
 
 
 @dataclass(frozen=True)
@@ -53,7 +39,7 @@ def rectangle(value):
 
 
 def rgba(channels):
-    return dict(zip(("red", "green", "blue", "alpha"), channels, strict=True))
+    return _rgba(channels)
 
 
 def style(foreground, background):
@@ -117,6 +103,30 @@ class Paint(_Context):
     def fill(self, bounds, color):
         color = ffi.new("NtRgba *", rgba(color))[0]
         check(lib.nt_paint_fill(self._handle(), rectangle(bounds), color))
+
+    def erase_glyph(self, at):
+        check(lib.nt_paint_erase_glyph(self._handle(), ffi.new("NtCellPoint *", point(at))[0]))
+
+    def shade(self, local, shade):
+        """Rewrite every cell of a component-local (x, y, columns, rows) region from what is drawn there
+        (`nt_paint_shade`); see `nocturne.shade` for the callback."""
+        from .shade import paint_shade
+        paint_shade(self, local, shade)
+
+    @property
+    def time(self):
+        """The tree time of the latest tick, in microseconds."""
+        return int(lib.nt_paint_time(self._handle()))
+
+    @property
+    def motion(self):
+        return int(lib.nt_paint_motion(self._handle()))
+
+    @property
+    def clip(self):
+        """The component-local clip as (x, y, columns, rows)."""
+        rect = lib.nt_paint_clip(self._handle())
+        return rect.origin.x, rect.origin.y, rect.size.columns, rect.size.rows
 
 
 class Event(_Context):
@@ -207,11 +217,7 @@ def _callback(handle, phase, operation, context=None):
         owner = state.tree()
         if owner is not None:
             owner._failures.append(CallbackFailure(phase, cause))
-        if isinstance(cause, NativeError):
-            result = int(ffi.cast("NtResult", cause.code))
-            if result != lib.NT_RESULT_OK:
-                return result
-        return lib.NT_RESULT_CALLBACK_FAILED
+        return failure_result(cause)
     finally:
         if context is not None:
             context._expire()

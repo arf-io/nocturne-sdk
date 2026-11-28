@@ -55,7 +55,7 @@ static NtResult derive_intent(NtEventContext *context, const NtEventRule *rule, 
         NtResult result = field->derive(rule->context, context->event, inputs, rule->property_count, &value);
         if (result == NT_RESULT_OK) result = nt_value_require_kind(value, field->kind);
         if (result == NT_RESULT_OK)
-            result = nt_intent_append_field(context, intent, (NtIntentField){field->id, value});
+            result = nt_intent_append_field(context, intent, (NtIntentField){.id = field->id, .value = value});
         if (result != NT_RESULT_OK) {
             nt_intent_release(context->tree, intent);
             return result;

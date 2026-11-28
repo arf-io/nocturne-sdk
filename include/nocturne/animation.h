@@ -15,7 +15,8 @@ typedef enum { NT_OK = 0, NT_INVALID_ARGUMENT, NT_OUT_OF_RANGE } NtStatus;
 typedef enum { NT_ONCE = 0, NT_LOOP, NT_PING_PONG } NtRepeat;
 typedef enum {
     NT_LINEAR = 0, NT_EASE_IN, NT_EASE_OUT, NT_EASE_IN_OUT,
-    NT_SMOOTH, NT_SMOOTHER, NT_SINE, NT_STEP_START, NT_STEP_END
+    NT_SMOOTH, NT_SMOOTHER, NT_SINE, NT_STEP_START, NT_STEP_END,
+    NT_CUBIC_IN_OUT, NT_BOUNCE_OUT
 } NtEasing;
 typedef enum { NT_DELAYED = 0, NT_RUNNING, NT_FINISHED } NtPhase;
 
@@ -47,8 +48,14 @@ typedef struct {
     NtRepeat repeat;
 } NtKeyframeTrack;
 
-/* progress must be finite and in [0,1]. */
+/* progress must be finite and in [0,1]. CUBIC_IN_OUT is 4t^3 below one half
+ * and 1 - (2 - 2t)^3 / 2 above. BOUNCE_OUT is the four-arc 7.5625 / 2.75
+ * bounce. */
 NtStatus nt_ease(NtEasing easing, double progress, double *out);
+/* Back-out with a finite nonnegative overshoot s: with q = progress - 1,
+ * 1 + (s + 1) q^3 + s q^2. The result is not clamped; it rises above one
+ * before settling. */
+NtStatus nt_ease_back_out(double overshoot, double progress, double *out);
 /* elapsed_us is local playback time, not wall-clock time. Zero duration is
  * allowed only for NT_ONCE; it reaches the endpoint at delay_us. */
 NtStatus nt_tween_sample(const NtTween *tween, uint64_t elapsed_us,

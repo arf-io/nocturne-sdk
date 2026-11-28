@@ -1,19 +1,91 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturne example gallery</title><link rel="stylesheet" href="gallery.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturne SDK: Gallery, Workshop and parity sheets</title><link rel="stylesheet" href="gallery.css">
+<style>.section{margin:44px 0 0;font-size:1.25rem}.section a{font:600 .75rem var(--mono);margin-left:10px}.sheets{grid-template-columns:1fr 1fr}.sheets article p{font:.8rem var(--mono)}.launch{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}code{font-family:var(--mono)}</style></head>
 <body class="gallery"><main>
-<header><div><p class="eyebrow">NOCTURNE SDK</p><h1>Example gallery</h1></div></header>
-<p>Color terminal captures from running Nocturne examples. Captured in tmux on macOS arm64.</p>
-<p><a href="../../examples/scene-gallery/README.md">Build the scene gallery</a> · <a href="COVERAGE.md">Visual coverage and RC5 inventory</a></p>
+<header><div><p class="eyebrow">NOCTURNE SDK</p><h1>Gallery and Workshop</h1></div></header>
+<p>Two single-file pages run the SDK compiled to WebAssembly: every cell they draw is the SDK's own output, and the module renders every catalogue entry byte for byte as the native runner does. Build them with <code>node tools/gallery/build.mjs native</code> and <code>node tools/gallery/build.mjs</code>; see <a href="../../gallery/README.md">gallery/README.md</a>.</p>
+<p class="launch"><a class="button accent" href="../../dist/Nocturne-Gallery.html">Open the Gallery</a> <a class="button" href="../../dist/Nocturne-Workshop.html">Open the Workshop</a> <a class="button" href="../../gallery/PROJECT.md">Project format</a></p>
 <div class="examples">
-<article class="wide"><h2>Orbital Review</h2>
-<video controls preload="metadata" playsinline poster="agents.png" width="1388" height="956" aria-label="Agent text streaming over the Nocturne starfield"><source src="agents.mp4" type="video/mp4"></video>
-<p>Scripted agents stream their updates over an oblique starfield. The native example accepts prompts and approval decisions and lets you select a file to open its diff.</p>
-<p><a href="agents-diff.png">Open diff capture</a> · <a href="agents.apng">Animated PNG</a></p></article>
-<article><h2>Flight Deck</h2><a href="flight.png"><img src="flight.png" width="1388" height="955" alt="Layered navigation and route instrument panels over a copper starfield"></a><p>Navigation and route panels over an animated subcell scene. Arrow keys change the heading.</p></article>
-<article><h2>Tidal Console</h2><a href="tidal.png"><img src="tidal.png" width="1388" height="955" alt="Survey log and swell chart over moving blue water"></a><p>An analytic water-wave sample field beneath translucent survey instruments.</p></article>
-<article><h2>Signal Desk</h2><a href="signal.png"><img src="signal.png" width="1388" height="955" alt="Waveform and animated signal levels in a terminal composition"></a><p>Animated waveform and level displays with a status panel and prompt.</p></article>
-<article><h2>Field Log</h2><a href="field-log.png"><img src="field-log.png" width="1244" height="811" alt="Interactive terminal editor, saved notes, and scrolling field guide"></a><p>Compose, save, and select notes in an interactive terminal screen. <a href="../QUICKSTART.md">Build Field Log</a></p></article>
-<article><h2>Model Bench</h2><a href="model-bench.png"><img src="model-bench.png" width="1244" height="859" alt="Split terminal panes with a notes editor and a colored Braille mesh"></a><p>Render a spatial mesh on a character grid. <a href="../../examples/model-bench/README.md">Build Model Bench</a></p></article>
-<article class="wide"><h2>Motion</h2><video controls preload="metadata" playsinline poster="motion.png" width="932" height="356" aria-label="Nocturne Motion animation"><source src="motion.mp4" type="video/mp4"></video><p>Independent paths and a progress track. <a href="motion.apng">Animated PNG</a> · <a href="motion.png">Still frame</a></p></article>
-</div></main></body></html>
+<article class="wide"><h2>Gallery</h2><a href="gallery.png"><img src="gallery.png" width="3200" height="2000" alt="The Gallery: catalogue, the 3D graph scene rendered live, and parameter controls generated from the field tables"></a><p>A searchable catalogue of the 36 widget documents and 16 stream scenes, each played live with play, pause and scrub, parameter controls generated from the registry's field tables, the command JSON and a text mirror of the scene.</p></article>
+<article class="wide"><h2>Workshop</h2><a href="workshop.png"><img src="workshop.png" width="3200" height="2000" alt="The Workshop: component palette, a composed scene with a selected progress bar, and the generated inspector"></a><p>Place components from the registry's element ops, drag, resize, reorder, edit fields with undo and redo, import old <code>nocturne.project.v1</code> projects, and export a C program (against the installed SDK) or TypeScript (against the module) that renders the same cells.</p></article>
+<article><a href="entry-model-view-knot.png"><img src="entry-model-view-knot.png" width="1824" height="1500" alt="Model view: torus knot, rendered live in the Gallery"></a><p>Model view: torus knot</p></article>
+<article><a href="entry-graph-3d.png"><img src="entry-graph-3d.png" width="1824" height="1204" alt="3D graph, rendered live in the Gallery"></a><p>3D graph</p></article>
+<article><a href="entry-surface-float.png"><img src="entry-surface-float.png" width="1824" height="1204" alt="Float simulation, rendered live in the Gallery"></a><p>Float simulation</p></article>
+<article><a href="entry-status-modes.png"><img src="entry-status-modes.png" width="1824" height="1116" alt="Status areas, rendered live in the Gallery"></a><p>Status areas</p></article>
+</div>
+<h2 class="section">Measured comparison sheets</h2>
+<p>Each sheet puts nocturne-tui-sdk 1.0.0 (left) beside this SDK (right), drawn from cell dumps by <code>tools/parity/compare.py</code>; the linked documents hold the per-item scores.</p>
+<h2 class="section">Widgets and scene documents <a href="../parity/DECL.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/widgets.png"><img src="parity/widgets.png" width="2346" height="2638" loading="lazy" alt="widgets: original engine beside the SDK, from cell dumps"></a><p>widgets</p></article>
+<article><a href="parity/scene-widgets.png"><img src="parity/scene-widgets.png" width="2346" height="2638" loading="lazy" alt="scene widgets: original engine beside the SDK, from cell dumps"></a><p>scene widgets</p></article>
+</div>
+<h2 class="section">Text and prompt <a href="../parity/TEXT.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/text-transitions.png"><img src="parity/text-transitions.png" width="2586" height="8446" loading="lazy" alt="text transitions: original engine beside the SDK, from cell dumps"></a><p>text transitions</p></article>
+<article><a href="parity/prompt.png"><img src="parity/prompt.png" width="2602" height="13030" loading="lazy" alt="prompt: original engine beside the SDK, from cell dumps"></a><p>prompt</p></article>
+<article><a href="parity/prompt-atlas.png"><img src="parity/prompt-atlas.png" width="2586" height="1746" loading="lazy" alt="prompt atlas: original engine beside the SDK, from cell dumps"></a><p>prompt atlas</p></article>
+<article><a href="parity/prompt-first.png"><img src="parity/prompt-first.png" width="3114" height="7446" loading="lazy" alt="prompt first: original engine beside the SDK, from cell dumps"></a><p>prompt first</p></article>
+<article><a href="parity/area.png"><img src="parity/area.png" width="2566" height="6926" loading="lazy" alt="area: original engine beside the SDK, from cell dumps"></a><p>area</p></article>
+</div>
+<h2 class="section">Windows <a href="../parity/WINDOW.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/window-atlas.png"><img src="parity/window-atlas.png" width="1620" height="1116" loading="lazy" alt="window atlas: original engine beside the SDK, from cell dumps"></a><p>window atlas</p></article>
+<article><a href="parity/window-chrome.png"><img src="parity/window-chrome.png" width="2432" height="336" loading="lazy" alt="window chrome: original engine beside the SDK, from cell dumps"></a><p>window chrome</p></article>
+<article><a href="parity/window-content.png"><img src="parity/window-content.png" width="2924" height="1478" loading="lazy" alt="window content: original engine beside the SDK, from cell dumps"></a><p>window content</p></article>
+<article><a href="parity/window-modal.png"><img src="parity/window-modal.png" width="2432" height="522" loading="lazy" alt="window modal: original engine beside the SDK, from cell dumps"></a><p>window modal</p></article>
+<article><a href="parity/window-styles.png"><img src="parity/window-styles.png" width="2444" height="1098" loading="lazy" alt="window styles: original engine beside the SDK, from cell dumps"></a><p>window styles</p></article>
+<article><a href="parity/window-transitions.png"><img src="parity/window-transitions.png" width="2552" height="3418" loading="lazy" alt="window transitions: original engine beside the SDK, from cell dumps"></a><p>window transitions</p></article>
+<article><a href="parity/window-transitions-posed.png"><img src="parity/window-transitions-posed.png" width="2552" height="3154" loading="lazy" alt="window transitions posed: original engine beside the SDK, from cell dumps"></a><p>window transitions posed</p></article>
+<article><a href="parity/window-transition-frames.png"><img src="parity/window-transition-frames.png" width="3824" height="938" loading="lazy" alt="window transition frames: original engine beside the SDK, from cell dumps"></a><p>window transition frames</p></article>
+<article><a href="parity/window-atelier.png"><img src="parity/window-atelier.png" width="2924" height="2262" loading="lazy" alt="window atelier: original engine beside the SDK, from cell dumps"></a><p>window atelier</p></article>
+</div>
+<h2 class="section">Weather and fields <a href="../parity/WEATHER.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/weather.png"><img src="parity/weather.png" width="1630" height="5123" loading="lazy" alt="weather: original engine beside the SDK, from cell dumps"></a><p>weather</p></article>
+<article><a href="parity/weather-atlas.png"><img src="parity/weather-atlas.png" width="2076" height="1061" loading="lazy" alt="weather atlas: original engine beside the SDK, from cell dumps"></a><p>weather atlas</p></article>
+<article><a href="parity/weather-floor-tiles.png"><img src="parity/weather-floor-tiles.png" width="2076" height="1061" loading="lazy" alt="weather floor tiles: original engine beside the SDK, from cell dumps"></a><p>weather floor tiles</p></article>
+<article><a href="parity/fields.png"><img src="parity/fields.png" width="1630" height="690" loading="lazy" alt="fields: original engine beside the SDK, from cell dumps"></a><p>fields</p></article>
+<article><a href="parity/electrical.png"><img src="parity/electrical.png" width="1630" height="1031" loading="lazy" alt="electrical: original engine beside the SDK, from cell dumps"></a><p>electrical</p></article>
+</div>
+<h2 class="section">Surfaces and simulation <a href="../parity/SIM.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/float.png"><img src="parity/float.png" width="1286" height="2177" loading="lazy" alt="float: original engine beside the SDK, from cell dumps"></a><p>float</p></article>
+<article><a href="parity/float_100x40.png"><img src="parity/float_100x40.png" width="806" height="1697" loading="lazy" alt="float 100x40: original engine beside the SDK, from cell dumps"></a><p>float 100x40</p></article>
+<article><a href="parity/surface.png"><img src="parity/surface.png" width="1286" height="2177" loading="lazy" alt="surface: original engine beside the SDK, from cell dumps"></a><p>surface</p></article>
+<article><a href="parity/flow.png"><img src="parity/flow.png" width="1286" height="2177" loading="lazy" alt="flow: original engine beside the SDK, from cell dumps"></a><p>flow</p></article>
+<article><a href="parity/waterfall.png"><img src="parity/waterfall.png" width="1286" height="2177" loading="lazy" alt="waterfall: original engine beside the SDK, from cell dumps"></a><p>waterfall</p></article>
+<article><a href="parity/channel.png"><img src="parity/channel.png" width="1286" height="2177" loading="lazy" alt="channel: original engine beside the SDK, from cell dumps"></a><p>channel</p></article>
+<article><a href="parity/thickness.png"><img src="parity/thickness.png" width="1286" height="2177" loading="lazy" alt="thickness: original engine beside the SDK, from cell dumps"></a><p>thickness</p></article>
+<article><a href="parity/foam.png"><img src="parity/foam.png" width="1286" height="2177" loading="lazy" alt="foam: original engine beside the SDK, from cell dumps"></a><p>foam</p></article>
+</div>
+<h2 class="section">Camera and backdrops <a href="../parity/CAMERA.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/camera.png"><img src="parity/camera.png" width="5162" height="2614" loading="lazy" alt="camera: original engine beside the SDK, from cell dumps"></a><p>camera</p></article>
+<article><a href="parity/scenic-stars.png"><img src="parity/scenic-stars.png" width="1946" height="2910" loading="lazy" alt="scenic stars: original engine beside the SDK, from cell dumps"></a><p>scenic stars</p></article>
+<article><a href="parity/backgrounds.png"><img src="parity/backgrounds.png" width="7738" height="8690" loading="lazy" alt="backgrounds: original engine beside the SDK, from cell dumps"></a><p>backgrounds</p></article>
+</div>
+<h2 class="section">Spatial, graph and stage <a href="../parity/SPATIAL.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/model.png"><img src="parity/model.png" width="1292" height="1086" loading="lazy" alt="model: original engine beside the SDK, from cell dumps"></a><p>model</p></article>
+<article><a href="parity/model-modes.png"><img src="parity/model-modes.png" width="1034" height="1538" loading="lazy" alt="model modes: original engine beside the SDK, from cell dumps"></a><p>model modes</p></article>
+<article><a href="parity/graph.png"><img src="parity/graph.png" width="1948" height="7930" loading="lazy" alt="graph: original engine beside the SDK, from cell dumps"></a><p>graph</p></article>
+<article><a href="parity/stage.png"><img src="parity/stage.png" width="3898" height="11108" loading="lazy" alt="stage: original engine beside the SDK, from cell dumps"></a><p>stage</p></article>
+<article><a href="parity/charts.png"><img src="parity/charts.png" width="3130" height="2090" loading="lazy" alt="charts: original engine beside the SDK, from cell dumps"></a><p>charts</p></article>
+</div>
+<h2 class="section">Assets and materials <a href="../parity/ASSETS.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/assets.png"><img src="parity/assets.png" width="1306" height="3790" loading="lazy" alt="assets: original engine beside the SDK, from cell dumps"></a><p>assets</p></article>
+<article><a href="parity/materials.png"><img src="parity/materials.png" width="2602" height="1934" loading="lazy" alt="materials: original engine beside the SDK, from cell dumps"></a><p>materials</p></article>
+<article><a href="parity/material-frame.png"><img src="parity/material-frame.png" width="2572" height="2604" loading="lazy" alt="material frame: original engine beside the SDK, from cell dumps"></a><p>material frame</p></article>
+</div>
+<h2 class="section">Original landscapes <a href="../PARITY.md">measurements</a></h2>
+<div class="examples sheets">
+<article><a href="parity/pearl-cascade.png"><img src="parity/pearl-cascade.png" width="2572" height="858" loading="lazy" alt="pearl cascade: original engine beside the SDK, from cell dumps"></a><p>pearl cascade</p></article>
+<article><a href="parity/copper-causeway.png"><img src="parity/copper-causeway.png" width="2572" height="858" loading="lazy" alt="copper causeway: original engine beside the SDK, from cell dumps"></a><p>copper causeway</p></article>
+<article><a href="parity/tidal-glass.png"><img src="parity/tidal-glass.png" width="2572" height="858" loading="lazy" alt="tidal glass: original engine beside the SDK, from cell dumps"></a><p>tidal glass</p></article>
+<article><a href="parity/silt.png"><img src="parity/silt.png" width="2572" height="858" loading="lazy" alt="silt: original engine beside the SDK, from cell dumps"></a><p>silt</p></article>
+<article><a href="parity/red-shift.png"><img src="parity/red-shift.png" width="1932" height="570" loading="lazy" alt="red shift: original engine beside the SDK, from cell dumps"></a><p>red shift</p></article>
+</div>
+</main></body></html>

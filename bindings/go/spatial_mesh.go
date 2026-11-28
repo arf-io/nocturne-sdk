@@ -23,9 +23,33 @@ type SpatialFace struct {
 	PrimitiveID uint64
 }
 
+// SpatialMeshData optionally colors vertices and faces, one color each. A
+// fragment's color is the tint times its face color times its interpolated
+// vertex colors, so either can carry translucency.
 type SpatialMeshData struct {
-	Vertices []SpatialVertex
-	Faces    []SpatialFace
+	Vertices     []SpatialVertex
+	Faces        []SpatialFace
+	VertexColors []Color
+	FaceColors   []Color
+}
+
+func nativeColors(arena *RawArena, colors []Color) (*C.NtRgba, error) {
+	out, err := nativeSlice[C.NtRgba](arena, len(colors))
+	for i, color := range colors {
+		out[i] = color.native()
+	}
+	return unsafe.SliceData(out), err
+}
+
+func colorsFromNative(colors *C.NtRgba, count int) []Color {
+	if colors == nil {
+		return nil
+	}
+	out := make([]Color, count)
+	for i, color := range unsafe.Slice(colors, count) {
+		out[i] = colorFromNative(color)
+	}
+	return out
 }
 
 // SpatialMesh owns immutable positions, texture coordinates and triangles.
@@ -65,6 +89,12 @@ func NewSpatialMesh(data SpatialMeshData) (*SpatialMesh, error) {
 	}
 	input := C.NtSpatialMeshData{vertices: unsafe.SliceData(vertices), vertex_count: C.size_t(len(vertices)),
 		faces: unsafe.SliceData(faces), face_count: C.size_t(len(faces))}
+	if input.vertex_colors, err = nativeColors(&arena, data.VertexColors); err != nil {
+		return nil, err
+	}
+	if input.face_colors, err = nativeColors(&arena, data.FaceColors); err != nil {
+		return nil, err
+	}
 	state := &spatialMeshState{}
 	if err := check(C.nt_spatial_mesh_create(nil, &input, &state.native)); err != nil {
 		return nil, err
@@ -72,13 +102,23 @@ func NewSpatialMesh(data SpatialMeshData) (*SpatialMesh, error) {
 	return &SpatialMesh{state}, nil
 }
 
-// DecodeSpatialOBJ reads a counted polygonal Wavefront OBJ source.
+// DecodeSpatialOBJ reads a counted polygonal Wavefront OBJ source. Vertex
+// colors written as "v x y z r g b" are kept.
 func DecodeSpatialOBJ(source string) (*SpatialMesh, error) {
+	return DecodeSpatialOBJWith(source, SpatialOBJOptions{})
+}
+
+// SpatialOBJOptions with StrictPolygons rejects nonplanar and
+// self-crossing polygons instead of cutting them.
+type SpatialOBJOptions struct{ StrictPolygons bool }
+
+func DecodeSpatialOBJWith(source string, options SpatialOBJOptions) (*SpatialMesh, error) {
 	if err := ensureABI(); err != nil {
 		return nil, err
 	}
 	state := &spatialMeshState{}
-	err := check(C.nt_spatial_mesh_decode_obj(nil, nativeBytes(source), &state.native))
+	native := C.NtSpatialObjOptions{strict_polygons: C.bool(options.StrictPolygons)}
+	err := check(C.nt_spatial_mesh_decode_obj_with(nil, nativeBytes(source), &native, &state.native))
 	runtime.KeepAlive(source)
 	if err != nil {
 		return nil, err
@@ -139,6 +179,8 @@ func (mesh *SpatialMesh) Data() (SpatialMeshData, error) {
 		}
 		result.PrimitiveID = uint64(face.primitive_id)
 	}
+	data.VertexColors = colorsFromNative(out.vertex_colors, len(data.Vertices))
+	data.FaceColors = colorsFromNative(out.face_colors, len(data.Faces))
 	return data, nil
 }
 

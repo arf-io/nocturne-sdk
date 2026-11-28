@@ -53,6 +53,11 @@ NtResult nt_editor_replace_selection(NtEditor *editor, NtByteView replacement);
 /* Delete the selection, or one whole adjacent cluster when collapsed.
  * Pass true to delete backward. Read-only editors reject content edits. */
 NtResult nt_editor_delete(NtEditor *editor, bool backward);
+/* Replace a byte range at grapheme boundaries and leave the given
+ * selection, given in offsets of the edited document; an end inside a
+ * cluster moves to the next boundary. Undo restores the selection held
+ * before the call, redo this one. */
+NtResult nt_editor_replace(NtEditor *editor, NtByteSpan range, NtByteView replacement, NtEditorSelection after);
 
 typedef struct NtEditorUndoState { size_t undo_count, redo_count; } NtEditorUndoState;
 
@@ -106,6 +111,15 @@ typedef struct NtEditorKeyMap {
     size_t count;
     NtEditorRegisters *registers;
 } NtEditorKeyMap;
+
+/* A conventional key map, as data. Left and Right move by cluster, Home
+ * and End reach the line ends and Control+Home and Control+End the document
+ * ends; Shift extends the selection on each. Backspace and Delete remove.
+ * Enter and Shift+Enter break the line. Control+Z undoes, Control+Y and
+ * Control+Shift+Z redo. Up and Down step the history. It has no registers.
+ * The map is static and immutable: pass it, or copy its bindings and change
+ * them. A NULL map still enables no key commands. */
+const NtEditorKeyMap *nt_editor_stock_keys(void);
 
 /* Handle normalized input after host shortcut reservation. TEXT and PASTE
  * insert their payload. KEY matches an exact caller binding on press and

@@ -17,7 +17,7 @@
 #define RECT(x,y,w,h) ((NtCellRect){P(x,y),SIZE(w,h)})
 #define BYTES(s) ((NtByteView){(s),sizeof(s)-1})
 
-static const NtCellStyle white = {{255,255,255,255},{0,0,0,0}};
+static const NtCellStyle white = {.foreground={255,255,255,255},.background={0,0,0,0}};
 static const NtPanelPose identity = {.scale={1,1},.opacity=1};
 static const char astronaut[] = "👩‍🚀";
 static const char accent[] = "e\xcc\x81";
@@ -462,7 +462,7 @@ static void compositing_environment(void)
     NtFrame *source = frame(NULL,SIZE(1,2),NULL);
     NtSurfaceView root, child;
     NtFrame *destination = frame(NULL,SIZE(1,2),&root);
-    const NtCellStyle ink = {{190,30,78,169},{6,110,220,199}};
+    const NtCellStyle ink = {.foreground={190,30,78,169},.background={6,110,220,199}};
     for (int32_t y = 0; y < 2; ++y) {
         OK(nt_frame_set_glyph(source,P(0,y),BYTES("A"),1,ink,1));
         OK(nt_frame_set_glyph(destination,P(0,y),BYTES("X"),1,white,9));
@@ -841,7 +841,7 @@ static void release(void *context, void *memory, size_t bytes, size_t alignment)
 static void transactions(void)
 {
     AllocationLog log = {0};
-    const NtAllocator allocator = {&log,allocate,release};
+    const NtAllocator allocator = {.context=&log,.allocate=allocate,.release=release};
     NtSurfaceView root;
     NtFrame *destination = frame(&allocator,SIZE(3,3),&root);
     OK(nt_frame_set_glyph(destination,P(0,0),BYTES("A"),1,white,11));
@@ -908,7 +908,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *reply)
     MountedPanel *panel = state;
     panel->layer.elapsed_us = info.now;
     reply->invalidate = NT_INVALIDATE_PAINT;
-    if (info.now < 10) reply->next = (NtDeadline){true,10};
+    if (info.now < 10) reply->next = (NtDeadline){.scheduled=true,.at=10};
     return nt_panel_pose_at(&panel->transition,info.now,info.motion,&panel->layer.pose);
 }
 
@@ -934,7 +934,7 @@ static void mounted(void)
     OK(nt_tree_create(NULL,&tree));
     NtNodeId node;
     const NtComponentOps ops = {.measure=measure,.layout=layout,.update=update,.paint=paint};
-    OK(nt_tree_mount(tree,(NtNodeId){0},&ops,&panel,(NtMountOptions){true,false,false},&node));
+    OK(nt_tree_mount(tree,(NtNodeId){0},&ops,&panel,(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&node));
     OK(nt_tree_tick(tree,0,NT_MOTION_FULL));
     OK(nt_tree_publish(tree,SIZE(5,1)));
     const NtFrame *visible = nt_tree_frame(tree);

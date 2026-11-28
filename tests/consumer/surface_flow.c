@@ -20,7 +20,7 @@ static int waves(void)
     NtWaterWaveSample sample;
     OK(nt_water_wave_sample(NULL,0,(NtPoint){3,5},-7,&sample));
     CHECK(sample.height == 0 && sample.normal.y == 1 && sample.laplacian == 0);
-    const NtWaterWave wave = {2,{.5,.25},.125,.25};
+    const NtWaterWave wave = {.amplitude=2,.cycles_per_unit={.5,.25},.cycles_per_second=.125,.phase_turns=.25};
     const double pi = 0x1.921fb54442d18p+1;
     OK(nt_water_wave_sample(&wave,1,(NtPoint){0,0},0,&sample));
     CHECK(near(sample.height,0) && near(sample.gradient.x,-2*pi) && near(sample.gradient.y,-pi));
@@ -30,17 +30,17 @@ static int waves(void)
     CHECK(near(sample.height,-2) && near(sample.laplacian,2*1.25*pi*pi));
     CHECK(nt_water_wave_sample(&wave,1,(NtPoint){INFINITY,0},0,&sample) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(near(sample.height,-2));
-    const NtWaterWave cancellation = {1e6,{999999,1},1,0};
+    const NtWaterWave cancellation = {.amplitude=1e6,.cycles_per_unit={999999,1},.cycles_per_second=1,.phase_turns=0};
     OK(nt_water_wave_sample(&cancellation,1,(NtPoint){999999.5,0x1p-56},.5,&sample));
     const double gradient = -1e6*sin(2*pi*0x1p-56)*(2*pi*999999);
     CHECK(fabs(sample.gradient.x-gradient) < 1e-16);
-    const NtWaterWave quarter = {1e6,{1,1},0,.25};
+    const NtWaterWave quarter = {.amplitude=1e6,.cycles_per_unit={1,1},.cycles_per_second=0,.phase_turns=.25};
     OK(nt_water_wave_sample(&quarter,1,(NtPoint){0,0},0,&sample));
     CHECK(sample.height == 0 && sample.laplacian == 0);
 
-    NtWaterWave modes[] = {{1e6,{1e6,-1e6},1e6,.25},
-                           {1e-5,{1,2},3,.25},
-                           {-1e6,{1e6,-1e6},1e6,.25}};
+    NtWaterWave modes[] = {{.amplitude=1e6,.cycles_per_unit={1e6,-1e6},.cycles_per_second=1e6,.phase_turns=.25},
+                           {.amplitude=1e-5,.cycles_per_unit={1,2},.cycles_per_second=3,.phase_turns=.25},
+                           {.amplitude=-1e6,.cycles_per_unit={1e6,-1e6},.cycles_per_second=1e6,.phase_turns=.25}};
     for (unsigned i = 0; i < 2; ++i) {
         NtWaterWaveSample small;
         OK(nt_water_wave_sample(&modes[1],1,(NtPoint){0,0},0,&small));
@@ -53,7 +53,7 @@ static int waves(void)
         modes[0].phase_turns = modes[1].phase_turns = modes[2].phase_turns = 0;
     }
 
-    const NtWaterWave residual[] = {{1e6,{1000.5,0},0,0},{-999999.999,{1000.5,0},0,0}};
+    const NtWaterWave residual[] = {{.amplitude=1e6,.cycles_per_unit={1000.5,0},.cycles_per_second=0,.phase_turns=0},{.amplitude=-999999.999,.cycles_per_unit={1000.5,0},.cycles_per_second=0,.phase_turns=0}};
     OK(nt_water_wave_sample(residual,2,(NtPoint){.1,0},0,&sample));
     CHECK(near(sample.normal.y,.4576946852791475));
     return 0;
@@ -61,9 +61,9 @@ static int waves(void)
 
 static int flow(void)
 {
-    const NtFlowStage stages[] = {{US(2),0},{US(1),US(1)},{0,US(1)}};
-    const NtFlowInput inputs[] = {{US(1),US(4),6},{US(5),US(6),2}};
-    const NtFlow channel = {stages,3,inputs,2};
+    const NtFlowStage stages[] = {{.transit_us=US(2),.residence_us=0},{.transit_us=US(1),.residence_us=US(1)},{.transit_us=0,.residence_us=US(1)}};
+    const NtFlowInput inputs[] = {{.begin_us=US(1),.end_us=US(4),.rate=6},{.begin_us=US(5),.end_us=US(6),.rate=2}};
+    const NtFlow channel = {.stages=stages,.stage_count=3,.inputs=inputs,.input_count=2};
     NtFlowSample sample;
     OK(nt_flow_sample(&channel,US(3),&sample));
     CHECK(sample.stage_count==3 && sample.ports[0].volume==12 && sample.ports[0].rate==6);
@@ -84,18 +84,18 @@ static int flow(void)
     OK(nt_flow_sample(&channel,UINT64_MAX,&sample));
     CHECK(near(sample.ports[3].volume,20) && sample.ports[3].rate==0);
     CHECK(sample.ports[0].volume==20 && sample.retained[0]==0);
-    const NtFlowStage disparate[] = {{0,1},{0,US(86400)}};
-    OK(nt_flow_sample(&(NtFlow){disparate,2,inputs,2},UINT64_MAX,&sample));
+    const NtFlowStage disparate[] = {{.transit_us=0,.residence_us=1},{.transit_us=0,.residence_us=US(86400)}};
+    OK(nt_flow_sample(&(NtFlow){.stages=disparate,.stage_count=2,.inputs=inputs,.input_count=2},UINT64_MAX,&sample));
     CHECK(near(sample.ports[2].volume,20) && sample.ports[2].rate==0);
-    const NtFlowInput overlaps[] = {{0,US(2),1},{US(1),US(3),1}};
-    CHECK(nt_flow_sample(&(NtFlow){NULL,0,overlaps,2},0,&sample)==NT_RESULT_INVALID_ARGUMENT);
+    const NtFlowInput overlaps[] = {{.begin_us=0,.end_us=US(2),.rate=1},{.begin_us=US(1),.end_us=US(3),.rate=1}};
+    CHECK(nt_flow_sample(&(NtFlow){.stages=NULL,.stage_count=0,.inputs=overlaps,.input_count=2},0,&sample)==NT_RESULT_INVALID_ARGUMENT);
     CHECK(sample.stage_count==2 && near(sample.ports[2].volume,20));
     return 0;
 }
 
 static int section_and_spray(void)
 {
-    const NtFlowSection section = {4,2,.5};
+    const NtFlowSection section = {.width=4,.speed=2,.maximum_depth=.5};
     NtFlowSectionSample channel;
     OK(nt_flow_section_sample(&section,6,&channel));
     CHECK(channel.depth==.5 && channel.carried_rate==4 && channel.excess_rate==2);
@@ -104,7 +104,7 @@ static int section_and_spray(void)
     CHECK(p.x==2 && p.y==3.25 && p.z==4);
 
     NtFlowSectionSample thin;
-    OK(nt_flow_section_sample(&(NtFlowSection){1e-6,1e-6,0x1p-1040},0x1p-1074,&thin));
+    OK(nt_flow_section_sample(&(NtFlowSection){.width=1e-6,.speed=1e-6,.maximum_depth=0x1p-1040},0x1p-1074,&thin));
     CHECK(thin.depth == 0x1p-1040 && thin.carried_rate == 0 && thin.excess_rate == 0x1p-1074);
     NtVec3 offset;
     OK(nt_flow_section_point((NtVec3){-1,0,0},(NtVec3){1,0,0},0x1.0000000000001p+0,
@@ -150,9 +150,9 @@ static int fp_environment(void)
           feclearexcept(FE_ALL_EXCEPT)==0 && feraiseexcept(FE_DIVBYZERO)==0);
     const int before = fetestexcept(FE_ALL_EXCEPT);
     NtFlowSample sample;
-    const NtFlowStage stage = {0,123456};
-    const NtFlowInput input = {0,US(1),.13};
-    OK(nt_flow_sample(&(NtFlow){&stage,1,&input,1},321123,&sample));
+    const NtFlowStage stage = {.transit_us=0,.residence_us=123456};
+    const NtFlowInput input = {.begin_us=0,.end_us=US(1),.rate=.13};
+    OK(nt_flow_sample(&(NtFlow){.stages=&stage,.stage_count=1,.inputs=&input,.input_count=1},321123,&sample));
     const int mode = fegetround(), after = fetestexcept(FE_ALL_EXCEPT);
     CHECK(fesetenv(&saved)==0 && mode==FE_DOWNWARD && after==before);
 #endif

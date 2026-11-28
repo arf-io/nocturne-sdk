@@ -26,7 +26,7 @@ static void all_blends(void)
         {"linear-light",.75},{"vivid-light",.5},{"pin-light",.5},{"hard-mix",1},
         {"darker-color",.25},{"lighter-color",.75},{"dissolve",.75}
     };
-    const NtColor b = {NT_COLOR_SRGB,{.25,.25,.25},1}, s = {NT_COLOR_SRGB,{.75,.75,.75},1};
+    const NtColor b = {.space=NT_COLOR_SRGB,.channel={.25,.25,.25},.alpha=1}, s = {.space=NT_COLOR_SRGB,.channel={.75,.75,.75},.alpha=1};
     NtCompositeOptions spec = {.space = NT_COLOR_SRGB};
     NtColor color;
     CHECK(COUNT(cases) == NT_BLEND_DISSOLVE + 1u);
@@ -41,8 +41,8 @@ static void all_blends(void)
           spec.blend == NT_BLEND_NORMAL);
     CHECK(nt_blend_mode_parse(NULL, &spec.blend) == NT_RESULT_INVALID_ARGUMENT);
 
-    const NtColor backdrop = {NT_COLOR_SRGB,{.2,.4,.6},1};
-    const NtColor source = {NT_COLOR_SRGB,{.8,.4,.1},1};
+    const NtColor backdrop = {.space=NT_COLOR_SRGB,.channel={.2,.4,.6},.alpha=1};
+    const NtColor source = {.space=NT_COLOR_SRGB,.channel={.8,.4,.1},.alpha=1};
     const double expected[][3] = {
         {.5408571428571429,.3122857142857143,.14085714285714286},
         {.0785,.4285,.7785},
@@ -55,11 +55,11 @@ static void all_blends(void)
         for (unsigned j = 0; j < 3; ++j) near(color.channel[j], expected[i][j]);
     }
     spec.blend = NT_BLEND_HARD_MIX;
-    CHECK(nt_color_composite((NtColor){NT_COLOR_SRGB,{0,1,.7},1},
-                             (NtColor){NT_COLOR_SRGB,{1,0,.23},1}, &spec, &color) == NT_RESULT_OK);
+    CHECK(nt_color_composite((NtColor){.space=NT_COLOR_SRGB,.channel={0,1,.7},.alpha=1},
+                             (NtColor){.space=NT_COLOR_SRGB,.channel={1,0,.23},.alpha=1}, &spec, &color) == NT_RESULT_OK);
     CHECK(color.channel[0] == 1 && color.channel[1] == 1 && color.channel[2] == 0);
-    CHECK(nt_color_composite((NtColor){NT_COLOR_SRGB,{nextafter(.5,0),0,0},1},
-                             (NtColor){NT_COLOR_SRGB,{.5,0,0},1}, &spec, &color) == NT_RESULT_OK);
+    CHECK(nt_color_composite((NtColor){.space=NT_COLOR_SRGB,.channel={nextafter(.5,0),0,0},.alpha=1},
+                             (NtColor){.space=NT_COLOR_SRGB,.channel={.5,0,0},.alpha=1}, &spec, &color) == NT_RESULT_OK);
     CHECK(color.channel[0] == 0);
     for (unsigned i = 0; i <= 255; ++i) {
         NtRgba packed;
@@ -76,7 +76,7 @@ static void all_operators(void)
         {"destination-over",.36,.4},{"destination-in",0,.24},{"destination-out",0,.16},
         {"destination-atop",.36,.24},{"xor",.36,.16},{"lighter",.6,.4}
     };
-    const NtColor b = {NT_COLOR_SRGB,{0,0,1},.4}, s = {NT_COLOR_SRGB,{1,0,0},.6};
+    const NtColor b = {.space=NT_COLOR_SRGB,.channel={0,0,1},.alpha=.4}, s = {.space=NT_COLOR_SRGB,.channel={1,0,0},.alpha=.6};
     NtCompositeOptions spec = {.space = NT_COLOR_SRGB};
     NtColor color;
     CHECK(COUNT(cases) == NT_COMPOSITE_LIGHTER + 1u);
@@ -98,7 +98,7 @@ static void all_operators(void)
           out.red == 255 && out.blue == 255 && out.alpha == 255);
     spec.operation = NT_COMPOSITE_SOURCE_OVER;
     spec.blend = NT_BLEND_MULTIPLY;
-    CHECK(nt_color_composite((NtColor){NT_COLOR_SRGB,{0,0,1},0},s,&spec,&color) == NT_RESULT_OK &&
+    CHECK(nt_color_composite((NtColor){.space=NT_COLOR_SRGB,.channel={0,0,1},.alpha=0},s,&spec,&color) == NT_RESULT_OK &&
           color.channel[0] == 1 && color.channel[2] == 0 && color.alpha == .6);
     spec.blend = (NtBlendMode)99;
     CHECK(nt_color_composite(b,s,&spec,&color) == NT_RESULT_INVALID_ARGUMENT &&
@@ -136,8 +136,8 @@ static void gamma_and_dissolve(void)
 
 static void exact_boundaries(void)
 {
-    const NtColor green = {NT_COLOR_SRGB,{0,11.0/64,0},1};
-    const NtColor blue = {NT_COLOR_SRGB,{0,0,59.0/64},1};
+    const NtColor green = {.space=NT_COLOR_SRGB,.channel={0,11.0/64,0},.alpha=1};
+    const NtColor blue = {.space=NT_COLOR_SRGB,.channel={0,0,59.0/64},.alpha=1};
     NtCompositeOptions spec = {.space=NT_COLOR_SRGB,.blend=NT_BLEND_LIGHTER_COLOR};
     NtColor got;
     CHECK(nt_color_composite(green,blue,&spec,&got) == NT_RESULT_OK &&
@@ -154,9 +154,9 @@ static void exact_boundaries(void)
 
     const double tiny = nextafter(0,1);
     spec.blend = NT_BLEND_NORMAL;
-    const NtColor tiny_blue = {NT_COLOR_SRGB,{0,0,1},tiny};
+    const NtColor tiny_blue = {.space=NT_COLOR_SRGB,.channel={0,0,1},.alpha=tiny};
     for (double alpha=.25; alpha<=.75; alpha+=.25) {
-        const NtColor red = {NT_COLOR_SRGB,{1,0,0},alpha};
+        const NtColor red = {.space=NT_COLOR_SRGB,.channel={1,0,0},.alpha=alpha};
         spec.operation = NT_COMPOSITE_SOURCE_ATOP;
         CHECK(nt_color_composite(tiny_blue,red,&spec,&got) == NT_RESULT_OK &&
               got.alpha == tiny && got.channel[0] == alpha && got.channel[2] == 1-alpha);

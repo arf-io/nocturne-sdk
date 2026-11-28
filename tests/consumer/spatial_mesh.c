@@ -22,22 +22,22 @@ static const char model[] =
     "f -5/-5/1 -4/-4/1 -3/-3/1 -2/-2/1 -1/-1/1 # next line optional";
 
 static const NtSpatialVertex triangle[] = {
-    {{-2,-2,-2},{0,0}}, {{2,-2,-2},{1,0}}, {{0,2,-4},{1,1}}
+    {.position={-2,-2,-2},.uv={0,0}}, {.position={2,-2,-2},.uv={1,0}}, {.position={0,2,-4},.uv={1,1}}
 };
-static const NtSpatialFace faces[] = {{{0,1,2},123456}};
+static const NtSpatialFace faces[] = {{.indices={0,1,2},.primitive_id=123456}};
 
 static int ownership_and_models(void)
 {
     NtSpatialVertex mutable_vertices[3];
     memcpy(mutable_vertices,triangle,sizeof(triangle));
     NtSpatialMesh *mesh;
-    NtSpatialMeshData data = {mutable_vertices,3,faces,1};
+    NtSpatialMeshData data = {.vertices=mutable_vertices,.vertex_count=3,.faces=faces,.face_count=1};
     OK(nt_spatial_mesh_create(NULL,&data,&mesh));
     mutable_vertices[1].position.x = 100;
     OK(nt_spatial_mesh_data(mesh,&data));
     CHECK(data.vertices != mutable_vertices && data.vertices[1].position.x == 2);
     CHECK(data.faces[0].primitive_id == 123456);
-    const NtSpatialFace bad = {{0,1,3},5};
+    const NtSpatialFace bad = {.indices={0,1,3},.primitive_id=5};
     data.faces = &bad;
     NtSpatialMesh *prior = mesh;
     CHECK(nt_spatial_mesh_create(NULL,&data,&mesh) == NT_RESULT_INVALID_ARGUMENT && mesh == prior);
@@ -63,10 +63,22 @@ static int ownership_and_models(void)
     CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nf 1 2 3"),&mesh) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 1e1000 0 0"),&mesh) == NT_RESULT_OUT_OF_RANGE);
     CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("curv 1 2"),&mesh) == NT_RESULT_UNSUPPORTED_CAPABILITY);
-    CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nv 1 1 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 4"),&mesh)
-          == NT_RESULT_INVALID_ARGUMENT);
-    CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 3 4"),&mesh)
-          == NT_RESULT_INVALID_ARGUMENT);
+    /* Crossing and nonplanar polygons are rejected only on request. */
+    const NtSpatialObjOptions strict = {.strict_polygons=true};
+    CHECK(nt_spatial_mesh_decode_obj_with(NULL,BYTES("v 0 0 0\nv 1 1 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 4"),&strict,&mesh)
+          == NT_RESULT_INVALID_ARGUMENT && mesh == prior);
+    CHECK(nt_spatial_mesh_decode_obj_with(NULL,BYTES("v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 3 4"),&strict,&mesh)
+          == NT_RESULT_INVALID_ARGUMENT && mesh == prior);
+    NtSpatialMesh *loose;
+    OK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nv 1 0 0\nv 1 1 1\nv 0 1 0\nf 1 2 3 4"),&loose));
+    OK(nt_spatial_mesh_data(loose,&data));
+    CHECK(data.vertex_count == 4 && data.face_count == 2);
+    nt_spatial_mesh_destroy(loose);
+    OK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nv 1 1 0\nv 1 0 0\nv 0 1 0\nf 1 2 3 4"),&loose));
+    OK(nt_spatial_mesh_data(loose,&data));
+    CHECK(data.face_count == 2 && data.faces[0].indices[0] == 0 && data.faces[1].indices[0] == 0);
+    nt_spatial_mesh_destroy(loose);
+    OK(nt_spatial_mesh_data(mesh,&data));
     const char prefix[] = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf ";
     char overlong[sizeof(prefix)-1+NT_SPATIAL_OBJ_MAX_NUMBER_BYTES+5];
     size_t length = sizeof(prefix)-1;
@@ -92,24 +104,24 @@ static int ownership_and_models(void)
 }
 
 static const NtSpatialRasterOptions options = {
-    .projection={NT_SPATIAL_PERSPECTIVE,1,1,1,8},
+    .projection={.kind=NT_SPATIAL_PERSPECTIVE,.half_width=1,.half_height=1,.near_depth=1,.far_depth=8},
     .samples={3,3}, .background={4,8,16,255}
 };
 static const NtRgba pixels[] = {{0,255,0,255},{1,2,3,255},{100,100,100,255},{240,120,60,255}};
-static const NtImageView texture = {pixels,{2,2},2,4};
+static const NtImageView texture = {.pixels=pixels,.size={2,2},.stride=2,.count=4};
 
 static NtSpatialMeshInstance instance(const NtSpatialMesh *mesh)
 {
     return (NtSpatialMeshInstance){
         .mesh=mesh, .object_id=71, .owner=81, .tint={255,255,255,255},
-        .texture=&texture, .sampling={NT_IMAGE_NEAREST,NT_PAINT_PAD,NT_PAINT_PAD}
+        .texture=&texture, .sampling={.filter=NT_IMAGE_NEAREST,.horizontal=NT_PAINT_PAD,.vertical=NT_PAINT_PAD}
     };
 }
 
 static int rasterization(void)
 {
     NtSpatialMesh *mesh;
-    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){triangle,3,faces,1},&mesh));
+    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){.vertices=triangle,.vertex_count=3,.faces=faces,.face_count=1},&mesh));
     NtSpatialMeshInstance draws[2] = {instance(mesh),instance(mesh)};
     draws[1].object_id = 72;
     draws[1].owner = 82;
@@ -161,10 +173,10 @@ static int rasterization(void)
 static int closed_clip_contact(void)
 {
     const NtSpatialVertex contact[] = {
-        {{0,0,-1},{.25,.75}}, {{-1,-1,-.5},{0,0}}, {{1,-1,-.5},{1,0}}
+        {.position={0,0,-1},.uv={.25,.75}}, {.position={-1,-1,-.5},.uv={0,0}}, {.position={1,-1,-.5},.uv={1,0}}
     };
     NtSpatialMesh *mesh;
-    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){contact,3,faces,1},&mesh));
+    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){.vertices=contact,.vertex_count=3,.faces=faces,.face_count=1},&mesh));
     const NtSpatialMeshInstance draw = {.mesh=mesh, .object_id=4, .owner=5};
     NtSpatialRasterOptions grid = options;
     grid.projection.kind = NT_SPATIAL_ORTHOGRAPHIC;
@@ -184,10 +196,10 @@ static int closed_clip_contact(void)
 static int exact_grid_center(void)
 {
     const NtSpatialVertex edge[] = {
-        {{1,-1,-2},{.25,0}}, {{2,0,-2},{1,0}}, {{1,1,-2},{.25,1}}
+        {.position={1,-1,-2},.uv={.25,0}}, {.position={2,0,-2},.uv={1,0}}, {.position={1,1,-2},.uv={.25,1}}
     };
     NtSpatialMesh *mesh;
-    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){edge,3,faces,1},&mesh));
+    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){.vertices=edge,.vertex_count=3,.faces=faces,.face_count=1},&mesh));
     const NtSpatialMeshInstance draw = {.mesh=mesh, .object_id=4, .owner=5};
     NtSpatialRasterOptions grid = options;
     grid.samples = (NtCellSize){3,1};
@@ -222,8 +234,8 @@ static NtResult raster_layout(const void *value, NtLayoutContext *context, NtCel
 {
     (void)size;
     const MountedRaster *mounted = value;
-    const NtRowSpan span = {{1,1},1};
-    return nt_layout_place(context,mounted->node,(NtCellRect){{1,0},{3,3}},0,&(NtClipMask){&span,1});
+    const NtRowSpan span = {.first={1,1},.columns=1};
+    return nt_layout_place(context,mounted->node,(NtCellRect){{1,0},{3,3}},0,&(NtClipMask){.spans=&span,.count=1});
 }
 
 static NtResult raster_paint(const void *value, NtPaintContext *paint, NtCellSize size)
@@ -282,7 +294,7 @@ static NtResult translucent_paint(const void *value, NtPaintContext *paint, NtCe
 static int translucent_composition(void)
 {
     const NtSpatialRasterOptions grid = {
-        .projection={NT_SPATIAL_ORTHOGRAPHIC,1,1,1,3},.samples={2,4},.background={37,82,173,117}
+        .projection={.kind=NT_SPATIAL_ORTHOGRAPHIC,.half_width=1,.half_height=1,.near_depth=1,.far_depth=3},.samples={2,4},.background={37,82,173,117}
     };
     NtSpatialRaster *raster;
     OK(nt_spatial_rasterize(NULL,&grid,NULL,0,&raster));
@@ -290,7 +302,7 @@ static int translucent_composition(void)
     OK(nt_tree_create(NULL,&tree));
     NtNodeId node;
     const NtComponentOps ops = {.measure=raster_leaf_measure,.layout=raster_leaf_layout,.paint=translucent_paint};
-    OK(nt_tree_mount(tree,(NtNodeId){0},&ops,raster,(NtMountOptions){true,false,false},&node));
+    OK(nt_tree_mount(tree,(NtNodeId){0},&ops,raster,(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&node));
     OK(nt_tree_publish(tree,(NtCellSize){4,1}));
     nt_tree_destroy(tree);
     nt_spatial_raster_destroy(raster);
@@ -299,11 +311,11 @@ static int translucent_composition(void)
 
 static int mounted_paint_and_hit(void)
 {
-    const NtSpatialVertex vertices[] = {{{-4,-4,-2},{0,0}},{{4,-4,-2},{1,0}},{{0,6,-2},{0,1}}};
+    const NtSpatialVertex vertices[] = {{.position={-4,-4,-2},.uv={0,0}},{.position={4,-4,-2},.uv={1,0}},{.position={0,6,-2},.uv={0,1}}};
     NtSpatialMesh *mesh;
-    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){vertices,3,faces,1},&mesh));
+    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){.vertices=vertices,.vertex_count=3,.faces=faces,.face_count=1},&mesh));
     const NtSpatialRasterOptions grid = {
-        .projection={NT_SPATIAL_ORTHOGRAPHIC,1,1,1,3},.samples={5,7},.background={14,17,19,255}
+        .projection={.kind=NT_SPATIAL_ORTHOGRAPHIC,.half_width=1,.half_height=1,.near_depth=1,.far_depth=3},.samples={5,7},.background={14,17,19,255}
     };
     const NtSpatialMeshInstance draw = {.mesh=mesh,.object_id=50,.owner=81,.tint={30,80,160,255}};
     NtSpatialRaster *raster;
@@ -329,7 +341,7 @@ static int mounted_paint_and_hit(void)
     NtTree *tree;
     OK(nt_tree_create(NULL,&tree));
     NtNodeId parent;
-    const NtMountOptions passive = {true,false,false};
+    const NtMountOptions passive = {.enabled=true,.focusable=false,.hit_testable=false};
     const NtComponentOps layout = {.measure=raster_measure,.layout=raster_layout,.paint=raster_container_paint};
     const NtComponentOps paint = {.measure=raster_leaf_measure,.layout=raster_leaf_layout,.paint=raster_paint};
     MountedRaster mounted = {raster,NT_SAMPLE_BRAILLE,{0}};
@@ -395,11 +407,11 @@ static void release(void *context, void *address, size_t bytes, size_t alignment
 static int allocation_rollback(void)
 {
     NtSpatialMesh *mesh;
-    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){triangle,3,faces,1},&mesh));
+    OK(nt_spatial_mesh_create(NULL,&(NtSpatialMeshData){.vertices=triangle,.vertex_count=3,.faces=faces,.face_count=1},&mesh));
     const NtSpatialMeshInstance draw = instance(mesh);
     for (unsigned fail = 1; fail <= 5; ++fail) {
         Faults state = {.refuse=fail};
-        const NtAllocator allocator = {&state,reserve,release};
+        const NtAllocator allocator = {.context=&state,.allocate=reserve,.release=release};
         NtSpatialMesh *mesh_out = mesh;
         CHECK(nt_spatial_mesh_decode_obj(&allocator,BYTES(model),&mesh_out) == NT_RESULT_ALLOCATION_FAILED);
         CHECK(mesh_out == mesh);

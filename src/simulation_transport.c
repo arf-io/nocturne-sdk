@@ -3,6 +3,7 @@
 #include <float.h>
 #include <stdlib.h>
 #include <string.h>
+#include "nt_math.h"
 
 #define TRANSPORT_CAPACITY_MIN 1e-6
 #define TRANSPORT_CAPACITY_MAX 1e12
@@ -73,7 +74,7 @@ static void conduct(double first_capacity, double second_capacity, double conduc
     if (!conductance) return;
     const double seconds = (double)elapsed/1000000.0;
     const double exponent = (conductance*seconds)*(1.0/first_capacity+1.0/second_capacity);
-    const double fraction = -expm1(-exponent);
+    const double fraction = -nt_expm1(-exponent);
     const double first = *first_energy, second = *second_energy;
     NtSpatialExact first_product, second_product, difference, ca, cb, capacity;
     nt_simulation_product(&first_product,first,second_capacity);
@@ -975,7 +976,7 @@ static NT_SIMULATION_NOINLINE bool update_ambient(NtTransportCell *state, const 
         budget->heat_ambient += ambient;
         return true;
     }
-    const double loss = -expm1(-exponent);
+    const double loss = -nt_expm1(-exponent);
     const double deficit = thermal_response_deficit(loss,exponent);
     budget->heat_ambient += ambient_budget(&gap,&work,&unit,loss,deficit);
     NtSpatialExact stored_rate, steady;

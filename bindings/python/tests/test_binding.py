@@ -47,7 +47,7 @@ class Indicator(Component):
 
 class BindingTests(unittest.TestCase):
     def test_counted_text_and_owned_clusters(self):
-        self.assertEqual(abi_version(), 1)
+        self.assertEqual(abi_version(), 2)
         self.assertEqual(lib.NT_CHOICE_NONE, (1 << (8 * ffi.sizeof("size_t"))) - 1)
         self.assertEqual(lib.NT_BIDI_REMOVED_LEVEL, 255)
         source = "x\0" + GLYPH

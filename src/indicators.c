@@ -1,5 +1,10 @@
+#include <nocturne/paint_mix.h>
+
+#include <string.h>
+
 #include "controls_internal.h"
 #include "property_internal.h"
+#include "skin_internal.h"
 
 typedef enum IndicatorKind { CURSOR, WAIT, PROGRESS, SCROLLBAR } IndicatorKind;
 typedef union IndicatorOptions {
@@ -16,6 +21,9 @@ typedef struct Indicator {
     IndicatorOptions options;
     NtControlPress press;
     unsigned phase;
+    char *sequence;            /* Owned copy of options.wait.sequence. */
+    size_t sequence_bytes;
+    unsigned sequence_frames;
 } Indicator;
 
 typedef struct ScrollbarPaint {
@@ -32,11 +40,63 @@ static uint32_t scroll_limit(NtScrollBarOptions options)
     return options.content > options.viewport ? options.content - options.viewport : 0;
 }
 
+static unsigned count_clusters(NtByteView text)
+{
+    NtGraphemeIterator it;
+    if (nt_grapheme_iterator_init(&it,text) != NT_RESULT_OK) return 0;
+    unsigned n = 0;
+    NtByteSpan span;
+    bool more;
+    while (nt_grapheme_iterator_next(&it,&span,&more) == NT_RESULT_OK && more) ++n;
+    return n;
+}
+
+static unsigned wait_frames(const NtWaitOptions *wait)
+{
+    if (wait->sequence.count) return count_clusters(wait->sequence);
+    return wait->frames.count ? wait->frames.count : 4u;
+}
+
+static NtByteView sequence_frame(NtByteView text, unsigned index)
+{
+    NtGraphemeIterator it;
+    NtByteSpan span = {0,0};
+    bool more = false;
+    if (nt_grapheme_iterator_init(&it,text) != NT_RESULT_OK) return (NtByteView){" ",1};
+    for (unsigned i = 0; i <= index; ++i)
+        if (nt_grapheme_iterator_next(&it,&span,&more) != NT_RESULT_OK || !more) return (NtByteView){" ",1};
+    return (NtByteView){text.data + span.begin,span.end - span.begin};
+}
+
 static NtResult normalize(IndicatorKind kind, IndicatorOptions *options)
 {
     if (kind == PROGRESS && (!options->progress.maximum || options->progress.value > options->progress.maximum))
         return NT_RESULT_OUT_OF_RANGE;
+    if (kind == PROGRESS && !nt_glyph_ramp_valid(&options->progress.ramp)) return NT_RESULT_INVALID_ARGUMENT;
+    if (kind == CURSOR && !nt_glyph_valid(options->cursor.glyph)) return NT_RESULT_INVALID_ARGUMENT;
+    if (kind == WAIT && !nt_glyph_pattern_valid(&options->wait.frames)) return NT_RESULT_INVALID_ARGUMENT;
+    if (kind == WAIT && ((options->wait.sequence.count && !options->wait.sequence.data) ||
+                         nt_utf8_validate(options->wait.sequence,NULL) != NT_RESULT_OK ||
+                         !(options->wait.ink_alpha >= 0 && options->wait.ink_alpha <= 1)))
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (kind == WAIT && options->wait.sequence.count) {
+        const NtByteView text = options->wait.sequence;
+        NtGraphemeIterator it;
+        NtByteSpan span;
+        bool more;
+        NtGlyphMetrics metrics;
+        nt_grapheme_iterator_init(&it,text);
+        while (nt_grapheme_iterator_next(&it,&span,&more) == NT_RESULT_OK && more)
+            if (nt_glyph_measure((NtByteView){text.data + span.begin,span.end - span.begin},
+                                 (NtWidthPolicy){.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},&metrics) != NT_RESULT_OK ||
+                metrics.columns != 1)
+                return NT_RESULT_INVALID_ARGUMENT;
+    }
     if (kind == SCROLLBAR) {
+        const NtScrollBarOptions *bar = &options->scrollbar;
+        if (!nt_glyph_valid(bar->thumb_glyph) || !nt_glyph_valid(bar->track_glyph) ||
+            !nt_glyph_valid(bar->focused_thumb_glyph) || !nt_glyph_valid(bar->focused_track_glyph))
+            return NT_RESULT_INVALID_ARGUMENT;
         const uint32_t limit = scroll_limit(options->scrollbar);
         if (options->scrollbar.offset > limit) options->scrollbar.offset = limit;
     }
@@ -66,9 +126,10 @@ static NtResult update_indicator(void *value, NtUpdateInfo info, NtUpdateReply *
     unsigned phase = 0;
     if (interval && (state->kind != CURSOR || state->options.cursor.visible)) {
         if (info.motion == NT_MOTION_FULL)
-            phase = (unsigned)((info.now / interval) % (state->kind == CURSOR ? 2u : 4u));
+            phase = (unsigned)((info.now / interval) %
+                (state->kind == CURSOR ? 2u : wait_frames(&state->options.wait)));
         const NtTimeUs until_next = interval - info.now % interval;
-        if (until_next <= UINT64_MAX - info.now) reply->next = (NtDeadline){true,info.now + until_next};
+        if (until_next <= UINT64_MAX - info.now) reply->next = (NtDeadline){.scheduled=true,.at=info.now + until_next};
     }
     if (state->phase != phase) {
         state->phase = phase;
@@ -89,29 +150,65 @@ static void dispose_scrollbar_paint(void *value)
     nt_release(&allocator,snapshot,sizeof(*snapshot),NT_ALIGNMENT(ScrollbarPaint));
 }
 
+static NtGlyphRamp progress_ramp(const NtProgressOptions *progress)
+{
+    if (progress->ramp.count) return progress->ramp;
+    if (progress->ascii) return nt_glyph_ramp(NT_RAMP_ASCII);
+    if (!progress->vertical && !progress->reversed) return nt_glyph_ramp(NT_RAMP_EIGHTHS_RIGHT);
+    if (progress->vertical && progress->reversed) return nt_glyph_ramp(NT_RAMP_EIGHTHS_UP);
+    return nt_glyph_ramp(NT_RAMP_SOLID);
+}
+
+static NtResult paint_progress(const NtProgressOptions *progress, NtPaintContext *paint, NtCellSize size)
+{
+    const NtGlyphRamp ramp = progress_ramp(progress);
+    const uint32_t length = progress->vertical ? size.rows : size.columns;
+    const uint64_t steps = ramp.count - 1u;
+    /* Whole ramp steps covered along the bar, rounded down so that only a
+     * finished bar draws its last cell full. */
+    const uint64_t covered = (uint64_t)length * steps * progress->value / progress->maximum;
+    const NtCellRect clip = nt_paint_clip(paint);
+    const int64_t right = (int64_t)clip.origin.x + clip.size.columns;
+    const int64_t bottom = (int64_t)clip.origin.y + clip.size.rows;
+    for (int64_t y = clip.origin.y; y < bottom; ++y) {
+        for (int64_t x = clip.origin.x; x < right; ++x) {
+            const uint64_t along = (uint64_t)(progress->vertical ? y : x);
+            const uint64_t cell = progress->reversed ? length - 1u - along : along;
+            const uint64_t before = cell * steps;
+            const uint64_t step = covered <= before ? 0 : covered - before >= steps ? steps : covered - before;
+            const NtCellStyle colors = !step ? progress->remaining : step == steps ? progress->filled :
+                (NtCellStyle){.foreground=progress->filled.foreground,.background=progress->remaining.background};
+            const NtGlyph *glyph = &ramp.steps[step];
+            const NtResult result = nt_paint_glyph(paint,(NtCellPoint){(int32_t)x,(int32_t)y},
+                                                   (NtByteView){glyph->utf8,glyph->length},1,colors);
+            if (result != NT_RESULT_OK) return result;
+        }
+    }
+    return NT_RESULT_OK;
+}
+
 static NtResult paint_bar(const Indicator *state, NtPaintContext *paint, NtCellSize size)
 {
-    const bool scroll = state->kind == SCROLLBAR;
-    const NtProgressOptions progress = scroll ? (NtProgressOptions){0} : state->options.progress;
-    const NtScrollBarOptions bar = scroll ? state->options.scrollbar : (NtScrollBarOptions){0};
-    const bool vertical = scroll ? bar.vertical : progress.vertical;
+    if (state->kind == PROGRESS) return paint_progress(&state->options.progress,paint,size);
+    const NtScrollBarOptions bar = state->options.scrollbar;
+    const bool vertical = bar.vertical;
     const uint32_t length = vertical ? size.rows : size.columns;
     uint32_t start = 0, count = length;
-    if (scroll) {
-        const uint32_t limit = scroll_limit(bar);
-        ScrollbarPaint *snapshot = nt_allocate(&state->allocator,sizeof(*snapshot),NT_ALIGNMENT(ScrollbarPaint));
-        if (!snapshot) return NT_RESULT_ALLOCATION_FAILED;
-        *snapshot = (ScrollbarPaint){state->allocator,limit,vertical};
-        nt_component_attach_paint_data(paint,snapshot,dispose_scrollbar_paint);
-        if (limit) {
-            count = ratio(length,bar.viewport,bar.content);
-            if (!count) count = 1;
-            start = ratio(length-count,bar.offset,limit);
-        }
-    } else {
-        count = ratio(length,progress.value,progress.maximum);
+    const uint32_t limit = scroll_limit(bar);
+    ScrollbarPaint *snapshot = nt_allocate(&state->allocator,sizeof(*snapshot),NT_ALIGNMENT(ScrollbarPaint));
+    if (!snapshot) return NT_RESULT_ALLOCATION_FAILED;
+    *snapshot = (ScrollbarPaint){state->allocator,limit,vertical};
+    nt_component_attach_paint_data(paint,snapshot,dispose_scrollbar_paint);
+    if (limit) {
+        count = ratio(length,bar.viewport,bar.content);
+        if (!count) count = 1;
+        start = ratio(length-count,bar.offset,limit);
     }
-    const bool focused = scroll && nt_node_same(nt_tree_focus(state->node.tree),state->node);
+    const bool focused = nt_node_same(nt_tree_focus(state->node.tree),state->node);
+    const NtGlyph *thumb = focused && bar.focused_thumb_glyph.length ? &bar.focused_thumb_glyph : &bar.thumb_glyph;
+    const NtGlyph *track = focused && bar.focused_track_glyph.length ? &bar.focused_track_glyph : &bar.track_glyph;
+    const char *stock_thumb = bar.ascii ? (focused ? "@" : "#") : "█";
+    const char *stock_track = bar.ascii ? "." : vertical ? (focused ? "┃" : "│") : (focused ? "━" : "─");
     const NtCellRect clip = nt_paint_clip(paint);
     const int64_t right = (int64_t)clip.origin.x + clip.size.columns;
     const int64_t bottom = (int64_t)clip.origin.y + clip.size.rows;
@@ -119,11 +216,9 @@ static NtResult paint_bar(const Indicator *state, NtPaintContext *paint, NtCellS
         for (int64_t x = clip.origin.x; x < right; ++x) {
             const uint32_t cell = (uint32_t)(vertical ? y : x);
             const bool fill = cell >= start && cell - start < count;
-            const NtCellStyle colors = scroll ? (fill ? bar.thumb : bar.track) :
-                (fill ? progress.filled : progress.remaining);
-            const char glyph = fill ? (focused ? '@' : '#') : (scroll ? '.' : '-');
             const NtResult result = nt_paint_glyph(paint,(NtCellPoint){(int32_t)x,(int32_t)y},
-                                                   (NtByteView){&glyph,1},1,colors);
+                fill ? nt_glyph_view(thumb,stock_thumb) : nt_glyph_view(track,stock_track),1,
+                fill ? bar.thumb : bar.track);
             if (result != NT_RESULT_OK) return result;
         }
     }
@@ -137,13 +232,22 @@ static NtResult paint_indicator(const void *value, NtPaintContext *paint, NtCell
     if (state->kind == PROGRESS || state->kind == SCROLLBAR) return paint_bar(state,paint,size);
     if (state->kind == CURSOR) {
         if (!state->options.cursor.visible || state->phase) return NT_RESULT_OK;
-        return nt_paint_glyph(paint,(NtCellPoint){0,0},(NtByteView){"|",1},1,state->options.cursor.style);
+        return nt_paint_glyph(paint,(NtCellPoint){0,0},nt_glyph_view(&state->options.cursor.glyph,"█"),1,
+                              state->options.cursor.style);
     }
+    const NtWaitOptions *wait = &state->options.wait;
     const char *ascii = "|/-\\";
     static const char *const unicode[] = {"⠋","⠙","⠹","⠸"};
-    const NtByteView glyph = state->options.wait.ascii ? (NtByteView){ascii+state->phase,1} :
-        (NtByteView){unicode[state->phase],3};
-    return nt_paint_glyph(paint,(NtCellPoint){0,0},glyph,1,state->options.wait.style);
+    if (wait->sequence.count) {
+        const NtByteView frame = sequence_frame(wait->sequence,state->phase);
+        if (wait->ink_alpha > 0) return nt_paint_mix_glyph(paint,(NtCellPoint){0,0},frame,wait->ink,wait->ink_alpha,NULL);
+        return nt_paint_glyph(paint,(NtCellPoint){0,0},frame,1,wait->style);
+    }
+    const NtByteView glyph = wait->frames.count ?
+        nt_glyph_view(&wait->frames.glyphs[state->phase % wait->frames.count]," ") :
+        wait->ascii ? (NtByteView){ascii+state->phase,1} : (NtByteView){unicode[state->phase],3};
+    if (wait->ink_alpha > 0) return nt_paint_mix_glyph(paint,(NtCellPoint){0,0},glyph,wait->ink,wait->ink_alpha,NULL);
+    return nt_paint_glyph(paint,(NtCellPoint){0,0},glyph,1,wait->style);
 }
 
 static NtResult change_offset(Indicator *state, NtEventContext *context, NtEventReply *reply, int64_t next)
@@ -213,17 +317,18 @@ static void dispose_indicator(void *value)
 {
     Indicator *state = value;
     const NtAllocator allocator = state->allocator;
+    if (state->sequence) nt_release(&allocator,state->sequence,state->sequence_bytes,1);
     nt_release(&allocator,state,sizeof(*state),NT_ALIGNMENT(Indicator));
 }
 
 static const NtComponentOps animated_ops = {
-    measure_indicator,nt_control_leaf,update_indicator,paint_indicator,NULL,dispose_indicator
+    .measure=measure_indicator,.layout=nt_control_leaf,.update=update_indicator,.paint=paint_indicator,.event=NULL,.dispose=dispose_indicator
 };
 static const NtComponentOps progress_ops = {
-    measure_indicator,nt_control_leaf,NULL,paint_indicator,NULL,dispose_indicator
+    .measure=measure_indicator,.layout=nt_control_leaf,.update=NULL,.paint=paint_indicator,.event=NULL,.dispose=dispose_indicator
 };
 static const NtComponentOps scrollbar_ops = {
-    measure_indicator,nt_control_leaf,NULL,paint_indicator,event_scroll,dispose_indicator
+    .measure=measure_indicator,.layout=nt_control_leaf,.update=NULL,.paint=paint_indicator,.event=event_scroll,.dispose=dispose_indicator
 };
 
 static NtResult read_indicator_value(const void *value, NtValue *out)
@@ -254,13 +359,28 @@ static void finish_indicator_value(void *value, NtValue number, void *prepared, 
 }
 
 static const NtPropertyDescriptor progress_property = {
-    NT_PROPERTY_VALUE, NT_VALUE_U64, NT_INVALIDATE_PAINT,
-    read_indicator_value, prepare_indicator_value, finish_indicator_value
+    .id = NT_PROPERTY_VALUE, .kind = NT_VALUE_U64, .invalidation = NT_INVALIDATE_PAINT,
+    .read = read_indicator_value, .prepare = prepare_indicator_value, .finish = finish_indicator_value
 };
 static const NtPropertyDescriptor scrollbar_property = {
-    NT_PROPERTY_OFFSET, NT_VALUE_U64, NT_INVALIDATE_PAINT,
-    read_indicator_value, prepare_indicator_value, finish_indicator_value
+    .id = NT_PROPERTY_OFFSET, .kind = NT_VALUE_U64, .invalidation = NT_INVALIDATE_PAINT,
+    .read = read_indicator_value, .prepare = prepare_indicator_value, .finish = finish_indicator_value
 };
+
+/* Give the state an owned copy of a wait sequence and point its options at it. */
+static NtResult own_sequence(Indicator *state, IndicatorKind kind, IndicatorOptions *options)
+{
+    if (kind != WAIT || !options->wait.sequence.count) return NT_RESULT_OK;
+    const NtByteView text = options->wait.sequence;
+    char *copy = nt_allocate(&state->allocator,text.count,1);
+    if (!copy) return NT_RESULT_ALLOCATION_FAILED;
+    memcpy(copy,text.data,text.count);
+    if (state->sequence) nt_release(&state->allocator,state->sequence,state->sequence_bytes,1);
+    state->sequence = copy;
+    state->sequence_bytes = text.count;
+    options->wait.sequence = (NtByteView){copy,text.count};
+    return NT_RESULT_OK;
+}
 
 static NtResult mount_indicator(NtTree *tree, NtNodeId parent, NtMountOptions mount, IndicatorKind kind,
                                 IndicatorOptions options, NtNodeId *out)
@@ -273,7 +393,13 @@ static NtResult mount_indicator(NtTree *tree, NtNodeId parent, NtMountOptions mo
     Indicator *state = nt_allocate(&tree->allocator,sizeof(*state),NT_ALIGNMENT(Indicator));
     tree->busy = false;
     if (!state) return NT_RESULT_ALLOCATION_FAILED;
-    *state = (Indicator){.allocator=tree->allocator,.kind=kind,.options=options};
+    *state = (Indicator){.allocator=tree->allocator,.kind=kind};
+    result = own_sequence(state,kind,&options);
+    if (result != NT_RESULT_OK) {
+        dispose_indicator(state);
+        return result;
+    }
+    state->options = options;
     const NtComponentOps *ops = kind == SCROLLBAR ? &scrollbar_ops :
         kind == PROGRESS ? &progress_ops : &animated_ops;
     result = nt_tree_mount(tree,parent,ops,state,mount,&state->node);
@@ -312,6 +438,12 @@ static NtResult set_indicator(NtTree *tree, NtNodeId node, IndicatorKind kind, I
     if (result != NT_RESULT_OK) return result;
     const bool rotates = kind == PROGRESS ? state->options.progress.vertical != options.progress.vertical :
         kind == SCROLLBAR && state->options.scrollbar.vertical != options.scrollbar.vertical;
+    result = own_sequence(state,kind,&options);
+    if (result != NT_RESULT_OK) return result;
+    if (kind == WAIT && !options.wait.sequence.count && state->sequence) {
+        nt_release(&state->allocator,state->sequence,state->sequence_bytes,1);
+        state->sequence = NULL;
+    }
     if (kind == CURSOR || kind == WAIT) {
         tree->nodes[node.slot].updated = false;
         state->phase = 0;

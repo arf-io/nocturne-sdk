@@ -142,7 +142,7 @@ static NtPropertyInfo property_info(const NtNode *mount, size_t index)
 {
     if (mount->property_provider) return mount->property_provider->entries[index].info;
     const NtPropertyDescriptor *entry = &mount->properties[index];
-    return (NtPropertyInfo){entry->id, entry->kind, entry->finish != NULL, entry->invalidation};
+    return (NtPropertyInfo){.id = entry->id, .kind = entry->kind, .writable = entry->finish != NULL, .invalidation = entry->invalidation};
 }
 
 NtResult nt_tree_property_count(const NtTree *tree, NtNodeId node, size_t *out)

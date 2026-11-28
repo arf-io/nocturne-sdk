@@ -19,6 +19,12 @@ import "C"
 
 import "runtime"
 
+// PanelOptions frame a single child. The strokes default to light square
+// corners, or ASCII with ASCII; Glyphs replaces any of them (see
+// StockBorder). Background shades every cell already drawn under the panel,
+// over the fill and beneath the frame; animate it with a paint hook's
+// RepaintUs. TitleInset is the title's column from the frame's left edge
+// (zero is one).
 type PanelOptions struct {
 	Fill          Color
 	Padding       Insets
@@ -26,28 +32,43 @@ type PanelOptions struct {
 	Border        Style
 	Title         string
 	TitleStyle    Style
+	Glyphs        BorderGlyphs
+	Background    CellShade
+	TitleInset    uint32
 }
 
-func (panel PanelOptions) native() C.NtPanelOptions {
+func (panel PanelOptions) native(state *treeState, held *lease) (C.NtPanelOptions, error) {
+	glyphs, err := panel.Glyphs.native()
 	return C.NtPanelOptions{fill: panel.Fill.native(), framed: C.bool(panel.Framed), ascii: C.bool(panel.ASCII),
 		border: panel.Border.native(), title: labelOptions(panel.Title, panel.TitleStyle),
 		padding: C.NtBoxInsets{left: C.uint32_t(panel.Padding.Left), top: C.uint32_t(panel.Padding.Top),
-			right: C.uint32_t(panel.Padding.Right), bottom: C.uint32_t(panel.Padding.Bottom)}}
+			right: C.uint32_t(panel.Padding.Right), bottom: C.uint32_t(panel.Padding.Bottom)},
+		glyphs: glyphs, background: panelBackground(state, held, panel.Background),
+		title_inset: C.uint32_t(panel.TitleInset)}, err
 }
 
 // MountPanel copies the panel options and title. A panel has at most one
-// direct child, which can be a layout or another container.
+// direct child, which can be a layout or another container. The tree keeps
+// the background shade until the panel is set again or removed.
 func (tree *Tree) MountPanel(parent Node, options MountOptions, panel PanelOptions) (Node, error) {
-	return tree.mountNative(parent, func(tree *C.NtTree, parent C.NtNodeId, out *C.NtNodeId) C.NtResult {
-		result := C.go_panel_mount(tree, parent, options.native(), panel.native(), out)
+	return tree.mountLeased(parent, func(native *C.NtTree, parent C.NtNodeId, out *C.NtNodeId, held *lease) C.NtResult {
+		record, err := panel.native(tree.state, held)
+		if err != nil {
+			return nativeStatus(err)
+		}
+		result := C.go_panel_mount(native, parent, options.native(), record, out)
 		runtime.KeepAlive(panel)
 		return result
 	})
 }
 
 func (tree *Tree) SetPanel(node Node, panel PanelOptions) error {
-	return tree.callNode(node, func(tree *C.NtTree, id C.NtNodeId) C.NtResult {
-		result := C.go_panel_set(tree, id, panel.native())
+	return tree.setLeased(node, func(native *C.NtTree, id C.NtNodeId, held *lease) C.NtResult {
+		record, err := panel.native(tree.state, held)
+		if err != nil {
+			return nativeStatus(err)
+		}
+		result := C.go_panel_set(native, id, record)
 		runtime.KeepAlive(panel)
 		return result
 	})

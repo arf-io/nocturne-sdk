@@ -295,7 +295,7 @@ static NtResult composite(NtColor backdrop, NtColor source, const NtCompositeOpt
         return nt_color_convert(s, options->space, options->gamut, out);
     }
     b.alpha = s.alpha = clip(alpha);
-    const NtColorInterpolation mix = {options->space, options->gamut, options->hue, NT_ALPHA_STRAIGHT};
+    const NtColorInterpolation mix = {.space = options->space, .gamut = options->gamut, .hue = options->hue, .alpha = NT_ALPHA_STRAIGHT};
     return nt_color_mix(b, s, atop ? ws : ws / alpha, mix, out);
 }
 

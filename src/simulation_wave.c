@@ -1,4 +1,5 @@
 #include "simulation_internal.h"
+#include "nt_math.h"
 
 static const double radians_per_turn = 0x1.921fb54442d18p+2;
 
@@ -27,7 +28,7 @@ static void wave_trig(NtWaterWave wave, NtPoint xz, double seconds, double *sine
     nt_spatial_exact_number(&factor,radians_per_turn,0);
     nt_spatial_exact_multiply(&radians,&residual,&factor);
     const double angle = nt_spatial_exact_quotient(&radians,&one);
-    const double s = sin(angle), c = cos(angle);
+    const double s = nt_sin(angle), c = nt_cos(angle);
     const unsigned quadrant = (unsigned)((uint64_t)(int64_t)quarters & UINT64_C(3));
     switch (quadrant) {
     case 0: *sine = s; *cosine = c; break;

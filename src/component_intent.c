@@ -52,7 +52,7 @@ NtResult nt_intent_append_field(NtEventContext *context, NtIntent *intent, NtInt
     NtValue copy;
     const NtResult result = nt_value_copy(&context->tree->allocator, field.value, &copy);
     if (result == NT_RESULT_OK)
-        intent->fields[intent->field_count++] = (NtIntentField){field.id, copy};
+        intent->fields[intent->field_count++] = (NtIntentField){.id = field.id, .value = copy};
     return result;
 }
 
@@ -165,8 +165,8 @@ bool nt_tree_peek_event_intent(const NtTree *tree, NtEventIntentView *out)
 {
     if (!tree || !out || !tree->intent_first) return false;
     const NtIntent *head = tree->intent_first;
-    *out = (NtEventIntentView){head->view, head->payload_kind,
-        head->field_count ? head->fields : NULL, head->field_count};
+    *out = (NtEventIntentView){.intent = head->view, .payload_kind = head->payload_kind,
+        .fields = head->field_count ? head->fields : NULL, .field_count = head->field_count};
     return true;
 }
 

@@ -23,19 +23,26 @@ def git(*args):
 def package(commit, destination):
     pin = git("rev-parse", "--verify", "--end-of-options", f"{commit}^{{commit}}").decode().strip()
     build = git("show", f"{pin}:CMakeLists.txt")
-    version = re.search(rb"^project\(Nocturne VERSION (\d+\.\d+\.\d+) ", build, re.MULTILINE)
-    if version is None:
+    match = re.search(rb"^project\(Nocturne VERSION ((\d+)\.\d+\.\d+) ", build, re.MULTILINE)
+    if match is None:
         raise ValueError("Missing native SDK version")
-    version = "v" + version[1].decode()
+    version = "v" + match[1].decode()
+    major = int(match[2])
     mod_file = git("show", f"{pin}:{SUBTREE}go.mod")
     module = re.search(rb"^module ([A-Za-z0-9./_-]+)$", mod_file, re.MULTILINE)
     if module is None:
         raise ValueError("Missing Go module path")
     module = module[1].decode()
+    suffix = re.search(r"/v(\d+)$", module)
+    if major >= 2:
+        if suffix is None or suffix[1] != str(major):
+            raise ValueError(f"Go module {module} must end with /v{major} for {version}")
+    elif suffix is not None:
+        raise ValueError(f"Go module {module} must omit a major suffix for {version}")
     timestamp = git("show", "-s", "--format=%cI", pin).decode().strip()
     stamp = datetime.fromisoformat(timestamp).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
     proxy = destination / module / "@v"
-    proxy.mkdir(parents=True)
+    proxy.mkdir(parents=True, exist_ok=True)
     archive = git("archive", pin, SUBTREE.rstrip("/"))
     with tarfile.open(fileobj=BytesIO(archive)) as source, ZipFile(proxy / f"{version}.zip", "w") as result:
         for item in source.getmembers():

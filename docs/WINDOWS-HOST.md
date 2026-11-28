@@ -82,3 +82,5 @@ settings changed. [Windows console control handlers](https://learn.microsoft.com
 The installed C test builds against the optional CMake component and uses a
 private console to exercise viewport presentation, Unicode input, key
 reservation, pointer capture, failure cleanup and mode restoration.
+Use the [attached-console fixture](../tests/consumer/windows_attached_console/README.md)
+to verify live input, scrollback, and shutdown on a Windows host.

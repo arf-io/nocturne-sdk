@@ -24,7 +24,7 @@ static void release_contents(NtText *text)
 
 static NtResult allocate_clusters(NtText *text)
 {
-    NtGraphemeIterator iterator = { nt_text_bytes(text), 0 };
+    NtGraphemeIterator iterator = { .input = nt_text_bytes(text), .offset = 0 };
     NtByteSpan span;
     bool available;
     size_t count = 0;
@@ -66,7 +66,7 @@ static NtResult index_clusters(NtText *text, const NtText *old, NtByteSpan sourc
 {
     NtResult result = allocate_clusters(text);
     if (result != NT_RESULT_OK) return result;
-    NtGraphemeIterator iterator = { nt_text_bytes(text), 0 };
+    NtGraphemeIterator iterator = { .input = nt_text_bytes(text), .offset = 0 };
     size_t next = 0;
     for (size_t i = 0; i < text->cluster_count; ++i) {
         NtByteSpan span;
@@ -79,7 +79,7 @@ static NtResult index_clusters(NtText *text, const NtText *old, NtByteSpan sourc
             if (text->last_id == UINT64_MAX) return NT_RESULT_OUT_OF_RANGE;
             id = ++text->last_id;
         }
-        text->clusters[i] = (NtTextCluster){ id, span };
+        text->clusters[i] = (NtTextCluster){ .id = id, .source = span };
     }
     return NT_RESULT_OK;
 }

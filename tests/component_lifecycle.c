@@ -17,8 +17,8 @@
 #define RECT(x,y,w,h) ((NtCellRect){{x,y},{w,h}})
 #define COUNT(a) (sizeof(a)/sizeof(*(a)))
 
-static const NtMountOptions enabled = {true,true,true};
-static const NtCellStyle ink = {{255,255,255,255},{16,24,32,255}};
+static const NtMountOptions enabled = {.enabled=true,.focusable=true,.hit_testable=true};
+static const NtCellStyle ink = {.foreground={255,255,255,255},.background={16,24,32,255}};
 
 typedef struct Heap {
     size_t calls, fail_at, live, bytes;
@@ -105,7 +105,7 @@ static NtResult measure(const void *state, NtMeasureContext *context,
         if (result != NT_RESULT_OK) return result;
         NtCellSize size = SIZE(100,200);
         if (node->bad_limits) {
-            CHECK(nt_measure_child(context, child, (NtConstraints){{2,1,true},{0,0,false}}, &size)
+            CHECK(nt_measure_child(context, child, (NtConstraints){.columns={.min=2,.max=1,.bounded=true},.rows={.min=0,.max=0,.bounded=false}}, &size)
                   == NT_RESULT_INVALID_ARGUMENT);
             CHECK(size.columns == 100 && size.rows == 200);
             return NT_RESULT_INVALID_ARGUMENT;
@@ -131,7 +131,7 @@ static NtResult layout(const void *state, NtLayoutContext *context, NtCellSize s
         NtCellSize preferred;
         CHECK(nt_layout_child_size(context, child, &preferred) == NT_RESULT_OK);
         if (config->omit) continue;
-        const NtClipMask mask = {config->spans, config->span_count};
+        const NtClipMask mask = {.spans = config->spans, .count = config->span_count};
         result = nt_layout_place(context, child, config->placement, config->z,
                                  config->mask ? &mask : NULL);
         if (result != NT_RESULT_OK) return result;
@@ -167,7 +167,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *out)
     node->elapsed = info.elapsed;
     record(node, node->tag);
     if (node->fail_update) return NT_RESULT_ALLOCATION_FAILED;
-    *out = (NtUpdateReply){NT_INVALIDATE_PAINT,{node->next != 0,node->next}};
+    *out = (NtUpdateReply){.invalidate=NT_INVALIDATE_PAINT,.next={.scheduled=node->next != 0,.at=node->next}};
     return NT_RESULT_OK;
 }
 
@@ -205,7 +205,7 @@ static void dispose(void *state)
     record(node, node->tag);
 }
 
-static const NtComponentOps ops = {measure,layout,update,paint,event,dispose};
+static const NtComponentOps ops = {.measure=measure,.layout=layout,.update=update,.paint=paint,.event=event,.dispose=dispose};
 
 static void mount(NtTree *tree, NtNodeId parent, Node *node, NtMountOptions options)
 {
@@ -280,11 +280,11 @@ static void mount_validation_and_allocation_failure_are_atomic(void)
 {
     reset_registry();
     Heap heap = {0};
-    NtAllocator allocator = {&heap,allocate,release};
+    NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     Node root = {0};
-    const NtNodeId keep = {tree,123,567};
+    const NtNodeId keep = {.tree=tree,.slot=123,.generation=567};
     root.id = keep;
     NtComponentOps invalid = ops;
     invalid.paint = NULL;
@@ -307,7 +307,7 @@ static void publication_preserves_frame_and_paths(void)
 {
     reset_registry();
     Heap heap = {0};
-    NtAllocator allocator = {&heap,allocate,release};
+    NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     Log log = {0};
@@ -315,9 +315,9 @@ static void publication_preserves_frame_and_paths(void)
     Node a = {.tag=1,.log=&log,.placement=RECT(1,0,4,1)};
     Node b = {.tag=2,.log=&log,.placement=RECT(5,0,3,1)};
     Node c = {.tag=3,.log=&log,.placement=RECT(0,0,3,1),.glyph={"界",3},.columns=2};
-    mount(tree, ID_EMPTY, &root, (NtMountOptions){true,false,false});
-    mount(tree, root.id, &a, (NtMountOptions){true,false,false});
-    mount(tree, root.id, &b, (NtMountOptions){true,false,false});
+    mount(tree, ID_EMPTY, &root, (NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false});
+    mount(tree, root.id, &a, (NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false});
+    mount(tree, root.id, &b, (NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false});
     mount(tree, a.id, &c, enabled);
     CHECK(nt_tree_publish(tree, SIZE(8,1)) == NT_RESULT_OK);
     CHECK(nt_tree_pending(tree) == NT_INVALIDATE_NONE);
@@ -373,15 +373,15 @@ static void masked_order_and_allocation_rollback(void)
 {
     reset_registry();
     Heap heap = {0};
-    NtAllocator allocator = {&heap,allocate,release};
+    NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
-    NtRowSpan spans[] = {{POINT(1,0),1},{POINT(3,0),2}};
+    NtRowSpan spans[] = {{.first=POINT(1,0),.columns=1},{.first=POINT(3,0),.columns=2}};
     Node root = {0};
     Node back = {.placement=RECT(1,0,4,1),.glyph={"B",1},.columns=1};
     Node front = {.placement=RECT(0,0,5,1),.z=1,.mask=true,.spans=spans,.span_count=COUNT(spans),
                   .glyph={"界",3},.columns=2,.glyph_at=POINT(3,0)};
-    mount(tree, ID_EMPTY, &root, (NtMountOptions){true,false,false});
+    mount(tree, ID_EMPTY, &root, (NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false});
     mount(tree, root.id, &back, enabled);
     mount(tree, root.id, &front, enabled);
     CHECK(nt_tree_publish(tree, SIZE(5,1)) == NT_RESULT_OK);
@@ -421,7 +421,7 @@ static void focus_intents_copy_and_stage_atomically(void)
 {
     reset_registry();
     Heap heap = {0};
-    NtAllocator allocator = {&heap,allocate,release};
+    NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     Node root = {.emit=true};
@@ -459,7 +459,7 @@ static void *rejects_excessive_measure_depth_without_publishing(void *unused)
     NtTree *tree;
     CHECK(nt_tree_create(NULL, &tree) == NT_RESULT_OK);
     Node state = {0};
-    const NtComponentOps chain = {measure,chain_layout,NULL,paint,NULL,NULL};
+    const NtComponentOps chain = {.measure=measure,.layout=chain_layout,.update=NULL,.paint=paint,.event=NULL,.dispose=NULL};
     NtNodeId root;
     CHECK(nt_tree_mount(tree, ID_EMPTY, &chain, &state, enabled, &root) == NT_RESULT_OK);
     NtNodeId leaf = root;

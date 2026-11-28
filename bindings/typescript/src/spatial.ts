@@ -43,6 +43,8 @@ export interface SpatialCamera {
   readonly right: Vec3;
   readonly up: Vec3;
   readonly backward: Vec3;
+  /** How far the basis may be from orthonormal; zero or omission selects 64 machine epsilons. */
+  readonly tolerance?: number;
 }
 
 export interface SpatialProjection {
@@ -265,6 +267,7 @@ export function cameraPointer(arena: RawArena, camera: SpatialCamera): number {
   for (const key of ["position", "right", "up", "backward"] as const) {
     writeVector(arena, field(arena, address, cameraType, key), camera[key]);
   }
+  if (camera.tolerance !== undefined) arena.setFloat64(field(arena, address, cameraType, "tolerance"), camera.tolerance);
   return pointer(arena, address);
 }
 

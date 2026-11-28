@@ -11,17 +11,21 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 HEADERS = ROOT / "include" / "nocturne"
 OPTIONAL = {
-    "graph": ("graph.h",),
-    "spatial": ("spatial.h", "spatial_mesh.h", "spatial_surface.h"),
-    "simulation": ("simulation.h",),
+    "graph": ("graph.h", "scene_graph.h"),
+    "spatial": ("spatial.h", "spatial_mesh.h", "spatial_surface.h", "model_view.h", "camera_rig.h",
+                "backdrop.h", "layer_raster.h", "spatial_ribbon.h", "graph_spatial.h", "layer_view.h",
+                "scene_spatial.h"),
+    "simulation": ("simulation.h", "simulation_view.h", "scene_simulation.h"),
     "posix_host": ("posix_host.h",),
     "windows_host": ("windows_host.h",),
 }
+# Optional modules whose headers include another optional module's headers.
+DEPENDENCIES = {"simulation": ("spatial",)}
 PRIMITIVES = {
     "_Bool", "char", "int", "unsigned int", "float", "double", "size_t", "ptrdiff_t",
     "uintptr_t", *(f"{sign}int{bits}_t" for sign in ("", "u") for bits in (8, 16, 32, 64)),
 }
-MACROS = {"NT_ABI_VERSION", "NT_CHOICE_NONE", "NT_BIDI_REMOVED_LEVEL"}
+MACROS = {"NT_ABI_VERSION", "NT_CHOICE_NONE", "NT_BIDI_REMOVED_LEVEL", "NT_JSON_NONE", "NT_DATA_NUMBER_LIMIT"}
 OUTPUTS = ("bindings/go/raw_api.inc", "bindings/typescript/native/raw_api.inc")
 
 
@@ -97,12 +101,26 @@ def public_declarations(decls):
     return functions, types, constants, callbacks
 
 
+CONTEXTS = ("void *", "const void *")
+
+
 def callback_signature(name, declaration):
+    """Return the result, the arguments and the index of the opaque context.
+
+    The context is the first argument, or the last when the first is not
+    opaque (scene ops take theirs last). A callback without one (a bare
+    function address the consumer checks by signature) has no proxy."""
     result, args = declaration.split("(*)", maxsplit=1)
     args = args[1:-1].split(", ")
-    if not args or args[0] not in ("void *", "const void *"):
-        raise ValueError(f"{name} does not take an opaque callback context")
-    return result.strip(), args
+    if "(" in "".join(args):
+        raise ValueError(f"{name} takes a function argument")
+    if args and args[0] in CONTEXTS:
+        return result.strip(), args, 0
+    if len(args) > 1 and args[-1] in CONTEXTS:
+        return result.strip(), args, len(args) - 1
+    if args == ["void"]:
+        return result.strip(), [], None
+    raise ValueError(f"{name} does not take an opaque callback context")
 
 
 class Generator:
@@ -176,7 +194,7 @@ class Generator:
                 call_cases.extend([f"    case {function_id}: {{",
                                    f"        if (count != {len(args)}) return 0;"])
                 for i, arg in enumerate(args):
-                    call_cases.append(f"        {arg['type']} a{i};")
+                    call_cases.append(f"        {declare(arg['type'], f'a{i}')};")
                     call_cases.append(f"        memcpy(&a{i}, (const void *)args[{i}], sizeof(a{i}));")
                 call = f"{function}({', '.join(f'a{i}' for i in range(len(args)))})"
                 if result == "void":
@@ -191,34 +209,40 @@ class Generator:
                 constant_cases.append(f"    case {constant_id}: return (uint64_t){constant};")
             callback_json, callback_defs, callback_cases = {}, [], []
             for callback, declaration in callbacks.items():
+                result, args, context = callback_signature(callback, declaration)
+                if context is None:
+                    continue
                 callback_id += 1
-                result, args = callback_signature(callback, declaration)
                 function = f"nt_binding_proxy_{callback_id}"
+                others = [index for index in range(len(args)) if index != context]
                 callback_json[callback] = {
                     "id": callback_id, "result": result,
-                    "args": [{"name": f"arg{index}", "type": arg}
-                             for index, arg in enumerate(args[1:], 1)],
+                    "args": [{"name": f"arg{index}", "type": args[index]} for index in others],
                 }
-                signature = ", ".join(f"{arg} a{index}" for index, arg in enumerate(args))
+                if context:
+                    callback_json[callback]["context"] = context
+                signature = ", ".join(declare(arg, f"a{index}") for index, arg in enumerate(args))
                 callback_defs.extend(["", f"static {result} {function}({signature})", "{"])
-                if len(args) > 1:
-                    slots = ", ".join(f"(uintptr_t)&a{i}" for i in range(1, len(args)))
+                if others:
+                    slots = ", ".join(f"(uintptr_t)&a{i}" for i in others)
                     callback_defs.append(f"    uintptr_t args[] = {{{slots}}};")
                 output = "0"
+                if result == "NtResult":
+                    callback_defs.append(f"    {result} value = NT_RESULT_CALLBACK_FAILED;")
+                elif result != "void":
+                    callback_defs.extend([f"    {result} value;", "    memset(&value, 0, sizeof(value));"])
                 if result != "void":
-                    default = "NT_RESULT_CALLBACK_FAILED" if result == "NtResult" else "0"
-                    callback_defs.append(f"    {result} value = {default};")
                     output = "(uintptr_t)&value"
-                argument = "args" if len(args) > 1 else "NULL"
+                argument = "args" if others else "NULL"
                 callback_defs.append(
-                    f"    nt_binding_host_callback((uintptr_t)a0, {callback_id}, "
-                    f"{output}, {argument}, {len(args) - 1});")
+                    f"    nt_binding_host_callback((uintptr_t)a{context}, {callback_id}, "
+                    f"{output}, {argument}, {len(others)});")
                 if result != "void":
                     callback_defs.append("    return value;")
                 callback_defs.append("}")
                 callback_cases.append(f"    case {callback_id}: return (uintptr_t){function};")
             lines.extend(guarded(guard, callback_defs))
-            schema = {"module": name, "types": types_json, "functions": functions,
+            schema = {"module": name, "headers": list(headers), "types": types_json, "functions": functions,
                       "constants": constants_json, "callbacks": callback_json}
             data = json.dumps(schema, separators=(",", ":"))
             body = [f"static const char schema_{name}[] ="]
@@ -247,8 +271,43 @@ class Generator:
         return "\n".join(lines)
 
 
+def declare(kind, name):
+    """Declare name with a C type, placing it inside a function pointer declarator."""
+    return kind.replace("(*)", f"(*{name})", 1) if "(*)" in kind else f"{kind} {name}"
+
+
 def guarded(guard, lines):
     return [f"#if {guard}", *lines, "#endif"] if guard and lines else lines
+
+
+def included(header):
+    """Every Nocturne header a header includes, transitively."""
+    seen, pending = set(), [header]
+    while pending:
+        text = (HEADERS / pending.pop()).read_text()
+        for name in re.findall(r"#include <nocturne/(\w+\.h)>", text):
+            if name not in seen:
+                seen.add(name)
+                pending.append(name)
+    return seen
+
+
+def check_modules(parser):
+    """Each optional header must be one the SDK installs with its library, and
+    a header may only include its own module, its dependencies and the core."""
+    excluded = {header for header in re.findall(r'PATTERN "(\w+\.h)" EXCLUDE', (ROOT / "CMakeLists.txt").read_text())
+                if (HEADERS / header).exists()}
+    listed = {header for headers in OPTIONAL.values() for header in headers if (HEADERS / header).exists()}
+    if excluded != listed:
+        parser.error(f"Optional headers differ from the SDK install: missing {sorted(excluded - listed)}, "
+                     f"extra {sorted(listed - excluded)}")
+    module_of = {header: module for module, headers in OPTIONAL.items() for header in headers}
+    for header in sorted(path.name for path in HEADERS.glob("*.h")):
+        module = module_of.get(header)
+        allowed = {module, *DEPENDENCIES.get(module, ())}
+        for name in sorted(included(header)):
+            if name in module_of and module_of[name] not in allowed:
+                parser.error(f"{header} ({module or 'core'}) includes {name} ({module_of[name]})")
 
 
 def main():
@@ -256,11 +315,14 @@ def main():
     parser.add_argument("--clang", default="clang")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    check_modules(parser)
     excluded = {filename for group in OPTIONAL.values() for filename in group}
     core = tuple(sorted(header.name for header in HEADERS.glob("*.h") if header.name not in excluded))
     generator = Generator()
     generator.add_module("nocturne", core, declarations(args.clang, core))
     for module, headers in OPTIONAL.items():
+        # A component header lands with its library; list it ahead of time.
+        headers = tuple(header for header in headers if (HEADERS / header).exists())
         generator.add_module(module, headers, declarations(args.clang, headers))
     generated = generator.output()
     for filename in OUTPUTS:

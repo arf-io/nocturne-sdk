@@ -37,7 +37,7 @@ static int ripple_clock(void)
     ripple->last_radius = 8;
     ripple->falloff = NT_OPTICAL_LINEAR;
     ripple->fade = NT_LINEAR;
-    NtFieldQuery query = {{12,10},150,NT_MOTION_FULL};
+    NtFieldQuery query = {.position={12,10},.now=150,.motion=NT_MOTION_FULL};
     NtFieldSample sample;
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.value == .5 && sample.coverage == .5);
     query.position.x = 11;
@@ -77,7 +77,7 @@ static int ripple_precision(void)
     NtRippleField *ripple = &field.as.ripple;
     ripple->first_radius = ripple->last_radius = 5;
     ripple->falloff = NT_OPTICAL_LINEAR;
-    NtFieldQuery query = {{3,4},0,NT_MOTION_FULL};
+    NtFieldQuery query = {.position={3,4},.now=0,.motion=NT_MOTION_FULL};
     NtFieldSample sample;
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.coverage == 1);
     query.position = (NtPoint){6,0};
@@ -125,7 +125,7 @@ static int wave_precision(void)
     NtWaveField *wave = &field.as.wave;
     wave->start_us = 25;
     wave->period_us = 100;
-    NtFieldQuery query = {{2,0},25,NT_MOTION_FULL};
+    NtFieldQuery query = {.position={2,0},.now=25,.motion=NT_MOTION_FULL};
     NtFieldSample sample;
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.value == 1 && sample.coverage == 1);
     query.now = 50;
@@ -145,7 +145,7 @@ static int wave_precision(void)
     wave->period_us = 0;
     wave->origin.x = -DBL_MAX;
     wave->cycles_per_unit = (NtPoint){DBL_MAX,1};
-    query = (NtFieldQuery){{DBL_MAX,.25},0,NT_MOTION_FULL};
+    query = (NtFieldQuery){.position={DBL_MAX,.25},.now=0,.motion=NT_MOTION_FULL};
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.value == 1);
     wave->origin.x = 0;
     wave->cycles_per_unit.x = 0x1.0000000000001p-52;
@@ -182,7 +182,7 @@ static int optical_tails(void)
     ripple->falloff = NT_OPTICAL_INVERSE_QUADRATIC;
     ripple->fade = NT_LINEAR;
     ripple->origin.x = 0x1.ep483;
-    NtFieldQuery query = {{0x1.6a09e667f3bcdp+537,0},0,NT_MOTION_FULL};
+    NtFieldQuery query = {.position={0x1.6a09e667f3bcdp+537,0},.now=0,.motion=NT_MOTION_FULL};
     NtFieldSample sample;
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.coverage == 0x1p-1074);
     query.position.y = 1;
@@ -194,14 +194,14 @@ static int optical_tails(void)
     ripple->first_radius = ripple->last_radius = 0;
     ripple->lifetime_us = 2;
     ripple->peak = .75;
-    query = (NtFieldQuery){{0x1.bp536,0},1,NT_MOTION_FULL};
+    query = (NtFieldQuery){.position={0x1.bp536,0},.now=1,.motion=NT_MOTION_FULL};
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK && sample.coverage == 0x1p-1074);
 
     ripple->falloff = NT_OPTICAL_LINEAR;
     ripple->lifetime_us = UINT64_MAX;
     ripple->peak = 1;
     ripple->fade = NT_SINE;
-    query = (NtFieldQuery){{0,0},UINT64_MAX-1,NT_MOTION_FULL};
+    query = (NtFieldQuery){.position={0,0},.now=UINT64_MAX-1,.motion=NT_MOTION_FULL};
     CHECK(nt_field_sample(&field,query,&sample) == NT_RESULT_OK &&
           fabs(sample.coverage/0x1.3bd3cc9be45dep-127-1) < 2e-15);
     ripple->fade = NT_EASE_OUT;
@@ -244,21 +244,21 @@ static NtResult field_paint(const void *data, NtPaintContext *paint, NtCellSize 
 static int palette_and_paint(void)
 {
     const NtRgba levels[] = {{50,0,0,255},{0,180,0,255},{0,0,250,255}};
-    const NtPaletteRamp ramp = {{levels,3},NT_PALETTE_STEP,NT_PAINT_PAD,
-        {NT_COLOR_SRGB,NT_GAMUT_CLIP,NT_HUE_SHORTER,NT_ALPHA_STRAIGHT},NT_LINEAR};
+    const NtPaletteRamp ramp = {.palette={.colors=levels,.count=3},.filter=NT_PALETTE_STEP,.address=NT_PAINT_PAD,
+        .interpolation={.space=NT_COLOR_SRGB,.gamut=NT_GAMUT_CLIP,.hue=NT_HUE_SHORTER,.alpha=NT_ALPHA_STRAIGHT},.easing=NT_LINEAR};
     FieldFixture fixture = {
         .field={.kind=NT_FIELD_WAVE,.as.wave={.origin={.5,.5},.cycles_per_unit={.25,0}}},
         .ink={.palette=&ramp,.opacity=.5}
     };
     NtRgba color;
-    CHECK(nt_field_color(&fixture.field,&fixture.ink,(NtFieldQuery){{3.5,1.5},0,NT_MOTION_FULL},&color) == NT_RESULT_OK);
+    CHECK(nt_field_color(&fixture.field,&fixture.ink,(NtFieldQuery){.position={3.5,1.5},.now=0,.motion=NT_MOTION_FULL},&color) == NT_RESULT_OK);
     CHECK(color.red == 50 && color.green == 0 && color.alpha == 128);
 
     const NtComponentOps ops = {.measure=field_measure,.layout=field_layout,.paint=field_paint};
     NtTree *tree;
     NtNodeId node;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&fixture,(NtMountOptions){true,false,false},&node) == NT_RESULT_OK);
+    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&fixture,(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&node) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){7,3}) == NT_RESULT_OK);
     NtCellBackground background;
     CHECK(nt_frame_background(nt_tree_frame(tree),(NtCellPoint){1,1},&background) == NT_RESULT_OK);
@@ -273,11 +273,11 @@ static int palette_and_paint(void)
     CHECK(nt_frame_background(nt_tree_frame(tree),(NtCellPoint){1,1},&background) == NT_RESULT_OK && background.color.blue == 250);
 
     const NtRgba saturated[] = {{255,0,0,255},{0,0,255,255}};
-    const NtPaletteRamp reject = {{saturated,2},NT_PALETTE_LINEAR,NT_PAINT_PAD,
-        {NT_COLOR_OKLCH,NT_GAMUT_REJECT,NT_HUE_SHORTER,NT_ALPHA_STRAIGHT},NT_LINEAR};
+    const NtPaletteRamp reject = {.palette={.colors=saturated,.count=2},.filter=NT_PALETTE_LINEAR,.address=NT_PAINT_PAD,
+        .interpolation={.space=NT_COLOR_OKLCH,.gamut=NT_GAMUT_REJECT,.hue=NT_HUE_SHORTER,.alpha=NT_ALPHA_STRAIGHT},.easing=NT_LINEAR};
     fixture.ink = (NtFieldInk){.palette=&reject,.opacity=1};
     fixture.field.as.wave.start_us = 1;
-    CHECK(nt_field_color(&fixture.field,&fixture.ink,(NtFieldQuery){{.5,.5},0,NT_MOTION_FULL},&color) == NT_RESULT_OK);
+    CHECK(nt_field_color(&fixture.field,&fixture.ink,(NtFieldQuery){.position={.5,.5},.now=0,.motion=NT_MOTION_FULL},&color) == NT_RESULT_OK);
     CHECK(color.red == 0 && color.green == 0 && color.blue == 0 && color.alpha == 0);
     CHECK(nt_tree_invalidate(tree,node,NT_INVALIDATE_PAINT) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){7,3}) == NT_RESULT_OK);

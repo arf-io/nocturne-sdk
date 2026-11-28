@@ -27,10 +27,13 @@ func ParseSamplingMode(name string) (SamplingMode, error) {
 	return SamplingMode(out), check(status)
 }
 
+// CanvasPixel is one sample. Stamp numbers the canvas's sample writes in
+// draw order from one.
 type CanvasPixel struct {
 	Color   Color
 	Owner   uint64
 	Covered bool
+	Stamp   uint64
 }
 
 // CellSamples holds an entire 2-by-4 tile in row-major order.
@@ -45,22 +48,31 @@ type SampledCell struct {
 	Owner uint64
 }
 
+func (tile CellSamples) native() C.NtCellSamples {
+	var input C.NtCellSamples
+	for index, pixel := range tile.Pixels {
+		input.pixels[index] = C.NtCanvasPixel{color: pixel.Color.native(),
+			owner: C.NtOwnerToken(pixel.Owner), covered: C.bool(pixel.Covered), stamp: C.uint64_t(pixel.Stamp)}
+		input.background[index] = tile.Background[index].native()
+	}
+	return input
+}
+
+func sampledCellFromNative(out C.NtSampledCell) SampledCell {
+	return SampledCell{Glyph: C.GoStringN(&out.glyph[0], C.int(out.glyph_size)),
+		Style: styleFromNative(out.style), Owner: uint64(out.owner)}
+}
+
 func ReduceCellSamples(tile CellSamples, mode SamplingMode) (SampledCell, error) {
 	if err := ensureABI(); err != nil {
 		return SampledCell{}, err
 	}
-	var input C.NtCellSamples
-	for index, pixel := range tile.Pixels {
-		input.pixels[index] = C.NtCanvasPixel{color: pixel.Color.native(),
-			owner: C.NtOwnerToken(pixel.Owner), covered: C.bool(pixel.Covered)}
-		input.background[index] = tile.Background[index].native()
-	}
+	input := tile.native()
 	var out C.NtSampledCell
 	if err := check(C.nt_cell_sample(&input, C.NtSamplingMode(mode), &out)); err != nil {
 		return SampledCell{}, err
 	}
-	return SampledCell{Glyph: C.GoStringN(&out.glyph[0], C.int(out.glyph_size)),
-		Style: styleFromNative(out.style), Owner: uint64(out.owner)}, nil
+	return sampledCellFromNative(out), nil
 }
 
 // CanvasInk specifies sample color and owner. Nil Composite selects the native
@@ -134,7 +146,8 @@ func (canvas *Canvas) Pixel(at Point) (CanvasPixel, error) {
 	err := canvas.call(func(value *C.NtCanvas) C.NtResult {
 		return C.nt_canvas_pixel(value, at.native(), &out)
 	})
-	return CanvasPixel{Color: colorFromNative(out.color), Owner: uint64(out.owner), Covered: bool(out.covered)}, err
+	return CanvasPixel{Color: colorFromNative(out.color), Owner: uint64(out.owner), Covered: bool(out.covered),
+		Stamp: uint64(out.stamp)}, err
 }
 
 func (canvas *Canvas) draw(ink CanvasInk, draw func(*C.NtCanvas, C.NtCanvasInk) C.NtResult) error {

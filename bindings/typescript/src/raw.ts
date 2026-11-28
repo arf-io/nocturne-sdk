@@ -78,6 +78,11 @@ export class RawAPI {
     this.functions = Object.freeze([...this.#functions.keys()].sort());
   }
 
+  /** Callback registrations not yet closed, for checking that resources are released. */
+  get liveCallbacks(): number {
+    return this.#contexts.size;
+  }
+
   signature(name: string): RawSignature | undefined {
     const value = this.#functions.get(name);
     return value && { result: value.result, args: value.args.map(arg => ({ ...arg })) };
@@ -137,10 +142,17 @@ export class RawAPI {
   }
 
   size(type: string): number {
-    if (type === "pointer" || type.endsWith("*")) return pointerSize;
+    if (type === "pointer" || type.endsWith("*") || type.includes("(*)")) return pointerSize;
     const layout = this.#types.get(type);
     if (!layout) throw this.failure(7);
     return this.native.nt_binding_layout(layout.size) >>> 0;
+  }
+
+  /** Field names of a record in declaration order, nested members as "outer.inner". */
+  fields(type: string): string[] {
+    const layout = this.#types.get(type);
+    if (!layout) throw this.failure(7);
+    return Object.keys(layout.fields);
   }
 
   field(type: string, name: string): RawField {
@@ -149,6 +161,11 @@ export class RawAPI {
     const field = layout[name];
     return { type: field.type, offset: this.native.nt_binding_layout(field.offset) >>> 0,
       size: this.native.nt_binding_layout(field.size) >>> 0 };
+  }
+
+  /** Temporary C storage that lives until the caller closes it. */
+  openArena(): RawArena {
+    return new RawArena(this, this.native, this.failure, name => this.#functions.get(name));
   }
 
   withArena<T>(call: (arena: RawArena) => T): T {
@@ -177,6 +194,11 @@ export class RawArena {
 
   #live(): void {
     if (this.#closed) throw this.failure(5);
+  }
+
+  /** The binding's native error for a result code. */
+  error(code: number): Error {
+    return this.failure(code);
   }
 
   allocate(count: number): number {

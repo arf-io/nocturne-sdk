@@ -1,12 +1,13 @@
 #include "animation_internal.h"
 #include <math.h>
+#include "nt_math.h"
 
 static int repeat_valid(NtRepeat repeat) {
     return repeat >= NT_ONCE && repeat <= NT_PING_PONG;
 }
 
 static int easing_valid(NtEasing easing) {
-    return easing >= NT_LINEAR && easing <= NT_STEP_END;
+    return easing >= NT_LINEAR && easing <= NT_BOUNCE_OUT;
 }
 
 NtStatus nt_ease(NtEasing easing, double progress, double *out) {
@@ -21,13 +22,34 @@ NtStatus nt_ease(NtEasing easing, double progress, double *out) {
             t = t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t); break;
         case NT_SMOOTH: t = t * t * (3 - 2 * t); break;
         case NT_SMOOTHER: t = t * t * t * (t * (6 * t - 15) + 10); break;
-        case NT_SINE: t = (1 - cos(3.14159265358979323846 * t)) / 2; break;
+        case NT_SINE: t = (1 - nt_cos(3.14159265358979323846 * t)) / 2; break;
         case NT_STEP_START: t = t == 0 ? 0 : 1; break;
         case NT_STEP_END: t = t == 1 ? 1 : 0; break;
+        case NT_CUBIC_IN_OUT: {
+            const double u = 2 - 2 * t;
+            t = t < .5 ? 4 * t * t * t : 1 - u * u * u * .5;
+            break;
+        }
+        case NT_BOUNCE_OUT: {
+            const double a = 7.5625, b = 2.75;
+            if (t < 1 / b) t = a * t * t;
+            else if (t < 2 / b) { t -= 1.5 / b; t = a * t * t + .75; }
+            else if (t < 2.5 / b) { t -= 2.25 / b; t = a * t * t + .9375; }
+            else { t -= 2.625 / b; t = a * t * t + .984375; }
+            break;
+        }
     }
     /* Polynomial roundoff near the endpoint must not escape a property's
      * normalized domain (for example opacity or progress). */
     *out = fmax(0, fmin(1, t));
+    return NT_OK;
+}
+
+NtStatus nt_ease_back_out(double overshoot, double progress, double *out) {
+    if (!out || !isfinite(overshoot) || overshoot < 0 || !isfinite(progress) ||
+        progress < 0 || progress > 1) return NT_INVALID_ARGUMENT;
+    const double q = progress - 1;
+    *out = 1 + (overshoot + 1) * q * q * q + overshoot * q * q;
     return NT_OK;
 }
 
@@ -121,7 +143,7 @@ static int playback_valid(const NtPlayback *playback, uint64_t now_us) {
 
 NtStatus nt_playback_init(NtPlayback *playback, uint64_t now_us) {
     if (!playback) return NT_INVALID_ARGUMENT;
-    NtPlayback result = {0, now_us, NT_PLAYING};
+    NtPlayback result = {.elapsed_us = 0, .anchor_us = now_us, .state = NT_PLAYING};
     *playback = result;
     return NT_OK;
 }
@@ -140,7 +162,7 @@ static NtStatus change_state(NtPlayback *playback, uint64_t now_us, NtPlaybackSt
     NtStatus status = nt_playback_elapsed(playback, now_us, &elapsed);
     if (status != NT_OK) return status;
     if (playback->state == NT_CANCELLED && state != NT_CANCELLED) return NT_INVALID_ARGUMENT;
-    NtPlayback result = {elapsed, now_us, state};
+    NtPlayback result = {.elapsed_us = elapsed, .anchor_us = now_us, .state = state};
     *playback = result;
     return NT_OK;
 }
@@ -155,7 +177,7 @@ NtStatus nt_playback_resume(NtPlayback *playback, uint64_t now_us) {
 
 NtStatus nt_playback_seek(NtPlayback *playback, uint64_t now_us, uint64_t elapsed_us) {
     if (!playback_valid(playback, now_us) || playback->state == NT_CANCELLED) return NT_INVALID_ARGUMENT;
-    NtPlayback result = {elapsed_us, now_us, playback->state};
+    NtPlayback result = {.elapsed_us = elapsed_us, .anchor_us = now_us, .state = playback->state};
     *playback = result;
     return NT_OK;
 }

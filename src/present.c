@@ -8,6 +8,7 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 NtResult nt_frame_present(const NtFrameSink *sink, const NtFrame *frame, NtTimeUs now)
 {
@@ -67,7 +68,7 @@ static bool glyph_supported(NtByteView glyph, uint8_t columns, NtTerminalCapabil
     if ((columns == 2 && regional_indicators == 1) || (trailing_jamo && !hangul_base)) return false;
     NtGlyphMetrics metrics;
     return nt_glyph_measure(glyph, caps.width, &metrics) == NT_RESULT_OK &&
-           (metrics.presentation == NT_GLYPH_TEXT || metrics.presentation == NT_GLYPH_EMOJI) &&
+           (metrics.presentation == NT_GLYPH_PRESENTATION_TEXT || metrics.presentation == NT_GLYPH_PRESENTATION_EMOJI) &&
            metrics.columns == columns &&
            nt_grapheme_separates(LITERAL(" "), glyph) &&
            nt_grapheme_separates(glyph, LITERAL(" "));
@@ -162,6 +163,17 @@ static NtResult present_frame(const NtAnsiPresenter *presenter, const NtFrame *f
                 if (result != NT_RESULT_OK) return result;
             }
             NtByteView bytes;
+            /* A lone combining mark goes out on a dotted circle, or it
+             * would attach to the cell before it. */
+            char based[3 + 32];
+            NtGlyphMetrics metrics;
+            if (cell.glyph.count && cell.glyph.count <= sizeof based - 3 &&
+                nt_glyph_measure(cell.glyph, presenter->capabilities.width, &metrics) == NT_RESULT_OK &&
+                metrics.presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK) {
+                memcpy(based, "\xe2\x97\x8c", 3);
+                memcpy(based + 3, cell.glyph.data, cell.glyph.count);
+                cell.glyph = (NtByteView){based, cell.glyph.count + 3};
+            }
             if (!cell.glyph.count || !cell.style.foreground.alpha)
                 bytes = columns == 2 ? LITERAL("  ") : LITERAL(" ");
             else if (glyph_supported(cell.glyph, columns, presenter->capabilities) &&

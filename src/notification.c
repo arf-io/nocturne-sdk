@@ -131,7 +131,7 @@ static void state_changed(Notice *notice, NtNotificationStatus status)
     notice->press = (NtControlPress){0};
     notice->held = NO_ACTION;
     node->options.enabled = active(notice) && notice->enabled;
-    node->deadline = (NtDeadline){active(notice) && notice->content->expires != 0,notice->content->expires};
+    node->deadline = (NtDeadline){.scheduled=active(notice) && notice->content->expires != 0,.at=notice->content->expires};
 }
 
 static bool expires_now(const Notice *notice, NtTimeUs now)
@@ -146,7 +146,7 @@ static NtResult update_notice(void *value, NtUpdateInfo info, NtUpdateReply *rep
         state_changed(notice,NT_NOTIFICATION_EXPIRED);
         reply->invalidate = NT_INVALIDATE_LAYOUT;
     } else if (active(notice) && notice->content->expires)
-        reply->next = (NtDeadline){true,notice->content->expires};
+        reply->next = (NtDeadline){.scheduled=true,.at=notice->content->expires};
     return NT_RESULT_OK;
 }
 
@@ -165,7 +165,7 @@ static NtResult paint_message(const Notice *notice, NtPaintContext *paint, uint3
     const uint32_t y = content->title != NULL;
     if (rows <= y) return NT_RESULT_OK;
     const uint32_t available = rows-y < content->message_rows ? rows-y : content->message_rows;
-    const NtConstraints bounds = {{0,columns,true},{0,available,true}};
+    const NtConstraints bounds = {.columns={.min=0,.max=columns,.bounded=true},.rows={.min=0,.max=available,.bounded=true}};
     NtTextLayout *layout;
     NtResult result = nt_control_text_layout(&notice->allocator,content->message,content->style.width,
                                               NT_WRAP_WORD,bounds,false,&layout);
@@ -276,9 +276,9 @@ static NtResult activate(Notice *notice, NtEventContext *context, size_t action,
     const bool dismiss = action == content->action_count;
     const uint64_t id = dismiss ? 0 : content->actions[action].id;
     const NtIntentField fields[] = {
-        {1,{.kind=NT_VALUE_U64,.as.u64=dismiss ? NT_NOTIFICATION_DISMISSED_EVENT : NT_NOTIFICATION_PERFORMED}},
-        {2,{.kind=NT_VALUE_U64,.as.u64=content->id}},
-        {3,{.kind=NT_VALUE_U64,.as.u64=id}}
+        {.id=1,.value={.kind=NT_VALUE_U64,.as.u64=dismiss ? NT_NOTIFICATION_DISMISSED_EVENT : NT_NOTIFICATION_PERFORMED}},
+        {.id=2,.value={.kind=NT_VALUE_U64,.as.u64=content->id}},
+        {.id=3,.value={.kind=NT_VALUE_U64,.as.u64=id}}
     };
     const NtResult result = nt_event_emit_fields(context,NT_INTENT_NOTIFICATION,fields,3);
     if (result != NT_RESULT_OK) return result;
@@ -334,7 +334,7 @@ static NtResult event_notice(void *value, NtEventContext *context, const NtEvent
 }
 
 static const NtComponentOps notice_ops = {
-    measure_notice,nt_control_leaf,update_notice,paint_notice,event_notice,dispose_notice
+    .measure=measure_notice,.layout=nt_control_leaf,.update=update_notice,.paint=paint_notice,.event=event_notice,.dispose=dispose_notice
 };
 
 NtResult nt_notification_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
@@ -399,8 +399,8 @@ NtResult nt_notification_get(const NtTree *tree, NtNodeId node, NtNotificationSt
     Notice *notice;
     const NtResult result = lookup(tree,node,&notice);
     if (result == NT_RESULT_OK)
-        *out = (NtNotificationState){notice->content->id,notice->selected,notice->content->expires,
-                                    notice->status};
+        *out = (NtNotificationState){.id=notice->content->id,.selected_action=notice->selected,.expires_at=notice->content->expires,
+                                    .status=notice->status};
     return result;
 }
 
@@ -427,6 +427,6 @@ NtResult nt_notification_event_decode(NtEventIntentView intent, NtNotificationEv
     const uint64_t kind = fields[0].value.as.u64, id = fields[1].value.as.u64, action = fields[2].value.as.u64;
     if (!id || (kind != NT_NOTIFICATION_PERFORMED && kind != NT_NOTIFICATION_DISMISSED_EVENT) ||
         (kind == NT_NOTIFICATION_PERFORMED) != (action != 0)) return NT_RESULT_INVALID_ARGUMENT;
-    *out = (NtNotificationEvent){(NtNotificationEventKind)kind,id,action};
+    *out = (NtNotificationEvent){.kind=(NtNotificationEventKind)kind,.notification=id,.action=action};
     return NT_RESULT_OK;
 }

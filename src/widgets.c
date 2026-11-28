@@ -1,4 +1,5 @@
 #include "widgets_internal.h"
+#include "skin_internal.h"
 #include <nocturne/widgets.h>
 
 #include "property_internal.h"
@@ -60,8 +61,8 @@ static NtTextLayoutOptions layout_options(NtLabelStyle style, NtConstraints boun
 {
     bounds.columns = text_extent(bounds.columns);
     bounds.rows = text_extent(bounds.rows);
-    return (NtTextLayoutOptions){style.width,bounds,style.wrap,style.align,style.direction,
-                                style.tab_stop,style.ellipsis};
+    return (NtTextLayoutOptions){.width=style.width,.bounds=bounds,.wrap=style.wrap,.align=style.align,.base_direction=style.direction,
+                                .tab_stop=style.tab_stop,.ellipsis=style.ellipsis};
 }
 
 static NtResult text_layout(const WidgetState *state, NtLabelStyle style,
@@ -89,7 +90,7 @@ static NtResult paint_text(const WidgetState *state, NtPaintContext *paint, NtLa
     if (!state->text || !area.columns || !area.rows) return NT_RESULT_OK;
     const NtCellRect clip = nt_paint_clip(paint);
     if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
-    const NtConstraints bounds = {{area.columns,area.columns,true},{0,area.rows,true}};
+    const NtConstraints bounds = {.columns={.min=area.columns,.max=area.columns,.bounded=true},.rows={.min=0,.max=area.rows,.bounded=true}};
     NtTextLayout *layout;
     NtResult result = text_layout(state, style, bounds, &layout);
     if (result != NT_RESULT_OK) return result;
@@ -124,14 +125,14 @@ static NtBoxInsets panel_insets(const NtPanelOptions *panel)
 {
     NtBoxInsets insets = panel->padding;
     if (panel->framed)
-        insets = (NtBoxInsets){add_extent(insets.left,1),add_extent(insets.top,1),
-                               add_extent(insets.right,1),add_extent(insets.bottom,1)};
+        insets = (NtBoxInsets){.left=add_extent(insets.left,1),.top=add_extent(insets.top,1),
+                               .right=add_extent(insets.right,1),.bottom=add_extent(insets.bottom,1)};
     return insets;
 }
 
 static NtExtentRange inner_range(NtExtentRange outer, uint32_t inset)
 {
-    return (NtExtentRange){0, subtract_extent(outer.max,inset), outer.bounded};
+    return (NtExtentRange){.min = 0, .max = subtract_extent(outer.max,inset), .bounded = outer.bounded};
 }
 
 static NtLabelStyle title_style(const NtPanelOptions *panel)
@@ -139,6 +140,11 @@ static NtLabelStyle title_style(const NtPanelOptions *panel)
     NtLabelStyle style = panel->title.style;
     style.wrap = NT_WRAP_NONE;
     return style;
+}
+
+static uint32_t title_inset(const NtPanelOptions *panel)
+{
+    return panel->title_inset ? panel->title_inset : 1;
 }
 
 static NtResult measure_panel(const void *value, NtMeasureContext *context,
@@ -156,18 +162,19 @@ static NtResult measure_panel(const void *value, NtMeasureContext *context,
         NtNodeId child;
         NtResult result = nt_measure_child_at(context, 0, &child);
         if (result != NT_RESULT_OK) return result;
-        const NtConstraints inner = {inner_range(bounds.columns,horizontal),
-                                     inner_range(bounds.rows,vertical)};
+        const NtConstraints inner = {.columns=inner_range(bounds.columns,horizontal),
+                                     .rows=inner_range(bounds.rows,vertical)};
         result = nt_measure_child(context, child, inner, &content);
         if (result != NT_RESULT_OK) return result;
     }
     NtCellSize desired = {add_extent(content.columns,horizontal),add_extent(content.rows,vertical)};
     if (state->text) {
         NtCellSize title;
-        const NtConstraints strip = {inner_range(bounds.columns,2),{0,1,true}};
+        const uint32_t margin = add_extent(title_inset(panel),1);
+        const NtConstraints strip = {.columns=inner_range(bounds.columns,margin),.rows={.min=0,.max=1,.bounded=true}};
         const NtResult result = measure_text(state, title_style(panel), strip, &title);
         if (result != NT_RESULT_OK) return result;
-        const uint32_t title_width = add_extent(title.columns,2);
+        const uint32_t title_width = add_extent(title.columns,margin);
         if (title_width > desired.columns) desired.columns = title_width;
     }
     *out = fit_size(desired, bounds);
@@ -193,13 +200,21 @@ static NtResult arrange_panel(const void *value, NtLayoutContext *context, NtCel
 
 typedef enum Stroke { HORIZONTAL, VERTICAL, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT } Stroke;
 
-static NtResult paint_stroke(NtPaintContext *paint, int32_t x, int32_t y, Stroke stroke,
-                             bool ascii, NtCellStyle style)
+static const char *stock_stroke(Stroke stroke, bool ascii)
 {
     static const char *const unicode[] = {"─","│","┌","┐","└","┘"};
     static const char *const plain[] = {"-","|","+","+","+","+"};
-    const NtByteView glyph = {ascii ? plain[stroke] : unicode[stroke],ascii ? 1 : 3};
-    return nt_paint_glyph(paint, (NtCellPoint){x,y}, glyph, 1, style);
+    return ascii ? plain[stroke] : unicode[stroke];
+}
+
+static NtResult paint_stroke(NtPaintContext *paint, int32_t x, int32_t y, Stroke stroke,
+                             const NtPanelOptions *panel)
+{
+    const NtBorderGlyphs *set = &panel->glyphs;
+    const NtGlyph *const glyphs[] = {&set->horizontal,&set->vertical,&set->top_left,&set->top_right,
+                                     &set->bottom_left,&set->bottom_right};
+    return nt_paint_glyph(paint, (NtCellPoint){x,y},
+                          nt_glyph_view(glyphs[stroke],stock_stroke(stroke,panel->ascii)), 1, panel->border);
 }
 
 static int64_t clip_end(int32_t start, uint32_t extent)
@@ -223,19 +238,17 @@ static NtResult paint_border(const NtPanelOptions *panel, NtPaintContext *paint,
                 Stroke stroke = HORIZONTAL;
                 if (x == 0) stroke = y == 0 ? TOP_LEFT : BOTTOM_LEFT;
                 else if (x == far_x) stroke = y == 0 ? TOP_RIGHT : BOTTOM_RIGHT;
-                const NtResult result = paint_stroke(paint,(int32_t)x,(int32_t)y,stroke,
-                                                     panel->ascii,panel->border);
+                const NtResult result = paint_stroke(paint,(int32_t)x,(int32_t)y,stroke,panel);
                 if (result != NT_RESULT_OK) return result;
             }
             continue;
         }
         if (left == 0) {
-            const NtResult result = paint_stroke(paint,0,(int32_t)y,VERTICAL,panel->ascii,panel->border);
+            const NtResult result = paint_stroke(paint,0,(int32_t)y,VERTICAL,panel);
             if (result != NT_RESULT_OK) return result;
         }
         if (far_x > 0 && far_x >= left && far_x < right) {
-            const NtResult result = paint_stroke(paint,(int32_t)far_x,(int32_t)y,VERTICAL,
-                                                 panel->ascii,panel->border);
+            const NtResult result = paint_stroke(paint,(int32_t)far_x,(int32_t)y,VERTICAL,panel);
             if (result != NT_RESULT_OK) return result;
         }
     }
@@ -247,11 +260,15 @@ static NtResult paint_panel(const void *value, NtPaintContext *paint, NtCellSize
     const WidgetState *state = value;
     const NtPanelOptions *panel = &state->style.panel;
     NtResult result = nt_paint_fill(paint, (NtCellRect){{0,0},assigned}, panel->fill);
+    if (result == NT_RESULT_OK && panel->background.shade)
+        result = nt_paint_shade(paint, (NtCellRect){{0,0},assigned}, panel->background.shade,
+                                panel->background.context);
     if (result != NT_RESULT_OK || !panel->framed) return result;
     result = paint_border(panel, paint, assigned);
-    if (result != NT_RESULT_OK || assigned.columns <= 2) return result;
-    const NtCellSize strip = {assigned.columns - 2, assigned.rows ? 1 : 0};
-    return paint_text(state, paint, title_style(panel), (NtCellPoint){1,0}, strip);
+    const uint32_t inset = title_inset(panel);
+    if (result != NT_RESULT_OK || assigned.columns <= inset + 1) return result;
+    const NtCellSize strip = {assigned.columns - inset - 1, assigned.rows ? 1 : 0};
+    return paint_text(state, paint, title_style(panel), (NtCellPoint){(int32_t)inset,0}, strip);
 }
 
 static NtResult measure_rule(const void *value, NtMeasureContext *context,
@@ -274,11 +291,25 @@ static NtResult paint_rule(const void *value, NtPaintContext *paint, NtCellSize 
     const int32_t start = rule.vertical ? clip.origin.y : clip.origin.x;
     const uint32_t length = rule.vertical ? clip.size.rows : clip.size.columns;
     const int64_t end = clip_end(start,length);
+    const char *stock = stock_stroke(rule.vertical ? VERTICAL : HORIZONTAL,rule.ascii);
     for (int64_t i = start; i < end; ++i) {
-        const NtResult result = paint_stroke(paint,rule.vertical ? 0 : (int32_t)i,
-            rule.vertical ? (int32_t)i : 0,rule.vertical ? VERTICAL : HORIZONTAL,rule.ascii,rule.color);
+        const NtByteView glyph = nt_glyph_pattern_at(&rule.pattern,i,nt_paint_time(paint),
+                                                     nt_paint_motion(paint),stock);
+        const NtResult result = nt_paint_glyph(paint,
+            (NtCellPoint){rule.vertical ? 0 : (int32_t)i,rule.vertical ? (int32_t)i : 0},glyph,1,rule.color);
         if (result != NT_RESULT_OK) return result;
     }
+    return NT_RESULT_OK;
+}
+
+/* A travelling pattern repaints at each step. A static rule never wakes. */
+static NtResult update_rule(void *value, NtUpdateInfo info, NtUpdateReply *reply)
+{
+    const NtGlyphPattern *pattern = &((const WidgetState *)value)->style.rule.pattern;
+    if (!pattern->count || !pattern->step_us || info.motion != NT_MOTION_FULL) return NT_RESULT_OK;
+    const NtTimeUs until_next = pattern->step_us - info.now % pattern->step_us;
+    if (until_next <= UINT64_MAX - info.now) reply->next = (NtDeadline){.scheduled=true,.at=info.now + until_next};
+    reply->invalidate = NT_INVALIDATE_PAINT;
     return NT_RESULT_OK;
 }
 
@@ -293,13 +324,13 @@ static void dispose_widget(void *value)
 }
 
 static const NtComponentOps label_ops = {
-    measure_label,arrange_leaf,NULL,paint_label,NULL,dispose_widget
+    .measure=measure_label,.layout=arrange_leaf,.update=NULL,.paint=paint_label,.event=NULL,.dispose=dispose_widget
 };
 const NtComponentOps nt_panel_ops = {
-    measure_panel,arrange_panel,NULL,paint_panel,NULL,dispose_widget
+    .measure=measure_panel,.layout=arrange_panel,.update=NULL,.paint=paint_panel,.event=NULL,.dispose=dispose_widget
 };
 static const NtComponentOps rule_ops = {
-    measure_rule,arrange_leaf,NULL,paint_rule,NULL,dispose_widget
+    .measure=measure_rule,.layout=arrange_leaf,.update=update_rule,.paint=paint_rule,.event=NULL,.dispose=dispose_widget
 };
 
 static NtResult copy_widget(const NtAllocator *allocator, const NtComponentOps *ops,
@@ -327,7 +358,7 @@ static NtResult copy_widget(const NtAllocator *allocator, const NtComponentOps *
                 return NT_RESULT_ALLOCATION_FAILED;
             }
             memcpy(copy,mask->spans,bytes);
-            state->mask = (NtClipMask){copy,mask->count};
+            state->mask = (NtClipMask){.spans=copy,.count=mask->count};
         }
     }
     if (text.count) {
@@ -378,6 +409,7 @@ static NtResult set_widget(NtTree *tree, NtNodeId node, const NtComponentOps *op
     if (result == NT_RESULT_OK) {
         WidgetState *old = mount->state;
         mount->state = state;
+        mount->updated = false; /* A new pattern step reschedules on the next tick. */
         nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
         dispose_widget(old);
     }
@@ -394,7 +426,8 @@ static bool valid_label(const NtLabelOptions *label)
 
 static bool valid_panel(const NtPanelOptions *panel)
 {
-    return panel && (!panel->title.text.count || (panel->framed && valid_label(&panel->title)));
+    return panel && nt_border_glyphs_valid(&panel->glyphs) && panel->title_inset <= INT32_MAX &&
+           (!panel->title.text.count || (panel->framed && valid_label(&panel->title)));
 }
 
 NtResult nt_panel_state_create(const NtAllocator *allocator, const NtPanelOptions *options, void **out)
@@ -462,12 +495,12 @@ static void finish_label_background(void *value, NtValue color, void *prepared, 
 }
 
 static const NtPropertyDescriptor label_properties[] = {
-    {NT_PROPERTY_TEXT, NT_VALUE_TEXT, NT_INVALIDATE_LAYOUT, read_label_text,
-     prepare_label_text, finish_label_text},
-    {NT_PROPERTY_FOREGROUND, NT_VALUE_RGBA, NT_INVALIDATE_PAINT, read_label_foreground,
-     NULL, finish_label_foreground},
-    {NT_PROPERTY_BACKGROUND, NT_VALUE_RGBA, NT_INVALIDATE_PAINT, read_label_background,
-     NULL, finish_label_background}
+    {.id = NT_PROPERTY_TEXT, .kind = NT_VALUE_TEXT, .invalidation = NT_INVALIDATE_LAYOUT, .read = read_label_text,
+     .prepare = prepare_label_text, .finish = finish_label_text},
+    {.id = NT_PROPERTY_FOREGROUND, .kind = NT_VALUE_RGBA, .invalidation = NT_INVALIDATE_PAINT, .read = read_label_foreground,
+     .prepare = NULL, .finish = finish_label_foreground},
+    {.id = NT_PROPERTY_BACKGROUND, .kind = NT_VALUE_RGBA, .invalidation = NT_INVALIDATE_PAINT, .read = read_label_background,
+     .prepare = NULL, .finish = finish_label_background}
 };
 
 NtResult nt_label_mount(NtTree *tree, NtNodeId parent, NtMountOptions options,
@@ -504,10 +537,12 @@ NtResult nt_panel_set(NtTree *tree, NtNodeId node, const NtPanelOptions *panel)
 NtResult nt_rule_mount(NtTree *tree, NtNodeId parent, NtMountOptions options,
                        NtRuleOptions rule, NtNodeId *out)
 {
+    if (!nt_glyph_pattern_valid(&rule.pattern)) return NT_RESULT_INVALID_ARGUMENT;
     return mount_widget(tree,parent,options,&rule_ops,(WidgetStyle){.rule=rule},(NtByteView){0},out);
 }
 
 NtResult nt_rule_set(NtTree *tree, NtNodeId node, NtRuleOptions rule)
 {
+    if (!nt_glyph_pattern_valid(&rule.pattern)) return NT_RESULT_INVALID_ARGUMENT;
     return set_widget(tree,node,&rule_ops,(WidgetStyle){.rule=rule},(NtByteView){0});
 }

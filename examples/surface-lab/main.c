@@ -29,7 +29,7 @@ typedef struct FrameMarks {
 
 static const NtCellSize frame_size = {FRAME_COLUMNS,FRAME_ROWS};
 static const NtMountOptions visible = {.enabled=true};
-static const NtCellStyle ink = {{205,225,233,255},{18,33,43,255}};
+static const NtCellStyle ink = {.foreground={205,225,233,255},.background={18,33,43,255}};
 static const NtRgba tide = {93,206,190,255};
 static const NtWaterWave waves[] = {
     {.amplitude=.115,.cycles_per_unit={.7,.25},.cycles_per_second=.62,.phase_turns=.125},
@@ -40,8 +40,8 @@ static const NtVec3 vertices[] = {
     {-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}
 };
 static const NtHullTriangle faces[] = {
-    {{0,2,1}},{{0,3,2}},{{4,5,6}},{{4,6,7}},{{0,1,5}},{{0,5,4}},
-    {{3,7,6}},{{3,6,2}},{{0,4,7}},{{0,7,3}},{{1,2,6}},{{1,6,5}}
+    {.indices={0,2,1}},{.indices={0,3,2}},{.indices={4,5,6}},{.indices={4,6,7}},{.indices={0,1,5}},{.indices={0,5,4}},
+    {.indices={3,7,6}},{.indices={3,6,2}},{.indices={0,4,7}},{.indices={0,7,3}},{.indices={1,2,6}},{.indices={1,6,5}}
 };
 
 static double seconds(NtTimeUs time)
@@ -59,7 +59,7 @@ static NtResult immersion(const Lab *lab, NtHullImmersion *out)
     const NtVec3 p = lab->body.position;
     NtWaterWaveSample wave;
     TRY(wave_at(lab,p.x,p.z,&wave));
-    const NtWaterPlane plane = {{p.x,wave.height,p.z},wave.normal};
+    const NtWaterPlane plane = {.point={p.x,wave.height,p.z},.normal=wave.normal};
     return nt_hull_immerse_plane(lab->hull,&lab->body,&plane,out);
 }
 
@@ -70,7 +70,7 @@ static NtResult advance(Lab *lab, unsigned steps)
         NtBuoyancy buoyancy;
         TRY(immersion(lab,&wet));
         TRY(nt_hull_buoyancy(&wet,&lab->body,1,10,&buoyancy));
-        const NtBodyLoad load = {buoyancy.force,buoyancy.torque};
+        const NtBodyLoad load = {.force=buoyancy.force,.torque=buoyancy.torque};
         TRY(nt_floating_body_step(&lab->body,&load,STEP_US,&lab->body));
         lab->time += STEP_US;
     }
@@ -86,7 +86,7 @@ static NtResult paint_track(const void *state, NtPaintContext *paint, NtCellSize
     const int32_t at = (int32_t)lround(u*(size.columns-1));
     for (uint32_t x = 0; x<size.columns; ++x) {
         const char *glyph = (int32_t)x==at ? "B" : "-";
-        const NtCellStyle color = (int32_t)x==at ? (NtCellStyle){{255,209,119,255},ink.background} : ink;
+        const NtCellStyle color = (int32_t)x==at ? (NtCellStyle){.foreground={255,209,119,255},.background=ink.background} : ink;
         TRY(nt_paint_glyph(paint,(NtCellPoint){(int32_t)x,0},(NtByteView){glyph,1},1,color));
     }
     return NT_RESULT_OK;
@@ -110,26 +110,26 @@ static NtResult layout_track(const void *state, NtLayoutContext *context, NtCell
 
 static NtPlotOptions plot_options(const NtPlotDatum *data, size_t count)
 {
-    return (NtPlotOptions){.kind=NT_PLOT_LINE,.data=data,.count=count,.domain={{-1,1},{-.16,.16}},
+    return (NtPlotOptions){.kind=NT_PLOT_LINE,.data=data,.count=count,.domain={.x={.min=-1,.max=1},.y={.min=-.16,.max=.16}},
         .ascii=true,.sampling=NT_SAMPLE_CELL,.foreground=tide,.background=ink.background};
 }
 
 static NtPanelOptions panel_options(const char *title)
 {
-    return (NtPanelOptions){.fill=ink.background,.padding={1,0,1,0},.framed=true,.ascii=true,.border=ink,
-        .title={{title,strlen(title)},{.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.tab_stop=4,.color=ink}}};
+    return (NtPanelOptions){.fill=ink.background,.padding={.left=1,.top=0,.right=1,.bottom=0},.framed=true,.ascii=true,.border=ink,
+        .title={.text={title,strlen(title)},.style={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.tab_stop=4,.color=ink}}};
 }
 
 static NtResult mount(Lab *lab)
 {
-    const NtHullGeometry geometry = {vertices,sizeof vertices/sizeof vertices[0],faces,sizeof faces/sizeof faces[0]};
+    const NtHullGeometry geometry = {.vertices=vertices,.vertex_count=sizeof vertices/sizeof vertices[0],.triangles=faces,.triangle_count=sizeof faces/sizeof faces[0]};
     TRY(nt_hull_create(NULL,&geometry,&lab->hull));
     lab->body = (NtFloatingBody){.mass=4,.principal_inertia={6,6,6}};
     TRY(nt_tree_create(NULL,&lab->tree));
     const NtPanelOptions panel = panel_options("Surface Lab");
     TRY(nt_panel_mount(lab->tree,(NtNodeId){0},visible,&panel,&lab->panel));
     const NtBoxItem items[] = {{.grow_columns=true,.grow_rows=true},
-                              {.rows={1,1,true},.grow_columns=true}};
+                              {.rows={.min=1,.max=1,.bounded=true},.grow_columns=true}};
     const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.items=items,.item_count=2};
     NtNodeId content;
     TRY(nt_box_layout_mount(lab->tree,lab->panel,visible,&column,&content));
@@ -240,9 +240,9 @@ int main(int argc, char **argv)
     if (status==NT_RESULT_OK) status = check ? verify(&lab) : advance(&lab,steps);
     if (!check && status==NT_RESULT_OK) status = render(&lab);
     if (!check && status==NT_RESULT_OK) {
-        NtAnsiPresenter presenter = {.capabilities={.width={NT_WIDTH_ONE,NT_WIDTH_TWO}},
+        NtAnsiPresenter presenter = {.capabilities={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}},
             .matte=ink.background,.write=write_frame,.write_context=stdout};
-        const NtFrameSink sink = {&presenter,nt_ansi_present};
+        const NtFrameSink sink = {.context=&presenter,.present=nt_ansi_present};
         status = nt_frame_present(&sink,nt_tree_frame(lab.tree),lab.time);
         if (fflush(stdout)!=0) status = NT_RESULT_TRANSPORT_FAILED;
     }

@@ -126,14 +126,30 @@ NtResult nt_tree_move(NtTree *tree, NtNodeId id, NtNodeId parent)
     return NT_RESULT_OK;
 }
 
+static bool holds_focus(const NtTree *tree, uint32_t root)
+{
+    if (!nt_node_live(tree, tree->focus)) return false;
+    for (uint32_t slot = tree->focus.slot; slot != NT_NO_SLOT; slot = tree->nodes[slot].parent)
+        if (slot == root) return true;
+    return false;
+}
+
 static void retire_subtree(NtTree *tree, uint32_t root)
 {
+    /* The outermost removed scope holding focus names the focus to restore. */
+    NtNodeId restore = {0};
+    if (holds_focus(tree, root))
+        for (uint32_t slot = root; slot != NT_NO_SLOT; slot = nt_tree_preorder(tree, root, slot, true))
+            if (tree->nodes[slot].focus_scope && holds_focus(tree, slot)) {
+                restore = tree->nodes[slot].focus_restore;
+                break;
+            }
     for (uint32_t slot = root; slot != NT_NO_SLOT; slot = nt_tree_preorder(tree, root, slot, true))
         tree->nodes[slot].live = false;
     unlink(tree, root);
     nt_tree_dirty(tree, NT_INVALIDATE_LAYOUT);
     nt_tree_prune_schedule(tree);
-    nt_tree_prune_input(tree);
+    nt_tree_prune_input_restoring(tree, restore);
 
     uint32_t slot = root;
     while (tree->nodes[slot].first != NT_NO_SLOT) slot = tree->nodes[slot].first;
@@ -212,7 +228,55 @@ NtResult nt_tree_invalidate(NtTree *tree, NtNodeId id, NtInvalidation flags)
 static NtDeadline pending_update(const NtTree *tree, const NtNode *node)
 {
     if (!node->ops.update) return (NtDeadline){0};
-    return node->updated ? node->deadline : (NtDeadline){true, tree->watermark};
+    return node->updated ? node->deadline : (NtDeadline){.scheduled = true, .at = tree->watermark};
+}
+
+NtResult nt_tree_set_post_process(NtTree *tree, NtFramePostProcess process, void *user)
+{
+    if (!tree) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    tree->post_process = process;
+    tree->post_user = process ? user : NULL;
+    nt_tree_dirty(tree, NT_INVALIDATE_PAINT);
+    return NT_RESULT_OK;
+}
+
+NtResult nt_tree_set_paint_hook(NtTree *tree, NtNodeId id, const NtPaintHook *hook)
+{
+    if (!tree) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    const NtResult result = nt_node_validate(tree, id);
+    if (result != NT_RESULT_OK) return result;
+    NtNode *node = &tree->nodes[id.slot];
+    node->hooked = hook != NULL;
+    node->hook = hook ? *hook : (NtPaintHook){0};
+    node->hook_deadline = hook && hook->repaint_us ? (NtDeadline){.scheduled = true, .at = tree->watermark} : (NtDeadline){0};
+    nt_tree_dirty(tree, NT_INVALIDATE_PAINT);
+    return NT_RESULT_OK;
+}
+
+NtResult nt_tree_mount_options(const NtTree *tree, NtNodeId id, NtMountOptions *out)
+{
+    if (!tree || !out) return NT_RESULT_INVALID_ARGUMENT;
+    const NtResult result = nt_node_validate(tree, id);
+    if (result == NT_RESULT_OK) *out = tree->nodes[id.slot].options;
+    return result;
+}
+
+NtResult nt_tree_set_mount_options(NtTree *tree, NtNodeId id, NtMountOptions options)
+{
+    if (!tree) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    const NtResult result = nt_node_validate(tree, id);
+    if (result != NT_RESULT_OK) return result;
+    NtNode *node = &tree->nodes[id.slot];
+    if (node->options.enabled == options.enabled && node->options.focusable == options.focusable &&
+        node->options.hit_testable == options.hit_testable) return NT_RESULT_OK;
+    node->options = options;
+    nt_tree_dirty(tree, NT_INVALIDATE_LAYOUT);
+    if ((!options.focusable || !options.enabled) && nt_node_same(tree->focus, id))
+        return nt_tree_set_focus(tree, (NtNodeId){0});
+    return NT_RESULT_OK;
 }
 
 NtDeadline nt_tree_next_update(const NtTree *tree)
@@ -223,6 +287,8 @@ NtDeadline nt_tree_next_update(const NtTree *tree)
         if (!tree->nodes[i].live) continue;
         const NtDeadline found = pending_update(tree, &tree->nodes[i]);
         if (found.scheduled && (!next.scheduled || found.at < next.at)) next = found;
+        const NtDeadline repaint = tree->nodes[i].hook_deadline;
+        if (repaint.scheduled && (!next.scheduled || repaint.at < next.at)) next = repaint;
     }
     return next;
 }
@@ -234,14 +300,25 @@ NtResult nt_tree_tick(NtTree *tree, NtTimeUs now, NtMotionPolicy motion)
     if (motion != NT_MOTION_FULL && motion != NT_MOTION_REDUCED) return NT_RESULT_INVALID_ARGUMENT;
     if (now < tree->watermark) return NT_RESULT_OUT_OF_RANGE;
     tree->watermark = now;
+    tree->motion = motion;
     tree->busy = true;
     NtResult result = NT_RESULT_OK;
     for (uint32_t slot = tree->root; slot != NT_NO_SLOT;
          slot = nt_tree_preorder(tree, tree->root, slot, true)) {
         NtNode *node = &tree->nodes[slot];
+        if (node->hook_deadline.scheduled && node->hook_deadline.at <= now) {
+            /* Reduced motion holds a hooked node still until the policy changes. */
+            const NtTimeUs step = node->hook.repaint_us;
+            node->hook_deadline = motion == NT_MOTION_FULL && step <= UINT64_MAX - now ?
+                (NtDeadline){.scheduled = true, .at = now + step} : (NtDeadline){0};
+            nt_tree_dirty(tree, NT_INVALIDATE_PAINT);
+        } else if (node->hooked && node->hook.repaint_us && !node->hook_deadline.scheduled &&
+                   motion == NT_MOTION_FULL) {
+            node->hook_deadline = (NtDeadline){.scheduled = true, .at = now};
+        }
         const NtDeadline pending = pending_update(tree, node);
         if (!pending.scheduled || pending.at > now) continue;
-        const NtUpdateInfo info = {now, node->updated ? now - node->updated_at : 0, motion};
+        const NtUpdateInfo info = {.now = now, .elapsed = node->updated ? now - node->updated_at : 0, .motion = motion};
         NtUpdateReply reply = {0};
         result = node->ops.update(node->state, info, &reply);
         if (result != NT_RESULT_OK) break;

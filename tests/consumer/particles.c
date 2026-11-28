@@ -17,8 +17,8 @@ static NtParticleEmitterOptions fixed(void)
     options.emission_limit = 5;
     options.capacity = 2;
     options.lifetime_min_us = options.lifetime_max_us = 1000000;
-    options.origin = (NtParticleRange){{1,3},{1,3}};
-    options.velocity = (NtParticleRange){{5,-2},{5,-2}};
+    options.origin = (NtParticleRange){.min={1,3},.max={1,3}};
+    options.velocity = (NtParticleRange){.min={5,-2},.max={5,-2}};
     options.acceleration = (NtPoint){2,2};
     return options;
 }
@@ -50,7 +50,7 @@ static int schedule_and_motion(void)
     CHECK(canary.id == 77);
 
     NtParticleSample trail[4];
-    CHECK(nt_particle_emitter_trail(emitter,1,1625000,(NtParticleTrailOptions){100000,4},
+    CHECK(nt_particle_emitter_trail(emitter,1,1625000,(NtParticleTrailOptions){.spacing_us=100000,.samples=4},
                                    trail,4,&count) == NT_RESULT_OK && count == 3);
     CHECK(trail[0].age_us == 75000 && trail[1].age_us == 175000 && trail[2].age_us == 275000);
     CHECK(trail[0].id == 1 && trail[2].position.x > trail[0].position.x);
@@ -129,8 +129,8 @@ static int limits(void)
     CHECK(nt_particle_emitter_sample(emitter,2,samples,2,&count) == NT_RESULT_OK && count == 0);
     nt_particle_emitter_destroy(emitter);
 
-    options.origin = (NtParticleRange){{DBL_MAX,0},{DBL_MAX,0}};
-    options.velocity = (NtParticleRange){{DBL_MAX,0},{DBL_MAX,0}};
+    options.origin = (NtParticleRange){.min={DBL_MAX,0},.max={DBL_MAX,0}};
+    options.velocity = (NtParticleRange){.min={DBL_MAX,0},.max={DBL_MAX,0}};
     options.lifetime_min_us = options.lifetime_max_us = 3000000;
     CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
     samples[0].id = 999;
@@ -144,15 +144,15 @@ static int limits(void)
 static int mounted(void)
 {
     NtParticleViewOptions view = nt_particle_view_options_default();
-    view.emitter.origin = (NtParticleRange){{1,1},{1,1}};
-    view.emitter.velocity = (NtParticleRange){{4,0},{4,0}};
+    view.emitter.origin = (NtParticleRange){.min={1,1},.max={1,1}};
+    view.emitter.velocity = (NtParticleRange){.min={4,0},.max={4,0}};
     view.emitter.period_us = 0;
     view.emitter.lifetime_min_us = view.emitter.lifetime_max_us = 1000000;
-    view.paint.trail = (NtParticleTrailOptions){250000,3};
+    view.paint.trail = (NtParticleTrailOptions){.spacing_us=250000,.samples=3};
     NtTree *tree;
     NtNodeId layer;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_particle_view_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},&view,&layer) == NT_RESULT_OK);
+    CHECK(nt_particle_view_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&view,&layer) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,500000,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){10,3}) == NT_RESULT_OK);
     NtCellView cell;
@@ -228,12 +228,12 @@ static void release(void *value, void *pointer, size_t bytes, size_t alignment)
 static int allocation_lifecycle(void)
 {
     Heap heap = {0};
-    const NtAllocator allocator = {&heap,allocate,release};
+    const NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtParticleViewOptions options = nt_particle_view_options_default();
     NtTree *tree;
     CHECK(nt_tree_create(&allocator,&tree) == NT_RESULT_OK);
     const size_t original = heap.live;
-    const NtMountOptions display = {true,false,false};
+    const NtMountOptions display = {.enabled=true,.focusable=false,.hit_testable=false};
     NtNodeId mount = {0};
     for (size_t site = 1; site <= 2; ++site) {
         heap.reject = heap.calls+site;
@@ -297,8 +297,8 @@ static int exact_motion_boundary(void)
     NtParticleViewOptions options = nt_particle_view_options_default();
     options.emitter.period_us = 0;
     options.emitter.lifetime_min_us = options.emitter.lifetime_max_us = 2000000;
-    options.emitter.origin = (NtParticleRange){{1,0},{1,0}};
-    options.emitter.velocity = (NtParticleRange){{-10,0},{-10,0}};
+    options.emitter.origin = (NtParticleRange){.min={1,0},.max={1,0}};
+    options.emitter.velocity = (NtParticleRange){.min={-10,0},.max={-10,0}};
     NtParticleEmitter *emitter;
     CHECK(nt_particle_emitter_create(NULL,&options.emitter,&emitter) == NT_RESULT_OK);
     NtParticleSample sample;
@@ -309,14 +309,14 @@ static int exact_motion_boundary(void)
     NtTree *tree;
     NtNodeId node;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_particle_view_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},&options,&node) == NT_RESULT_OK);
+    CHECK(nt_particle_view_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&options,&node) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,100000,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){2,1}) == NT_RESULT_OK);
     NtCellView cell;
     CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){0,0},&cell) == NT_RESULT_OK &&
           cell.owner == nt_node_owner(node));
 
-    options.emitter.velocity = (NtParticleRange){{-0x1p-54,0},{-0x1p-54,0}};
+    options.emitter.velocity = (NtParticleRange){.min={-0x1p-54,0},.max={-0x1p-54,0}};
     CHECK(nt_particle_view_set(tree,node,&options) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,1000000,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){2,1}) == NT_RESULT_OK);
@@ -327,7 +327,7 @@ static int exact_motion_boundary(void)
 
     const double unit = 0x1p1020, initial = (DBL_MAX-15*unit)-1.5*unit;
     options.emitter.origin = (NtParticleRange){0};
-    options.emitter.velocity = (NtParticleRange){{initial,-initial},{initial,-initial}};
+    options.emitter.velocity = (NtParticleRange){.min={initial,-initial},.max={initial,-initial}};
     options.emitter.acceleration = (NtPoint){15*unit,-15*unit};
     CHECK(nt_particle_emitter_create(NULL,&options.emitter,&emitter) == NT_RESULT_OK);
     CHECK(nt_particle_emitter_particle(emitter,0,1100000,&alive,&sample) == NT_RESULT_OK && alive);

@@ -124,8 +124,8 @@ NtResult nt_frame_cell(const NtFrame *frame, NtCellPoint position, NtCellView *o
     const NtOwnerToken owner = lead->columns &&
         (lead->foreground.alpha || !cell->background.color.alpha) ?
         lead->glyph_owner : cell->background.owner;
-    *out = (NtCellView){ {lead->glyph, lead->bytes}, position, lead->columns,
-                         {lead->foreground, cell->background.color}, owner };
+    *out = (NtCellView){ .glyph = {lead->glyph, lead->bytes}, .lead = position, .glyph_columns = lead->columns,
+                         .style = {.foreground = lead->foreground, .background = cell->background.color}, .owner = owner };
     return NT_RESULT_OK;
 }
 
@@ -152,11 +152,11 @@ void nt_frame_remove_glyph(NtFrame *frame, size_t index, bool preserve_backgroun
 NtResult nt_frame_validate_glyph(NtByteView glyph)
 {
     NtGlyphMetrics metrics;
-    const NtWidthPolicy policy = { NT_WIDTH_ONE, NT_WIDTH_ONE };
+    const NtWidthPolicy policy = { .ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_ONE };
     const NtResult result = nt_glyph_measure(glyph, policy, &metrics);
     if (result != NT_RESULT_OK) return result;
-    return metrics.presentation == NT_GLYPH_TEXT || metrics.presentation == NT_GLYPH_EMOJI ?
-           NT_RESULT_OK : NT_RESULT_INVALID_ARGUMENT;
+    return metrics.presentation == NT_GLYPH_PRESENTATION_TEXT || metrics.presentation == NT_GLYPH_PRESENTATION_EMOJI ||
+           metrics.presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK ? NT_RESULT_OK : NT_RESULT_INVALID_ARGUMENT;
 }
 
 NtResult nt_frame_copy_glyph(const NtFrame *frame, NtByteView glyph, char **out)
@@ -200,7 +200,7 @@ NtResult nt_frame_set_glyph(NtFrame *frame, NtCellPoint lead, NtByteView glyph,
     result = nt_frame_copy_glyph(frame, glyph, &copy);
     if (result != NT_RESULT_OK) return result;
     nt_frame_store_glyph(frame, index, copy, glyph.count, columns, style.foreground, owner, false);
-    const NtCellBackground background = {style.background, style.background.alpha ? owner : 0};
+    const NtCellBackground background = {.color = style.background, .owner = style.background.alpha ? owner : 0};
     for (unsigned i = 0; i < columns; ++i) {
         frame->cells[index + i].background = background;
         frame->cells[index + i].attached_background = true;
@@ -248,4 +248,30 @@ void nt_frame_publish(NtFrame *frame, NtFrame *stage)
     frame->cells = stage->cells;
     stage->cells = previous;
     release_cells(stage);
+}
+
+NtResult nt_frame_map_colors(NtFrame *frame, NtFrameColorMap map, void *user)
+{
+    if (!frame || !map) return NT_RESULT_INVALID_ARGUMENT;
+    const size_t count = (size_t)frame->size.columns * frame->size.rows;
+    /* Two passes, so a failing callback changes nothing. */
+    for (int commit = 0; commit < 2; ++commit) {
+        for (size_t i = 0; i < count; ++i) {
+            FrameCell *cell = &frame->cells[i];
+            const NtCellPoint at = {(int32_t)(i % frame->size.columns), (int32_t)(i / frame->size.columns)};
+            if (cell->glyph && !cell->continuation) {
+                NtRgba mapped = cell->foreground;
+                const NtFrameColor ink = {.cell = at, .foreground = true, .color = cell->foreground};
+                const NtResult result = map(user, &ink, &mapped);
+                if (result != NT_RESULT_OK) return result;
+                if (commit) cell->foreground = mapped;
+            }
+            NtRgba mapped = cell->background.color;
+            const NtFrameColor paper = {.cell = at, .foreground = false, .color = cell->background.color};
+            const NtResult result = map(user, &paper, &mapped);
+            if (result != NT_RESULT_OK) return result;
+            if (commit) cell->background.color = mapped;
+        }
+    }
+    return NT_RESULT_OK;
 }

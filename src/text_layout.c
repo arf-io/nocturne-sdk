@@ -366,13 +366,13 @@ static NtResult prepare_glyph(NtTextLayout *layout, LayoutItem *item, LayoutScra
         *out = space;
         return NT_RESULT_OK;
     }
-    if (item->presentation == NT_GLYPH_REPLACEMENT) {
+    if (item->presentation == NT_GLYPH_PRESENTATION_REPLACEMENT) {
         *out = replacement;
         return NT_RESULT_OK;
     }
     const NtByteView source = {layout->source.data + item->source.begin,
                               item->source.end - item->source.begin};
-    if (item->presentation == NT_GLYPH_ISOLATED_MARK) {
+    if (item->presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK) {
         if (source.count > SIZE_MAX - 3) return NT_RESULT_OUT_OF_RANGE;
         const size_t bytes = 3 + source.count;
         item->transformed = nt_allocate(&layout->allocator, bytes, 1);
@@ -419,7 +419,7 @@ static NtResult prepare_glyph(NtTextLayout *layout, LayoutItem *item, LayoutScra
      * changing cell metrics. */
     if (nt_glyph_measure(mirrored, layout->width, &metrics) != NT_RESULT_OK ||
         metrics.columns != item->intrinsic ||
-        (metrics.presentation != NT_GLYPH_TEXT && metrics.presentation != NT_GLYPH_EMOJI)) {
+        (metrics.presentation != NT_GLYPH_PRESENTATION_TEXT && metrics.presentation != NT_GLYPH_PRESENTATION_EMOJI)) {
         nt_release(&layout->allocator, item->transformed, item->allocated, 1);
         item->transformed = NULL;
         item->allocated = 0;
@@ -443,10 +443,10 @@ static NtResult place_item(NtTextLayout *layout, LayoutItem *item, LayoutScratch
     NtByteView glyph;
     NtResult result = prepare_glyph(layout, item, scratch, &glyph);
     if (result != NT_RESULT_OK) return result;
-    const NtCaret leading = {item->source.begin, NT_CARET_LEADING};
-    const NtCaret trailing = {item->source.end, NT_CARET_TRAILING};
+    const NtCaret leading = {.offset = item->source.begin, .affinity = NT_CARET_LEADING};
+    const NtCaret trailing = {.offset = item->source.end, .affinity = NT_CARET_TRAILING};
     layout->glyphs[layout->glyph_count++] = (LayoutGlyph){
-        {item->id, item->source, glyph, left, item->columns, level},
+        {.id = item->id, .source = item->source, .glyph = glyph, .position = left, .columns = item->columns, .bidi_level = level},
         rtl ? trailing : leading, rtl ? leading : trailing
     };
     return NT_RESULT_OK;
@@ -455,9 +455,9 @@ static NtResult place_item(NtTextLayout *layout, LayoutItem *item, LayoutScratch
 static void place_marker(NtTextLayout *layout, LayoutRow *row, uint32_t columns, NtCellPoint *cursor)
 {
     const size_t byte = boundary_byte(layout, row->end);
-    const NtCaret caret = {byte, NT_CARET_LEADING};
+    const NtCaret caret = {.offset = byte, .affinity = NT_CARET_LEADING};
     layout->glyphs[layout->glyph_count++] = (LayoutGlyph){
-        {0, {byte, byte}, ellipsis, *cursor, columns, row->base}, caret, caret
+        {.id = 0, .source = {byte, byte}, .glyph = ellipsis, .position = *cursor, .columns = columns, .bidi_level = row->base}, caret, caret
     };
     const NtCellPoint left = *cursor;
     cursor->x += (int32_t)columns;
@@ -583,7 +583,7 @@ static NtResult place_rows(NtTextLayout *layout, LayoutScratch scratch, const Nt
         if (!row->clipped && row->end == layout->item_count) layout->end = line_tail;
 
         if (!row->glyph_count && !row->clipped) {
-            row->empty_caret = (NtCaret){boundary_byte(layout, row->start), NT_CARET_LEADING};
+            row->empty_caret = (NtCaret){.offset = boundary_byte(layout, row->start), .affinity = NT_CARET_LEADING};
             row->empty_anchor = true;
         }
     }

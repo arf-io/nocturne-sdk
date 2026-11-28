@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneFieldLog LANGUAGES C)
 
-find_package(Nocturne 1.0 CONFIG REQUIRED)
+find_package(Nocturne 2.0 CONFIG REQUIRED)
 if(NOT TARGET Nocturne::posix_host)
     message(FATAL_ERROR "Field Log requires the installed Nocturne POSIX host")
 endif()

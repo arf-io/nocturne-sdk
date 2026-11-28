@@ -8,6 +8,7 @@
 #include "seed_internal.h"
 
 #include <math.h>
+#include "nt_math.h"
 
 NT_DECLARE_ALIGNMENT(NtParticleEmitter);
 
@@ -35,14 +36,18 @@ NtResult nt_particle_options_validate(const NtParticleEmitterOptions *options)
 {
     if (!options || !options->births_per_tick || !options->capacity || !options->lifetime_min_us ||
         options->lifetime_max_us < options->lifetime_min_us ||
-        options->color_easing < NT_LINEAR || options->color_easing > NT_STEP_END)
+        options->color_easing < NT_LINEAR || options->color_easing > NT_BOUNCE_OUT)
         return NT_RESULT_INVALID_ARGUMENT;
     if (options->capacity > NT_PARTICLE_MAX_CAPACITY || options->births_per_tick > NT_PARTICLE_MAX_BATCH)
         return NT_RESULT_OUT_OF_RANGE;
     fenv_t saved;
     if (!nt_begin_standard_fp(&saved)) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     const bool valid = valid_range(options->origin) && valid_range(options->velocity) &&
-                       finite_point(options->acceleration);
+                       finite_point(options->acceleration) && isfinite(options->stepping.quantum) &&
+                       options->stepping.quantum >= 0 && isfinite(options->stepping.limit) &&
+                       options->stepping.limit >= 0 &&
+                       (!options->stepping.rate || (options->program && options->program->birth &&
+                                                    options->program->spawn));
     if (!nt_finish_standard_fp(&saved)) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     return valid ? NT_RESULT_OK : NT_RESULT_INVALID_ARGUMENT;
 }
@@ -60,6 +65,13 @@ static NtResult create_emitter(const NtAllocator *provided, const NtParticleEmit
     if (!emitter) return NT_RESULT_ALLOCATION_FAILED;
     *emitter = (NtParticleEmitter){.allocator=allocator,.options=*options};
     if (motion) emitter->motion = *motion;
+    if (options->stepping.rate) {
+        const NtResult stepped = nt_particle_stepping_create(emitter);
+        if (stepped != NT_RESULT_OK) {
+            nt_release(&allocator,emitter,sizeof(*emitter),NT_ALIGNMENT(NtParticleEmitter));
+            return stepped;
+        }
+    }
     *out = emitter;
     return NT_RESULT_OK;
 }
@@ -73,7 +85,7 @@ NtResult nt_particle_emitter_create(const NtAllocator *provided, const NtParticl
 NtResult nt_particle_effect_emitter_create(const NtAllocator *allocator, const NtParticleEffectOptions *options,
                                            NtParticleEmitter **out)
 {
-    if (!options) return NT_RESULT_INVALID_ARGUMENT;
+    if (!options || options->view.emitter.stepping.rate) return NT_RESULT_INVALID_ARGUMENT;
     return create_emitter(allocator,&options->view.emitter,&options->motion,out);
 }
 
@@ -81,6 +93,7 @@ void nt_particle_emitter_destroy(NtParticleEmitter *emitter)
 {
     if (!emitter) return;
     const NtAllocator allocator = emitter->allocator;
+    nt_particle_stepping_destroy(emitter);
     nt_release(&allocator,emitter,sizeof(*emitter),NT_ALIGNMENT(NtParticleEmitter));
 }
 
@@ -117,15 +130,37 @@ NtParticleRangeId nt_particle_recent(const NtParticleEmitter *emitter, NtTimeUs 
 
 /* Each property gets its own draw in a stream. Using a second seed mix
  * keeps the caller's stream separate from the per-property substream. */
+static double custom_unit(const NtParticleEmitterOptions *options, uint64_t id, uint64_t channel)
+{
+    const double value = options->random.unit(options->random.context,options->seed,id,channel);
+    return value >= 0 && value < 1 ? value : 0;
+}
+
 static uint64_t particle_bits(const NtParticleEmitterOptions *options, uint64_t id, uint64_t channel)
 {
+    if (options->random.unit) return (uint64_t)(custom_unit(options,id,channel)*9007199254740992.) << 11;
     const uint64_t stream_seed = nt_seed_bits(options->seed,options->stream,0);
     return nt_seed_bits(stream_seed,channel,id);
 }
 
 static double particle_unit(const NtParticleEmitterOptions *options, uint64_t id, uint64_t channel)
 {
+    if (options->random.unit) return custom_unit(options,id,channel);
     return (double)(particle_bits(options,id,channel) >> 11) / 9007199254740992.;
+}
+
+NtResult nt_particle_random(const NtParticleContext *context, uint64_t id, uint64_t salt, double *out)
+{
+    if (!context || !context->options || !out) return NT_RESULT_INVALID_ARGUMENT;
+    const NtParticleEmitterOptions *options = context->options;
+    if (options->random.unit) {
+        const double value = options->random.unit(options->random.context,options->seed,id,salt);
+        if (!(value >= 0 && value < 1)) return NT_RESULT_OUT_OF_RANGE;
+        *out = value;
+        return NT_RESULT_OK;
+    }
+    *out = particle_unit(options,id,salt);
+    return NT_RESULT_OK;
 }
 
 bool nt_particle_alive(const NtParticleEmitter *emitter, uint64_t id, NtTimeUs now, NtParticleAge *out)
@@ -135,8 +170,12 @@ bool nt_particle_alive(const NtParticleEmitter *emitter, uint64_t id, NtTimeUs n
     if (!born_at(options,id,&birth) || now < birth) return false;
     const NtTimeUs age = now-birth;
     const NtTimeUs variation = options->lifetime_max_us-options->lifetime_min_us;
-    const NtTimeUs lifetime = options->lifetime_min_us +
-        (variation ? particle_bits(options,id,0)%(variation+1) : 0);
+    NtTimeUs offset = 0;
+    if (variation && options->random.unit) {
+        const double scaled = floor(custom_unit(options,id,0)*((double)variation+1));
+        offset = scaled >= (double)variation ? variation : (NtTimeUs)scaled;
+    } else if (variation) offset = particle_bits(options,id,0)%(variation+1);
+    const NtTimeUs lifetime = options->lifetime_min_us+offset;
     if (age >= lifetime) return false;
     *out = (NtParticleAge){birth,lifetime,age};
     return true;
@@ -159,7 +198,7 @@ static int turn_quadrant(double turn)
 
 static NtPoint quadrant_vector(int quadrant, double radians)
 {
-    const double x = cos(radians), y = sin(radians);
+    const double x = nt_cos(radians), y = nt_sin(radians);
     switch ((unsigned)quadrant%4) {
     case 1: return (NtPoint){-y,x};
     case 2: return (NtPoint){-x,-y};
@@ -233,7 +272,7 @@ static ParticleSway sway_at(const NtParticleEmitter *emitter, uint64_t id, NtTim
     nt_scaled_add_tick_product(&half_ticks,step*.5*turn_radians,ticks,1);
     const double radians = nt_scaled_quotient(&half_ticks,&divisor,divisor_value);
     wave.midpoint_cosine = midpoint.x;
-    wave.half_step_sine = sin(radians);
+    wave.half_step_sine = nt_sin(radians);
     return wave;
 }
 
@@ -255,8 +294,8 @@ static NtResult color_at(const NtParticleEmitterOptions *options, double progres
         return NT_RESULT_OK;
     }
     NtColor mixed;
-    const NtColorInterpolation policy = {NT_COLOR_LINEAR_SRGB,NT_GAMUT_CLIP,
-                                         NT_HUE_SHORTER,NT_ALPHA_PREMULTIPLIED};
+    const NtColorInterpolation policy = {.space=NT_COLOR_LINEAR_SRGB,.gamut=NT_GAMUT_CLIP,
+                                         .hue=NT_HUE_SHORTER,.alpha=NT_ALPHA_PREMULTIPLIED};
     const NtResult result = nt_color_mix(nt_color_from_rgba(options->birth_color),
                                          nt_color_from_rgba(options->end_color),weight,policy,&mixed);
     return result == NT_RESULT_OK ? nt_color_to_rgba(mixed,NT_GAMUT_CLIP,out) : result;
@@ -355,23 +394,41 @@ NtResult nt_particle_sample_age(const NtParticleEmitter *emitter, uint64_t id, N
             sample.color.alpha = (uint8_t)((sample.color.alpha*alpha+127)/255);
         }
     }
+    sample.opacity = sample.color.alpha/255.0;
     if (!nt_finish_standard_fp(&saved)) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     if (result == NT_RESULT_OK) *out = sample;
     return result;
+}
+
+NtResult nt_particle_evaluate(const NtParticleEmitter *emitter, uint64_t id, NtParticleAge age, NtTimeUs now,
+                              bool preserve_cell, NtParticleSample *out, bool *alive)
+{
+    NtParticleSample sample;
+    NtResult result = nt_particle_sample_age(emitter,id,age,preserve_cell,&sample);
+    if (result != NT_RESULT_OK) return result;
+    bool live = true;
+    const NtParticleProgram *program = emitter->options.program;
+    if (program && program->evaluate) {
+        const NtParticleContext context = {.options=&emitter->options,.now=now};
+        result = program->evaluate(program->context,&context,&sample,&live);
+        if (result != NT_RESULT_OK) return result;
+    }
+    *alive = live;
+    if (live) *out = sample;
+    return NT_RESULT_OK;
 }
 
 NtResult nt_particle_emitter_particle(const NtParticleEmitter *emitter, uint64_t id, NtTimeUs now,
                                       bool *alive, NtParticleSample *out)
 {
     if (!emitter || !alive || !out) return NT_RESULT_INVALID_ARGUMENT;
+    if (emitter->states) return NT_RESULT_WRONG_PHASE;
     NtParticleAge age;
     if (!nt_particle_alive(emitter,id,now,&age)) {
         *alive = false;
         return NT_RESULT_OK;
     }
-    const NtResult result = nt_particle_sample_age(emitter,id,age,false,out);
-    if (result == NT_RESULT_OK) *alive = true;
-    return result;
+    return nt_particle_evaluate(emitter,id,age,now,false,out,alive);
 }
 
 static NtResult recent_samples(const NtParticleEmitter *emitter, NtTimeUs now, NtParticleSample *samples,
@@ -384,8 +441,10 @@ static NtResult recent_samples(const NtParticleEmitter *emitter, NtTimeUs now, N
         NtParticleAge age;
         if (!nt_particle_alive(emitter,id,now,&age)) continue;
         NtParticleSample sample;
-        const NtResult result = nt_particle_sample_age(emitter,id,age,false,&sample);
+        bool live;
+        const NtResult result = nt_particle_evaluate(emitter,id,age,now,false,&sample,&live);
         if (result != NT_RESULT_OK) return result;
+        if (!live) continue;
         if (samples) samples[*count] = sample;
         ++*count;
     }
@@ -396,6 +455,7 @@ NtResult nt_particle_emitter_sample(const NtParticleEmitter *emitter, NtTimeUs n
                                     NtParticleSample *samples, size_t capacity, size_t *count)
 {
     if (!emitter || !count || (!samples && capacity)) return NT_RESULT_INVALID_ARGUMENT;
+    if (emitter->states) return NT_RESULT_WRONG_PHASE;
     size_t live;
     NtResult result = recent_samples(emitter,now,NULL,&live);
     if (result != NT_RESULT_OK) return result;
@@ -424,6 +484,7 @@ NtResult nt_particle_emitter_trail(const NtParticleEmitter *emitter, uint64_t id
                                    size_t capacity, size_t *count)
 {
     if (!emitter || !count || (!samples && capacity)) return NT_RESULT_INVALID_ARGUMENT;
+    if (emitter->states) return NT_RESULT_WRONG_PHASE;
     const NtResult valid = nt_particle_trail_validate(trail);
     if (valid != NT_RESULT_OK) return valid;
     NtParticleAge head;
@@ -431,13 +492,26 @@ NtResult nt_particle_emitter_trail(const NtParticleEmitter *emitter, uint64_t id
         *count = 0;
         return NT_RESULT_OK;
     }
-    const uint32_t length = nt_particle_trail_count(head,trail);
     NtParticleSample staged[NT_PARTICLE_MAX_TRAIL_SAMPLES];
+    bool head_live;
+    const NtResult head_result = nt_particle_evaluate(emitter,id,head,now,false,&staged[0],&head_live);
+    if (head_result != NT_RESULT_OK) return head_result;
+    if (!head_live) {
+        *count = 0;
+        return NT_RESULT_OK;
+    }
+    const uint32_t length = nt_particle_trail_count(head,trail);
     for (uint32_t i = 0; i < length; ++i) {
         NtParticleAge age = head;
         age.age -= (length-i)*trail.spacing_us;
-        const NtResult result = nt_particle_sample_age(emitter,id,age,false,&staged[i]);
+        bool live;
+        const NtResult result = nt_particle_evaluate(emitter,id,age,now-(length-i)*trail.spacing_us,false,
+                                                     &staged[i],&live);
         if (result != NT_RESULT_OK) return result;
+        if (!live) {
+            *count = 0;
+            return NT_RESULT_OK;
+        }
     }
     *count = length;
     if (!samples) return NT_RESULT_OK;
@@ -448,7 +522,7 @@ NtResult nt_particle_emitter_trail(const NtParticleEmitter *emitter, uint64_t id
 
 static void earliest(NtDeadline *deadline, NtTimeUs time)
 {
-    if (!deadline->scheduled || time < deadline->at) *deadline = (NtDeadline){true,time};
+    if (!deadline->scheduled || time < deadline->at) *deadline = (NtDeadline){.scheduled=true,.at=time};
 }
 
 NtResult nt_particle_emitter_deadline(const NtParticleEmitter *emitter, NtTimeUs now,
@@ -456,6 +530,7 @@ NtResult nt_particle_emitter_deadline(const NtParticleEmitter *emitter, NtTimeUs
 {
     if (!emitter || !out || (motion != NT_MOTION_FULL && motion != NT_MOTION_REDUCED))
         return NT_RESULT_INVALID_ARGUMENT;
+    if (emitter->states) return NT_RESULT_WRONG_PHASE;
     const NtParticleRangeId range = nt_particle_recent(emitter,now);
     NtDeadline deadline = {0};
     if (!range.count) earliest(&deadline,emitter->options.start_us);

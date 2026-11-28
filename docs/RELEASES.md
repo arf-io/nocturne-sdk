@@ -1,8 +1,8 @@
 # Nocturne release builds
 
 Each native archive records the exact source commit, distribution profile,
-target and toolchain in `BUILD-INFO.json`. Build and consume the package
-with a compatible toolchain for its advertised target. On Linux, match
+C ABI version, target and toolchain in `BUILD-INFO.json`. Build and consume
+the package with a compatible toolchain for its advertised target. On Linux, match
 the C library as well as the architecture. Windows builds distinguish the
 MSVC and MinGW toolchain families.
 [Installation and compatibility](COMPATIBILITY.md)
@@ -34,17 +34,25 @@ extracting a distributed archive.
 
 ## Verify the extracted SDK
 
-Point CMake at the extracted package and build the bundled standalone
-consumers. This example uses the complete macOS arm64 archive name.
+Use C and C++ compilers to build the bundled standalone consumers. Move the
+extracted SDK before configuring to check that the package is relocatable.
+This example uses the complete macOS arm64 archive name. Repeat the check
+with a fresh build directory for the minimal archive.
 
 ```sh
-tar -xzf release/nocturne-sdk-1.0.0-darwin-arm64-complete.tar.gz
-sdk="$PWD/nocturne-sdk-1.0.0-darwin-arm64-complete"
+tar -xzf release/nocturne-sdk-2.0.0-darwin-arm64-complete.tar.gz
+mv nocturne-sdk-2.0.0-darwin-arm64-complete "relocated SDK"
+sdk="$PWD/relocated SDK"
 cmake -S "$sdk/share/nocturne/tests/consumer" -B release-consumer \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$sdk"
 cmake --build release-consumer --config Release
 ctest --test-dir release-consumer -C Release --output-on-failure
 ```
+
+The ABI fixture compares the installed header version with `nt_abi_version()`
+in the linked library. The suite adds tests for the available optional
+components. On POSIX, installing Python 3 enables the PTY tests, and
+installing tmux also enables the tmux terminal-profile test.
 
 ## Build language packages
 

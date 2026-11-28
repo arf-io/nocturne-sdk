@@ -36,6 +36,10 @@ type treeState struct {
 	editorViews     map[C.NtNodeId]editorViewLease
 	editorResources map[editorViewResource]int
 	receivers       map[ScheduleID]scheduledReceiver
+	leases          map[leaseKey]*lease
+	postProcess     *lease
+	borrowed        bool // A scene owns the native tree.
+	scratch         RawArena
 }
 
 type Node struct {
@@ -107,6 +111,8 @@ func (state *treeState) release() {
 }
 
 func (state *treeState) finish(status C.NtResult) error {
+	state.scratch.close()
+	state.scratch = RawArena{}
 	native := check(status)
 	if len(state.failures) == 0 {
 		return native
@@ -250,6 +256,7 @@ func (tree *Tree) Remove(node Node) error {
 		result := C.nt_tree_remove(native, node)
 		tree.state.pruneEditorViews()
 		tree.state.pruneScheduleReceivers()
+		tree.state.pruneLeases()
 		return result
 	})
 }
@@ -401,6 +408,7 @@ func (tree *Tree) PopIntent() error {
 }
 
 // Close destroys the tree and reports any disposal failures from this call.
+// A scene's tree closes with its scene.
 func (tree *Tree) Close() error {
 	state, err := tree.acquire()
 	if err == StaleReference {
@@ -410,9 +418,15 @@ func (tree *Tree) Close() error {
 		return err
 	}
 	defer state.release()
+	if state.borrowed {
+		return WrongPhase
+	}
 	C.nt_tree_destroy(state.native)
 	state.native = nil
 	state.pruneEditorViews()
 	state.pruneScheduleReceivers()
+	state.pruneLeases()
+	state.postProcess.release()
+	state.postProcess = nil
 	return state.finish(C.NT_RESULT_OK)
 }

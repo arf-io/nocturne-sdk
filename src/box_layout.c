@@ -85,7 +85,7 @@ static NtExtentRange child_range(NtExtentRange item, NtExtentRange parent, uint3
 {
     if (!parent.bounded) return item;
     const uint32_t limit = bound_extent(subtract_extent(parent.max, padding), item);
-    return (NtExtentRange){item.min, limit, true};
+    return (NtExtentRange){.min = item.min, .max = limit, .bounded = true};
 }
 
 static NtResult measure_box(const void *value, NtMeasureContext *context,
@@ -105,8 +105,8 @@ static NtResult measure_box(const void *value, NtMeasureContext *context,
         if (result != NT_RESULT_OK) return result;
         const NtBoxItem item = item_at(layout, i);
         const NtConstraints bounds = {
-            child_range(item.columns, constraints.columns, horizontal),
-            child_range(item.rows, constraints.rows, vertical)
+            .columns = child_range(item.columns, constraints.columns, horizontal),
+            .rows = child_range(item.rows, constraints.rows, vertical)
         };
         NtCellSize size;
         result = nt_measure_child(context, child, bounds, &size);
@@ -175,13 +175,17 @@ static uint32_t cross_extent(NtExtentRange range, uint32_t preferred, uint32_t a
 }
 
 static NtResult place_box_child(NtLayoutContext *context, NtNodeId child, NtCellRect clip,
-                                uint64_t x, uint64_t y, NtCellSize size)
+                                uint64_t x, uint64_t y, NtCellSize size, NtCellPoint offset)
 {
-    const uint64_t right = (uint32_t)clip.origin.x + (uint64_t)clip.size.columns;
-    const uint64_t bottom = (uint32_t)clip.origin.y + (uint64_t)clip.size.rows;
-    if (x >= right || y >= bottom) return NT_RESULT_OK;
+    const int64_t right = (int64_t)clip.origin.x + (int64_t)clip.size.columns;
+    const int64_t bottom = (int64_t)clip.origin.y + (int64_t)clip.size.rows;
     if (x > INT32_MAX || y > INT32_MAX) return NT_RESULT_OUT_OF_RANGE;
-    const NtCellRect bounds = {{(int32_t)x, (int32_t)y}, size};
+    const int64_t left = (int64_t)x + offset.x, top = (int64_t)y + offset.y;
+    if (left >= right || top >= bottom) return NT_RESULT_OK;
+    if ((offset.x || offset.y) && (left + (int64_t)size.columns <= clip.origin.x ||
+                                   top + (int64_t)size.rows <= clip.origin.y)) return NT_RESULT_OK;
+    if (left < INT32_MIN || left > INT32_MAX || top < INT32_MIN || top > INT32_MAX) return NT_RESULT_OUT_OF_RANGE;
+    const NtCellRect bounds = {{(int32_t)left, (int32_t)top}, size};
     return nt_layout_place_clipped(context, child, bounds, 0, clip);
 }
 
@@ -205,7 +209,7 @@ static NtResult arrange_stack(const NtBoxLayout *layout, NtLayoutContext *contex
             (uint64_t)align_offset(layout->horizontal, content.size.columns, size.columns);
         const uint64_t y = (uint32_t)content.origin.y +
             (uint64_t)align_offset(layout->vertical, content.size.rows, size.rows);
-        result = place_box_child(context, child, content, x, y, size);
+        result = place_box_child(context, child, content, x, y, size, layout->offset);
         if (result != NT_RESULT_OK) return result;
     }
     return NT_RESULT_OK;
@@ -258,7 +262,7 @@ static NtResult arrange_line(const NtBoxLayout *layout, NtLayoutContext *context
             align_offset(layout->horizontal, content.size.columns, size.columns));
         const uint64_t y = (uint32_t)content.origin.y + (row ?
             align_offset(layout->vertical, content.size.rows, size.rows) : cursor);
-        const NtResult result = place_box_child(context, entry->node, content, x, y, size);
+        const NtResult result = place_box_child(context, entry->node, content, x, y, size, layout->offset);
         if (result != NT_RESULT_OK) return result;
         cursor += (uint64_t)entry->main_size + layout->gap;
     }
@@ -298,7 +302,7 @@ static NtResult paint_box(const void *state, NtPaintContext *context, NtCellSize
 }
 
 static const NtComponentOps box_ops = {
-    measure_box, arrange_box, NULL, paint_box, NULL, dispose_box
+    .measure = measure_box, .layout = arrange_box, .update = NULL, .paint = paint_box, .event = NULL, .dispose = dispose_box
 };
 
 NtResult nt_box_layout_mount(NtTree *tree, NtNodeId parent, NtMountOptions options,

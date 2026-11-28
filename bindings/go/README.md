@@ -1,7 +1,7 @@
 # Nocturne for Go
 
 Build with Go 1.23 or newer, cgo, CMake 3.20 or newer, a C11 compiler
-and a matching installed Nocturne C SDK. The configuration command
+and an installed Nocturne 2 C SDK. The configuration command
 resolves installed CMake targets, selects archives in dependency order
 and includes an SDK content hash in the Go build settings.
 
@@ -21,8 +21,10 @@ go run -tags "$NOCTURNE_GO_TAGS" ./examples/signal
 
 Enter `+` or `-` to change the Signal meter level and `q` to quit.
 The example accepts line-oriented input and leaves terminal control with
-its host. A clean consumer can import
-`github.com/arf-io/nocturne-sdk/bindings/go` using the built local module.
+its host. Go 2.0.0 uses the module path
+`github.com/arf-io/nocturne-sdk/bindings/go/v2`. Use that path in imports and
+when running `go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.0`
+from a consumer.
 
 The configuration command selects the core by default. Use
 `-components posix_host,graph,spatial,simulation` to request optional
@@ -311,11 +313,17 @@ draws an owned emitter in an existing component's clip. Reduced motion
 keeps birth and expiry timing while drawing stationary particles without
 trails.
 
-Start with `DefaultParticleDepositsOptions` to configure a bounded contact
-store. `Add` and `Advance` use the caller's monotonic microsecond clock.
-`Piles` and `Releases` return owned snapshots without advancing that clock.
-A full store rejects the new contact. Use `Paint.DrawParticleDeposits` in
-a custom component and `Deadline` to drive updates. Close the owned store.
+Use `NewDeposits` to own the ABI 2 deposit store. Set per-surface limits,
+retention, fade and overflow policy with `SetRules`. `Add` returns the
+native outcome and the slot of a stored individual or tile. `Get` and
+`Tile` return copies. `Advance` expires entries under a caller-selected
+microsecond clock. An optional expiry callback can consume each entry
+before removal. Close the store when finished.
+
+For ABI 1 Go callers migrating from `ParticleDeposits`, configure tile
+merging with cell coordinates in the deposit key to group contacts by
+cell. Schedule any secondary emissions from the expiry callback and
+paint the held tiles and emitted particles from your component.
 
 Use `DefaultVisualBranchOptions` for a seeded visual branch.
 `Sample` returns a copied segment list in trunk-first order, with
@@ -390,3 +398,11 @@ configuration. Adopt a mount to use its node in the managed tree.
 Use `NewCallbacks` for C contracts that take a function and a context.
 Destroy native objects and close callback registrations in their
 documented ownership order.
+
+
+`DecodeANSIArt` and `DecodeTDF` produce cell art for `MountCellArt`,
+`Paint.CellArt` and `Surface.CellArt`. `DecodeOutlineFont` produces a
+TrueType or OpenType CFF font for measuring and drawing canvas text.
+`DecodePalettes` returns copies of authored palettes. Use `CellLayer` for
+compositing resolved cells and `Tree.SetMaterial` for sampled node ink
+and fills.

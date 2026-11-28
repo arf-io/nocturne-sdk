@@ -19,7 +19,7 @@ static bool click(NtTree *tree, NtTimeUs time, NtPointerId id, NtCellPoint cell,
 
 static bool key(NtTree *tree, NtTimeUs time, uint32_t key)
 {
-    const NtEvent event = {.kind=NT_EVENT_KEY,.at=time,.data.key={key,0,NT_KEY_PRESS}};
+    const NtEvent event = {.kind=NT_EVENT_KEY,.at=time,.data.key={.key=key,.modifiers=0,.state=NT_KEY_PRESS}};
     NtDispatchResult result;
     return nt_tree_dispatch(tree,&event,(NtByteView){0},NULL,&result) == NT_RESULT_OK && result.consumed;
 }
@@ -41,12 +41,12 @@ static int replacement_and_expiry(void)
     NtNodeId notice;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     NtNotificationOptions options = nt_notification_options_default();
-    const NtNotificationAction first = {20,VIEW("First"),false};
-    const NtNotificationAction next = {21,VIEW("Next"),false};
+    const NtNotificationAction first = {.id=20,.label=VIEW("First"),.disabled=false};
+    const NtNotificationAction next = {.id=21,.label=VIEW("Next"),.disabled=false};
     options.id = 200;
     options.actions = &first;
     options.action_count = 1;
-    CHECK(nt_notification_mount(tree,(NtNodeId){0},(NtMountOptions){true,true,true},&options,&notice) == NT_RESULT_OK);
+    CHECK(nt_notification_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&options,&notice) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){18,3}) == NT_RESULT_OK);
     CHECK(click(tree,1,8,(NtCellPoint){3,0},true));
 
@@ -87,16 +87,16 @@ int main(void)
     NtTree *tree;
     NtNodeId workspace, card, notice, other;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},
+    CHECK(nt_window_workspace_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},
                                     (NtCellSize){45,14},&workspace) == NT_RESULT_OK);
     NtWindowOptions window = nt_window_options_default();
     window.placement.floating = (NtCellRect){{2,2},{20,8}};
-    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){true,true,true},&window,&card) == NT_RESULT_OK);
+    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&window,&card) == NT_RESULT_OK);
     window.placement.dock = NT_WINDOW_DOCK_RIGHT;
     window.placement.dock_extent = 7;
-    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){true,true,true},&window,&other) == NT_RESULT_OK);
+    CHECK(nt_window_mount(tree,workspace,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&window,&other) == NT_RESULT_OK);
     char title[] = "café";
-    NtNotificationAction buttons[] = {{14,VIEW("Save draft"),false},{18,VIEW("Send"),true}};
+    NtNotificationAction buttons[] = {{.id=14,.label=VIEW("Save draft"),.disabled=false},{.id=18,.label=VIEW("Send"),.disabled=true}};
     NtNotificationOptions options = nt_notification_options_default();
     options.id = 100;
     options.title = (NtByteView){title,sizeof(title)-1};
@@ -105,7 +105,7 @@ int main(void)
     options.actions = buttons;
     options.action_count = 2;
     options.expires_at = 90000;
-    CHECK(nt_notification_mount(tree,card,(NtMountOptions){true,true,true},&options,&notice) == NT_RESULT_OK);
+    CHECK(nt_notification_mount(tree,card,(NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},&options,&notice) == NT_RESULT_OK);
     title[0] = 'Z';
     buttons[0].id = 89;
     CHECK(nt_tree_tick(tree,1,NT_MOTION_FULL) == NT_RESULT_OK);
@@ -118,7 +118,7 @@ int main(void)
     CHECK(nt_window_focus(tree,other,(NtNodeId){0}) == NT_RESULT_OK);
     CHECK(click(tree,2,6,(NtCellPoint){6,5},true));
     CHECK(nt_tree_focus(tree).slot == notice.slot && nt_tree_capture(tree,6).slot == notice.slot);
-    CHECK(nt_window_animate(tree,card,(NtWindowAnimation){{{10,2},{20,8}},2,40000,NT_LINEAR}) == NT_RESULT_OK);
+    CHECK(nt_window_animate(tree,card,(NtWindowAnimation){.destination={{10,2},{20,8}},.start=2,.duration=40000,.easing=NT_LINEAR}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,20002,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){45,14}) == NT_RESULT_OK);
     CHECK(click(tree,20003,6,(NtCellPoint){10,5},false));

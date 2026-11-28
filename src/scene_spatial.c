@@ -1,0 +1,966 @@
+/* The spatial library's scene vocabulary, written against the public scene
+ * API only, like the graph library's. Tables mirror the options records;
+ * absent fields read as the record's zero value. Formulas are named
+ * callbacks: a "formula" field names a provider that fills a record's
+ * callbacks and their context. */
+#include <nocturne/scene_spatial.h>
+
+#include "scene_backdrop.h"
+
+#include <nocturne/graph_spatial.h>
+#include <nocturne/layer_view.h>
+#include <nocturne/model_view.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+#define FLD(n, t, fl, lo, hi, ch, fb, help_) {.name = n, .type = t, .flags = fl, .minimum = lo, .maximum = hi, .choices = ch, .fallback = fb, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
+#define OBJ(n, sub, help_) {.name = n, .type = NT_SCENE_OBJECT, .flags = 0, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = help_, .fields = sub, .field_count = sizeof sub / sizeof *sub, .min_items = 0, .max_items = 0, .property = 0}
+#define LST(n, sub, lo, hi, help_) {.name = n, .type = NT_SCENE_OBJECT, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = help_, .fields = sub, .field_count = sizeof sub / sizeof *sub, .min_items = lo, .max_items = hi, .property = 0}
+#define TUP(n, sub, fl, lo, hi, help_) {.name = n, .type = NT_SCENE_TUPLE, .flags = fl, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = help_, .fields = sub, .field_count = sizeof sub / sizeof *sub, .min_items = lo, .max_items = hi, .property = 0}
+#define CBK(n, kind_, fl, help_) {.name = n, .type = NT_SCENE_CALLBACK, .flags = fl, .minimum = 0, .maximum = 0, .choices = kind_, .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
+#define RES(n, ops, fl, help_) {.name = n, .type = NT_SCENE_RESOURCE, .flags = fl, .minimum = 0, .maximum = 0, .choices = ops, .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
+#define NUM(n, help) FLD(n, NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, help)
+#define INT(n, lo, hi, help) FLD(n, NT_SCENE_INTEGER, B, lo, hi, NULL, NULL, help)
+#define BOOL(n, help) FLD(n, NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, help)
+#define COLOR(n, help) FLD(n, NT_SCENE_COLOR, 0, 0, 0, NULL, NULL, help)
+#define CHOICE(n, ch, help) FLD(n, NT_SCENE_CHOICE, 0, 0, 0, ch, NULL, help)
+#define COUNT(t) (sizeof t / sizeof *t)
+#define US 86400000000.0
+#define ID 9007199254740991.0
+enum { B = NT_SCENE_BOUNDED, R = NT_SCENE_REQUIRED, L = NT_SCENE_LIST };
+
+#define EASINGS "linear ease-in ease-out ease-in-out smooth smoother sine step-start step-end cubic-in-out bounce-out"
+#define AVERAGES "linear srgb srgb-floor oklab oklch hsl last"
+#define SAMPLINGS "cell half-block braille hybrid"
+
+typedef NtResult (*Provider)(void *instance, void *record);
+
+static NtResult provide(NtSceneContext *c, NtSceneArg arg, void *record)
+{
+    if (!nt_scene_present(arg)) return NT_RESULT_OK;
+    const NtSceneCallback *cb;
+    void *instance;
+    NtResult r = nt_scene_context_instance(c, arg, &cb, &instance);
+    if (r) return r;
+    return ((Provider)cb->function)(instance, record) ? nt_scene_context_fail(c, arg.field->name, "Formula provider failed")
+                                                        : NT_RESULT_OK;
+}
+
+static void (*function_of(NtSceneContext *c, NtSceneArg arg, void **user))(void)
+{
+    const NtSceneCallback *cb;
+    *user = NULL;
+    if (!nt_scene_present(arg) || nt_scene_context_instance(c, arg, &cb, user)) return NULL;
+    return cb->function;
+}
+
+static double num(NtSceneArg o, const char *name) { return nt_scene_number(nt_scene_member(o, name)); }
+static int64_t integer(NtSceneArg o, const char *name) { return nt_scene_integer(nt_scene_member(o, name)); }
+static bool flag(NtSceneArg o, const char *name) { return nt_scene_bool(nt_scene_member(o, name)); }
+static size_t choice(NtSceneArg o, const char *name) { return nt_scene_choice(nt_scene_member(o, name)); }
+static NtRgba color(NtSceneArg o, const char *name) { return nt_scene_color(nt_scene_member(o, name)); }
+
+/* ---- shared records ---- */
+
+static const NtSceneField xyz_items[] = { NUM("x", NULL), NUM("y", NULL), NUM("z", NULL) };
+static const NtSceneField uv_items[] = { NUM("u", NULL), NUM("v", NULL) };
+#define VEC3(n, help) TUP(n, xyz_items, 0, 0, 0, help)
+static NtVec3 vec3_of(NtSceneArg t)
+{
+    return (NtVec3){nt_scene_number(nt_scene_item(t, 0)), nt_scene_number(nt_scene_item(t, 1)), nt_scene_number(nt_scene_item(t, 2))};
+}
+static const NtSceneField size_fields[] = {
+    FLD("columns", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, NULL), FLD("rows", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, NULL),
+};
+static NtCellSize cells_of(NtSceneArg o) { return (NtCellSize){(uint32_t)integer(o, "columns"), (uint32_t)integer(o, "rows")}; }
+static const NtSceneField point_fields[] = {
+    INT("x", -2147483647.0, 2147483647.0, NULL), INT("y", -2147483647.0, 2147483647.0, NULL),
+};
+static const NtSceneField rect_fields[] = {
+    INT("x", -2147483647.0, 2147483647.0, NULL), INT("y", -2147483647.0, 2147483647.0, NULL),
+    INT("columns", 0, 4294967295.0, NULL), INT("rows", 0, 4294967295.0, NULL),
+};
+static NtCellRect rect_of(NtSceneArg o)
+{
+    return (NtCellRect){{(int32_t)integer(o, "x"), (int32_t)integer(o, "y")}, {(uint32_t)integer(o, "columns"), (uint32_t)integer(o, "rows")}};
+}
+static const NtSceneField sample_fields[] = { CHOICE("mode", SAMPLINGS, NULL), CHOICE("average", AVERAGES, NULL) };
+static NtSampleOptions sample_of(NtSceneArg o)
+{
+    return (NtSampleOptions){.mode = (NtSamplingMode)choice(o, "mode"), .average = (NtSampleAverage)choice(o, "average")};
+}
+static const NtSceneField camera_fields[] = {
+    VEC3("position", NULL), VEC3("right", NULL), VEC3("up", NULL), VEC3("backward", NULL), NUM("tolerance", NULL),
+    VEC3("target", "With target, the camera looks at it from position (nt_spatial_camera_look_at) and the basis is derived."),
+    VEC3("upHint", "Up hint of a look-at camera; absent is +y."),
+};
+static NtResult camera_of(NtSceneArg o, NtSpatialCamera *out)
+{
+    if (nt_scene_present(nt_scene_member(o, "target"))) {
+        const NtVec3 hint = nt_scene_present(nt_scene_member(o, "upHint")) ? vec3_of(nt_scene_member(o, "upHint")) : (NtVec3){0, 1, 0};
+        return nt_spatial_camera_look_at(vec3_of(nt_scene_member(o, "position")), vec3_of(nt_scene_member(o, "target")), hint, out);
+    }
+    *out = (NtSpatialCamera){.position = vec3_of(nt_scene_member(o, "position")), .right = vec3_of(nt_scene_member(o, "right")),
+                             .up = vec3_of(nt_scene_member(o, "up")), .backward = vec3_of(nt_scene_member(o, "backward")), .tolerance = num(o, "tolerance")};
+    return NT_RESULT_OK;
+}
+static const NtSceneField projection_fields[] = {
+    CHOICE("kind", "perspective orthographic", NULL), NUM("halfWidth", NULL), NUM("halfHeight", NULL),
+    NUM("near", NULL), NUM("far", NULL),
+};
+static NtSpatialProjection projection_of(NtSceneArg o)
+{
+    return (NtSpatialProjection){.kind = (NtSpatialProjectionKind)choice(o, "kind"), .half_width = num(o, "halfWidth"), .half_height = num(o, "halfHeight"),
+                                 .near_depth = num(o, "near"), .far_depth = num(o, "far")};
+}
+static const NtSceneField row3_items[] = { VEC3("row0", NULL), VEC3("row1", NULL), VEC3("row2", NULL) };
+static const NtSceneField transform_fields[] = {
+    TUP("linear", row3_items, 0, 0, 0, "Three rows of the linear part."), VEC3("translation", NULL),
+    VEC3("pivot", "With scale, rotationAxis or rotationRadians: scale, rotate about the pivot, then translate."),
+    VEC3("scale", NULL), VEC3("rotationAxis", NULL), NUM("rotationRadians", NULL),
+};
+static NtResult transform_of(NtSceneArg o, NtSpatialTransform *out)
+{
+    memset(out, 0, sizeof *out);
+    if (!nt_scene_present(o)) return NT_RESULT_OK;
+    if (nt_scene_present(nt_scene_member(o, "scale")) || nt_scene_present(nt_scene_member(o, "rotationAxis")) ||
+        nt_scene_present(nt_scene_member(o, "rotationRadians")) || nt_scene_present(nt_scene_member(o, "pivot"))) {
+        NtSpatialTransformOptions t = nt_spatial_transform_options_default();
+        if (nt_scene_present(nt_scene_member(o, "translation"))) t.translation = vec3_of(nt_scene_member(o, "translation"));
+        if (nt_scene_present(nt_scene_member(o, "pivot"))) t.pivot = vec3_of(nt_scene_member(o, "pivot"));
+        if (nt_scene_present(nt_scene_member(o, "scale"))) t.scale = vec3_of(nt_scene_member(o, "scale"));
+        if (nt_scene_present(nt_scene_member(o, "rotationAxis"))) t.rotation_axis = vec3_of(nt_scene_member(o, "rotationAxis"));
+        t.rotation_radians = num(o, "rotationRadians");
+        return nt_spatial_transform_create(&t, out);
+    }
+    const NtSceneArg linear = nt_scene_member(o, "linear");
+    for (size_t r = 0; r < 3; r++) {
+        const NtVec3 row = vec3_of(nt_scene_item(linear, r));
+        out->linear[r][0] = row.x;
+        out->linear[r][1] = row.y;
+        out->linear[r][2] = row.z;
+    }
+    out->translation = vec3_of(nt_scene_member(o, "translation"));
+    return NT_RESULT_OK;
+}
+static const NtSceneField light_fields[] = { VEC3("direction", "Travel direction; zero leaves colors unlit."),
+                                             NUM("ambient", NULL), BOOL("viewSpace", NULL) };
+static NtSpatialLight light_of(NtSceneArg o)
+{
+    return (NtSpatialLight){.direction = vec3_of(nt_scene_member(o, "direction")), .ambient = num(o, "ambient"), .view_space = flag(o, "viewSpace")};
+}
+static const NtSceneField composite_fields[] = {
+    CHOICE("blend", "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference "
+           "exclusion hue saturation color luminosity add subtract divide linear-burn linear-light vivid-light pin-light "
+           "hard-mix darker-color lighter-color dissolve", NULL),
+    CHOICE("operation", "source-over source destination clear source-in source-out source-atop destination-over "
+           "destination-in destination-out destination-atop xor lighter", NULL),
+    CHOICE("space", "srgb linear-srgb hsl hsv oklab oklch cmyk", NULL),
+    CHOICE("gamut", "clip reduce-chroma reject", NULL),
+    CHOICE("hue", "shorter longer increasing decreasing", NULL),
+    INT("seed", 0, ID, NULL), INT("sampleIndex", 0, ID, NULL),
+};
+static NtCompositeOptions composite_of(NtSceneArg o)
+{
+    return (NtCompositeOptions){.blend = (NtBlendMode)choice(o, "blend"), .operation = (NtCompositeOperator)choice(o, "operation"),
+                                .space = (NtColorSpace)choice(o, "space"), .gamut = (NtGamutPolicy)choice(o, "gamut"),
+                                .hue = (NtHueInterpolation)choice(o, "hue"), .seed = (uint64_t)integer(o, "seed"), .sample_index = (uint64_t)integer(o, "sampleIndex")};
+}
+static const NtSceneField lines_fields[] = {
+    {.name = "points", .type = NT_SCENE_TUPLE, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "Consecutive pairs, or a strip.", .fields = xyz_items, .field_count = 3, .min_items = 0, .max_items = 65536, .property = 0},
+    {.name = "colors", .type = NT_SCENE_COLOR, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "One per point.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 65536, .property = 0},
+    COLOR("color", NULL), BOOL("strip", NULL), NUM("depthBias", NULL), OBJ("transform", transform_fields, NULL),
+    INT("objectId", 0, ID, NULL), INT("owner", 0, 4294967295.0, NULL),
+};
+static const NtSceneField points_fields[] = {
+    {.name = "points", .type = NT_SCENE_TUPLE, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = NULL, .fields = xyz_items, .field_count = 3, .min_items = 0, .max_items = 65536, .property = 0},
+    {.name = "colors", .type = NT_SCENE_COLOR, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "One per point.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 65536, .property = 0},
+    COLOR("color", NULL), NUM("radius", "Samples."), NUM("worldRadius", NULL), NUM("depthBias", NULL),
+    OBJ("transform", transform_fields, NULL), INT("objectId", 0, ID, NULL), INT("owner", 0, 4294967295.0, NULL),
+};
+
+/* Geometry arrays live as long as the realization that set them. */
+static NtResult lines_of(NtSceneContext *c, NtSceneArg list, NtSpatialLines **out, size_t *count)
+{
+    const size_t n = nt_scene_items(list);
+    *out = NULL;
+    *count = n;
+    if (!n) return NT_RESULT_OK;
+    NtResult r = nt_scene_context_keep(c, n * sizeof **out, (void **)out);
+    for (size_t i = 0; !r && i < n; i++) {
+        const NtSceneArg o = nt_scene_item(list, i), pts = nt_scene_member(o, "points"), cols = nt_scene_member(o, "colors");
+        NtSpatialLines *l = &(*out)[i];
+        NtVec3 *p = NULL;
+        NtRgba *k = NULL;
+        NtSpatialTransform *t = NULL;
+        const size_t np = nt_scene_items(pts), nc = nt_scene_items(cols);
+        if (np && (r = nt_scene_context_keep(c, np * sizeof *p, (void **)&p))) break;
+        if (nc && (r = nt_scene_context_keep(c, nc * sizeof *k, (void **)&k))) break;
+        if (nc && nc != np) { r = nt_scene_context_fail(c, "lines", "One color per point"); break; }
+        for (size_t j = 0; j < np; j++) p[j] = vec3_of(nt_scene_item(pts, j));
+        for (size_t j = 0; j < nc; j++) k[j] = nt_scene_color(nt_scene_item(cols, j));
+        if (nt_scene_present(nt_scene_member(o, "transform"))) {
+            if ((r = nt_scene_context_keep(c, sizeof *t, (void **)&t)) || (r = transform_of(nt_scene_member(o, "transform"), t))) break;
+        }
+        *l = (NtSpatialLines){.points = p, .count = np, .colors = k, .color = color(o, "color"), .strip = flag(o, "strip"), .depth_bias = num(o, "depthBias"), .transform = t,
+                              .object_id = (uint64_t)integer(o, "objectId"), .owner = (NtOwnerToken)integer(o, "owner")};
+    }
+    return r;
+}
+
+static NtResult one_points(NtSceneContext *c, NtSceneArg o, NtSpatialPoints *out)
+{
+    const NtSceneArg pts = nt_scene_member(o, "points"), cols = nt_scene_member(o, "colors");
+    const size_t np = nt_scene_items(pts), nc = nt_scene_items(cols);
+    NtVec3 *p = NULL;
+    NtRgba *k = NULL;
+    NtSpatialTransform *t = NULL;
+    NtResult r = NT_RESULT_OK;
+    if (nc && nc != np) return nt_scene_context_fail(c, "points", "One color per point");
+    if (np && (r = nt_scene_context_keep(c, np * sizeof *p, (void **)&p))) return r;
+    if (nc && (r = nt_scene_context_keep(c, nc * sizeof *k, (void **)&k))) return r;
+    for (size_t j = 0; j < np; j++) p[j] = vec3_of(nt_scene_item(pts, j));
+    for (size_t j = 0; j < nc; j++) k[j] = nt_scene_color(nt_scene_item(cols, j));
+    if (nt_scene_present(nt_scene_member(o, "transform")) &&
+        ((r = nt_scene_context_keep(c, sizeof *t, (void **)&t)) || (r = transform_of(nt_scene_member(o, "transform"), t)))) return r;
+    *out = (NtSpatialPoints){.points = p, .count = np, .colors = k, .color = color(o, "color"), .radius = num(o, "radius"), .world_radius = num(o, "worldRadius"), .depth_bias = num(o, "depthBias"), .transform = t,
+                             .object_id = (uint64_t)integer(o, "objectId"), .owner = (NtOwnerToken)integer(o, "owner")};
+    return NT_RESULT_OK;
+}
+
+typedef NtResult (*PointsFormula)(void *instance, NtTimeUs now, const NtSpatialPoints **points, size_t *count);
+
+/* Data point sets followed by a formula's sets at the scene time. */
+static NtResult points_of(NtSceneContext *c, NtSceneArg list, NtSceneArg formula, NtSpatialPoints **out, size_t *count)
+{
+    const NtSpatialPoints *extra = NULL;
+    size_t more = 0;
+    void *user;
+    PointsFormula f = (PointsFormula)function_of(c, formula, &user);
+    NtResult r = f ? f(user, nt_scene_context_time(c), &extra, &more) : NT_RESULT_OK;
+    if (r) return nt_scene_context_fail(c, "pointsFormula", "Points formula failed");
+    const size_t n = nt_scene_items(list);
+    *out = NULL;
+    *count = n + more;
+    if (!*count) return NT_RESULT_OK;
+    if ((r = nt_scene_context_keep(c, *count * sizeof **out, (void **)out))) return r;
+    for (size_t i = 0; !r && i < n; i++) r = one_points(c, nt_scene_item(list, i), &(*out)[i]);
+    if (more) memcpy(*out + n, extra, more * sizeof *extra);
+    return r;
+}
+
+/* ---- resources: mesh and image ---- */
+
+static const NtSceneField vertex_fields[] = { VEC3("position", NULL), {.name = "uv", .type = NT_SCENE_TUPLE, .flags = 0, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = NULL, .fields = uv_items, .field_count = 2, .min_items = 0, .max_items = 0, .property = 0} };
+static const NtSceneField index_items[] = { INT("a", 0, 4294967295.0, NULL), INT("b", 0, 4294967295.0, NULL), INT("c", 0, 4294967295.0, NULL) };
+static const NtSceneField face_fields[] = { TUP("indices", index_items, R, 0, 0, NULL), INT("primitiveId", 0, ID, NULL) };
+static const NtSceneField mesh_fields[] = {
+    FLD("obj", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, "Wavefront OBJ text (v x y z [r g b], f ...)."),
+    FLD("objBase64", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, "The same, base64."),
+    BOOL("strictPolygons", "Reject nonplanar and self-crossing polygons."),
+    LST("vertices", vertex_fields, 0, 1048576, "Without OBJ: vertices."), LST("faces", face_fields, 0, 1048576, NULL),
+    {.name = "vertexColors", .type = NT_SCENE_COLOR, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = NULL, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 1048576, .property = 0},
+    {.name = "faceColors", .type = NT_SCENE_COLOR, .flags = L, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = NULL, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 1048576, .property = 0},
+};
+
+static void mesh_destroy(void *object) { nt_spatial_mesh_destroy(object); }
+
+static NtResult op_mesh(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtSpatialMesh *mesh = NULL;
+    const NtSpatialObjOptions obj = {.strict_polygons = nt_scene_bool(nt_scene_get(a, "strictPolygons"))};
+    NtResult r;
+    if (nt_scene_present(nt_scene_get(a, "obj"))) r = nt_spatial_mesh_decode_obj_with(NULL, nt_scene_text(nt_scene_get(a, "obj")), &obj, &mesh);
+    else if (nt_scene_present(nt_scene_get(a, "objBase64"))) {
+        const NtByteView text = nt_scene_text(nt_scene_get(a, "objBase64"));
+        size_t n = 0;
+        char *bytes = NULL;
+        r = nt_base64_decode(text, NULL, 0, &n);
+        if (!r && !(bytes = malloc(n ? n : 1))) r = NT_RESULT_ALLOCATION_FAILED;
+        if (!r) r = nt_base64_decode(text, bytes, n, &n);
+        if (!r) r = nt_spatial_mesh_decode_obj_with(NULL, (NtByteView){bytes, n}, &obj, &mesh);
+        free(bytes);
+    } else {
+        const NtSceneArg vl = nt_scene_get(a, "vertices"), fl = nt_scene_get(a, "faces");
+        const NtSceneArg vc = nt_scene_get(a, "vertexColors"), fc = nt_scene_get(a, "faceColors");
+        const size_t nv = nt_scene_items(vl), nf = nt_scene_items(fl), nvc = nt_scene_items(vc), nfc = nt_scene_items(fc);
+        if ((nvc && nvc != nv) || (nfc && nfc != nf)) return nt_scene_context_fail(c, NULL, "One color per vertex or face");
+        NtSpatialVertex *v = calloc(nv ? nv : 1, sizeof *v);
+        NtSpatialFace *f = calloc(nf ? nf : 1, sizeof *f);
+        NtRgba *cv = calloc(nvc ? nvc : 1, sizeof *cv), *cf = calloc(nfc ? nfc : 1, sizeof *cf);
+        r = v && f && cv && cf ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
+        for (size_t i = 0; !r && i < nv; i++) {
+            const NtSceneArg o = nt_scene_item(vl, i), uv = nt_scene_member(o, "uv");
+            v[i] = (NtSpatialVertex){.position = vec3_of(nt_scene_member(o, "position")), .uv = {nt_scene_number(nt_scene_item(uv, 0)), nt_scene_number(nt_scene_item(uv, 1))}};
+        }
+        for (size_t i = 0; !r && i < nf; i++) {
+            const NtSceneArg o = nt_scene_item(fl, i), ix = nt_scene_member(o, "indices");
+            f[i] = (NtSpatialFace){.indices = {(uint32_t)nt_scene_integer(nt_scene_item(ix, 0)), (uint32_t)nt_scene_integer(nt_scene_item(ix, 1)),
+                                    (uint32_t)nt_scene_integer(nt_scene_item(ix, 2))}, .primitive_id = (uint64_t)integer(o, "primitiveId")};
+        }
+        for (size_t i = 0; !r && i < nvc; i++) cv[i] = nt_scene_color(nt_scene_item(vc, i));
+        for (size_t i = 0; !r && i < nfc; i++) cf[i] = nt_scene_color(nt_scene_item(fc, i));
+        const NtSpatialMeshData data = {.vertices = v, .vertex_count = nv, .faces = f, .face_count = nf, .vertex_colors = nvc ? cv : NULL, .face_colors = nfc ? cf : NULL};
+        if (!r) r = nt_spatial_mesh_create(NULL, &data, &mesh);
+        free(v); free(f); free(cv); free(cf);
+    }
+    if (r) return nt_scene_context_fail(c, NULL, "Mesh rejected");
+    return nt_scene_context_provide(c, mesh, mesh_destroy);
+}
+
+typedef struct Image { NtImageView view; NtRgba pixels[]; } Image;
+static const NtSceneField image_fields[] = {
+    OBJ("size", size_fields, NULL),
+    {.name = "pixels", .type = NT_SCENE_COLOR, .flags = L | R, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "Row-major, columns times rows.", .fields = NULL, .field_count = 0, .min_items = 1, .max_items = 16777216, .property = 0},
+};
+
+static NtResult op_image(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    const NtCellSize size = cells_of(nt_scene_get(a, "size"));
+    const NtSceneArg px = nt_scene_get(a, "pixels");
+    const size_t n = nt_scene_items(px);
+    if ((uint64_t)size.columns * size.rows != n) return nt_scene_context_fail(c, "pixels", "Pixel count must be columns times rows");
+    Image *image = malloc(sizeof *image + n * sizeof *image->pixels);
+    if (!image) return NT_RESULT_ALLOCATION_FAILED;
+    for (size_t i = 0; i < n; i++) image->pixels[i] = nt_scene_color(nt_scene_item(px, i));
+    image->view = (NtImageView){.pixels = image->pixels, .size = size, .stride = size.columns, .count = n};
+    return nt_scene_context_provide(c, image, free);
+}
+
+/* ---- model view ---- */
+
+static const NtSceneField texture_sampling_fields[] = {
+    CHOICE("filter", "nearest bilinear", NULL), CHOICE("horizontal", "pad repeat reflect", NULL),
+    CHOICE("vertical", "pad repeat reflect", NULL),
+};
+static const NtSceneField model_fields[] = {
+    RES("mesh", "mesh", R, NULL), OBJ("preferred", size_fields, NULL), OBJ("transform", transform_fields, NULL),
+    COLOR("tint", "Zero alpha selects opaque white."), COLOR("background", NULL), COLOR("wire", NULL),
+    RES("texture", "image", 0, NULL), OBJ("textureSampling", texture_sampling_fields, NULL),
+    CHOICE("draw", "faces wire faces-and-wire points", NULL),
+    BOOL("customCamera", NULL), BOOL("orthographic", NULL),
+    OBJ("camera", camera_fields, NULL), OBJ("projection", projection_fields, NULL),
+    NUM("azimuth", NULL), NUM("elevation", NULL), NUM("distance", NULL), NUM("fieldOfView", NULL), NUM("turnPerSecond", NULL),
+    INT("frameUs", 0, US, NULL), OBJ("light", light_fields, NULL), NUM("pointRadius", NULL), OBJ("sample", sample_fields, NULL),
+    LST("lines", lines_fields, 0, 4096, NULL), LST("points", points_fields, 0, 4096, NULL),
+    CBK("pointsFormula", "spatial-points", 0, "Point sets from a formula at the scene time."),
+    INT("layers", 0, 16, NULL), OBJ("composite", composite_fields, NULL),
+    CBK("shade", "spatial-shade", 0, "Replaces each fragment's color."),
+    FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle."),
+};
+
+static NtResult op_model_view(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtModelViewOptions o;
+    memset(&o, 0, sizeof o);
+    void *object;
+    NtResult r = nt_scene_context_resource(c, nt_scene_get(a, "mesh"), &object, NULL);
+    if (r) return r;
+    o.mesh = object;
+    o.preferred = cells_of(nt_scene_get(a, "preferred"));
+    if ((r = transform_of(nt_scene_get(a, "transform"), &o.transform))) return nt_scene_context_fail(c, "transform", "Invalid transform");
+    o.tint = nt_scene_color(nt_scene_get(a, "tint"));
+    o.background = nt_scene_color(nt_scene_get(a, "background"));
+    o.wire = nt_scene_color(nt_scene_get(a, "wire"));
+    if (nt_scene_present(nt_scene_get(a, "texture"))) {
+        if ((r = nt_scene_context_resource(c, nt_scene_get(a, "texture"), &object, NULL))) return r;
+        o.texture = &((const Image *)object)->view;
+    }
+    const NtSceneArg ts = nt_scene_get(a, "textureSampling");
+    o.texture_sampling = (NtImageSampling){.filter = (NtImageFilter)choice(ts, "filter"), .horizontal = (NtPaintAddress)choice(ts, "horizontal"),
+                                           .vertical = (NtPaintAddress)choice(ts, "vertical")};
+    o.draw = (NtModelDraw)nt_scene_choice(nt_scene_get(a, "draw"));
+    o.custom_camera = nt_scene_bool(nt_scene_get(a, "customCamera"));
+    o.orthographic = nt_scene_bool(nt_scene_get(a, "orthographic"));
+    if (nt_scene_present(nt_scene_get(a, "camera")) && camera_of(nt_scene_get(a, "camera"), &o.camera))
+        return nt_scene_context_fail(c, "camera", "Invalid camera");
+    o.projection = projection_of(nt_scene_get(a, "projection"));
+    o.azimuth = nt_scene_number(nt_scene_get(a, "azimuth"));
+    o.elevation = nt_scene_number(nt_scene_get(a, "elevation"));
+    o.distance = nt_scene_number(nt_scene_get(a, "distance"));
+    o.field_of_view = nt_scene_number(nt_scene_get(a, "fieldOfView"));
+    o.turn_per_second = nt_scene_number(nt_scene_get(a, "turnPerSecond"));
+    o.frame_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
+    o.light = light_of(nt_scene_get(a, "light"));
+    o.point_radius = nt_scene_number(nt_scene_get(a, "pointRadius"));
+    o.sample = sample_of(nt_scene_get(a, "sample"));
+    NtSpatialLines *lines;
+    NtSpatialPoints *points;
+    if ((r = lines_of(c, nt_scene_get(a, "lines"), &lines, &o.line_count))) return r;
+    if ((r = points_of(c, nt_scene_get(a, "points"), nt_scene_get(a, "pointsFormula"), &points, &o.point_count))) return r;
+    o.lines = lines;
+    o.points = points;
+    o.layers = (uint32_t)nt_scene_integer(nt_scene_get(a, "layers"));
+    if (nt_scene_present(nt_scene_get(a, "composite"))) {
+        NtCompositeOptions *k;
+        if ((r = nt_scene_context_keep(c, sizeof *k, (void **)&k))) return r;
+        *k = composite_of(nt_scene_get(a, "composite"));
+        o.composite = k;
+    }
+    o.shade = (NtResult (*)(void *, const NtSpatialFragment *, NtRgba *))function_of(c, nt_scene_get(a, "shade"), &o.shade_user);
+    const NtNodeId node = nt_scene_context_node(c);
+    if (node.tree) return nt_model_view_set(nt_scene_context_tree(c), node, &o);
+    NtNodeId out;
+    NtMountOptions mount = nt_scene_context_mount(c);
+    if (!nt_scene_present(nt_scene_get(a, "hitTestable"))) mount.hit_testable = true;
+    r = nt_model_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount, &o, &out);
+    return r ? r : nt_scene_context_bind(c, out);
+}
+
+/* ---- graph scene ---- */
+
+static const NtSceneField row_fields[] = {
+    FLD("text", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL), COLOR("color", "Alpha scales coverage."),
+    INT("indent", 0, 65535, NULL), INT("width", 0, 65535, NULL), INT("gap", 0, 65535, "Blank lines after."),
+    INT("link", 0, ID, "A node the row's cells hit as."),
+};
+static const NtSceneField border_fields[] = {
+    CHOICE("style", "square rounded double heavy ascii", "A stock stroke set; strokes override it."),
+    FLD("horizontal", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL), FLD("vertical", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL),
+    FLD("topLeft", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL), FLD("topRight", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL),
+    FLD("bottomLeft", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL), FLD("bottomRight", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, NULL),
+};
+static NtBorderGlyphs border_of(NtSceneArg o)
+{
+    NtBorderGlyphs g;
+    memset(&g, 0, sizeof g);
+    if (nt_scene_present(nt_scene_member(o, "style"))) g = nt_border_glyphs((NtBorderStyle)choice(o, "style"));
+    static const char *const names[] = {"horizontal", "vertical", "topLeft", "topRight", "bottomLeft", "bottomRight"};
+    NtGlyph *slots[] = {&g.horizontal, &g.vertical, &g.top_left, &g.top_right, &g.bottom_left, &g.bottom_right};
+    for (int i = 0; i < 6; i++)
+        if (nt_scene_present(nt_scene_member(o, names[i]))) *slots[i] = nt_scene_glyph(nt_scene_member(o, names[i]));
+    return g;
+}
+static const NtSceneField insets_fields[] = {
+    INT("left", 0, 65535, NULL), INT("top", 0, 65535, NULL), INT("right", 0, 65535, NULL), INT("bottom", 0, 65535, NULL),
+};
+static const NtSceneField width_fields[] = {
+    FLD("ambiguous", NT_SCENE_INTEGER, B, 1, 2, NULL, NULL, NULL), FLD("emoji", NT_SCENE_INTEGER, B, 1, 2, NULL, NULL, NULL),
+};
+static const NtSceneField card_fields[] = {
+    LST("rows", row_fields, 0, NT_GRAPH_SCENE_MAX_ROWS, NULL), OBJ("padding", insets_fields, NULL),
+    INT("minColumns", 0, 65535, NULL), INT("maxColumns", 0, 65535, NULL), INT("minRows", 0, 65535, NULL), INT("maxRows", 0, 65535, NULL),
+    BOOL("bordered", NULL), OBJ("border", border_fields, "Empty strokes select the rounded ones."), COLOR("borderColor", NULL),
+    COLOR("fill", NULL), NUM("fillOpacity", NULL), NUM("inkOpacity", NULL), BOOL("hidden", NULL), BOOL("placed", NULL),
+    OBJ("origin", point_fields, NULL), OBJ("width", width_fields, "Zero members select one column."),
+    INT("fixedRows", 0, NT_GRAPH_SCENE_MAX_ROWS, NULL), INT("scroll", 0, 65535, NULL),
+};
+static const NtSceneField gnode_fields[] = {
+    INT("id", 1, ID, NULL), BOOL("pinned", NULL), VEC3("position", NULL), NUM("width", NULL), NUM("height", NULL),
+    VEC3("from", "Where a transition starts."), OBJ("card", card_fields, NULL),
+};
+static const NtSceneField gedge_fields[] = {
+    INT("source", 1, ID, NULL), INT("target", 1, ID, NULL), NUM("weight", NULL), COLOR("color", NULL),
+    NUM("opacity", NULL), NUM("selectedOpacity", NULL), NUM("tip", NULL),
+};
+static const NtSceneField packed_fields[] = {
+    INT("seed", 0, 4294967295.0, NULL), INT("iterations", 0, 800, NULL), INT("sweeps", 0, 24, NULL), NUM("nodeGap", NULL),
+    NUM("layerGap", NULL), NUM("depthGap", NULL), NUM("repulsion", NULL), NUM("spring", NULL), NUM("linkLength", NULL),
+    NUM("damping", NULL), NUM("timeStep", NULL), NUM("collision", NULL), BOOL("exact", NULL),
+};
+static const NtSceneField grid_fields[] = {
+    NUM("spacing", NULL), NUM("pitchX", NULL), NUM("pitchY", NULL), NUM("stagger", NULL), VEC3("origin", NULL),
+    INT("iterations", 0, 512, NULL), INT("seed", 0, 4294967295.0, NULL), BOOL("exact", NULL),
+};
+static const NtSceneField glayout_fields[] = {
+    CHOICE("kind", "packed grid callback", NULL), CHOICE("mode", "layered force radial", NULL), CHOICE("axis", "down across", NULL),
+    BOOL("flat", NULL), OBJ("packed", packed_fields, NULL), OBJ("grid", grid_fields, NULL),
+    CBK("math", "graph-math", 0, "Numeric kernels provider."), CBK("place", "graph-place", 0, "A layout callback for kind callback."),
+};
+static const NtSceneField layer_view_record_fields[] = {
+    VEC3("position", NULL), VEC3("right", NULL), VEC3("up", NULL), VEC3("forward", NULL),
+    {.name = "center", .type = NT_SCENE_TUPLE, .flags = 0, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "Sample coordinates of the view axis.", .fields = uv_items, .field_count = 2, .min_items = 0, .max_items = 0, .property = 0},
+    NUM("focal", NULL), NUM("scale", NULL), NUM("nearPlane", NULL), NUM("farPlane", NULL), BOOL("orthographic", NULL),
+};
+static NtLayerCamera layer_view_of(NtSceneArg o)
+{
+    const NtSceneArg center = nt_scene_member(o, "center");
+    return (NtLayerCamera){.position = vec3_of(nt_scene_member(o, "position")), .right = vec3_of(nt_scene_member(o, "right")), .up = vec3_of(nt_scene_member(o, "up")),
+                         .forward = vec3_of(nt_scene_member(o, "forward")),
+                         .center = {nt_scene_number(nt_scene_item(center, 0)), nt_scene_number(nt_scene_item(center, 1))},
+                         .focal = num(o, "focal"), .scale = num(o, "scale"), .near_plane = num(o, "nearPlane"), .far_plane = num(o, "farPlane"), .orthographic = flag(o, "orthographic")};
+}
+static const NtSceneField tag_fields_graph[] = {
+    INT("owner", 0, 4294967295.0, NULL), CHOICE("role", "fill detail blade", NULL), INT("priority", 0, 255, NULL),
+    CHOICE("sampling", SAMPLINGS, NULL),
+};
+static const NtSceneField graph_raster_fields[] = {
+    INT("layers", 0, 64, NULL), INT("keptLayers", 0, 64, NULL), NUM("depthScale", NULL), INT("mergeDepth", 0, 4294967295.0, NULL),
+    CHOICE("sampling", SAMPLINGS, NULL),
+};
+static const NtSceneField focus_fields[] = {
+    BOOL("enabled", NULL), INT("durationUs", 0, US, NULL), CHOICE("easing", EASINGS, NULL), VEC3("anchor", NULL),
+    NUM("minDepth", NULL), NUM("maxDepth", NULL), OBJ("minCard", size_fields, NULL), OBJ("gap", size_fields, NULL),
+    INT("columnsWidth", 0, 65535, NULL), NUM("rows", NULL), NUM("top", NULL),
+};
+static const NtSceneField graph_scene_fields[] = {
+    LST("nodes", gnode_fields, 0, NT_GRAPH_SPATIAL_MAX_NODES, NULL), LST("edges", gedge_fields, 0, NT_GRAPH_SPATIAL_MAX_EDGES, NULL),
+    BOOL("fixed", NULL), OBJ("layout", glayout_fields, NULL), INT("transitionStart", 0, US, NULL), INT("transitionUs", 0, US, NULL),
+    CHOICE("easing", EASINGS, NULL), OBJ("view", layer_view_record_fields, "The raster view; zero frames the graph."),
+    OBJ("raster", graph_raster_fields, NULL), COLOR("background", NULL), OBJ("edgeTag", tag_fields_graph, NULL),
+    NUM("tipSize", "Edge dot world radius."),
+    CBK("underlay", "graph-underlay", 0, "Draws into the raster before the edges (a sky)."),
+    OBJ("cardClip", rect_fields, NULL), CHOICE("order", "depth input", NULL), INT("selected", 0, ID, NULL), INT("hovered", 0, ID, NULL),
+    OBJ("focus", focus_fields, NULL), CBK("card", "graph-card", 0, "Restyles, moves or hides any card every frame."),
+    LST("overlays", card_fields, 0, 64, "Cards drawn over everything, at their origins."),
+    OBJ("preferred", size_fields, NULL),
+};
+
+/* Text the view borrows until its next set: a copy kept with the realization. */
+static NtByteView kept_text(NtSceneContext *c, NtSceneArg arg)
+{
+    const NtByteView t = nt_scene_text(arg);
+    char *copy;
+    if (!t.count || nt_scene_context_keep(c, t.count, (void **)&copy)) return (NtByteView){"", 0};
+    memcpy(copy, t.data, t.count);
+    return (NtByteView){copy, t.count};
+}
+
+static NtGraphSceneCard card_of(NtSceneContext *c, NtSceneArg o)
+{
+    NtGraphSceneCard k;
+    memset(&k, 0, sizeof k);
+    const NtSceneArg rows = nt_scene_member(o, "rows");
+    for (size_t i = 0; i < nt_scene_items(rows) && i < NT_GRAPH_SCENE_MAX_ROWS; i++) {
+        const NtSceneArg row = nt_scene_item(rows, i);
+        k.rows[k.row_count++] = (NtGraphSceneRow){.text = kept_text(c, nt_scene_member(row, "text")), .color = color(row, "color"),
+                                                  .indent = (uint32_t)integer(row, "indent"), .width = (uint32_t)integer(row, "width"),
+                                                  .gap = (uint32_t)integer(row, "gap"), .link = (uint64_t)integer(row, "link")};
+    }
+    const NtSceneArg pad = nt_scene_member(o, "padding"), origin = nt_scene_member(o, "origin"), width = nt_scene_member(o, "width");
+    k.padding = (NtBoxInsets){.left = (uint32_t)integer(pad, "left"), .top = (uint32_t)integer(pad, "top"), .right = (uint32_t)integer(pad, "right"),
+                              .bottom = (uint32_t)integer(pad, "bottom")};
+    k.min_columns = (uint32_t)integer(o, "minColumns");
+    k.max_columns = (uint32_t)integer(o, "maxColumns");
+    k.min_rows = (uint32_t)integer(o, "minRows");
+    k.max_rows = (uint32_t)integer(o, "maxRows");
+    k.bordered = flag(o, "bordered");
+    k.border = border_of(nt_scene_member(o, "border"));
+    k.border_color = color(o, "borderColor");
+    k.fill = color(o, "fill");
+    k.fill_opacity = num(o, "fillOpacity");
+    k.ink_opacity = num(o, "inkOpacity");
+    k.hidden = flag(o, "hidden");
+    k.placed = flag(o, "placed");
+    k.origin = (NtCellPoint){(int32_t)integer(origin, "x"), (int32_t)integer(origin, "y")};
+    k.width = (NtWidthPolicy){.ambiguous = (NtWidthChoice)integer(width, "ambiguous"), .emoji = (NtWidthChoice)integer(width, "emoji")};
+    k.fixed_rows = (uint32_t)integer(o, "fixedRows");
+    k.scroll = (uint32_t)integer(o, "scroll");
+    return k;
+}
+
+static NtResult op_graph_scene(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtGraphSceneOptions o;
+    memset(&o, 0, sizeof o);
+    const NtSceneArg nodes = nt_scene_get(a, "nodes"), edges = nt_scene_get(a, "edges"), layout = nt_scene_get(a, "layout");
+    const NtSceneArg overlays = nt_scene_get(a, "overlays");
+    const size_t nn = nt_scene_items(nodes), ne = nt_scene_items(edges), no = nt_scene_items(overlays);
+    NtGraphSceneNode *node = NULL;
+    NtGraphSceneEdge *edge = NULL;
+    NtGraphSceneCard *overlay = NULL;
+    NtResult r = NT_RESULT_OK;
+    if (nn) r = nt_scene_context_keep(c, nn * sizeof *node, (void **)&node);
+    if (!r && ne) r = nt_scene_context_keep(c, ne * sizeof *edge, (void **)&edge);
+    if (!r && no) r = nt_scene_context_keep(c, no * sizeof *overlay, (void **)&overlay);
+    for (size_t i = 0; !r && i < nn; i++) {
+        const NtSceneArg d = nt_scene_item(nodes, i);
+        node[i] = (NtGraphSceneNode){.node = {.id = (uint64_t)integer(d, "id"), .pinned = flag(d, "pinned"), .position = vec3_of(nt_scene_member(d, "position")),
+                                      .width = num(d, "width"), .height = num(d, "height")},
+                                     .from = vec3_of(nt_scene_member(d, "from")), .card = card_of(c, nt_scene_member(d, "card"))};
+    }
+    for (size_t i = 0; !r && i < ne; i++) {
+        const NtSceneArg d = nt_scene_item(edges, i);
+        edge[i] = (NtGraphSceneEdge){.edge = {.source = (uint64_t)integer(d, "source"), .target = (uint64_t)integer(d, "target"), .weight = num(d, "weight")},
+                                     .color = color(d, "color"), .opacity = num(d, "opacity"), .selected_opacity = num(d, "selectedOpacity"), .tip = num(d, "tip")};
+    }
+    for (size_t i = 0; !r && i < no; i++) overlay[i] = card_of(c, nt_scene_item(overlays, i));
+    if (r) return r;
+    o.nodes = node;
+    o.node_count = nn;
+    o.edges = edge;
+    o.edge_count = ne;
+    o.overlays = overlay;
+    o.overlay_count = no;
+    o.fixed = nt_scene_bool(nt_scene_get(a, "fixed"));
+    const NtSceneArg packed = nt_scene_member(layout, "packed"), grid = nt_scene_member(layout, "grid");
+    o.layout.kind = (NtGraphSpatialKind)choice(layout, "kind");
+    o.layout.mode = (NtGraphSpatialMode)choice(layout, "mode");
+    o.layout.axis = (NtGraphSpatialAxis)choice(layout, "axis");
+    o.layout.flat = flag(layout, "flat");
+    o.layout.packed = (NtGraphSpatialPacked){.seed = (uint32_t)integer(packed, "seed"), .iterations = (uint32_t)integer(packed, "iterations"),
+                                             .sweeps = (uint32_t)integer(packed, "sweeps"), .node_gap = num(packed, "nodeGap"), .layer_gap = num(packed, "layerGap"),
+                                             .depth_gap = num(packed, "depthGap"), .repulsion = num(packed, "repulsion"), .spring = num(packed, "spring"),
+                                             .link_length = num(packed, "linkLength"), .damping = num(packed, "damping"), .time_step = num(packed, "timeStep"),
+                                             .collision = num(packed, "collision"), .exact = flag(packed, "exact")};
+    o.layout.grid = (NtGraphSpatialGrid){.spacing = num(grid, "spacing"), .pitch_x = num(grid, "pitchX"), .pitch_y = num(grid, "pitchY"), .stagger = num(grid, "stagger"),
+                                         .origin = vec3_of(nt_scene_member(grid, "origin")), .iterations = (uint32_t)integer(grid, "iterations"),
+                                         .seed = (uint32_t)integer(grid, "seed"), .exact = flag(grid, "exact")};
+    if ((r = provide(c, nt_scene_member(layout, "math"), &o.layout.math))) return r;
+    o.layout.place = (NtGraphSpatialPlace)function_of(c, nt_scene_member(layout, "place"), &o.layout.place_user);
+    o.transition_start = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "transitionStart"));
+    o.transition_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "transitionUs"));
+    o.easing = (NtEasing)nt_scene_choice(nt_scene_get(a, "easing"));
+    o.view = layer_view_of(nt_scene_get(a, "view"));
+    const NtSceneArg raster = nt_scene_get(a, "raster"), tag = nt_scene_get(a, "edgeTag"), focus = nt_scene_get(a, "focus");
+    o.raster = (NtLayerRasterOptions){.cells = {0, 0}, .layers = (uint32_t)integer(raster, "layers"), .kept_layers = (uint32_t)integer(raster, "keptLayers"),
+                                      .depth_scale = num(raster, "depthScale"), .merge_depth = (uint32_t)integer(raster, "mergeDepth"), .sampling = (NtSamplingMode)choice(raster, "sampling")};
+    o.background = nt_scene_color(nt_scene_get(a, "background"));
+    o.edge_tag = (NtLayerTag){.owner = (uint32_t)integer(tag, "owner"), .role = (NtLayerRole)choice(tag, "role"), .priority = (uint8_t)integer(tag, "priority"),
+                              .sampling = (NtSamplingMode)choice(tag, "sampling")};
+    o.tip_size = nt_scene_number(nt_scene_get(a, "tipSize"));
+    void *underlay_user = NULL, *card_user = NULL;
+    o.underlay = (NtResult (*)(void *, NtLayerRaster *, const NtLayerCamera *, NtTimeUs))function_of(c, nt_scene_get(a, "underlay"), &underlay_user);
+    o.card = (NtResult (*)(void *, const NtGraphSceneCardState *, NtGraphSceneCard *))function_of(c, nt_scene_get(a, "card"), &card_user);
+    if (underlay_user && card_user && underlay_user != card_user)
+        return nt_scene_context_fail(c, "card", "The underlay and the card formula share one context: name one callback instance for both");
+    o.user = card_user ? card_user : underlay_user;
+    o.card_clip = rect_of(nt_scene_get(a, "cardClip"));
+    o.order = (NtGraphSceneOrder)nt_scene_choice(nt_scene_get(a, "order"));
+    o.selected = (uint64_t)nt_scene_integer(nt_scene_get(a, "selected"));
+    o.hovered = (uint64_t)nt_scene_integer(nt_scene_get(a, "hovered"));
+    o.focus = (NtGraphSceneFocus){.enabled = flag(focus, "enabled"), .duration_us = (NtTimeUs)integer(focus, "durationUs"), .easing = (NtEasing)choice(focus, "easing"),
+                                  .anchor = vec3_of(nt_scene_member(focus, "anchor")), .min_depth = num(focus, "minDepth"), .max_depth = num(focus, "maxDepth"),
+                                  .min_card = cells_of(nt_scene_member(focus, "minCard")), .gap = cells_of(nt_scene_member(focus, "gap")),
+                                  .columns_width = (uint32_t)integer(focus, "columnsWidth"), .rows = num(focus, "rows"), .top = num(focus, "top")};
+    o.preferred = cells_of(nt_scene_get(a, "preferred"));
+    const NtNodeId existing = nt_scene_context_node(c);
+    if (existing.tree) return nt_graph_scene_set(nt_scene_context_tree(c), existing, &o);
+    NtNodeId out;
+    r = nt_graph_scene_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), nt_scene_context_mount(c), &o, &out);
+    return r ? r : nt_scene_context_bind(c, out);
+}
+
+/* ---- cameras: a pose, a flight plan or a rig ---- */
+
+static const NtSceneField pose_fields[] = { VEC3("position", NULL), NUM("yaw", NULL), NUM("pitch", NULL), NUM("roll", NULL) };
+static NtCameraPose pose_of(NtSceneArg o)
+{
+    return (NtCameraPose){.position = vec3_of(nt_scene_member(o, "position")), .yaw = num(o, "yaw"), .pitch = num(o, "pitch"), .roll = num(o, "roll")};
+}
+static const NtSceneField step_fields[] = {
+    CHOICE("kind", "cruise turn climb dive roll orbit", NULL), INT("durationUs", 0, US, NULL), NUM("speed", NULL),
+    NUM("degrees", NULL), NUM("bank", NULL), BOOL("coordinated", NULL), VEC3("target", NULL), NUM("radius", NULL),
+    NUM("approachRate", NULL), NUM("aimRate", NULL), NUM("growth", NULL), NUM("bob", NULL),
+};
+static const NtSceneField orbit_fields[] = {
+    CHOICE("law", "stable escape falling", NULL), VEC3("target", NULL), NUM("periodSeconds", NULL), NUM("radialRate", NULL),
+    NUM("minRadius", NULL), NUM("bank", NULL), NUM("bankSeconds", NULL),
+};
+static const NtSceneField flight_fields[] = {
+    CHOICE("kind", "steps cruise orbit", NULL), OBJ("origin", pose_fields, NULL), LST("steps", step_fields, 0, 256, NULL),
+    CHOICE("profile", "constant-rate eased", NULL), CHOICE("easing", EASINGS, NULL), INT("quadrature", 0, 65536, NULL),
+    NUM("pitchMin", NULL), NUM("pitchMax", NULL), NUM("cruiseSpeed", NULL), BOOL("heading", NULL), NUM("headingYaw", NULL),
+    NUM("headingPitch", NULL), OBJ("orbit", orbit_fields, NULL), VEC3("targetOffset", NULL), VEC3("look", NULL),
+    NUM("lookPitchMin", NULL), NUM("lookPitchMax", NULL),
+};
+static const NtSceneField rig_fields[] = {
+    CHOICE("kind", "orbit head dolly crane chase spacecraft", NULL), OBJ("body", pose_fields, NULL), VEC3("target", NULL),
+    VEC3("headPosition", NULL), VEC3("headRotation", NULL), VEC3("cranePivot", NULL), VEC3("craneBoom", NULL),
+    VEC3("chaseOffset", NULL), VEC3("chaseReference", NULL), BOOL("chaseFreeAim", NULL), BOOL("anchored", NULL), VEC3("anchor", NULL),
+};
+static const NtSceneField view_camera_fields[] = {
+    OBJ("pose", pose_fields, "A fixed camera."), OBJ("flight", flight_fields, "A flight plan sampled at the scene time minus startUs."),
+    OBJ("rig", rig_fields, "A rig composed from its body pose and target."),
+    INT("startUs", 0, US, NULL), INT("exposureUs", 0, US, "Trails: the previous pose is this much earlier."),
+    CBK("math", "camera-math", 0, "Trigonometry provider for flights and rigs."),
+};
+
+/* A camera description kept with the realization; flights resolve at paint. */
+typedef struct CameraPlan {
+    int kind;                      /* 0 pose, 1 flight, 2 rig */
+    NtCameraPose pose;
+    NtFlightPlan flight;
+    NtFlightStep *steps;
+    NtCameraRig rig;
+    NtVec3 target;
+    NtTimeUs start, exposure;
+    NtMath math;
+    bool has_math;
+} CameraPlan;
+
+static NtResult camera_at(void *user, NtTimeUs now, NtCameraPose *camera, NtCameraPose *previous, bool *has_previous)
+{
+    const CameraPlan *p = user;
+    const NtMath *math = p->has_math ? &p->math : NULL;
+    if (p->kind == 0) { *camera = *previous = p->pose; *has_previous = p->exposure > 0; return NT_RESULT_OK; }
+    if (p->kind == 2) {
+        NtResult r = nt_camera_rig_compose(&p->rig, &p->pose, p->target, math, camera);
+        *previous = *camera;
+        *has_previous = false;
+        return r;
+    }
+    const NtTimeUs t = now > p->start ? now - p->start : 0;
+    NtResult r = nt_flight_pose(&p->flight, t, math, camera);
+    if (!r) r = nt_flight_pose(&p->flight, t > p->exposure ? t - p->exposure : 0, math, previous);
+    *has_previous = p->exposure > 0;
+    return r;
+}
+
+static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
+{
+    CameraPlan *p;
+    NtResult r = nt_scene_context_keep(c, sizeof *p, (void **)&p);
+    if (r) return r;
+    p->start = (NtTimeUs)integer(o, "startUs");
+    p->exposure = (NtTimeUs)integer(o, "exposureUs");
+    if (nt_scene_present(nt_scene_member(o, "math"))) {
+        if ((r = provide(c, nt_scene_member(o, "math"), &p->math))) return r;
+        p->has_math = true;
+    }
+    const NtSceneArg fl = nt_scene_member(o, "flight"), rig = nt_scene_member(o, "rig");
+    if (nt_scene_present(fl)) {
+        p->kind = 1;
+        const NtSceneArg steps = nt_scene_member(fl, "steps"), orbit = nt_scene_member(fl, "orbit");
+        const size_t n = nt_scene_items(steps);
+        if (n && (r = nt_scene_context_keep(c, n * sizeof *p->steps, (void **)&p->steps))) return r;
+        for (size_t i = 0; i < n; i++) {
+            const NtSceneArg s = nt_scene_item(steps, i);
+            p->steps[i] = (NtFlightStep){.kind = (NtFlightStepKind)choice(s, "kind"), .duration_us = (NtTimeUs)integer(s, "durationUs"), .speed = num(s, "speed"),
+                                         .degrees = num(s, "degrees"), .bank = num(s, "bank"), .coordinated = flag(s, "coordinated"), .target = vec3_of(nt_scene_member(s, "target")),
+                                         .radius = num(s, "radius"), .approach_rate = num(s, "approachRate"), .aim_rate = num(s, "aimRate"), .growth = num(s, "growth"), .bob = num(s, "bob")};
+        }
+        p->flight = (NtFlightPlan){.kind = (NtFlightPlanKind)choice(fl, "kind"), .origin = pose_of(nt_scene_member(fl, "origin")), .steps = p->steps, .step_count = n,
+                                   .profile = (NtFlightProfile)choice(fl, "profile"), .easing = (NtEasing)choice(fl, "easing"),
+                                   .quadrature = (unsigned)integer(fl, "quadrature"), .pitch_min = num(fl, "pitchMin"), .pitch_max = num(fl, "pitchMax"),
+                                   .cruise_speed = num(fl, "cruiseSpeed"), .heading = flag(fl, "heading"), .heading_yaw = num(fl, "headingYaw"), .heading_pitch = num(fl, "headingPitch"),
+                                   .orbit = {.law = (NtFlightOrbitLaw)choice(orbit, "law"), .target = vec3_of(nt_scene_member(orbit, "target")),
+                                    .period_seconds = num(orbit, "periodSeconds"), .radial_rate = num(orbit, "radialRate"), .min_radius = num(orbit, "minRadius"),
+                                    .bank = num(orbit, "bank"), .bank_seconds = num(orbit, "bankSeconds")},
+                                   .target_offset = vec3_of(nt_scene_member(fl, "targetOffset")), .look = vec3_of(nt_scene_member(fl, "look")),
+                                   .look_pitch_min = num(fl, "lookPitchMin"), .look_pitch_max = num(fl, "lookPitchMax")};
+    } else if (nt_scene_present(rig)) {
+        p->kind = 2;
+        p->pose = pose_of(nt_scene_member(rig, "body"));
+        if ((r = nt_camera_rig_init((NtCameraRigKind)choice(rig, "kind"), &p->pose, &p->rig))) return r;
+        p->target = vec3_of(nt_scene_member(rig, "target"));
+        if (nt_scene_present(nt_scene_member(rig, "headPosition"))) p->rig.head_position = vec3_of(nt_scene_member(rig, "headPosition"));
+        if (nt_scene_present(nt_scene_member(rig, "headRotation"))) p->rig.head_rotation = vec3_of(nt_scene_member(rig, "headRotation"));
+        if (nt_scene_present(nt_scene_member(rig, "cranePivot"))) p->rig.crane_pivot = vec3_of(nt_scene_member(rig, "cranePivot"));
+        if (nt_scene_present(nt_scene_member(rig, "craneBoom"))) p->rig.crane_boom = vec3_of(nt_scene_member(rig, "craneBoom"));
+        if (nt_scene_present(nt_scene_member(rig, "chaseOffset"))) p->rig.chase_offset = vec3_of(nt_scene_member(rig, "chaseOffset"));
+        if (nt_scene_present(nt_scene_member(rig, "chaseReference"))) p->rig.chase_reference = vec3_of(nt_scene_member(rig, "chaseReference"));
+        p->rig.chase_free_aim = flag(rig, "chaseFreeAim");
+        p->rig.anchored = flag(rig, "anchored");
+        p->rig.anchor = vec3_of(nt_scene_member(rig, "anchor"));
+    } else p->pose = pose_of(nt_scene_member(o, "pose"));
+    *out = p;
+    return NT_RESULT_OK;
+}
+
+/* ---- backdrops ---- */
+
+static const NtSceneField tag_fields[] = {
+    INT("owner", 0, 4294967295.0, NULL), CHOICE("role", "fill detail blade", NULL), INT("priority", 0, 255, NULL),
+    CHOICE("sampling", SAMPLINGS, NULL),
+};
+static NtLayerTag tag_of(NtSceneArg o)
+{
+    return (NtLayerTag){.owner = (uint32_t)integer(o, "owner"), .role = (NtLayerRole)choice(o, "role"), .priority = (uint8_t)integer(o, "priority"),
+                        .sampling = (NtSamplingMode)choice(o, "sampling")};
+}
+static const NtSceneField rules_fields[] = { CHOICE("mix", "weighted delta", NULL), CHOICE("flatten", "half-blocks coverage background", NULL) };
+/* The choices name cell-layer rules; a missing member is the layer's stock. */
+static NtMixRules rules_of(NtSceneArg o)
+{
+    static const NtMixRounding mixes[] = {NT_MIX_ROUND_WEIGHTED, NT_MIX_ROUND_NEAREST};
+    static const NtFlatten flattens[] = {NT_FLATTEN_HALF_BLOCKS, NT_FLATTEN_COVERAGE, NT_FLATTEN_BACKGROUND};
+    return (NtMixRules){.rounding = mixes[choice(o, "mix")], .flatten = flattens[choice(o, "flatten")]};
+}
+static const NtSceneField field_layer_fields[] = {
+    CBK("formula", "backdrop-field", 0, "Provider of scalar, color, threshold and contrast."),
+    CHOICE("grid", "samples half vertical cell dither", NULL), CHOICE("sampling", SAMPLINGS, NULL),
+    CHOICE("average", AVERAGES, NULL), COLOR("background", "Dither cell background."),
+};
+static const NtSceneField stars_layer_fields[] = {
+    CBK("formula", "backdrop-stars", 0, "Provider of star, look, project and visible; absent ones are stock."),
+    CHOICE("source", "lattice list", NULL), NUM("cellSize", NULL), NUM("radius", NULL), INT("perCell", 0, 4294967295.0, NULL),
+    INT("maxExtent", 0, 4294967295.0, NULL), CHOICE("cull", "sphere cube", NULL), BOOL("mirrorZ", NULL),
+    INT("count", 0, 1048576, NULL), CHOICE("output", "glyphs dots", NULL), NUM("trailLimit", NULL),
+    INT("hashSeed", 0, 4294967295.0, "Stock lattice stars from nt_star_hash with this seed when no formula gives a star."),
+    OBJ("paint", rules_fields, NULL), OBJ("tag", tag_fields, NULL),
+};
+static const NtSceneField cells_layer_fields[] = { CBK("formula", "backdrop-cells", R, NULL), OBJ("paint", rules_fields, NULL) };
+static const NtSceneField paint_layer_fields[] = { CBK("formula", "backdrop-paint", R, NULL) };
+const NtSceneField scene_backdrop_layer_fields[5] = {
+    CHOICE("kind", "field stars cells paint", NULL), OBJ("field", field_layer_fields, NULL), OBJ("stars", stars_layer_fields, NULL),
+    OBJ("cells", cells_layer_fields, NULL), OBJ("paint", paint_layer_fields, NULL),
+};
+
+NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLayer **out, size_t *count)
+{
+    const size_t n = nt_scene_items(list);
+    *out = NULL;
+    *count = n;
+    NtResult r = n ? nt_scene_context_keep(c, n * sizeof **out, (void **)out) : NT_RESULT_OK;
+    for (size_t i = 0; !r && i < n; i++) {
+        const NtSceneArg o = nt_scene_item(list, i);
+        NtBackdropLayer *l = &(*out)[i];
+        l->kind = (NtBackdropLayerKind)choice(o, "kind");
+        const NtSceneArg f = nt_scene_member(o, "field"), s = nt_scene_member(o, "stars");
+        const NtSceneArg k = nt_scene_member(o, "cells"), p = nt_scene_member(o, "paint");
+        if ((r = provide(c, nt_scene_member(f, "formula"), &l->field))) break;
+        l->field.grid = (NtBackdropGrid)choice(f, "grid");
+        l->field.sampling = (NtSamplingMode)choice(f, "sampling");
+        l->field.average = (NtSampleAverage)choice(f, "average");
+        l->field.background = color(f, "background");
+        if ((r = provide(c, nt_scene_member(s, "formula"), &l->stars))) break;
+        if (nt_scene_present(nt_scene_member(s, "hashSeed")) && !l->stars.star) {
+            NtStarHash *h;
+            if ((r = nt_scene_context_keep(c, sizeof *h, (void **)&h))) break;
+            h->seed = (uint32_t)integer(s, "hashSeed");
+            l->stars.star = nt_star_hash;
+            if (!l->stars.user) l->stars.user = h;
+        }
+        l->stars.source = (NtStarSource)choice(s, "source");
+        l->stars.cell_size = num(s, "cellSize");
+        l->stars.radius = num(s, "radius");
+        l->stars.per_cell = (unsigned)integer(s, "perCell");
+        l->stars.max_extent = (unsigned)integer(s, "maxExtent");
+        l->stars.cull = (NtStarCull)choice(s, "cull");
+        l->stars.mirror_z = flag(s, "mirrorZ");
+        l->stars.count = (size_t)integer(s, "count");
+        l->stars.output = (NtStarOutput)choice(s, "output");
+        l->stars.trail_limit = num(s, "trailLimit");
+        l->stars.paint = rules_of(nt_scene_member(s, "paint"));
+        l->stars.tag = tag_of(nt_scene_member(s, "tag"));
+        if ((r = provide(c, nt_scene_member(k, "formula"), &l->cells))) break;
+        l->cells.paint = rules_of(nt_scene_member(k, "paint"));
+        if ((r = provide(c, nt_scene_member(p, "formula"), &l->paint))) break;
+    }
+    return r;
+}
+
+static const NtSceneField raster_fields[] = {
+    INT("layers", 0, 64, NULL), INT("keptLayers", 0, 64, NULL), NUM("depthScale", NULL), INT("mergeDepth", 0, 4294967295.0, NULL),
+    CHOICE("sampling", SAMPLINGS, NULL),
+};
+static NtLayerRasterOptions raster_of(NtSceneArg o)
+{
+    return (NtLayerRasterOptions){.cells = {0, 0}, .layers = (uint32_t)integer(o, "layers"), .kept_layers = (uint32_t)integer(o, "keptLayers"), .depth_scale = num(o, "depthScale"),
+                                  .merge_depth = (uint32_t)integer(o, "mergeDepth"), .sampling = (NtSamplingMode)choice(o, "sampling")};
+}
+static const NtSceneField view_fields[] = {
+    COLOR("background", NULL), OBJ("camera", view_camera_fields, NULL), NUM("fovDegrees", "Horizontal; zero is 60."),
+    NUM("nearDepth", NULL), NUM("farDepth", NULL), OBJ("raster", raster_fields, "Dot starfield raster rules."),
+    OBJ("starTag", tag_fields, NULL),
+};
+
+static NtResult view_of(NtSceneContext *c, NtSceneArg o, NtBackdropView *view, CameraPlan **plan)
+{
+    memset(view, 0, sizeof *view);
+    view->background = color(o, "background");
+    view->fov_degrees = num(o, "fovDegrees");
+    view->near_depth = num(o, "nearDepth");
+    view->far_depth = num(o, "farDepth");
+    view->raster = raster_of(nt_scene_member(o, "raster"));
+    view->star_tag = tag_of(nt_scene_member(o, "starTag"));
+    NtResult r = camera_plan(c, nt_scene_member(o, "camera"), plan);
+    if (r) return r;
+    if ((*plan)->has_math) view->math = &(*plan)->math;
+    return camera_at(*plan, nt_scene_context_time(c), &view->camera, &view->previous, &view->has_previous);
+}
+
+static const NtSceneField backdrop_fields[] = {
+    LST("layers", scene_backdrop_layer_fields, 0, 64, "Sample-stage layers first."), OBJ("view", view_fields, NULL),
+    INT("frameUs", 0, US, "Repaint cadence under full motion."), OBJ("preferred", size_fields, "Cells wanted on an unbounded axis."),
+    FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle, "
+        "so a flight or rig camera follows the scene time."),
+};
+
+static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtBackdropOptions o;
+    memset(&o, 0, sizeof o);
+    NtBackdropLayer *layers;
+    CameraPlan *plan;
+    NtResult r = scene_backdrop_layers(c, nt_scene_get(a, "layers"), &layers, &o.count);
+    if (!r) r = view_of(c, nt_scene_get(a, "view"), &o.view, &plan);
+    if (r) return r;
+    o.layers = layers;
+    o.view.size = cells_of(nt_scene_get(a, "preferred"));
+    o.repaint_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
+    const NtNodeId node = nt_scene_context_node(c);
+    if (node.tree) return nt_backdrop_set(nt_scene_context_tree(c), node, &o);
+    NtNodeId out;
+    r = nt_backdrop_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), nt_scene_context_mount(c), &o, &out);
+    return r ? r : nt_scene_context_bind(c, out);
+}
+
+/* ---- layer view ---- */
+
+static const NtSceneField draw_fields[] = { CBK("formula", "layer-draw", R, "Provider of a sample-stage draw.") };
+static const NtSceneField paint_fields[] = { CBK("formula", "layer-paint", R, "Provider of a cell-stage paint.") };
+static const NtSceneField layer_view_fields[] = {
+    OBJ("raster", raster_fields, NULL), COLOR("background", NULL),
+    LST("backdrop", scene_backdrop_layer_fields, 0, 64, "Sample-stage backdrop layers drawn into the raster first."),
+    OBJ("view", view_fields, "The backdrop's view."),
+    LST("draws", draw_fields, 0, 1024, NULL), CBK("resolve", "layer-resolve", 0, "A cell rule; absent is stock."),
+    LST("paints", paint_fields, 0, 1024, NULL), BOOL("skipSpaces", "Write a space cell's background only."),
+    INT("frameUs", 0, US, NULL), OBJ("preferred", size_fields, NULL),
+};
+
+static NtResult op_layer_view(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtLayerViewOptions o;
+    memset(&o, 0, sizeof o);
+    o.raster = raster_of(nt_scene_get(a, "raster"));
+    o.background = nt_scene_color(nt_scene_get(a, "background"));
+    NtBackdropLayer *layers;
+    NtResult r = scene_backdrop_layers(c, nt_scene_get(a, "backdrop"), &layers, &o.backdrop_count);
+    o.backdrop = layers;
+    CameraPlan *plan;
+    if (!r && o.backdrop_count) r = view_of(c, nt_scene_get(a, "view"), &o.backdrop_view, &plan);
+    const NtSceneArg draws = nt_scene_get(a, "draws"), paints = nt_scene_get(a, "paints");
+    NtLayerViewDraw *d = NULL;
+    NtLayerViewPaint *p = NULL;
+    o.draw_count = nt_scene_items(draws);
+    o.paint_count = nt_scene_items(paints);
+    if (!r && o.draw_count) r = nt_scene_context_keep(c, o.draw_count * sizeof *d, (void **)&d);
+    if (!r && o.paint_count) r = nt_scene_context_keep(c, o.paint_count * sizeof *p, (void **)&p);
+    for (size_t i = 0; !r && i < o.draw_count; i++) r = provide(c, nt_scene_member(nt_scene_item(draws, i), "formula"), &d[i]);
+    for (size_t i = 0; !r && i < o.paint_count; i++) r = provide(c, nt_scene_member(nt_scene_item(paints, i), "formula"), &p[i]);
+    if (r) return r;
+    o.draws = d;
+    o.paints = p;
+    o.resolve = (NtLayerResolve)function_of(c, nt_scene_get(a, "resolve"), &o.resolve_user);
+    o.skip_spaces = nt_scene_bool(nt_scene_get(a, "skipSpaces"));
+    o.frame_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
+    o.preferred = cells_of(nt_scene_get(a, "preferred"));
+    const NtNodeId node = nt_scene_context_node(c);
+    if (node.tree) return nt_layer_view_set(nt_scene_context_tree(c), node, &o);
+    NtNodeId out;
+    r = nt_layer_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), nt_scene_context_mount(c), &o, &out);
+    return r ? r : nt_scene_context_bind(c, out);
+}
+
+#define OP(name_, kind_, help_, fields_, apply_, realizes_) {.name = name_, .help = help_, .kind = kind_, .fields = fields_, .field_count = COUNT(fields_), .check = NULL, .apply = apply_, .user = NULL, .flags = 0, .realizes = realizes_, .save = NULL, .load = NULL, .collect = NULL}
+
+NtResult nt_scene_register_spatial(NtScene *scene)
+{
+    const NtSceneOp ops[] = {
+        OP("mesh", NT_SCENE_OP_RESOURCE, "A triangle mesh from OBJ text, base64 OBJ, or vertex and face lists with colors.",
+           mesh_fields, op_mesh, "nt_spatial_mesh_decode_obj_with nt_spatial_mesh_create"),
+        OP("image", NT_SCENE_OP_RESOURCE, "An RGBA image, for textures.", image_fields, op_image, NULL),
+        OP("model-view", NT_SCENE_OP_ELEMENT, "A view of one mesh with extra lines and points.", model_fields, op_model_view,
+           "nt_model_view_mount nt_model_view_set"),
+        OP("graph-scene", NT_SCENE_OP_ELEMENT, "A graph laid out and drawn in world space with cards.", graph_scene_fields,
+           op_graph_scene, "nt_graph_scene_mount nt_graph_scene_set"),
+        OP("backdrop", NT_SCENE_OP_ELEMENT, "Backdrop layers (fields, starfields, cells) under a camera from a pose, flight or rig.",
+           backdrop_fields, op_backdrop, "nt_backdrop_mount nt_backdrop_set nt_flight_pose nt_camera_rig_compose"),
+        OP("layer-view", NT_SCENE_OP_ELEMENT, "A layer raster drawn by formulas and backdrop layers, resolved and painted in cells.",
+           layer_view_fields, op_layer_view, "nt_layer_view_mount nt_layer_view_set"),
+    };
+    for (size_t i = 0; i < COUNT(ops); i++) {
+        const NtResult r = nt_scene_register(scene, &ops[i]);
+        if (r) return r;
+    }
+    return NT_RESULT_OK;
+}

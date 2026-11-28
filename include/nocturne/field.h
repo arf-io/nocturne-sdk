@@ -73,6 +73,19 @@ NtResult nt_field_draw(const NtField *field, const NtFieldInk *ink, NtPaintConte
 NtResult nt_field_deadline(const NtField *field, NtTimeUs now, NtMotionPolicy motion,
                            NtTimeUs frame_interval_us, NtDeadline *out);
 
+/* Where a cell lies around a field centre, for a formula that shades cells
+ * by their distance (nt_cell_layer_shade, nt_surface_shade): the offset
+ * (cell + offset - centre) * aspect per axis, and the distance by the
+ * selected root. A zero aspect is one. */
+typedef enum NtFieldRoot { NT_FIELD_ROOT_LIBM, NT_FIELD_ROOT_NEWTON } NtFieldRoot;
+typedef struct NtFieldCenter {
+    double x, y, offset_x, offset_y;
+    double aspect_x, aspect_y;
+    NtFieldRoot root;
+} NtFieldCenter;
+typedef struct NtFieldOffset { double dx, dy, distance; } NtFieldOffset;
+NtFieldOffset nt_field_offset(const NtFieldCenter *center, NtCellPoint cell);
+
 #ifdef __cplusplus
 }
 #endif

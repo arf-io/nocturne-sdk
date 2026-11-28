@@ -11,7 +11,7 @@
 
 static const NtRgba white = {255,255,255,255};
 static const NtRgba black = {0,0,0,255};
-static const NtCanvasInk ink = {{255,255,255,255},22,NULL};
+static const NtCanvasInk ink = {.color={255,255,255,255},.owner=22,.composite=NULL};
 
 static NtCanvas *canvas_new(uint32_t columns, uint32_t rows)
 {
@@ -96,7 +96,7 @@ static void shapes(void)
     for (int y=0;y<5;++y)
         for (int x=0;x<5;++x) CHECK(pixel(canvas,x,y).covered == (x>=y));
     CHECK(nt_canvas_clear(canvas,(NtRgba){0}) == NT_RESULT_OK);
-    const NtCanvasInk half = {{5,5,5,128},17,NULL};
+    const NtCanvasInk half = {.color={5,5,5,128},.owner=17,.composite=NULL};
     CHECK(nt_canvas_triangle(canvas,POINT(0,0),POINT(2,2),POINT(4,4),half) == NT_RESULT_OK);
     for (int i=0;i<5;++i) CHECK(pixel(canvas,i,i).color.alpha == 128);
 
@@ -108,7 +108,7 @@ static void shapes(void)
     CHECK(nt_canvas_fill(canvas,RECT(-1,-1,3,3),ink) == NT_RESULT_OK);
     CHECK(pixel(canvas,1,1).owner == 22 && !pixel(canvas,2,2).covered);
     const NtCompositeOptions remove = {.operation=NT_COMPOSITE_CLEAR,.space=NT_COLOR_SRGB};
-    CHECK(nt_canvas_point(canvas,POINT(1,1),(NtCanvasInk){white,24,&remove}) == NT_RESULT_OK &&
+    CHECK(nt_canvas_point(canvas,POINT(1,1),(NtCanvasInk){.color=white,.owner=24,.composite=&remove}) == NT_RESULT_OK &&
           !pixel(canvas,1,1).covered && pixel(canvas,1,1).owner == 0);
     NtCanvasPixel unchanged = {.owner=99};
     CHECK(nt_canvas_pixel(canvas,POINT(-1,0),&unchanged) == NT_RESULT_OUT_OF_RANGE &&
@@ -143,7 +143,7 @@ static void render_and_dissolve(void)
     NtCanvas *points = canvas_new(8,8);
     const NtCompositeOptions dissolve = {.blend=NT_BLEND_DISSOLVE,.space=NT_COLOR_SRGB,
                                          .seed=8765,.sample_index=12};
-    const NtCanvasInk spray = {{40,50,60,175},7,&dissolve};
+    const NtCanvasInk spray = {.color={40,50,60,175},.owner=7,.composite=&dissolve};
     CHECK(nt_canvas_fill(canvas,RECT(0,0,8,8),spray) == NT_RESULT_OK);
     unsigned covered = 0;
     for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
@@ -180,7 +180,7 @@ static void release(void *context, void *data, size_t bytes, size_t alignment)
 static void rollback(void)
 {
     FailureProbe probe = {0};
-    const NtAllocator allocator = {&probe,allocate,release};
+    const NtAllocator allocator = {.context=&probe,.allocate=allocate,.release=release};
     NtCanvas *canvas = NULL;
     for (unsigned fail = 1; fail <= 2; ++fail) {
         probe = (FailureProbe){.fail=fail};
@@ -188,11 +188,11 @@ static void rollback(void)
               NT_RESULT_ALLOCATION_FAILED && canvas == NULL && !probe.live);
     }
     canvas = canvas_new(4,4);
-    CHECK(nt_canvas_point(canvas,POINT(1,0),(NtCanvasInk){{255,0,0,255},23,NULL}) ==
+    CHECK(nt_canvas_point(canvas,POINT(1,0),(NtCanvasInk){.color={255,0,0,255},.owner=23,.composite=NULL}) ==
           NT_RESULT_OK);
     const NtCompositeOptions reject = {.space=NT_COLOR_OKLCH,.gamut=NT_GAMUT_REJECT,
                                         .hue=NT_HUE_LONGER};
-    const NtCanvasInk paint = {{255,0,0,128},99,&reject};
+    const NtCanvasInk paint = {.color={255,0,0,128},.owner=99,.composite=&reject};
     CHECK(nt_canvas_fill(canvas,RECT(0,0,2,1),paint) == NT_RESULT_OUT_OF_RANGE);
     CHECK(!pixel(canvas,0,0).covered && pixel(canvas,1,0).owner == 23);
 

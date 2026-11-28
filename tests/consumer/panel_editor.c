@@ -21,7 +21,7 @@
 
 static const char accent[] = "e\xcc\x81", astronaut[] = "👩‍🚀", wide[] = "界";
 static const NtCellSize source_size = {6, 2};
-static const NtSpringTuning tuning = {50000, 1e-4, 1e-3};
+static const NtSpringTuning tuning = {.response_us = 50000, .position_tolerance = 1e-4, .velocity_tolerance = 1e-3};
 
 typedef struct {
     NtTree *tree;
@@ -54,8 +54,8 @@ static NtResult measure_root(const void *state, NtMeasureContext *context, NtCon
     NtCellSize child;
     if (!app->disposals)
         OK(nt_measure_child(context, app->panel,
-                            (NtConstraints){limits.columns, {title_rows, title_rows, true}}, &child));
-    const NtConstraints entry = {limits.columns, {0, limits.rows.max - title_rows, true}};
+                            (NtConstraints){.columns = limits.columns, .rows = {.min = title_rows, .max = title_rows, .bounded = true}}, &child));
+    const NtConstraints entry = {.columns = limits.columns, .rows = {.min = 0, .max = limits.rows.max - title_rows, .bounded = true}};
     OK(nt_measure_child(context, app->entry, entry, &child));
     *out = (NtCellSize){limits.columns.max, limits.rows.max};
     return NT_RESULT_OK;
@@ -112,7 +112,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *reply)
     NtSurfaceView view;
     OK(nt_surface_root(app->source, &view));
     const NtTextPaintOptions options = {
-        .base = {.color = {{240, 230, 210, 255}, {25, 90, 90, 255}}},
+        .base = {.color = {.foreground = {240, 230, 210, 255}, .background = {25, 90, 90, 255}}},
         .elapsed_us = elapsed, .motion = info.motion
     };
     const NtTextEffect effect = {
@@ -125,7 +125,7 @@ static NtResult update(void *state, NtUpdateInfo info, NtUpdateReply *reply)
     ++app->updates;
     reply->invalidate = NT_INVALIDATE_PAINT;
     if (!app->reduced && (app->running || elapsed < effect.duration_us))
-        reply->next = (NtDeadline){true, info.now + 1000};
+        reply->next = (NtDeadline){.scheduled = true, .at = info.now + 1000};
     return NT_RESULT_OK;
 }
 
@@ -176,7 +176,7 @@ static void build(App *app)
     const NtMountOptions title = {.enabled = true, .hit_testable = true};
     const NtMountOptions entry = {.enabled = true, .focusable = true, .hit_testable = true};
     const NtTextLayoutOptions layout_options = {
-        .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}, .bounds = {{0, 6, true}, {0, 1, true}}, .tab_stop = 4
+        .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .bounds = {.columns = {.min = 0, .max = 6, .bounded = true}, .rows = {.min = 0, .max = 1, .bounded = true}}, .tab_stop = 4
     };
     NtNodeId root_node;
     CHECK(nt_spring_init(&app->offset, tuning, 0, 0, 4, 0) == NT_OK);
@@ -189,10 +189,10 @@ static void build(App *app)
     OK(nt_editor_create(NULL, (NtByteView){0}, NULL, &app->editor));
     OK(nt_editor_set_undo_limit(app->editor, 8));
     const NtEditorBinding keys[] = {
-        {{NT_KEY_BACKSPACE, 0}, NT_EDITOR_ACTION_DELETE_PREVIOUS, 0, 0, false, true},
-        {{'z', NT_MOD_CONTROL}, NT_EDITOR_ACTION_UNDO, 0, 0, false, false}
+        {.chord = {.key = NT_KEY_BACKSPACE, .modifiers = 0}, .action = NT_EDITOR_ACTION_DELETE_PREVIOUS, .move = 0, .slot = 0, .extend = false, .repeat = true},
+        {.chord = {.key = 'z', .modifiers = NT_MOD_CONTROL}, .action = NT_EDITOR_ACTION_UNDO, .move = 0, .slot = 0, .extend = false, .repeat = false}
     };
-    const NtEditorKeyMap keymap = {keys, sizeof(keys) / sizeof(*keys), NULL};
+    const NtEditorKeyMap keymap = {.bindings = keys, .count = sizeof(keys) / sizeof(*keys), .registers = NULL};
     const NtEditorViewOptions options = {.editor = app->editor, .keys = &keymap, .follow_caret = true};
     OK(nt_editor_view_mount(app->tree, root_node, entry, &options, &app->entry));
 }
@@ -287,13 +287,13 @@ int main(int argc, char **argv)
     const NtPosixHostOptions options = {
         .input_fd = STDIN_FILENO, .output_fd = STDOUT_FILENO,
         .capabilities = {.color = NT_COLOR_TRUECOLOR, .interactive = true, .utf8 = true,
-                         .pointer = true, .bracketed_paste = true, .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}},
+                         .pointer = true, .bracketed_paste = true, .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}},
         .motion = app.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL, .output_timeout_ms = 100,
         .alternate_screen = true, .hide_cursor = true, .report_focus = true, .catch_signals = true,
         .reserved_key = reserved, .reserved_context = &app
     };
-    const NtKeyChord chords[] = {{'r', NT_MOD_CONTROL}, {'d', NT_MOD_CONTROL}};
-    const NtDispatchPolicy policy = {chords, sizeof(chords) / sizeof(*chords), false};
+    const NtKeyChord chords[] = {{.key = 'r', .modifiers = NT_MOD_CONTROL}, {.key = 'd', .modifiers = NT_MOD_CONTROL}};
+    const NtDispatchPolicy policy = {.reserved = chords, .reserved_count = sizeof(chords) / sizeof(*chords), .traverse_focus = false};
     NtPosixHost *host;
     OK(nt_posix_host_open(app.tree, 0, NULL, &options, &host));
     fputs("READY\n", stderr);

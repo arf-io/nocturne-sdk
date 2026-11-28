@@ -1307,8 +1307,11 @@ reverse to assign ranks. The SDK feeds each rank and the cluster ID to
 `nt_track_schedule`. Synthetic layout entries such as ellipses use a
 deterministic layout-local ID. The cluster clock starts at `delay_us` plus
 its slot delay and runs for the slot span, including any scheduled variation
-of `duration_us`. Every onset and endpoint must fit in `NtTimeUs`. Zero
-span settles at onset. Opacity eases from zero to one for reveal and from
+of `duration_us`. A `schedule_hook` receives that stock slot and may
+replace it with an unquantized, finite, nonnegative `start_us` and
+`duration_us`; a hooked cluster runs while start <= time and
+(time - start) / duration < 1, and progress is that ratio. Every onset and
+endpoint must fit in `NtTimeUs`. Zero span settles at onset. Opacity eases from zero to one for reveal and from
 one to zero for hide. `NT_TEXT_VISIBLE` starts each pose with opacity one.
 
 During an active interval, scramble selects a seeded glyph from the
@@ -1325,8 +1328,11 @@ only glyphs of the original cell width. A tab or an empty width cohort
 keeps its original glyph.
 
 During the same active interval, a transform may update the pose after
-substitution. It receives the original entry, indices, row extent, rank,
-seed, identity and the current evaluation time. `progress` increases
+substitution. With `transform_all` it is also called before onset and after
+settlement, with the stock pose for that phase and no substitution. It
+receives the original entry, indices, row extent, rank, seed, identity, the
+current evaluation time, the phase, the unquantized slot and signed age, and
+the trail layer (zero for the current pose). `progress` increases
 from zero toward one. `travel` measures distance from the target pose
 for reveal and visible effects and increases with progress for a hide.
 Both values preserve exact clock endpoints for step easing, including
@@ -1338,11 +1344,22 @@ cycles times progress, rank times rank phase and optional seeded phase.
 from the cluster's local clock, scaled by travel and the supplied extents.
 
 A pose offset is rounded to whole cells and must fit in signed 32-bit
-coordinates after rounding. The layout glyph may be replaced by one
+coordinates after rounding. Stock rounding takes the offset half away from
+zero; `NT_TEXT_ROUND_HALF_UP` and `NT_TEXT_ROUND_FLOOR` round the absolute
+frame coordinate. The layout glyph may be replaced by one
 grapheme of the same width. Authored spans still select paint by the
 original source position. Paint is sampled at the original layout cell
-with the current sample clock. Hue rotates the resulting foreground in
-HSL. Pose opacity in zero through one scales both channels. The
+with the current sample clock, unless the pose sets `recolor`, in which case
+its `color` replaces the sampled foreground and background. Hue rotates the resulting foreground in
+HSL, or with `NT_TEXT_HUE_OKLAB` in the OKLab a/b plane with lightness
+clamped, chroma reduced into sRGB and the selected `quantize` policy. With
+stock ink, pose opacity in zero through one scales both channels. With
+`NT_TEXT_INK_FLATTEN`, any positive opacity replaces the glyph with opaque
+ink mixed from the cell's apparent color by the effect's `mix` rules
+(`<nocturne/mix.h>`; stock: the background, the foreground of a full block,
+the half mix of upper and lower half blocks and the dot-count eighth mix of
+braille, each encoded byte rounded half up), and the background becomes
+that apparent color. The
 destination clip and the whole-wide-glyph rule apply after displacement.
 The surface painter uses the selected style owner. The component painter
 uses the mounted node's owner.
@@ -1350,10 +1367,16 @@ uses the mounted node's owner.
 Trail layer `n` draws at an earlier time by `n * spacing_us`, oldest first
 with the current pose last. It contributes only for active cluster
 intervals and scales opacity by `decay` raised to `n`. Trails can remain
-visible briefly past a cluster endpoint. Draw each scene from its current
+visible briefly past a cluster endpoint. In `NT_TEXT_TRAIL_ECHO` mode,
+`spacing_us` is zero and layer `n` is drawn at the current time, from
+`count` down to one, immediately before its own cluster. It starts from the
+cluster's final pose, the transform may adjust it, and its opacity is
+scaled by `decay` raised to `n`. A cluster whose current pose is invisible
+draws no echoes. Draw each scene from its current
 base frame to avoid accumulating prior frames. Reduced motion draws the
 settled layout immediately for reveal or visible effects and adds no ink
-for hide. It skips trail and transform evaluation.
+for hide. It skips trails and, unless `transform_all` is set, transform
+evaluation; with `transform_all` the transform sees a finished cluster.
 
 Invalid options or poses, unrepresentable schedules or offsets, allocation
 refusals and errors returned by a transform or paint sample preserve the
@@ -2847,60 +2870,45 @@ deadline and owned configuration. The [installed consumer](../tests/consumer/par
 covers exact boundaries, time-order independence, resource refusal,
 reduced motion and removal.
 
-### Deposits, piles and re-emission
+### Deposits, tiles and re-emission
 
-Include `<nocturne/particle_deposits.h>`. The caller supplies the exact
-contact time, local cell, positive mass and color. A contact can come
-from a sampled emitter, a surface intersection or another application
-event. The caller decides when an originating particle stops drawing.
-`nt_particle_deposits_create` copies its options and reserves one block
-for up to 256 contacts. The store starts at clock zero. The caller
-serializes access and owns destruction. Add, advance, sample and deadline
-operations allocate nothing. Drawing uses normal surface allocations.
+Include `<nocturne/deposit.h>`. One store holds whatever settles: particles
+at rest on a floor, on surface triangles or in cells. Each deposit names a
+surface (a receiver the caller numbers, 0 to 255) whose rules decide what
+is kept. `nt_deposits_create` reserves its slots (512 deposits and 256
+tiles unless sized); add, advance and queries allocate nothing. The caller
+serializes access and owns destruction.
 
-`nt_particle_deposits_add` assigns a monotonically increasing ID from
-zero. The ID output is optional. Add and advance accept equal or later
-times. Each accepted mutation advances the store clock and reclaims
-contacts that have completed. A full store rejects a new contact with
-`OUT_OF_RANGE` unless a slot can be reclaimed at its contact time.
-Rejection preserves the existing entries, clock and next ID, and leaves
-the output untouched. IDs stay unique until the representable ID budget
-is exhausted. A mass of zero or a time earlier than the stored clock
-returns `INVALID_ARGUMENT`.
+`nt_deposits_add` keeps a deposit in the lowest free slot while its surface
+holds fewer than `max_individual`. Past that, `NT_DEPOSIT_MERGE_TO_TILE`
+gathers it into the first held tile, in slot order, of the same surface,
+group, kind and key whose normal agrees (dot above `normal_agreement`,
+stock 0.999999); the tile counts it, adds its mass and restarts its clock.
+Otherwise a new tile opens in the lowest free slot while the surface holds
+fewer than `max_tiles`, with the shape (three or four vertices, color) the
+caller gives; anything else is rejected and the outcome says which. A tile's
+color is the opening shape's, or with `NT_DEPOSIT_TILE_MASS_MEAN` the
+mass-weighted mean of its deposits' RGBA with half ties rounded up (cell
+piles). The key is the caller's: a triangle index, a floor cell, a grid
+cell.
 
-A contact contributes to its cell from birth through its half-open
-hold interval. `nt_particle_deposits_piles` combines each occupied cell
-into a contact count, exact integer mass, and independent mass-weighted
-RGBA8 channel means with half ties rounded up. Piles follow the oldest
-currently contributing contact in each cell. Sample calls borrow data
-at any time at or after the committed clock and preserve the state.
-Queries at an identical time agree regardless of intervening queries.
-Between calls to add, advancing the clock more often gives the same
-subsequent results as a single advance to the same time.
+A nonzero `retention_us` removes an entry that long after its clock;
+`nt_deposits_advance` removes deposits then tiles, in slot order, calling
+the optional `expired` hook for each first (a hold that ends in a release,
+as `tests/consumer/visual_terminal.c` shows). `nt_deposits_fade` gives the
+opacity over the last `fade_us`. `nt_deposits_remove` frees a deposit lifted
+back into the air and `nt_deposits_take` takes deposits out of a tile.
+`nt_deposits_put`, `nt_deposits_put_tile` and `nt_deposits_copy` restore a
+capture slot by slot or whole.
 
-At the hold endpoint the deposit leaves its pile and can produce a
-one-shot cohort of up to eight particles. Each particle starts at the
-cell center with the original deposit's color. The store seed, stream
-and assigned deposit ID select a deterministic release stream. The
-emitter applies authored velocity, acceleration, lifetime and color
-easing. Each result identifies the deposit and cohort particle ID.
-Contacts reserve their slots until their last released particle's
-exclusive expiry. A zero release count expires the contact at hold
-end and ignores the remaining release options. An endpoint outside
-the caller clock schedules no deadline. The count-query, short-buffer,
-and numeric error rules match the standalone emitter.
-
-`nt_particle_deposits_deadline` returns the earliest representable
-hold endpoint, release expiry or full-motion sample time. The standard
-emitter frame interval applies to active releases. Reduced motion
-keeps hold and release deadlines and paints released particles at the
-cell center without trails. `nt_particle_deposits_draw` paints held
-piles first and releases in deposit and particle order using the
-ordinary clip, glyph and compositing rules. It borrows appearance only
-for the call. A custom component can own the store and use its update
-and dispose callbacks to manage deadlines and release all storage.
-The [standalone contract test](../tests/consumer/particle_deposits.c) and
-[terminal consumer](../tests/consumer/visual_terminal.c) show both forms.
+A stepped particle emitter (`NtParticleStepping.deposits`) sends each
+particle that settles to its store: the program's `settle` callback
+describes the deposit (prefilled from the state, which it keeps for
+re-emission) and the shape of a tile it opens.
+`nt_particle_emitter_reemit` releases particles from a tile as copies of its
+first deposit's particle. The [store test](../tests/consumer/deposits.c),
+the [emitter test](../tests/consumer/particle_tiles.c) and the
+[terminal consumer](../tests/consumer/visual_terminal.c) cover these.
 
 ## Visual particle recipes and branches
 
@@ -3248,8 +3256,13 @@ of records defined so far. Each corner in the result owns its position
 and UV so seams with distinct UV indices are preserved. Simple planar
 polygons, including concave ones, triangulate in deterministic order
 with their original winding. The generated triangles use zero-based
-emission order as their primitive IDs. Degenerate, nonplanar and
-self-intersecting faces are invalid. Comments, CRLF, object and group
+emission order as their primitive IDs. A nonplanar polygon, as exporters
+commonly write for curved quads, is cut on the plane it faces most, and a
+self-intersecting or degenerate one becomes a fan from its first vertex.
+`nt_spatial_mesh_decode_obj_with` and `strict_polygons` reject all three
+with `INVALID_ARGUMENT` instead. A vertex written as `v x y z r g b`
+keeps its color. Channels run from 0 to 1, or from 0 to 255 in a file
+where any channel exceeds one. Comments, CRLF, object and group
 labels, and material and smoothing directives are accepted. The caller
 supplies material and texture choices. Decoding reads only the supplied
 bytes. Unsupported geometry records report `UNSUPPORTED_CAPABILITY`.
@@ -3282,7 +3295,9 @@ background color and zeroed hit fields.
 The renderer copies the resulting samples into an immutable snapshot.
 The input instances, meshes, transforms and textures can be released
 after rendering. Temporary geometry storage is proportional to the
-input triangle count and the snapshot to the sample count. The input
+input triangle count plus the sample count, and the snapshot to the
+sample count. When any input can be translucent, layer storage of the
+sample count times `layers` is added while rendering. The input
 budget fields bound those two counts before allocation. Zero selects
 the maximum representable count. Either sample extent can be zero.
 `nt_spatial_raster_frame` produces an independent ordinary frame using

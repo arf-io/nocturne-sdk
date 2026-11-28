@@ -39,7 +39,7 @@ enum { EDGE_TAG = NT_GRAPH_MAX_NODES + 1, CONTINUATION = UINT16_MAX };
 NtGraphViewOptions nt_graph_view_options_default(void)
 {
     return (NtGraphViewOptions){
-        .layout={NT_GRAPH_LAYERED,0}, .width={NT_WIDTH_ONE,NT_WIDTH_TWO}, .preferred={32,9},
+        .layout={.kind=NT_GRAPH_LAYERED,.force_iterations=0}, .width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}, .preferred={32,9},
         .node={205,222,242,255}, .pinned={126,204,200,255}, .edge={120,143,177,255},
         .selected={255,211,127,255}
     };
@@ -48,8 +48,8 @@ NtGraphViewOptions nt_graph_view_options_default(void)
 static NtGraphHit decode_tag(const GraphPaint *map, uint16_t tag)
 {
     if (!tag) return (NtGraphHit){0};
-    if (tag < EDGE_TAG) return (NtGraphHit){NT_GRAPH_HIT_NODE, map->layout->nodes[tag-1].id};
-    return (NtGraphHit){NT_GRAPH_HIT_EDGE, map->layout->edges[tag-EDGE_TAG].id};
+    if (tag < EDGE_TAG) return (NtGraphHit){.kind = NT_GRAPH_HIT_NODE, .id = map->layout->nodes[tag-1].id};
+    return (NtGraphHit){.kind = NT_GRAPH_HIT_EDGE, .id = map->layout->edges[tag-EDGE_TAG].id};
 }
 
 static bool same_hit(NtGraphHit left, NtGraphHit right)
@@ -107,7 +107,7 @@ static NtResult build_view(GraphView *view, const NtGraphViewOptions *options)
     if (!view->labels) return NT_RESULT_ALLOCATION_FAILED;
     memset(view->labels, 0, count * sizeof(*view->labels));
     const NtTextLayoutOptions layout = {
-        .width=options->width, .bounds={.columns={0,NT_GRAPH_MAX_LABEL_COLUMNS,true}, .rows={0,1,true}},
+        .width=options->width, .bounds={.columns={.min=0,.max=NT_GRAPH_MAX_LABEL_COLUMNS,.bounded=true}, .rows={.min=0,.max=1,.bounded=true}},
         .align=NT_TEXT_ALIGN_START, .wrap=NT_WRAP_NONE, .base_direction=NT_DIRECTION_AUTO,
         .tab_stop=4, .ellipsis=true
     };
@@ -403,8 +403,8 @@ static NtResult graph_event(void *value, NtEventContext *context, const NtEvent 
         reply->focus = view->mount.tree->nodes[view->mount.slot].options.focusable;
     reply->consume = true;
     if (same_hit(view->selection,selected)) return NT_RESULT_OK;
-    const NtIntentField fields[] = {{1,{.kind=NT_VALUE_U64,.as.u64=selected.kind}},
-                                    {2,{.kind=NT_VALUE_U64,.as.u64=selected.id}}};
+    const NtIntentField fields[] = {{.id=1,.value={.kind=NT_VALUE_U64,.as.u64=selected.kind}},
+                                    {.id=2,.value={.kind=NT_VALUE_U64,.as.u64=selected.id}}};
     const NtResult result = nt_event_emit_fields(context,NT_INTENT_GRAPH_SELECTION,fields,2);
     if (result == NT_RESULT_OK) {
         view->selection = selected;
@@ -421,7 +421,7 @@ static NtResult layout_view(const void *state, NtLayoutContext *context, NtCellS
     return NT_RESULT_OK;
 }
 
-static const NtComponentOps graph_ops = {measure_view,layout_view,NULL,paint_view,graph_event,dispose_view};
+static const NtComponentOps graph_ops = {.measure=measure_view,.layout=layout_view,.update=NULL,.paint=paint_view,.event=graph_event,.dispose=dispose_view};
 
 static NtResult validate_mount(const NtTree *tree, NtNodeId node)
 {
@@ -529,6 +529,6 @@ NtResult nt_graph_event_decode(NtEventIntentView intent, NtGraphHit *out)
         fields[1].id != 2 || fields[1].value.kind != NT_VALUE_U64 || !fields[1].value.as.u64 ||
         fields[0].value.as.u64 < NT_GRAPH_HIT_NODE || fields[0].value.as.u64 > NT_GRAPH_HIT_EDGE)
         return NT_RESULT_INVALID_ARGUMENT;
-    *out = (NtGraphHit){(NtGraphHitKind)fields[0].value.as.u64,fields[1].value.as.u64};
+    *out = (NtGraphHit){.kind=(NtGraphHitKind)fields[0].value.as.u64,.id=fields[1].value.as.u64};
     return NT_RESULT_OK;
 }

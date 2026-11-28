@@ -1,0 +1,223 @@
+/* camera-sky: the SDK's camera rigs, scripted flight and backdrop layers
+ * reproducing the original Nocturne camera and skies.
+ *
+ *   camera_sky poses [SCRIPT]          run a pose script (see poses.c)
+ *   camera_sky sky NAME [options]      render one sky
+ *     NAME     solid linear plasma wave caustic contours (environment styles)
+ *              stars (solid environment with the default starfield)
+ *              source (the WorldStarfield sky; use --flight)
+ *              app-STYLE (Kinetic application backgrounds: linear double-axis
+ *              wave plasma caustics vortex contours aurora woven moire tunnel
+ *              diamond bilinear checker warp)
+ *     --app-sampling half|vertical|braille|cell  --app-scene windows|observatory
+ *     --time MS  --size CxR  --seed N  --stars N  --star-far F
+ *     --sampling cell|half-block|braille|hybrid  --viewport CxR
+ *     --camera X,Y,Z,YAW,PITCH,ROLL  --fov DEG
+ *     --flight cruise|banked|flat|climb-roll-dive|eased   camera from a flight plan
+ *     --dump PATH     write x, y, scalar, foreground and background per cell
+ */
+#include "camera_sky.h"
+#include "source/old_math.h"
+
+#include <nocturne/present.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+static void usage(void)
+{
+    fputs("usage: camera_sky poses [SCRIPT]\n"
+          "       camera_sky sky NAME [--time MS] [--size CxR] [--seed N] [--stars N] [--star-far F]\n"
+          "                [--sampling MODE] [--viewport CxR] [--camera X,Y,Z,YAW,PITCH,ROLL] [--fov DEG]\n"
+          "                [--flight cruise|banked|flat|climb-roll-dive|eased] [--app-sampling MODE]\n"
+          "                [--app-scene windows|observatory] [--dump PATH]\n", stderr);
+    exit(2);
+}
+
+/* The original Oblique Flight recipes: one origin, four plans. */
+static int flight_pose(const char *name, NtTimeUs t, NtCameraPose *out)
+{
+    static const NtFlightStep banked = {.kind = NT_FLIGHT_TURN, .duration_us = 18000000, .speed = 9, .degrees = -90,
+                                        .bank = 32, .coordinated = true};
+    static const NtFlightStep flat = {.kind = NT_FLIGHT_TURN, .duration_us = 18000000, .speed = 9, .degrees = 90,
+                                      .bank = 32, .coordinated = false};
+    static const NtFlightStep climb_roll_dive[] = {
+        {.kind = NT_FLIGHT_CLIMB, .duration_us = 9000000, .speed = 9, .degrees = 22, .bank = 28, .coordinated = true},
+        {.kind = NT_FLIGHT_ROLL, .duration_us = 6000000, .speed = 9, .degrees = 60, .bank = 28, .coordinated = true},
+        {.kind = NT_FLIGHT_DIVE, .duration_us = 12000000, .speed = 9, .degrees = 35, .bank = 28, .coordinated = true}};
+    /* The eased Flight recipe: smoothstep rates, table trigonometry. */
+    static const NtFlightStep eased[] = {
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 7000000, .speed = 12},
+        {.kind = NT_FLIGHT_TURN, .duration_us = 14000000, .speed = 12, .degrees = 90, .bank = 26, .coordinated = true},
+        {.kind = NT_FLIGHT_CLIMB, .duration_us = 12000000, .speed = 8, .degrees = 25},
+        {.kind = NT_FLIGHT_TURN, .duration_us = 15000000, .speed = 10, .degrees = -110}};
+    NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}, .yaw = -18, .pitch = 8, .roll = 12},
+                         .look_pitch_min = -90, .look_pitch_max = 90};
+    if (!strcmp(name, "eased")) {
+        plan.origin = (NtCameraPose){.position = {0, 10, 46}, .yaw = -24, .pitch = 4, .roll = 0};
+        plan.steps = eased;
+        plan.step_count = 4;
+        plan.profile = NT_FLIGHT_EASED;
+        plan.easing = NT_SMOOTH;
+        plan.pitch_min = -89;
+        plan.pitch_max = 89;
+        return nt_flight_pose(&plan, t, &old_table_math, out) == NT_RESULT_OK;
+    }
+    if (!strcmp(name, "cruise")) {
+        plan.kind = NT_FLIGHT_PLAN_CRUISE;
+        plan.cruise_speed = 14;
+        plan.heading = true;
+        plan.heading_yaw = 28;
+        plan.heading_pitch = 12;
+    } else if (!strcmp(name, "banked")) { plan.steps = &banked; plan.step_count = 1; }
+    else if (!strcmp(name, "flat")) { plan.steps = &flat; plan.step_count = 1; }
+    else if (!strcmp(name, "climb-roll-dive")) { plan.steps = climb_roll_dive; plan.step_count = 3; }
+    else return 0;
+    return nt_flight_pose(&plan, t, NULL, out) == NT_RESULT_OK;
+}
+
+static uint32_t decode(NtByteView g)
+{
+    const unsigned char *b = (const unsigned char *)g.data;
+    if (!g.count) return 32;
+    if (g.count == 1) return b[0];
+    if (g.count == 2) return ((b[0] & 31u) << 6) | (b[1] & 63u);
+    if (g.count == 3) return ((b[0] & 15u) << 12) | ((b[1] & 63u) << 6) | (b[2] & 63u);
+    return ((b[0] & 7u) << 18) | ((b[1] & 63u) << 12) | ((b[2] & 63u) << 6) | (b[3] & 63u);
+}
+
+static int dump(const NtFrame *frame, const char *path)
+{
+    FILE *out = fopen(path, "w");
+    if (!out) return 0;
+    const NtCellSize size = nt_frame_size(frame);
+    for (int32_t y = 0; y < (int32_t)size.rows; ++y) for (int32_t x = 0; x < (int32_t)size.columns; ++x) {
+        NtCellView cell;
+        if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) { fclose(out); return 0; }
+        const NtRgba f = cell.style.foreground, b = cell.style.background;
+        fprintf(out, "%d\t%d\t%u\t%u\t%u\n", x, y, decode(cell.glyph),
+                ((unsigned)f.red << 16) | ((unsigned)f.green << 8) | f.blue,
+                ((unsigned)b.red << 16) | ((unsigned)b.green << 8) | b.blue);
+    }
+    return fclose(out) == 0;
+}
+
+static NtResult file_write(void *stream, NtByteView bytes)
+{
+    return fwrite(bytes.data, 1, bytes.count, stream) == bytes.count ? NT_RESULT_OK : NT_RESULT_TRANSPORT_FAILED;
+}
+
+static int sky(int argc, char **argv)
+{
+    if (argc < 3) usage();
+    SkyOptions o = {0};
+    o.kind = SKY_ENVIRONMENT;
+    o.size = (NtCellSize){160, 52};
+    o.seed = 2030;
+    o.background = 0x111018;
+    o.sampling = NT_SAMPLE_HYBRID;
+    o.star_far = 150;
+    o.camera = (NtCameraPose){.position = {0, 10, 48}, .yaw = 0, .pitch = -8, .roll = 0};
+    o.fov = 65;
+    o.near_depth = .15;
+    o.far_depth = 500;
+    o.sky_density = 9;
+    o.sky_radius = 280;
+    o.sky_exposure = 6500;
+    o.trail_ms = 100;
+    o.text_lightness = .83;
+    o.text_chroma = .1;
+    const char *name = argv[2], *flight = NULL, *dump_path = NULL;
+    bool viewport = false;
+    if (!strcmp(name, "stars")) { o.style = 0; o.stars = 150; }
+    else if (!strcmp(name, "source")) o.kind = SKY_SOURCE;
+    else if (!strncmp(name, "app-", 4)) {
+        o.kind = SKY_APPLICATION;
+        if ((o.app_style = camera_sky_app_style(name + 4)) < 0) usage();
+        /* The Kinetic application: palette background, original camera at z 62. */
+        o.background = 0x101319;
+        o.camera = (NtCameraPose){.position = {0, 0, 62}, .yaw = 0, .pitch = 0, .roll = 0};
+        o.fov = 67;
+        o.near_depth = .1;
+        o.far_depth = 100000;
+    }
+    else if ((o.style = camera_sky_style(name)) < 0) usage();
+    for (int i = 3; i < argc; i += 2) {
+        const char *next = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!next) usage();
+        if (!strcmp(argv[i], "--time")) o.time_us = strtoull(next, NULL, 10) * 1000;
+        else if (!strcmp(argv[i], "--size")) {
+            unsigned c, r;
+            if (sscanf(next, "%ux%u", &c, &r) != 2 || c < 4 || r < 4 || c > 1024 || r > 512) usage();
+            o.size = (NtCellSize){c, r};
+        } else if (!strcmp(argv[i], "--viewport")) {
+            unsigned c, r;
+            if (sscanf(next, "%ux%u", &c, &r) != 2 || !c || !r) usage();
+            o.viewport = (NtCellSize){c, r};
+            viewport = true;
+        } else if (!strcmp(argv[i], "--seed")) o.seed = (uint32_t)strtoul(next, NULL, 10);
+        else if (!strcmp(argv[i], "--stars")) o.stars = (unsigned)strtoul(next, NULL, 10);
+        else if (!strcmp(argv[i], "--star-far")) o.star_far = atof(next);
+        else if (!strcmp(argv[i], "--fov")) o.fov = atof(next);
+        else if (!strcmp(argv[i], "--sampling")) { if (nt_sampling_mode_parse(next, &o.sampling) != NT_RESULT_OK) usage(); }
+        else if (!strcmp(argv[i], "--camera")) {
+            NtCameraPose *c = &o.camera;
+            if (sscanf(next, "%lf,%lf,%lf,%lf,%lf,%lf", &c->position.x, &c->position.y, &c->position.z, &c->yaw,
+                       &c->pitch, &c->roll) != 6) usage();
+        } else if (!strcmp(argv[i], "--flight")) flight = next;
+        else if (!strcmp(argv[i], "--app-sampling")) {
+            static const char *const names[] = {"half", "vertical", "braille", "cell"};
+            o.app_sampling = -1;
+            for (int k = 0; k < 4; ++k) if (!strcmp(next, names[k])) o.app_sampling = k;
+            if (o.app_sampling < 0) usage();
+        } else if (!strcmp(argv[i], "--app-scene")) {
+            if (!strcmp(next, "observatory")) o.observatory = true;
+            else if (strcmp(next, "windows")) usage();
+        } else if (!strcmp(argv[i], "--dump")) dump_path = next;
+        else usage();
+    }
+    if (!viewport) o.viewport = (NtCellSize){o.size.columns, o.size.rows > 4 ? o.size.rows - 4 : 1};
+    if (flight) {
+        /* The Oblique Flight lens and its 100 ms trail exposure; the eased
+         * flight keeps the default lens at 74 degrees. */
+        o.fov = strcmp(flight, "eased") ? 70 : 74;
+        o.near_depth = strcmp(flight, "eased") ? .1 : .15;
+        o.far_depth = strcmp(flight, "eased") ? 1000 : 500;
+        const NtTimeUs exposure = (NtTimeUs)(o.trail_ms * 1000 + .5);
+        if (!flight_pose(flight, o.time_us, &o.camera) ||
+            !flight_pose(flight, o.time_us > exposure ? o.time_us - exposure : 0, &o.previous)) usage();
+    } else o.previous = o.camera;
+    NtBackdropView view;
+    Sky *scene;
+    NtFrame *frame = NULL;
+    if (!camera_sky_scene(&o, &view, &scene)) return 1;
+    int ok = nt_frame_create(NULL, o.size, &frame) == NT_RESULT_OK && camera_sky_render(scene, &view, frame);
+    if (ok && dump_path) ok = dump(frame, dump_path);
+    else if (ok) {
+        NtAnsiPresenter presenter = {
+            .capabilities = {.color = NT_COLOR_TRUECOLOR, .utf8 = true, .half_blocks = true, .braille = true,
+                             .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}},
+            .matte = view.background, .write = file_write, .write_context = stdout};
+        const NtFrameSink sink = {.context = &presenter, .present = nt_ansi_present};
+        ok = nt_frame_present(&sink, frame, o.time_us) == NT_RESULT_OK;
+        fputs("\x1b[0m\n", stdout);
+    }
+    nt_frame_destroy(frame);
+    camera_sky_free(scene);
+    if (!ok) fputs("camera_sky: render failed\n", stderr);
+    return ok ? 0 : 1;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc >= 2 && !strcmp(argv[1], "poses")) {
+        FILE *in = argc >= 3 ? fopen(argv[2], "r") : stdin;
+        if (!in) return 1;
+        const int ok = camera_sky_poses(in, stdout);
+        if (in != stdin) fclose(in);
+        return ok ? 0 : 1;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "sky")) return sky(argc, argv);
+    usage();
+    return 2;
+}

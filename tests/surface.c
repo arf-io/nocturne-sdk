@@ -19,8 +19,8 @@
 static const NtRgba black = {0, 0, 0, 255};
 static const NtRgba white = {255, 255, 255, 255};
 static const NtRgba red = {255, 0, 0, 255};
-static const NtCellStyle ink = {{255, 255, 255, 255}, {0}};
-static const NtCellStyle tile = {{255, 255, 255, 255}, {255, 0, 0, 255}};
+static const NtCellStyle ink = {.foreground = {255, 255, 255, 255}, .background = {0}};
+static const NtCellStyle tile = {.foreground = {255, 255, 255, 255}, .background = {255, 0, 0, 255}};
 
 static NtFrame *make_frame(const NtAllocator *allocator, uint32_t columns, uint32_t rows)
 {
@@ -85,7 +85,7 @@ static void nested_clip_preserves_cluster_footprint(void)
         CHECK(nt_frame_set_glyph(source, POINT(x, 0), BYTES(wide), 2, tile,
                                  (NtOwnerToken)(30 + x)) == NT_RESULT_OK);
     const uint8_t alpha[] = {255,255,255,0,255,255, 255,255,255,255,255,255};
-    const NtSurfaceMask mask = {NT_MASK_ALPHA, {{0,0},{6,2}}, 0, alpha, 6, COUNT(alpha)};
+    const NtSurfaceMask mask = {.kind = NT_MASK_ALPHA, .bounds = {{0,0},{6,2}}, .radius = 0, .alpha = alpha, .stride = 6, .count = COUNT(alpha)};
     NtSurfaceLayer paint = layer(source, RECT(0, 0, 6, 2), POINT(-1, 0));
     paint.mask = &mask;
     CHECK(nt_surface_compose(&viewport, &paint, 1) == NT_RESULT_OK);
@@ -97,7 +97,7 @@ static void nested_clip_preserves_cluster_footprint(void)
     NtSurfaceView half;
     CHECK(nt_surface_child(&root, RECT(3, 1, 1, 1), NULL, &half) == NT_RESULT_OK);
     CHECK(nt_surface_glyph(&half, POINT(0, 0), BYTES("X"), 1,
-                           (NtCellStyle){white, black}, 84) == NT_RESULT_OK);
+                           (NtCellStyle){.foreground = white, .background = black}, 84) == NT_RESULT_OK);
     CHECK(nt_surface_erase_glyph(&half, POINT(0, 0)) == NT_RESULT_OK);
     CHECK(matches(cell(frame, 3, 1), BYTES(wide), 2, 19));
     CHECK(cell(frame, 3, 1).style.background.red == 0);
@@ -138,7 +138,7 @@ static void shape_masks_and_resize(void)
     CHECK(nt_surface_coverage(&shape, POINT(1, 0), &coverage) == NT_RESULT_OK && coverage == 1);
 
     const uint8_t samples[] = {128, 255, 0, 0, 128, 128};
-    mask = (NtSurfaceMask){NT_MASK_ALPHA, {{0,0},{2,2}}, 0, samples, 4, COUNT(samples)};
+    mask = (NtSurfaceMask){.kind = NT_MASK_ALPHA, .bounds = {{0,0},{2,2}}, .radius = 0, .alpha = samples, .stride = 4, .count = COUNT(samples)};
     CHECK(nt_surface_child(&root, RECT(1, 1, 2, 2), &mask, &shape) == NT_RESULT_OK);
     CHECK(nt_surface_child(&shape, RECT(0, 0, 2, 2), &mask, &inner) == NT_RESULT_OK);
     CHECK(nt_surface_coverage(&inner, POINT(0, 1), &coverage) == NT_RESULT_OK &&
@@ -250,7 +250,7 @@ static void release(void *opaque, void *address, size_t bytes, size_t alignment)
 static void rollback_and_zero_alpha(void)
 {
     AllocationProbe probe = {0};
-    NtAllocator allocator = {&probe, allocate, release};
+    NtAllocator allocator = {.context = &probe, .allocate = allocate, .release = release};
     NtFrame *frame = make_frame(&allocator, 4, 1);
     NtFrame *source = make_frame(NULL, 2, 1);
     NtSurfaceView root;
@@ -297,13 +297,13 @@ static void rollback_and_zero_alpha(void)
 static void exact_alpha_boundaries(void)
 {
     const uint8_t outer_byte = 85, inner_byte = 5;
-    const NtSurfaceMask outer = {NT_MASK_ALPHA, {{0,0},{1,1}}, 0, &outer_byte, 1, 1};
-    const NtSurfaceMask inner = {NT_MASK_ALPHA, {{0,0},{1,1}}, 0, &inner_byte, 1, 1};
+    const NtSurfaceMask outer = {.kind = NT_MASK_ALPHA, .bounds = {{0,0},{1,1}}, .radius = 0, .alpha = &outer_byte, .stride = 1, .count = 1};
+    const NtSurfaceMask inner = {.kind = NT_MASK_ALPHA, .bounds = {{0,0},{1,1}}, .radius = 0, .alpha = &inner_byte, .stride = 1, .count = 1};
     const double opacities[] = {nextafter(.5, 0), .5, nextafter(.5, 1)};
     NtFrame *source = make_frame(NULL, 1, 1);
     const NtRgba sample = {70, 50, 30, 153};
     CHECK(nt_frame_set_glyph(source, POINT(0, 0), BYTES("X"), 1,
-                             (NtCellStyle){sample, sample}, 7) == NT_RESULT_OK);
+                             (NtCellStyle){.foreground = sample, .background = sample}, 7) == NT_RESULT_OK);
     for (unsigned i = 0; i < COUNT(opacities); ++i) {
         NtFrame *frame = make_frame(NULL, 1, 1);
         NtSurfaceView root, child;
@@ -329,13 +329,13 @@ static void exact_alpha_boundaries(void)
         NtSurfaceView root;
         const NtRgba old = {30, 50, 70, destination_bytes[i]};
         const NtRgba ink_color = {70, 50, 30, source_bytes[i]};
-        CHECK(nt_frame_set_glyph(frame, POINT(0,0), BYTES("D"), 1, (NtCellStyle){old, old}, 8) ==
+        CHECK(nt_frame_set_glyph(frame, POINT(0,0), BYTES("D"), 1, (NtCellStyle){.foreground = old, .background = old}, 8) ==
               NT_RESULT_OK);
         CHECK(nt_frame_set_glyph(source, POINT(0,0), BYTES("X"), 1,
-                                 (NtCellStyle){ink_color, ink_color}, 7) == NT_RESULT_OK);
+                                 (NtCellStyle){.foreground = ink_color, .background = ink_color}, 7) == NT_RESULT_OK);
         CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK);
         NtSurfaceLayer paint = layer(source, RECT(0, 0, 1, 1), POINT(0, 0));
-        const NtSurfaceMask mask = {NT_MASK_ALPHA, {{0,0},{1,1}}, 0, &mask_bytes[i], 1, 1};
+        const NtSurfaceMask mask = {.kind = NT_MASK_ALPHA, .bounds = {{0,0},{1,1}}, .radius = 0, .alpha = &mask_bytes[i], .stride = 1, .count = 1};
         paint.mask = &mask;
         paint.opacity = .5;
         CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
@@ -351,7 +351,7 @@ static void positive_mask_underflow(void)
     NtFrame *frame = make_frame(NULL, 2, 1);
     NtSurfaceView chain[141];
     const uint8_t alpha[] = {255, 1};
-    const NtSurfaceMask mask = {NT_MASK_ALPHA, {{0,0},{2,1}}, 0, alpha, 2, 2};
+    const NtSurfaceMask mask = {.kind = NT_MASK_ALPHA, .bounds = {{0,0},{2,1}}, .radius = 0, .alpha = alpha, .stride = 2, .count = 2};
     CHECK(nt_surface_root(frame, &chain[0]) == NT_RESULT_OK);
     for (unsigned i = 1; i < COUNT(chain); ++i)
         CHECK(nt_surface_child(&chain[i-1], RECT(0, 0, 2, 1), &mask, &chain[i]) == NT_RESULT_OK);
@@ -379,11 +379,11 @@ static void linear_color_boundaries(void)
     for (uint8_t s = 0; s <= 10; ++s) {
         const NtRgba top = {s, s, s, 255};
         CHECK(nt_frame_set_glyph(source, POINT(0,0), BYTES("S"), 1,
-                                 (NtCellStyle){top, top}, 7) == NT_RESULT_OK);
+                                 (NtCellStyle){.foreground = top, .background = top}, 7) == NT_RESULT_OK);
         for (uint8_t d = 0; d <= 10; ++d) {
             const NtRgba base = {d, d, d, 255};
             CHECK(nt_frame_set_glyph(frame, POINT(0,0), BYTES("D"), 1,
-                                     (NtCellStyle){base, base}, 8) == NT_RESULT_OK);
+                                     (NtCellStyle){.foreground = base, .background = base}, 8) == NT_RESULT_OK);
             CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
             const NtCellView got = cell(frame, 0, 0);
             const unsigned expected = (s + d + 1u) / 2u;

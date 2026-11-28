@@ -53,4 +53,17 @@ bool nt_spatial_nearest_weights(const NtSpatialProjection *projection, NtSpatial
                                const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
                                size_t count, size_t *index, NtSpatialWeights *selected,
                                NtSpatialExact *best_depth);
+/* The nearest hit strictly after (floor depth, floor index) in depth then
+ * input order. A NULL floor is the plain nearest search. */
+bool nt_spatial_nearest_weights_after(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                               const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
+                               size_t count, const NtSpatialExact *floor_depth,
+                               const NtSpatialExact *floor_divisor, size_t floor_index, size_t *index,
+                               NtSpatialWeights *selected, NtSpatialExact *best_depth);
+/* The same search over an ascending list of candidate triangle indices. */
+bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                               const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
+                               const uint32_t *candidates, size_t count, const NtSpatialExact *floor_depth,
+                               const NtSpatialExact *floor_divisor, size_t floor_index, size_t *index,
+                               NtSpatialWeights *selected, NtSpatialExact *best_depth);
 #endif

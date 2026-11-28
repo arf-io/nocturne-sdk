@@ -52,7 +52,7 @@ NtWindowOptions nt_window_options_default(void)
     return (NtWindowOptions){
         .placement={.floating={{0,0},{24,8}}},
         .panel={.fill={25,32,45,255},.framed=true,.border={.foreground={188,207,236,255}},
-                .title={.style={.width={NT_WIDTH_ONE,NT_WIDTH_TWO},.tab_stop=4,
+                .title={.style={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.tab_stop=4,
                                 .color={.foreground={230,240,252,255}}}}},
         .draggable=true,.resizable=true
     };
@@ -190,7 +190,7 @@ static void dispose_workspace(void *value)
 }
 
 static const NtComponentOps workspace_ops = {
-    measure_workspace,arrange_workspace,NULL,paint_workspace,NULL,dispose_workspace
+    .measure=measure_workspace,.layout=arrange_workspace,.update=NULL,.paint=paint_workspace,.event=NULL,.dispose=dispose_workspace
 };
 
 static NtResult measure_window(const void *value, NtMeasureContext *context,
@@ -389,7 +389,7 @@ static NtResult update_window(void *value, NtUpdateInfo info, NtUpdateReply *rep
     if (!motion->active) return NT_RESULT_OK;
     const NtWindowAnimation timing = motion->timing;
     if (info.now < timing.start) {
-        reply->next = (NtDeadline){true,timing.start};
+        reply->next = (NtDeadline){.scheduled=true,.at=timing.start};
         return NT_RESULT_OK;
     }
     const NtTimeUs elapsed = info.now-timing.start;
@@ -400,7 +400,7 @@ static NtResult update_window(void *value, NtUpdateInfo info, NtUpdateReply *rep
     } else {
         window->placement.floating = sample_window(motion->from,to,timing,elapsed);
         const NtTimeUs remaining = timing.duration-elapsed;
-        reply->next = (NtDeadline){true,info.now+(remaining < 16000 ? remaining : 16000)};
+        reply->next = (NtDeadline){.scheduled=true,.at=info.now+(remaining < 16000 ? remaining : 16000)};
     }
     reply->invalidate = NT_INVALIDATE_LAYOUT;
     return NT_RESULT_OK;
@@ -415,7 +415,7 @@ static void dispose_window(void *value)
 }
 
 static const NtComponentOps window_ops = {
-    measure_window,arrange_window,update_window,paint_window,event_window,dispose_window
+    .measure=measure_window,.layout=arrange_window,.update=update_window,.paint=paint_window,.event=event_window,.dispose=dispose_window
 };
 
 NtResult nt_window_workspace_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
@@ -435,6 +435,19 @@ NtResult nt_window_workspace_mount(NtTree *tree, NtNodeId parent, NtMountOptions
         tree->busy = false;
     }
     return result;
+}
+
+NtResult nt_window_workspace_set(NtTree *tree, NtNodeId node, NtCellSize preferred)
+{
+    if (!tree) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    const NtResult result = nt_node_validate(tree,node);
+    if (result != NT_RESULT_OK) return result;
+    if (tree->nodes[node.slot].ops.measure != workspace_ops.measure) return NT_RESULT_INVALID_ARGUMENT;
+    WindowWorkspace *workspace = tree->nodes[node.slot].state;
+    workspace->preferred = preferred;
+    nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+    return NT_RESULT_OK;
 }
 
 NtResult nt_window_mount(NtTree *tree, NtNodeId workspace, NtMountOptions mount,
@@ -512,6 +525,19 @@ NtResult nt_window_set_panel(NtTree *tree, NtNodeId node, const NtPanelOptions *
     return result;
 }
 
+NtResult nt_window_set_behavior(NtTree *tree, NtNodeId node, bool draggable, bool resizable)
+{
+    if (!tree) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    WindowState *window;
+    const NtResult result = get_window(tree,node,&window);
+    if (result != NT_RESULT_OK) return result;
+    window->draggable = draggable;
+    window->resizable = resizable;
+    nt_tree_dirty(tree,NT_INVALIDATE_PAINT);
+    return NT_RESULT_OK;
+}
+
 NtResult nt_window_get(const NtTree *tree, NtNodeId node, NtWindowState *out)
 {
     if (!out) return NT_RESULT_INVALID_ARGUMENT;
@@ -520,7 +546,7 @@ NtResult nt_window_get(const NtTree *tree, NtNodeId node, NtWindowState *out)
     if (result != NT_RESULT_OK) return result;
     NtNodeGeometry geometry;
     result = nt_tree_geometry(tree,node,&geometry);
-    if (result == NT_RESULT_OK) *out = (NtWindowState){window->placement,geometry,window->motion.active};
+    if (result == NT_RESULT_OK) *out = (NtWindowState){.requested=window->placement,.published=geometry,.animating=window->motion.active};
     return result;
 }
 
@@ -549,7 +575,7 @@ NtResult nt_window_focus(NtTree *tree, NtNodeId node, NtNodeId target)
 NtResult nt_window_animate(NtTree *tree, NtNodeId node, NtWindowAnimation animation)
 {
     if (!tree || !valid_rect(animation.destination) || animation.easing < NT_LINEAR ||
-        animation.easing > NT_STEP_END) return NT_RESULT_INVALID_ARGUMENT;
+        animation.easing > NT_BOUNCE_OUT) return NT_RESULT_INVALID_ARGUMENT;
     if (tree->busy) return NT_RESULT_WRONG_PHASE;
     if (animation.duration > UINT64_MAX-animation.start) return NT_RESULT_OUT_OF_RANGE;
     WindowState *window;
@@ -558,6 +584,6 @@ NtResult nt_window_animate(NtTree *tree, NtNodeId node, NtWindowAnimation animat
     if (!floating(window) || window->drag.kind != DRAG_NONE) return NT_RESULT_WRONG_PHASE;
     window->motion = (WindowMotion){animation,window->placement.floating,true};
     const NtTimeUs due = animation.start > tree->watermark ? animation.start : tree->watermark;
-    tree->nodes[node.slot].deadline = (NtDeadline){true,due};
+    tree->nodes[node.slot].deadline = (NtDeadline){.scheduled=true,.at=due};
     return NT_RESULT_OK;
 }

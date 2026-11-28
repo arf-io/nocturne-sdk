@@ -4,7 +4,7 @@
 #include <nocturne/field.h>
 #include <nocturne/graph.h>
 #include <nocturne/layout.h>
-#include <nocturne/particle_deposits.h>
+#include <nocturne/deposit.h>
 #include <nocturne/plot.h>
 #include <nocturne/posix_host.h>
 #include <nocturne/text_effect.h>
@@ -26,15 +26,19 @@
 } } while (0)
 #define OK(call) CHECK((call) == NT_RESULT_OK)
 
-enum { CONTACT_AT = 100000, TEXT_DURATION = 160000 };
-static const NtWidthPolicy width = {NT_WIDTH_ONE,NT_WIDTH_TWO};
-static const NtMountOptions passive = {true,false,false}, interactive = {true,true,true};
+enum { CONTACT_AT = 100000, TEXT_DURATION = 160000, HOLD = 120000 };
+static const NtWidthPolicy width = {.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO};
+static const NtMountOptions passive = {.enabled=true,.focusable=false,.hit_testable=false}, interactive = {.enabled=true,.focusable=true,.hit_testable=true};
 
 typedef struct App App;
 typedef struct Weather {
     App *app;
     NtParticleEmitter *falling;
-    NtParticleDeposits *deposits;
+    /* The pile: both contacts merge into one cell-keyed tile of the store
+     * whose retention is the hold; its expiry releases a particle. */
+    NtDeposits *deposits;
+    NtParticleEmitter *release;
+    NtRgba release_color;
     NtTextLayout *title;
     NtTimeUs now;
     NtMotionPolicy motion;
@@ -66,13 +70,39 @@ static NtResult settle(Weather *weather)
         NtParticleSample sample;
         OK(nt_particle_emitter_particle(weather->falling,i,CONTACT_AT,&alive,&sample));
         CHECK(alive && sample.position.x == 18.5 && sample.position.y == 3);
-        const NtParticleContact contact = {{(int32_t)floor(sample.position.x),(int32_t)floor(sample.position.y)},
-                                           CONTACT_AT,2,sample.color};
-        const NtResult result = nt_particle_deposits_add(weather->deposits,contact,NULL);
+        const NtDeposit contact = {.key={(int64_t)floor(sample.position.x),(int64_t)floor(sample.position.y)},
+                                   .mass=2,.color=sample.color};
+        NtDepositOutcome outcome;
+        const NtResult result = nt_deposits_add(weather->deposits,&contact,NULL,CONTACT_AT,&outcome,NULL);
         if (result != NT_RESULT_OK) return result;
+        CHECK(outcome == NT_DEPOSIT_TILED || outcome == NT_DEPOSIT_MERGED);
     }
     weather->landed = true;
     return NT_RESULT_OK;
+}
+
+/* A pile whose hold ended releases one particle from its cell center in
+ * its color, falling back toward the title. */
+static NtResult release(void *user, size_t slot, const NtDeposit *deposit, const NtDepositTile *tile)
+{
+    Weather *weather = user;
+    (void)slot; (void)deposit;
+    if (!tile) return NT_RESULT_OK;
+    const NtPoint center = {(double)tile->key[0]+.5,(double)tile->key[1]+.5};
+    NtParticleEmitterOptions o = nt_particle_emitter_options_default();
+    o.period_us = 0;
+    o.births_per_tick = o.capacity = 1;
+    o.start_us = tile->at_us+HOLD;
+    o.lifetime_min_us = o.lifetime_max_us = 120000;
+    o.origin = (NtParticleRange){.min=center,.max=center};
+    o.velocity = (NtParticleRange){.min={0,-20},.max={0,-20}};
+    o.acceleration = (NtPoint){0,6};
+    o.color_easing = NT_EASE_OUT;
+    o.birth_color = tile->shape.color;
+    o.end_color = weather->release_color;
+    nt_particle_emitter_destroy(weather->release);
+    weather->release = NULL;
+    return nt_particle_emitter_create(NULL,&o,&weather->release);
 }
 
 static NtResult weather_update(void *context, NtUpdateInfo info, NtUpdateReply *reply)
@@ -82,19 +112,28 @@ static NtResult weather_update(void *context, NtUpdateInfo info, NtUpdateReply *
         const NtResult result = settle(weather);
         if (result != NT_RESULT_OK) return result;
     }
-    NtResult result = nt_particle_deposits_advance(weather->deposits,info.now);
+    NtResult result = nt_deposits_advance(weather->deposits,info.now);
     if (result != NT_RESULT_OK) return result;
     weather->now = info.now;
     weather->motion = info.motion;
     ++weather->app->updates;
     reply->invalidate = NT_INVALIDATE_PAINT;
-    result = nt_particle_deposits_deadline(weather->deposits,info.now,info.motion,10000,&reply->next);
-    if (result != NT_RESULT_OK) return result;
-    if (!weather->landed) consider(&reply->next,(NtDeadline){true,CONTACT_AT});
+    reply->next = (NtDeadline){0};
+    bool held;
+    NtDepositTile pile;
+    OK(nt_deposits_tile(weather->deposits,0,&held,&pile));
+    if (held) consider(&reply->next,(NtDeadline){.scheduled=true,.at=pile.at_us+HOLD});
+    if (weather->release) {
+        NtDeadline next;
+        result = nt_particle_emitter_deadline(weather->release,info.now,info.motion,10000,&next);
+        if (result != NT_RESULT_OK) return result;
+        consider(&reply->next,next);
+    }
+    if (!weather->landed) consider(&reply->next,(NtDeadline){.scheduled=true,.at=CONTACT_AT});
     /* The Unicode sweep, finite optical pulse and falling particles share
      * the same clock and become idle when their last animation settles. */
     if (info.motion == NT_MOTION_FULL && info.now < TEXT_DURATION)
-        consider(&reply->next,(NtDeadline){true,info.now+10000});
+        consider(&reply->next,(NtDeadline){.scheduled=true,.at=info.now+10000});
     return NT_RESULT_OK;
 }
 
@@ -119,21 +158,30 @@ static NtResult weather_paint(const void *context, NtPaintContext *paint, NtCell
     const NtTextEffect effect = {.duration_us=TEXT_DURATION,.visibility=NT_TEXT_VISIBLE,.transform=float_title};
     result = nt_paint_text_effect(paint,(NtCellPoint){1,0},weather->title,&text,&effect);
     if (result != NT_RESULT_OK) return result;
-    NtParticleDepositPaint particles = nt_particle_deposit_paint_default();
+    NtParticlePaintOptions particles = nt_particle_paint_options_default();
     if (!weather->landed) {
-        particles.release.glyph = BYTES("*");
-        return nt_particle_emitter_draw(weather->falling,paint,weather->now,weather->motion,&particles.release);
+        particles.glyph = BYTES("*");
+        return nt_particle_emitter_draw(weather->falling,paint,weather->now,weather->motion,&particles);
     }
-    particles.pile_glyph = BYTES("#");
-    particles.release.glyph = BYTES("+");
-    return nt_particle_deposits_draw(weather->deposits,paint,weather->now,weather->motion,&particles);
+    bool held;
+    NtDepositTile pile;
+    OK(nt_deposits_tile(weather->deposits,0,&held,&pile));
+    if (held && pile.shape.color.alpha) {
+        result = nt_paint_glyph(paint,(NtCellPoint){(int32_t)pile.key[0],(int32_t)pile.key[1]},BYTES("#"),1,
+                                (NtCellStyle){.foreground=pile.shape.color});
+        if (result != NT_RESULT_OK) return result;
+    }
+    if (!weather->release) return NT_RESULT_OK;
+    particles.glyph = BYTES("+");
+    return nt_particle_emitter_draw(weather->release,paint,weather->now,weather->motion,&particles);
 }
 
 static void weather_dispose(void *context)
 {
     Weather *weather = context;
     nt_particle_emitter_destroy(weather->falling);
-    nt_particle_deposits_destroy(weather->deposits);
+    nt_deposits_destroy(weather->deposits);
+    nt_particle_emitter_destroy(weather->release);
     nt_text_layout_destroy(weather->title);
     ++weather->app->removals;
     weather->app->weather = NULL;
@@ -149,18 +197,16 @@ static void mount_weather(App *app)
     falling.period_us = 0;
     falling.births_per_tick = 2;
     falling.lifetime_min_us = falling.lifetime_max_us = 200000;
-    falling.origin = (NtParticleRange){{18.5,.5},{18.5,.5}};
-    falling.velocity = (NtParticleRange){{0,25},{0,25}};
+    falling.origin = (NtParticleRange){.min={18.5,.5},.max={18.5,.5}};
+    falling.velocity = (NtParticleRange){.min={0,25},.max={0,25}};
     falling.birth_color = falling.end_color = (NtRgba){236,211,151,255};
     OK(nt_particle_emitter_create(NULL,&falling,&weather->falling));
-    NtParticleDepositsOptions deposits = nt_particle_deposits_options_default();
-    deposits.capacity = 2;
-    deposits.hold_us = 120000;
-    deposits.release.count = 1;
-    deposits.release.lifetime_min_us = deposits.release.lifetime_max_us = 120000;
-    deposits.release.velocity = (NtParticleRange){{0,-20},{0,-20}};
-    deposits.release.end_color = falling.birth_color;
-    OK(nt_particle_deposits_create(NULL,&deposits,&weather->deposits));
+    weather->release_color = falling.birth_color;
+    const NtDepositsOptions deposits = {.capacity=2,.tile_capacity=2,.expired=release,.user=weather};
+    OK(nt_deposits_create(NULL,&deposits,&weather->deposits));
+    OK(nt_deposits_set_rules(weather->deposits,0,&(NtDepositRules){.max_tiles=2,.overflow=NT_DEPOSIT_MERGE_TO_TILE,
+                                                                   .retention_us=HOLD,.normal_agreement=-2,
+                                                                   .tile_color=NT_DEPOSIT_TILE_MASS_MEAN}));
 
     NtText *title;
     OK(nt_text_create(NULL,BYTES("Aube 界"),&title));
@@ -176,16 +222,16 @@ static void mount_weather(App *app)
 static void mount_charts(App *app)
 {
     NtNodeId column;
-    const NtBoxItem items[] = {{.rows={8,8,true},.grow_columns=true},
-                               {.rows={5,5,true},.grow_columns=true}};
+    const NtBoxItem items[] = {{.rows={.min=8,.max=8,.bounded=true},.grow_columns=true},
+                               {.rows={.min=5,.max=5,.bounded=true},.grow_columns=true}};
     const NtBoxLayout layout = {.kind=NT_BOX_LAYOUT_COLUMN,.gap=1,
                                  .items=items,.item_count=sizeof(items)/sizeof(*items)};
     OK(nt_box_layout_mount(app->tree,app->charts,passive,&layout,&column));
     const NtGraphNode nodes[] = {{.id=1},{.id=2},{.id=3}};
-    const NtGraphEdge edges[] = {{1,1,2,true},{2,2,3,true}};
-    const NtGraphLabel labels[] = {{1,BYTES("Ridge")},{2,BYTES("Lake")},{3,BYTES("Cape")}};
+    const NtGraphEdge edges[] = {{.id=1,.source=1,.target=2,.directed=true},{.id=2,.source=2,.target=3,.directed=true}};
+    const NtGraphLabel labels[] = {{.node=1,.text=BYTES("Ridge")},{.node=2,.text=BYTES("Lake")},{.node=3,.text=BYTES("Cape")}};
     NtGraphViewOptions graph = nt_graph_view_options_default();
-    graph.data = (NtGraphData){nodes,3,edges,2};
+    graph.data = (NtGraphData){.nodes=nodes,.node_count=3,.edges=edges,.edge_count=2};
     graph.labels = labels;
     graph.label_count = 3;
     OK(nt_graph_view_mount(app->tree,column,interactive,&graph,&app->graph));
@@ -244,7 +290,7 @@ static NtResult reserved(void *context, const NtEvent *event, NtByteView text)
     App *app = context;
     switch (event->data.key.key) {
     case 'r': return nt_window_animate(app->tree,app->notes,
-                                      (NtWindowAnimation){{{11,2},{22,7}},event->at,80000,NT_LINEAR});
+                                      (NtWindowAnimation){.destination={{11,2},{22,7}},.start=event->at,.duration=80000,.easing=NT_LINEAR});
     case 'g': return focus_visible(app,app->charts,app->graph);
     case 'e': return focus_visible(app,app->notes,app->entry);
     case 'd': return app->weather ? nt_tree_remove(app->tree,app->weather_window) : NT_RESULT_OK;
@@ -312,9 +358,9 @@ static void report(const App *app, NtPosixStep step)
     }
     const NtOwnerToken focus = nt_node_owner(nt_tree_focus(app->tree));
     const NtByteView document = nt_text_bytes(nt_editor_text(app->editor));
-    size_t stored = 0;
-    NtParticlePile pile;
-    if (app->weather) OK(nt_particle_deposits_piles(app->weather->deposits,app->weather->now,&pile,1,&stored));
+    bool stored = false;
+    NtDepositTile pile;
+    if (app->weather) OK(nt_deposits_tile(app->weather->deposits,0,&stored,&pile));
     fprintf(stderr,"{\"result\":0,\"resized\":%d,\"left\":%d,\"columns\":%u,\"rows\":%u,\"focus\":%d,"
                    "\"graph\":%u,\"plot\":%u,\"falling\":%u,\"piles\":%u,\"releases\":%u,\"title_row\":%d,"
                    "\"mass\":%" PRIu64 ",\"selected\":%" PRIu64 ",\"selections\":%u,\"updates\":%u,\"removals\":%u,"
@@ -322,7 +368,7 @@ static void report(const App *app, NtPosixStep step)
             step.resized,notes.published.bounds.origin.x,step.size.columns,step.size.rows,
             focus == nt_node_owner(app->entry) ? 1 : focus == nt_node_owner(app->graph) ? 2 : 0,
             shown.graph,shown.plot,shown.falling,shown.piles,shown.releases,title_row,
-            stored ? pile.mass : (uint64_t)0,app->last_selected,app->selections,app->updates,app->removals,
+            stored ? (uint64_t)pile.mass : (uint64_t)0,app->last_selected,app->selections,app->updates,app->removals,
             nt_tree_next_update(app->tree).scheduled);
     for (size_t i = 0; i < document.count; ++i) fprintf(stderr,"%02x",(unsigned char)document.data[i]);
     fputs("\"}\n",stderr);
@@ -346,14 +392,14 @@ int main(int argc, char **argv)
     const NtPosixHostOptions options = {
         .input_fd=STDIN_FILENO,.output_fd=STDOUT_FILENO,.matte={12,20,31,255},
         .capabilities={.color=NT_COLOR_TRUECOLOR,.interactive=true,.utf8=true,.pointer=true,
-                       .bracketed_paste=true,.width={NT_WIDTH_ONE,NT_WIDTH_TWO}},
+                       .bracketed_paste=true,.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO}},
         .motion=argc == 3 ? NT_MOTION_REDUCED : NT_MOTION_FULL,.output_timeout_ms=250,
         .alternate_screen=true,.hide_cursor=true,.report_focus=true,.catch_signals=true,
         .reserved_key=reserved,.reserved_context=&app,.after_input=selections,.input_context=&app
     };
-    const NtKeyChord chords[] = {{'r',NT_MOD_CONTROL},{'g',NT_MOD_CONTROL},{'e',NT_MOD_CONTROL},
-                                  {'d',NT_MOD_CONTROL},{'q',NT_MOD_CONTROL}};
-    const NtDispatchPolicy policy = {chords,sizeof(chords)/sizeof(*chords),true};
+    const NtKeyChord chords[] = {{.key='r',.modifiers=NT_MOD_CONTROL},{.key='g',.modifiers=NT_MOD_CONTROL},{.key='e',.modifiers=NT_MOD_CONTROL},
+                                  {.key='d',.modifiers=NT_MOD_CONTROL},{.key='q',.modifiers=NT_MOD_CONTROL}};
+    const NtDispatchPolicy policy = {.reserved=chords,.reserved_count=sizeof(chords)/sizeof(*chords),.traverse_focus=true};
     NtPosixHost *host;
     OK(nt_posix_host_open(app.tree,0,NULL,&options,&host));
     OK(nt_posix_host_set_after_resize(host,restore_focus,&app));

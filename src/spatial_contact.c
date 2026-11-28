@@ -1,6 +1,7 @@
 #include "spatial_projection_internal.h"
 #include "spatial_geometry_internal.h"
 #include <nocturne/spatial_surface.h>
+#include "nt_math.h"
 
 typedef struct ContactGeometry {
     NtSpatialFraction time;
@@ -116,7 +117,7 @@ static NtSpatialContact contact_value(NtVec3 first, NtVec3 last, const NtSpatial
     double components[3];
     for (unsigned i = 0; i < 3; ++i)
         components[i] = nt_spatial_exact_quotient(&geometry->normal[i],&geometry->scale);
-    const double length = hypot(hypot(components[0],components[1]),components[2]);
+    const double length = nt_hypot(nt_hypot(components[0],components[1]),components[2]);
     return (NtSpatialContact){
         .object_id=triangle->object_id, .primitive_id=triangle->primitive_id, .triangle_index=index,
         .fraction=nt_spatial_exact_quotient(&time->numerator,&time->divisor),

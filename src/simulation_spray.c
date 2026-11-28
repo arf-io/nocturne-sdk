@@ -31,8 +31,8 @@ NtResult nt_spray_emit(const NtSprayOptions *options, double available, size_t c
     }
     if (low && (uint64_t)(low-1) > UINT64_MAX-first_id)
         return nt_simulation_finish(&saved,NT_RESULT_OUT_OF_RANGE);
-    const NtSprayBatch batch = {*options,birth,first_id,low,low*options->droplet_volume,
-                               fma(-(double)low,options->droplet_volume,available)};
+    const NtSprayBatch batch = {.options=*options,.birth_us=birth,.first_id=first_id,.count=low,.emitted_volume=low*options->droplet_volume,
+                               .remaining_volume=fma(-(double)low,options->droplet_volume,available)};
     const NtResult status = nt_simulation_finish(&saved,NT_RESULT_OK);
     if (status == NT_RESULT_OK) *out = batch;
     return status;
@@ -74,10 +74,10 @@ NtResult nt_spray_sample(const NtSprayBatch *batch, size_t index, NtTimeUs now,
                       speed(options,id,2,options->velocity.z,options->velocity_spread.z)};
     const NtVec3 p = options->origin, a = options->acceleration;
     const NtSpraySample sample = {
-        id,
-        {position(p.x,v.x,a.x,seconds),position(p.y,v.y,a.y,seconds),position(p.z,v.z,a.z,seconds)},
-        {fma(a.x,seconds,v.x),fma(a.y,seconds,v.y),fma(a.z,seconds,v.z)},
-        options->droplet_volume,(double)elapsed/(double)options->lifetime_us
+        .id=id,
+        .position={position(p.x,v.x,a.x,seconds),position(p.y,v.y,a.y,seconds),position(p.z,v.z,a.z,seconds)},
+        .velocity={fma(a.x,seconds,v.x),fma(a.y,seconds,v.y),fma(a.z,seconds,v.z)},
+        .volume=options->droplet_volume,.progress=(double)elapsed/(double)options->lifetime_us
     };
     const NtResult status = nt_simulation_finish(&saved,NT_RESULT_OK);
     if (status == NT_RESULT_OK) {

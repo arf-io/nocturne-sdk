@@ -75,24 +75,37 @@ func (tree *Tree) SetBoxLayout(node Node, box BoxLayout) error {
 }
 
 // RuleOptions describes a native rule. Supply an opaque foreground in Style
-// to show the glyph. A zero Style has transparent ink.
+// to show the glyph. A zero Style has transparent ink. The glyph defaults to a
+// light line, or ASCII with ASCII. Pattern repeats along the rule and travels
+// when it has a step.
 type RuleOptions struct {
 	Vertical, ASCII bool
 	Style           Style
+	Pattern         GlyphPattern
 }
 
-func (rule RuleOptions) native() C.NtRuleOptions {
-	return C.NtRuleOptions{vertical: C.bool(rule.Vertical), ascii: C.bool(rule.ASCII), color: rule.Style.native()}
+func (rule RuleOptions) native() (C.NtRuleOptions, error) {
+	pattern, err := rule.Pattern.native()
+	return C.NtRuleOptions{vertical: C.bool(rule.Vertical), ascii: C.bool(rule.ASCII), color: rule.Style.native(),
+		pattern: pattern}, err
 }
 
 func (tree *Tree) MountRule(parent Node, options MountOptions, rule RuleOptions) (Node, error) {
 	return tree.mountNative(parent, func(tree *C.NtTree, parent C.NtNodeId, out *C.NtNodeId) C.NtResult {
-		return C.nt_rule_mount(tree, parent, options.native(), rule.native(), out)
+		native, err := rule.native()
+		if err != nil {
+			return nativeStatus(err)
+		}
+		return C.nt_rule_mount(tree, parent, options.native(), native, out)
 	})
 }
 
 func (tree *Tree) SetRule(node Node, rule RuleOptions) error {
 	return tree.callNode(node, func(tree *C.NtTree, node C.NtNodeId) C.NtResult {
-		return C.nt_rule_set(tree, node, rule.native())
+		native, err := rule.native()
+		if err != nil {
+			return nativeStatus(err)
+		}
+		return C.nt_rule_set(tree, node, native)
 	})
 }

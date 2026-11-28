@@ -37,12 +37,22 @@ type SpatialMeshInstance struct {
 	Texture   *SpatialTexture
 }
 
+// SpatialRasterOptions draw ordered instances with optional depth-tested
+// lines and points, flat light and translucent layers (zero layers keep 4,
+// at most 16). Shade, when set, replaces each fragment's color before it is
+// layered; alpha zero discards it.
 type SpatialRasterOptions struct {
 	Projection                 SpatialProjection
 	Camera                     *SpatialCamera
 	Samples                    Size
 	Background                 Color
 	SampleLimit, TriangleLimit uint
+	Lines                      []SpatialLines
+	Points                     []SpatialPoints
+	Light                      SpatialLight
+	Layers                     uint32
+	Composite                  *CompositeOptions
+	Shade                      SpatialShade
 }
 
 type SpatialRasterSample struct {
@@ -106,6 +116,10 @@ func (options SpatialRasterOptions) native(arena *RawArena) (C.NtSpatialRasterOp
 		camera[0] = options.Camera.native()
 		input.camera = &camera[0]
 	}
+	if err := writeSpatialExtras(arena, &input, options.Lines, options.Points, options.Light, options.Layers,
+		options.Composite, options.Shade); err != nil {
+		return input, err
+	}
 	return input, nil
 }
 
@@ -115,7 +129,8 @@ func RasterizeSpatial(options SpatialRasterOptions, instances []SpatialMeshInsta
 	if err := ensureABI(); err != nil {
 		return nil, err
 	}
-	var arena RawArena
+	calls := &callOwner{}
+	arena := RawArena{owner: calls}
 	defer arena.close()
 	input, err := options.native(&arena)
 	if err != nil {
@@ -161,7 +176,7 @@ func RasterizeSpatial(options SpatialRasterOptions, instances []SpatialMeshInsta
 		}
 	}
 	state := &spatialRasterState{}
-	if err := check(C.nt_spatial_rasterize(nil, &input, unsafe.SliceData(draws), C.size_t(len(draws)), &state.native)); err != nil {
+	if err := calls.result(check(C.nt_spatial_rasterize(nil, &input, unsafe.SliceData(draws), C.size_t(len(draws)), &state.native))); err != nil {
 		return nil, err
 	}
 	return &SpatialRaster{state}, nil
@@ -241,6 +256,28 @@ func (context *Paint) PaintRaster(raster *SpatialRaster, origin Point, mode Samp
 	}
 	return raster.use(func(native *C.NtSpatialRaster) error {
 		return check(C.nt_spatial_raster_paint(native, context.native, origin.native(), C.NtSamplingMode(mode)))
+	})
+}
+
+// FrameWith samples the raster by an explicit averaging rule.
+func (raster *SpatialRaster) FrameWith(options SampleOptions) (*OffscreenFrame, error) {
+	state := &offscreenState{}
+	err := raster.use(func(native *C.NtSpatialRaster) error {
+		return check(C.nt_spatial_raster_frame_with(native, options.native(), nil, &state.native))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &OffscreenFrame{state: state}, nil
+}
+
+// PaintRasterWith draws into the active mount by an explicit averaging rule.
+func (context *Paint) PaintRasterWith(raster *SpatialRaster, origin Point, options SampleOptions) error {
+	if err := context.check(); err != nil {
+		return err
+	}
+	return raster.use(func(native *C.NtSpatialRaster) error {
+		return check(C.nt_spatial_raster_paint_with(native, context.native, origin.native(), options.native()))
 	})
 }
 

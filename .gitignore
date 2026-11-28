@@ -2,3 +2,6 @@
 /install*/
 .DS_Store
 __pycache__/
+/build-parity/
+/dist/Nocturne-Gallery.html
+/dist/Nocturne-Workshop.html

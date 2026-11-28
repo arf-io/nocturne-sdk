@@ -88,7 +88,7 @@ PYTHON
 )
 
 (
-    pkg=github.com/arf-io/nocturne-sdk/bindings/go
+    pkg=github.com/arf-io/nocturne-sdk/bindings/go/v2
     version="v$sdk_version"
     mkdir -p "$scratch/go/consumer" "$scratch/go/cache" "$scratch/go/tmp" "$scratch/go/modcache"
     proxy=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).as_uri())' "$artifacts/go")

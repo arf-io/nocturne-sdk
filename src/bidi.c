@@ -444,7 +444,7 @@ NtResult nt_bidi_create(const NtAllocator *allocator, NtByteView input,
         (void)nt_utf8_decode(input, &offset, &scalar);
         const uint8_t type = (uint8_t)nt_unicode_property(bidi_classes, NT_ARRAY_COUNT(bidi_classes),
                                                           scalar, BC_L);
-        const NtBidiScalar logical = {{first, offset}, scalar, 0, 0, type == BC_B};
+        const NtBidiScalar logical = {.source = {first, offset}, .scalar = scalar, .level = 0, .paragraph_level = 0, .paragraph_separator = type == BC_B};
         bidi->entries[i] = (BidiEntry){logical, type, type, 0};
     }
     result = resolve_all(bidi, direction);
@@ -548,7 +548,7 @@ NtResult nt_bidi_reorder_line(const NtBidi *bidi, NtByteSpan line,
     for (size_t i = first; i < last; ++i) {
         const NtBidiScalar entry = bidi->entries[i].result;
         if (entry.level != NT_BIDI_REMOVED_LEVEL)
-            visual[used++] = (NtBidiVisual){i, entry.source, entry.scalar, entry.level};
+            visual[used++] = (NtBidiVisual){.logical_index = i, .source = entry.source, .display_scalar = entry.scalar, .level = entry.level};
     }
     if (used) reset_and_reorder(bidi, visual, used);
     return NT_RESULT_OK;

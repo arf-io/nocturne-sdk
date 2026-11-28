@@ -10,6 +10,9 @@
 #pragma STDC FENV_ACCESS ON
 #elif defined(_MSC_VER)
 #pragma fenv_access(on)
+/* The flow's unit-step response of count reservoirs (STEP_EXPONENTIAL). */
+double nt_flow_step_response(const NtFlow *flow, const double *tau, size_t count, double time, double *rate);
+
 #endif
 
 #define NT_SIMULATION_COORDINATE_LIMIT 1000000.0
@@ -24,6 +27,9 @@
 #define NT_SIMULATION_NOINLINE __attribute__((noinline))
 #else
 #define NT_SIMULATION_NOINLINE
+/* The flow's unit-step response of count reservoirs (STEP_EXPONENTIAL). */
+double nt_flow_step_response(const NtFlow *flow, const double *tau, size_t count, double time, double *rate);
+
 #endif
 
 typedef struct NtSimulationDouble { double high, low; } NtSimulationDouble;
@@ -75,5 +81,8 @@ static inline NtResult nt_simulation_finish(const fenv_t *saved, NtResult result
 {
     return nt_finish_standard_fp(saved) ? result : NT_RESULT_UNSUPPORTED_CAPABILITY;
 }
+
+/* The flow's unit-step response of count reservoirs (STEP_EXPONENTIAL). */
+double nt_flow_step_response(const NtFlow *flow, const double *tau, size_t count, double time, double *rate);
 
 #endif

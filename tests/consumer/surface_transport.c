@@ -23,7 +23,7 @@ static bool same(NtTransportCell a, NtTransportCell b)
 
 static int exchange(void)
 {
-    NtThermalPair pair = {{2,600},{6,600}}, result;
+    NtThermalPair pair = {.first={.heat_capacity=2,.energy=600},.second={.heat_capacity=6,.energy=600}}, result;
     OK(nt_thermal_exchange(&pair,3,SECOND,&result));
     const double difference = 200*exp(-2);
     CHECK(near(result.first.energy,2*(150+.75*difference)));
@@ -33,29 +33,29 @@ static int exchange(void)
     CHECK(pair.first.energy==600 && pair.second.energy==600);
     CHECK(nt_thermal_exchange(&pair,3,SECOND+1,&result)==NT_RESULT_OUT_OF_RANGE);
     CHECK(near(result.first.energy,2*(150+.75*difference)));
-    pair = (NtThermalPair){{1e-6,1e24},{1e12,0}};
+    pair = (NtThermalPair){.first={.heat_capacity=1e-6,.energy=1e24},.second={.heat_capacity=1e12,.energy=0}};
     OK(nt_thermal_exchange(&pair,1e6,SECOND,&result));
     CHECK(near(result.first.energy,1e6) && result.second.energy==1e24);
-    pair = (NtThermalPair){{1e-6,1e24},{1e-6,1e24}};
+    pair = (NtThermalPair){.first={.heat_capacity=1e-6,.energy=1e24},.second={.heat_capacity=1e-6,.energy=1e24}};
     OK(nt_thermal_exchange(&pair,1e-6,SECOND,&result));
     CHECK(result.first.energy==1e24 && result.second.energy==1e24);
-    pair = (NtThermalPair){{2,1e24},{1,5e23}};
+    pair = (NtThermalPair){.first={.heat_capacity=2,.energy=1e24},.second={.heat_capacity=1,.energy=5e23}};
     OK(nt_thermal_exchange(&pair,.25,SECOND,&result));
     CHECK(result.first.energy==pair.first.energy && result.second.energy==pair.second.energy);
-    pair = (NtThermalPair){{1,1e24},{1,.9999*1e24}};
+    pair = (NtThermalPair){.first={.heat_capacity=1,.energy=1e24},.second={.heat_capacity=1,.energy=.9999*1e24}};
     OK(nt_thermal_exchange(&pair,1e-7,1,&result));
     CHECK(result.first.energy==pair.first.energy && result.second.energy==pair.second.energy);
-    pair = (NtThermalPair){{98943258681.00027,1e24},{2.257004654260098e-5,186396561.61701056}};
+    pair = (NtThermalPair){.first={.heat_capacity=98943258681.00027,.energy=1e24},.second={.heat_capacity=2.257004654260098e-5,.energy=186396561.61701056}};
     OK(nt_thermal_exchange(&pair,348.8634777583258,483723,&result));
     CHECK(result.first.energy<=pair.first.energy && result.second.energy>pair.second.energy);
-    pair = (NtThermalPair){{1e-6,1e24},{1e-6,0}};
+    pair = (NtThermalPair){.first={.heat_capacity=1e-6,.energy=1e24},.second={.heat_capacity=1e-6,.energy=0}};
     OK(nt_thermal_exchange(&pair,0x1p-1074,1,&result));
     CHECK(result.first.energy==1e24 && fabs(result.second.energy/0x1.a784379d99db4p-995-1) < 1e-12);
     const NtThermalPair previous = result;
-    pair = (NtThermalPair){{0x1.a784379d99db4p-1,1e24},{0x1.a784379d99db3p-1,1e24}};
+    pair = (NtThermalPair){.first={.heat_capacity=0x1.a784379d99db4p-1,.energy=1e24},.second={.heat_capacity=0x1.a784379d99db3p-1,.energy=1e24}};
     CHECK(nt_thermal_exchange(&pair,1000,SECOND,&result)==NT_RESULT_OUT_OF_RANGE);
     CHECK(result.first.energy==previous.first.energy && result.second.energy==previous.second.energy);
-    pair = (NtThermalPair){{1,0x1p-1074},{4,0}};
+    pair = (NtThermalPair){.first={.heat_capacity=1,.energy=0x1p-1074},.second={.heat_capacity=4,.energy=0}};
     OK(nt_thermal_exchange(&pair,.64,SECOND,&result));
     CHECK(result.first.energy==0x1p-1074 && result.second.energy==0);
     return 0;
@@ -71,10 +71,10 @@ static int transport(void)
         {.water_capacity=8,.foam_capacity=8,.substrate_heat_capacity=2},
     };
     const NtTransportEdge edges[] = {
-        {0,1,6,1,0},{0,NT_TRANSPORT_DRAIN,2,1,0},{1,2,9,1,0}
+        {.source=0,.destination=1,.water_rate=6,.foam_rate=1,.conductance=0},{.source=0,.destination=NT_TRANSPORT_DRAIN,.water_rate=2,.foam_rate=1,.conductance=0},{.source=1,.destination=2,.water_rate=9,.foam_rate=1,.conductance=0}
     };
-    const NtTransportOptions o = {locals,3,edges,3,2};
-    const NtTransportCell original[] = {{4,4,2000},{0,0,200},{3,1,3200}};
+    const NtTransportOptions o = {.cells=locals,.cell_count=3,.edges=edges,.edge_count=3,.water_heat_capacity=2};
+    const NtTransportCell original[] = {{.water=4,.foam=4,.energy=2000},{.water=0,.foam=0,.energy=200},{.water=3,.foam=1,.energy=3200}};
     NtTransportCell cells[3];
     memcpy(cells,original,sizeof cells);
     NtTransportBudget budget;
@@ -94,7 +94,7 @@ static int transport(void)
     OK(nt_surface_transport_step(&o,restored,SECOND,NULL));
     for (unsigned i=0;i<3;++i) CHECK(same(cells[i],restored[i]));
     /* A caller can remove a cell by supplying a new topology and snapshot. */
-    NtTransportOptions cropped = {locals,1,NULL,0,2};
+    NtTransportOptions cropped = {.cells=locals,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=2};
     OK(nt_surface_transport_step(&cropped,restored,SECOND,NULL));
     CHECK(same(cells[1],restored[1]) && same(cells[2],restored[2]));
     return 0;
@@ -107,8 +107,8 @@ static int atmosphere(void)
         .water_capacity=4,.foam_capacity=2,.substrate_heat_capacity=2,.evaporation=ln2,
         .latent_heat=5,.ambient_temperature=50,.ambient_conductance=3*ln2,.power=4
     };
-    const NtTransportOptions o = {&local,1,NULL,0,1};
-    NtTransportCell cell = {2,0,400};
+    const NtTransportOptions o = {.cells=&local,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=1};
+    NtTransportCell cell = {.water=2,.foam=0,.energy=400};
     NtTransportBudget b;
     OK(nt_surface_transport_step(&o,&cell,SECOND,&b));
     const double pre = 295, expected = pre*.5+150*.5+2/ln2;
@@ -119,7 +119,7 @@ static int atmosphere(void)
     local.latent_heat=1000;
     local.ambient_conductance=0;
     local.power=0;
-    cell = (NtTransportCell){2,0,44};
+    cell = (NtTransportCell){.water=2,.foam=0,.energy=44};
     OK(nt_surface_transport_step(&o,&cell,SECOND,&b));
     CHECK(near(b.water_evaporated,44.0/1011) && cell.energy==0);
     CHECK(near(b.heat_evaporated+b.heat_latent,44));
@@ -127,7 +127,7 @@ static int atmosphere(void)
     local.evaporation=40;
     local.latent_heat=0;
     local.foam_decay=40;
-    cell = (NtTransportCell){2,1,400};
+    cell = (NtTransportCell){.water=2,.foam=1,.energy=400};
     OK(nt_surface_transport_step(&o,&cell,SECOND,&b));
     CHECK(fabs(cell.water/(2*exp(-40))-1) < 1e-12);
     CHECK(fabs(cell.foam/exp(-40)-1) < 1e-12);
@@ -136,90 +136,90 @@ static int atmosphere(void)
     local.latent_heat=1e-30;
     local.water_capacity=100000;
     local.substrate_heat_capacity=1e-6;
-    const NtTransportOptions high_specific_heat = {&local,1,NULL,0,1e6};
-    cell = (NtTransportCell){100000,0,1e20};
+    const NtTransportOptions high_specific_heat = {.cells=&local,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=1e6};
+    cell = (NtTransportCell){.water=100000,.foam=0,.energy=1e20};
     OK(nt_surface_transport_step(&high_specific_heat,&cell,SECOND,&b));
     CHECK(fabs(cell.water/(100000*exp(-50))-1) < 1e-12);
     CHECK(near(cell.energy,(1e-6+cell.water*1e6)*1e9));
     local = (NtTransportCellOptions){.substrate_heat_capacity=1,.power=-1e18};
-    cell = (NtTransportCell){0,0,33e12};
-    const NtTransportOptions dry = {&local,1,NULL,0,0};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=33e12};
+    const NtTransportOptions dry = {.cells=&local,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=0};
     OK(nt_surface_transport_step(&dry,&cell,33,&b));
     CHECK(cell.energy==0 && b.heat_applied==-33e12);
 
     local = (NtTransportCellOptions){.substrate_heat_capacity=1e6,.water_capacity=999999,
                                      .power=1e18,.ambient_conductance=1e-5};
-    cell = (NtTransportCell){999999,0,0};
+    cell = (NtTransportCell){.water=999999,.foam=0,.energy=0};
     OK(nt_surface_transport_step(&high_specific_heat,&cell,SECOND,&b));
     CHECK(cell.energy==1e18 && fabs(b.heat_ambient+5) < 1e-10);
     local.power=-1e18;
-    cell = (NtTransportCell){999999,0,1e18};
+    cell = (NtTransportCell){.water=999999,.foam=0,.energy=1e18};
     CHECK(nt_surface_transport_step(&high_specific_heat,&cell,SECOND,&b)==NT_RESULT_OUT_OF_RANGE);
     CHECK(cell.energy==1e18 && fabs(b.heat_ambient+5) < 1e-10);
     local = (NtTransportCellOptions){.substrate_heat_capacity=1,.ambient_temperature=1,
                                      .ambient_conductance=6,.power=-6};
-    cell = (NtTransportCell){0,0,0};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=0};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(cell.energy==0 && b.heat_applied==-6 && b.heat_ambient==6);
     local = (NtTransportCellOptions){.substrate_heat_capacity=1e6,.ambient_temperature=1e6,
                                      .ambient_conductance=20000,.power=-2e10};
-    cell = (NtTransportCell){0,0,1e-10};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1e-10};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(fabs(cell.energy/(1e-10*exp(-.02))-1) < 1e-12);
     local = (NtTransportCellOptions){.substrate_heat_capacity=1,.ambient_temperature=1,
                                      .ambient_conductance=750,.power=-750};
-    cell = (NtTransportCell){0,0,1e24};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1e24};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(fabs(cell.energy/0x1.a150b00730349p-1003-1) < 1e-12);
     local = (NtTransportCellOptions){.substrate_heat_capacity=1e-6,.ambient_conductance=0x1p-1074};
-    cell = (NtTransportCell){0,0,1e24};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1e24};
     OK(nt_surface_transport_step(&dry,&cell,1,&b));
     CHECK(cell.energy==1e24 && fabs(b.heat_ambient/-0x1.a784379d99db4p-995-1) < 1e-12);
     local = (NtTransportCellOptions){.water_capacity=1e6,.foam_capacity=1e6,
                                      .substrate_heat_capacity=1,.foam_decay=750,.evaporation=750};
-    const NtTransportOptions wet = {&local,1,NULL,0,1};
-    cell = (NtTransportCell){1e6,1e6,0};
+    const NtTransportOptions wet = {.cells=&local,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=1};
+    cell = (NtTransportCell){.water=1e6,.foam=1e6,.energy=0};
     OK(nt_surface_transport_step(&wet,&cell,SECOND,&b));
     CHECK(cell.water==0x0.0000000000f09p-1022 && cell.foam==cell.water);
 
     local = (NtTransportCellOptions){.substrate_heat_capacity=1,.ambient_conductance=4,
                                      .power=-0x1.53601abd13d8fp+49};
-    cell = (NtTransportCell){0,0,1e16};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1e16};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(fabs(cell.energy/0x1.563c329e7b0c9p-7-1) < 1e-10);
     local = (NtTransportCellOptions){.substrate_heat_capacity=1,.ambient_temperature=.5,
                                      .ambient_conductance=0x1p-60,.power=-1};
-    cell = (NtTransportCell){0,0,1};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(fabs(cell.energy/0x1.5555555555555p-124-1) < 1e-12 && cell.energy==b.heat_ambient);
     local.substrate_heat_capacity = 0x1.0000000000001p+0;
     local.ambient_temperature = 0x1.ffffffffffffep-2;
     local.ambient_conductance = 0x1p-102;
-    cell = (NtTransportCell){0,0,1};
+    cell = (NtTransportCell){.water=0,.foam=0,.energy=1};
     CHECK(nt_surface_transport_step(&dry,&cell,SECOND,&b)==NT_RESULT_OUT_OF_RANGE);
     CHECK(cell.energy==1);
     local = (NtTransportCellOptions){.water_capacity=1,.substrate_heat_capacity=1,
                                      .latent_heat=0x1p-1074,.evaporation=.25};
-    cell = (NtTransportCell){1,0,0};
+    cell = (NtTransportCell){.water=1,.foam=0,.energy=0};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(cell.water==1 && b.water_evaporated==0 && b.heat_latent==0);
     local.latent_heat = 0x1p-1073;
     local.evaporation = 1;
-    cell = (NtTransportCell){1,0,0x1p-1074};
+    cell = (NtTransportCell){.water=1,.foam=0,.energy=0x1p-1074};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(cell.water==.5 && b.water_evaporated==.5 && b.heat_latent==0x1p-1074);
     local.evaporation = .6;
-    cell = (NtTransportCell){1,0,0x1p-1074};
+    cell = (NtTransportCell){.water=1,.foam=0,.energy=0x1p-1074};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(near(cell.water,exp(-.6)) && b.water_evaporated<.5);
     local = (NtTransportCellOptions){.water_capacity=1e6,.substrate_heat_capacity=1,
                                      .latent_heat=1e12,.evaporation=ln2,.power=-10};
-    cell = (NtTransportCell){1e6,0,5e17};
+    cell = (NtTransportCell){.water=1e6,.foam=0,.energy=5e17};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(near(cell.energy,1.595234069231497) && b.heat_applied==-10);
     local.evaporation=40;
     local.power=-1;
-    cell = (NtTransportCell){1e6,0,1e18};
+    cell = (NtTransportCell){.water=1e6,.foam=0,.energy=1e18};
     OK(nt_surface_transport_step(&dry,&cell,SECOND,&b));
     CHECK(near(cell.energy,1e18*exp(-40)-1) && b.heat_applied==-1);
     return 0;
@@ -232,8 +232,8 @@ static int small_transfers(void)
         .water_capacity=capacity,.foam_capacity=capacity,.substrate_heat_capacity=1,
         .inlet_rate=added,.foam_generation=added
     };
-    const NtTransportOptions one = {&local,1,NULL,0,1};
-    const NtTransportCell full = {capacity,capacity,energy};
+    const NtTransportOptions one = {.cells=&local,.cell_count=1,.edges=NULL,.edge_count=0,.water_heat_capacity=1};
+    const NtTransportCell full = {.water=capacity,.foam=capacity,.energy=energy};
     NtTransportCell cell = full;
     NtTransportBudget b;
     OK(nt_surface_transport_step(&one,&cell,SECOND,&b));
@@ -257,12 +257,12 @@ static int small_transfers(void)
         {.water_capacity=1,.foam_capacity=1,.substrate_heat_capacity=1,.power=-4*tiny}
     };
     const NtTransportEdge edges[] = {
-        {0,2,tiny,tiny,0},{0,2,tiny,tiny,0},{1,2,tiny,tiny,0},{1,2,tiny,tiny,0}
+        {.source=0,.destination=2,.water_rate=tiny,.foam_rate=tiny,.conductance=0},{.source=0,.destination=2,.water_rate=tiny,.foam_rate=tiny,.conductance=0},{.source=1,.destination=2,.water_rate=tiny,.foam_rate=tiny,.conductance=0},{.source=1,.destination=2,.water_rate=tiny,.foam_rate=tiny,.conductance=0}
     };
-    const NtTransportOptions network = {cells,3,edges,4,1};
-    NtTransportCell state[] = {{1,1,4},{1,1,4},{0}};
+    const NtTransportOptions network = {.cells=cells,.cell_count=3,.edges=edges,.edge_count=4,.water_heat_capacity=1};
+    NtTransportCell state[] = {{.water=1,.foam=1,.energy=4},{.water=1,.foam=1,.energy=4},{0}};
     OK(nt_surface_transport_step(&network,state,SECOND/4,&b));
-    CHECK(same(state[2],(NtTransportCell){tiny,tiny,tiny}) && b.heat_applied==-tiny);
+    CHECK(same(state[2],(NtTransportCell){.water=tiny,.foam=tiny,.energy=tiny}) && b.heat_applied==-tiny);
     return 0;
 }
 
@@ -274,11 +274,11 @@ static int routed_midpoints(void)
         {.water_capacity=2,.substrate_heat_capacity=1}
     };
     NtTransportEdge edges[] = {
-        {0,2,1,0,0},{0,NT_TRANSPORT_DRAIN,5,0,0},{1,2,5,0,0},{1,NT_TRANSPORT_DRAIN,1,0,0},
-        {0,NT_TRANSPORT_DRAIN,0x1p-150,0,0}
+        {.source=0,.destination=2,.water_rate=1,.foam_rate=0,.conductance=0},{.source=0,.destination=NT_TRANSPORT_DRAIN,.water_rate=5,.foam_rate=0,.conductance=0},{.source=1,.destination=2,.water_rate=5,.foam_rate=0,.conductance=0},{.source=1,.destination=NT_TRANSPORT_DRAIN,.water_rate=1,.foam_rate=0,.conductance=0},
+        {.source=0,.destination=NT_TRANSPORT_DRAIN,.water_rate=0x1p-150,.foam_rate=0,.conductance=0}
     };
-    NtTransportOptions network = {local,3,edges,4,1};
-    const NtTransportCell warm[] = {{1,0,0x1p27},{1,0,0x1p27},{0,0,1e24}};
+    NtTransportOptions network = {.cells=local,.cell_count=3,.edges=edges,.edge_count=4,.water_heat_capacity=1};
+    const NtTransportCell warm[] = {{.water=1,.foam=0,.energy=0x1p27},{.water=1,.foam=0,.energy=0x1p27},{.water=0,.foam=0,.energy=1e24}};
     NtTransportCell cells[3];
     NtTransportBudget b;
     for (size_t count=4;count<=5;++count) {
@@ -294,7 +294,7 @@ static int routed_midpoints(void)
 
     network.edge_count = 4;
     local[2].power = -0x1p-1074;
-    const NtTransportCell cold[] = {{1,0,0x1p-1074},{1,0,0x1p-1074},{0,0,0}};
+    const NtTransportCell cold[] = {{.water=1,.foam=0,.energy=0x1p-1074},{.water=1,.foam=0,.energy=0x1p-1074},{.water=0,.foam=0,.energy=0}};
     memcpy(cells,cold,sizeof cells);
     b = (NtTransportBudget){.heat_applied=19};
     CHECK(nt_surface_transport_step(&network,cells,SECOND,&b)==NT_RESULT_OUT_OF_RANGE);
@@ -304,7 +304,7 @@ static int routed_midpoints(void)
      * spilling one unit of water. The retained heat still ties down. */
     local[2].water_capacity = 0;
     local[2].power = -nextafter(5e16,INFINITY);
-    const NtTransportCell spill[] = {{1,0,16},{1,0,16},{0,0,1e17}};
+    const NtTransportCell spill[] = {{.water=1,.foam=0,.energy=16},{.water=1,.foam=0,.energy=16},{.water=0,.foam=0,.energy=1e17}};
     memcpy(cells,spill,sizeof cells);
     CHECK(nt_surface_transport_step(&network,cells,SECOND,NULL)==NT_RESULT_OUT_OF_RANGE);
     CHECK(same(cells[0],spill[0]) && same(cells[2],spill[2]));
@@ -315,9 +315,9 @@ static int failures(void)
 {
     NtTransportCellOptions local = {.water_capacity=4,.foam_capacity=3,.substrate_heat_capacity=2,
                                     .inlet_rate=1,.power=-1e10};
-    NtTransportEdge edge = {0,NT_TRANSPORT_DRAIN,1,1,0};
-    const NtTransportOptions o = {&local,1,&edge,1,1};
-    const NtTransportCell original = {3,2,100};
+    NtTransportEdge edge = {.source=0,.destination=NT_TRANSPORT_DRAIN,.water_rate=1,.foam_rate=1,.conductance=0};
+    const NtTransportOptions o = {.cells=&local,.cell_count=1,.edges=&edge,.edge_count=1,.water_heat_capacity=1};
+    const NtTransportCell original = {.water=3,.foam=2,.energy=100};
     NtTransportCell cell = original;
     NtTransportBudget b = {.water_inlet=91,.heat_ambient=92};
     CHECK(nt_surface_transport_step(&o,&cell,SECOND+1,&b)==NT_RESULT_OUT_OF_RANGE);
@@ -365,13 +365,13 @@ static int stress(void)
         local[i] = (NtTransportCellOptions){.water_capacity=10,.foam_capacity=4,.substrate_heat_capacity=2,
                    .inlet_rate=1,.inlet_temperature=4,.foam_generation=.2,.foam_decay=.3,
                    .evaporation=.2,.latent_heat=3,.ambient_temperature=5,.ambient_conductance=2,.power=1};
-        original[i] = (NtTransportCell){(double)(i%9),(double)(i%4),(double)(10+i)};
+        original[i] = (NtTransportCell){.water=(double)(i%9),.foam=(double)(i%4),.energy=(double)(10+i)};
         for (unsigned j=0;j<4;++j) {
             const size_t destination = j==3 ? NT_TRANSPORT_DRAIN : (i+1+17*j)%NT_TRANSPORT_MAX_CELLS;
-            edges[4*i+j] = (NtTransportEdge){i,destination,.25*(j+1),.125*(j+1),j<3 ? .75 : 0};
+            edges[4*i+j] = (NtTransportEdge){.source=i,.destination=destination,.water_rate=.25*(j+1),.foam_rate=.125*(j+1),.conductance=j<3 ? .75 : 0};
         }
     }
-    const NtTransportOptions o = {local,NT_TRANSPORT_MAX_CELLS,edges,NT_TRANSPORT_MAX_EDGES,1.5};
+    const NtTransportOptions o = {.cells=local,.cell_count=NT_TRANSPORT_MAX_CELLS,.edges=edges,.edge_count=NT_TRANSPORT_MAX_EDGES,.water_heat_capacity=1.5};
     memcpy(current,original,sizeof current);
     for (unsigned j=1;j<=128;++j) {
         const NtTransportCell before = inventory(current,o.cell_count);

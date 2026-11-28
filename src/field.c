@@ -11,6 +11,7 @@
 
 #include <float.h>
 #include <math.h>
+#include "nt_math.h"
 
 #if defined(__clang__) && !defined(__wasm__)
 #pragma STDC FENV_ACCESS ON
@@ -48,7 +49,7 @@ static double inverse_quadratic(NtScaledTerm distance, double peak, double fade)
 static double optical_weight(NtOpticalFalloff falloff, double distance)
 {
     if (falloff == NT_OPTICAL_LINEAR) return distance < 1 ? 1-distance : 0;
-    if (falloff == NT_OPTICAL_GAUSSIAN) return distance < 40 ? exp(-.5*distance*distance) : 0;
+    if (falloff == NT_OPTICAL_GAUSSIAN) return distance < 40 ? nt_exp(-.5*distance*distance) : 0;
     if (!isfinite(distance)) return 0;
     return inverse_quadratic(nt_scaled_term(distance,0),1,1);
 }
@@ -81,7 +82,7 @@ static NtResult validate_field(const NtField *field, NtMotionPolicy motion)
     }
     if (field->kind != NT_FIELD_RIPPLE) return NT_RESULT_INVALID_ARGUMENT;
     const NtRippleField *r = &field->as.ripple;
-    if (!r->rings || !r->lifetime_us || !optical_valid(r->falloff) || r->fade < NT_LINEAR || r->fade > NT_STEP_END ||
+    if (!r->rings || !r->lifetime_us || !optical_valid(r->falloff) || r->fade < NT_LINEAR || r->fade > NT_BOUNCE_OUT ||
         !finite_point(r->origin) || !finite_point(r->aspect) || r->aspect.x <= 0 || r->aspect.y <= 0 ||
         !(r->first_radius >= 0 && isfinite(r->first_radius) && r->last_radius >= 0 && isfinite(r->last_radius) &&
           r->width > 0 && isfinite(r->width) && r->peak >= 0 && r->peak <= 1)) return NT_RESULT_INVALID_ARGUMENT;
@@ -241,7 +242,7 @@ static double ripple_fade(NtEasing easing, NtTimeUs remaining, NtTimeUs lifetime
     const double progress = nt_animation_progress(remaining,lifetime);
     /* Equivalent formulas keep a positive tail at the final active tick. */
     if (easing == NT_SINE) {
-        const double sine = sin((turn_radians*.25)*progress);
+        const double sine = nt_sin((turn_radians*.25)*progress);
         return sine*sine;
     }
     if (easing == NT_EASE_OUT) return progress*(2-progress);
@@ -284,7 +285,7 @@ static NtFieldSample ripple_sample(const NtRippleField *r, NtFieldQuery query)
         const double weight = band_weight(r,&scaled_square,axial,&scaled_width,distance,age,fade);
         if (weight > strongest) strongest = weight;
     }
-    return (NtFieldSample){strongest,strongest};
+    return (NtFieldSample){.value=strongest,.coverage=strongest};
 }
 
 static void add_fraction(NtScaledSum *out, NtScaledTerm term)
@@ -320,10 +321,10 @@ static NtFieldSample wave_sample(const NtWaveField *wave, NtFieldQuery query)
     nt_scaled_add_sum(&radians,&numerator,nt_scaled_term(turn_radians,0));
     const double angle = nt_scaled_quotient(&radians,&clock,nt_scaled_value(&clock));
     switch ((unsigned)quadrant%4) {
-    case 1: return (NtFieldSample){cos(angle),1};
-    case 2: return (NtFieldSample){-sin(angle),1};
-    case 3: return (NtFieldSample){-cos(angle),1};
-    default: return (NtFieldSample){sin(angle),1};
+    case 1: return (NtFieldSample){.value=nt_cos(angle),.coverage=1};
+    case 2: return (NtFieldSample){.value=-nt_sin(angle),.coverage=1};
+    case 3: return (NtFieldSample){.value=-nt_cos(angle),.coverage=1};
+    default: return (NtFieldSample){.value=nt_sin(angle),.coverage=1};
     }
 }
 
@@ -411,7 +412,7 @@ NtResult nt_field_draw(const NtField *field, const NtFieldInk *ink, NtPaintConte
     for (int64_t y = top; y < bottom; ++y) {
         for (int64_t x = left; x < right; ++x) {
             NtRgba color;
-            result = nt_field_color(field,ink,(NtFieldQuery){{(double)x+.5,(double)y+.5},now,motion},&color);
+            result = nt_field_color(field,ink,(NtFieldQuery){.position={(double)x+.5,(double)y+.5},.now=now,.motion=motion},&color);
             if (result != NT_RESULT_OK) return result;
             if (!color.alpha) continue;
             result = nt_paint_fill(paint,(NtCellRect){{(int32_t)x,(int32_t)y},{1,1}},color);
@@ -423,7 +424,7 @@ NtResult nt_field_draw(const NtField *field, const NtFieldInk *ink, NtPaintConte
 
 static void earliest(NtDeadline *deadline, NtTimeUs time)
 {
-    if (!deadline->scheduled || time < deadline->at) *deadline = (NtDeadline){true,time};
+    if (!deadline->scheduled || time < deadline->at) *deadline = (NtDeadline){.scheduled=true,.at=time};
 }
 
 NtResult nt_field_deadline(const NtField *field, NtTimeUs now, NtMotionPolicy motion,
@@ -458,4 +459,14 @@ NtResult nt_field_deadline(const NtField *field, NtTimeUs now, NtMotionPolicy mo
     if (active && motion == NT_MOTION_FULL && interval <= UINT64_MAX-now) earliest(&next,now+interval);
     *out = next;
     return NT_RESULT_OK;
+}
+
+NtFieldOffset nt_field_offset(const NtFieldCenter *center, NtCellPoint cell)
+{
+    if (!center) return (NtFieldOffset){0,0,0};
+    const double ax = center->aspect_x ? center->aspect_x : 1, ay = center->aspect_y ? center->aspect_y : 1;
+    NtFieldOffset out = {.dx=(cell.x+center->offset_x-center->x)*ax,.dy=(cell.y+center->offset_y-center->y)*ay,.distance=0};
+    const double square = out.dx*out.dx+out.dy*out.dy;
+    out.distance = center->root == NT_FIELD_ROOT_NEWTON ? nt_newton_sqrt(square) : sqrt(square);
+    return out;
 }

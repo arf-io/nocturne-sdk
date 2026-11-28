@@ -44,6 +44,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"runtime/cgo"
 	"slices"
 	"strings"
 	"sync"
@@ -81,6 +82,7 @@ type rawType struct {
 
 type rawModule struct {
 	Module    string
+	Headers   []string
 	Types     map[string]rawType
 	Functions map[string]rawFunction
 	Constants map[string]uint32
@@ -91,6 +93,7 @@ type rawModule struct {
 // exposes the C ownership, pointer, callback, and error contracts directly.
 type RawAPI struct {
 	modules   []string
+	headers   []string
 	types     map[string]rawType
 	functions map[string]rawFunction
 	constants map[string]uint32
@@ -114,6 +117,7 @@ var loadRaw = sync.OnceValues(func() (*RawAPI, error) {
 			return nil, err
 		}
 		api.modules = append(api.modules, module.Module)
+		api.headers = append(api.headers, module.Headers...)
 		for name, value := range module.Types {
 			api.types[name] = value
 		}
@@ -139,6 +143,27 @@ func NativeAPI() (*RawAPI, error) {
 }
 
 func (api *RawAPI) Modules() []string { return slices.Clone(api.modules) }
+
+// Headers lists the installed public headers the linked modules declare.
+func (api *RawAPI) Headers() []string { return slices.Clone(api.headers) }
+
+// Types lists every complete struct, enum and scalar type with a layout.
+func (api *RawAPI) Types() []string { return sortedKeys(api.types) }
+
+// Constants lists every enum constant and exposed macro.
+func (api *RawAPI) Constants() []string { return sortedKeys(api.constants) }
+
+// Callbacks lists every callback type and callback field with a native proxy.
+func (api *RawAPI) Callbacks() []string { return sortedKeys(api.callbacks) }
+
+func sortedKeys[V any](values map[string]V) []string {
+	keys := make([]string, 0, len(values))
+	for name := range values {
+		keys = append(keys, name)
+	}
+	slices.Sort(keys)
+	return keys
+}
 
 func (api *RawAPI) Signature(name string) (RawSignature, bool) {
 	value, ok := api.functions[name]
@@ -167,7 +192,7 @@ func (api *RawAPI) CallbackSignature(name string) (RawSignature, bool) {
 }
 
 func (api *RawAPI) Size(name string) (int, error) {
-	if name == "pointer" || strings.HasSuffix(name, "*") {
+	if name == "pointer" || strings.HasSuffix(name, "*") || strings.Contains(name, "(*)") {
 		return int(unsafe.Sizeof(RawAddress(0))), nil
 	}
 	value, ok := api.types[name]
@@ -205,6 +230,10 @@ type RawArena struct {
 	api         *RawAPI
 	allocations []rawAllocation
 	closed      bool
+	// Typed wrappers attach Go callbacks that native records in this
+	// storage name; they are released with it.
+	handles []cgo.Handle
+	owner   callbackOwner
 }
 
 func (api *RawAPI) WithArena(fn func(*RawArena) error) error {
@@ -218,6 +247,10 @@ func (api *RawAPI) WithArena(fn func(*RawArena) error) error {
 
 func (arena *RawArena) close() {
 	arena.closed = true
+	for _, handle := range arena.handles {
+		handle.Delete()
+	}
+	arena.handles = nil
 	for _, allocation := range arena.allocations {
 		C.go_raw_free(C.uintptr_t(allocation.address))
 	}
@@ -225,6 +258,18 @@ func (arena *RawArena) close() {
 }
 
 func (arena *RawArena) API() *RawAPI { return arena.api }
+
+// callback registers a Go callback for a native record held by the arena.
+// Failures go to the arena's owner, or are reported only as native status.
+func (arena *RawArena) callback(phase string, call any) cgo.Handle {
+	owner := arena.owner
+	if owner == nil {
+		owner = &callOwner{}
+	}
+	handle := cgo.NewHandle(&callbackTarget{owner: owner, phase: phase, call: call})
+	arena.handles = append(arena.handles, handle)
+	return handle
+}
 
 func (arena *RawArena) Allocate(bytes int) (RawAddress, error) {
 	if arena == nil || arena.closed {
@@ -479,6 +524,7 @@ func (tree *Tree) WithNative(fn func(*RawTree) error) (err error) {
 		return err
 	}
 	defer state.release()
+	defer state.pruneLeases()
 	defer state.pruneEditorViews()
 	defer state.pruneScheduleReceivers()
 	defer func() {

@@ -130,9 +130,7 @@ NtPointerCancel nt_go_event_cancel(const NtEvent *input) { return input->data.po
 NtWheelInput nt_go_event_wheel(const NtEvent *input) { return input->data.wheel; }
 NtCellSize nt_go_event_size(const NtEvent *input) { return input->data.resize; }
 
-NtResult nt_go_dispatch(NtTree *tree, const NtGoInput *input, NtByteView text,
-                        const NtKeyChord *reserved, size_t reserved_count,
-                        bool traverse_focus, NtDispatchResult *out)
+static NtEvent build_event(const NtGoInput *input, NtByteView text, NtByteView *key_text_out)
 {
     NtEvent event = {.kind = input->kind, .at = input->at};
     NtByteView key_text = {0};
@@ -165,7 +163,28 @@ NtResult nt_go_dispatch(NtTree *tree, const NtGoInput *input, NtByteView text,
     default:
         break;
     }
+    *key_text_out = key_text;
+    return event;
+}
+
+NtResult nt_go_dispatch(NtTree *tree, const NtGoInput *input, NtByteView text,
+                        const NtKeyChord *reserved, size_t reserved_count,
+                        bool traverse_focus, NtDispatchResult *out)
+{
+    NtByteView key_text;
+    const NtEvent event = build_event(input, text, &key_text);
     const NtDispatchPolicy policy = {.reserved = reserved, .reserved_count = reserved_count,
                                      .traverse_focus = traverse_focus};
     return nt_tree_dispatch(tree, &event, key_text, &policy, out);
+}
+
+NtResult nt_go_scene_dispatch(NtScene *scene, const NtGoInput *input, NtByteView text,
+                              const NtKeyChord *reserved, size_t reserved_count,
+                              bool traverse_focus, NtDispatchResult *out)
+{
+    NtByteView key_text;
+    const NtEvent event = build_event(input, text, &key_text);
+    const NtDispatchPolicy policy = {.reserved = reserved, .reserved_count = reserved_count,
+                                     .traverse_focus = traverse_focus};
+    return nt_scene_dispatch(scene, &event, key_text, &policy, out);
 }

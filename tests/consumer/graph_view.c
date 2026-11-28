@@ -42,10 +42,10 @@ static int loop_direction(void)
     NtNodeId graph;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     const NtGraphNode root = {.id=1,.pinned=true,.position={.5,.5}};
-    NtGraphEdge edge = {98,1,1,true};
+    NtGraphEdge edge = {.id=98,.source=1,.target=1,.directed=true};
     NtGraphViewOptions view = nt_graph_view_options_default();
-    view.data = (NtGraphData){&root,1,&edge,1};
-    CHECK(nt_graph_view_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,true},&view,&graph) == NT_RESULT_OK);
+    view.data = (NtGraphData){.nodes=&root,.node_count=1,.edges=&edge,.edge_count=1};
+    CHECK(nt_graph_view_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=true},&view,&graph) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){7,7}) == NT_RESULT_OK);
     const NtCellPoint preceding = {3,2};
     NtCellView cell;
@@ -73,18 +73,18 @@ int main(void)
     NtTree *tree;
     NtNodeId graph;
     Heap heap = {0};
-    const NtAllocator allocator = {&heap,allocate,release};
+    const NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     NtGraphViewOptions options = nt_graph_view_options_default();
     options.layout.kind = NT_GRAPH_LAYERED;
     NtGraphNode nodes[] = {{.id=17,.pinned=true,.position={.2,.5}},
                            {.id=98,.pinned=true,.position={.8,.5}}};
     NtGraphEdge edges[] = {{.id=31,.source=17,.target=98,.directed=true}};
-    const NtGraphLabel labels[] = {{17, VIEW("café")}, {98, VIEW("水")}};
-    options.data = (NtGraphData){nodes, 2, edges, 1};
+    const NtGraphLabel labels[] = {{.node = 17, .text = VIEW("café")}, {98, VIEW("水")}};
+    options.data = (NtGraphData){.nodes = nodes, .node_count = 2, .edges = edges, .edge_count = 1};
     options.labels = labels;
     options.label_count = 2;
-    CHECK(nt_graph_view_mount(tree, (NtNodeId){0}, (NtMountOptions){true,true,true},
+    CHECK(nt_graph_view_mount(tree, (NtNodeId){0}, (NtMountOptions){.enabled=true,.focusable=true,.hit_testable=true},
                               &options, &graph) == NT_RESULT_OK);
     CHECK(hit_is(tree, graph, (NtCellPoint){4,2}, NT_GRAPH_HIT_NONE, 0));
     CHECK(nt_tree_publish(tree, (NtCellSize){21,5}) == NT_RESULT_OK);
@@ -99,7 +99,7 @@ int main(void)
     CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){15,2},&cell) == NT_RESULT_OK);
     CHECK(cell.glyph.count == 1 && cell.glyph.data[0] == '>');
 
-    const NtGraphLabel invalid_label = {17,(NtByteView){"\xff",1}};
+    const NtGraphLabel invalid_label = {.node=17,.text=(NtByteView){"\xff",1}};
     NtGraphViewOptions invalid = options;
     invalid.labels = &invalid_label;
     invalid.label_count = 1;
@@ -118,7 +118,7 @@ int main(void)
 
     NtDispatchResult dispatch;
     NtEvent event = {.kind=NT_EVENT_POINTER_DOWN, .at=1,
-        .data.pointer={1,{12,2},NT_BUTTON_PRIMARY,NT_BUTTON_PRIMARY,true,0}};
+        .data.pointer={.id=1,.position={12,2},.button=NT_BUTTON_PRIMARY,.pressed=NT_BUTTON_PRIMARY,.has_position=true,.modifiers=0}};
     CHECK(nt_tree_dispatch(tree, &event,(NtByteView){0},NULL,&dispatch) == NT_RESULT_OK);
     CHECK(dispatch.consumed);
     NtGraphHit selection;

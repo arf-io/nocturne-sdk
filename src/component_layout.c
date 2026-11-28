@@ -259,8 +259,18 @@ NtCellRect nt_paint_clip(const NtPaintContext *paint)
 NtResult nt_paint_glyph(NtPaintContext *paint, NtCellPoint lead, NtByteView glyph,
                        uint8_t columns, NtCellStyle style)
 {
-    return paint ? nt_surface_glyph(paint->surface, lead, glyph, columns, style, paint->owner) :
-           NT_RESULT_INVALID_ARGUMENT;
+    if (!paint) return NT_RESULT_INVALID_ARGUMENT;
+    return nt_surface_glyph(paint->surface, lead, glyph, columns, style, paint->owner);
+}
+
+NtTimeUs nt_paint_time(const NtPaintContext *paint)
+{
+    return paint ? paint->now : 0;
+}
+
+NtMotionPolicy nt_paint_motion(const NtPaintContext *paint)
+{
+    return paint ? paint->motion : NT_MOTION_FULL;
 }
 
 NtResult nt_paint_fill(NtPaintContext *paint, NtCellRect bounds, NtRgba color)
@@ -352,7 +362,7 @@ static NtResult arrange(NtTree *tree, NtSnapshot *snapshot, NtCellSize size)
     if (result != NT_RESULT_OK) return result;
     size_t sequence = 0;
     NtMeasureContext measurement = {.tree = tree, .snapshot = snapshot, .sequence = &sequence};
-    const NtConstraints constraints = {{0, size.columns, true}, {0, size.rows, true}};
+    const NtConstraints constraints = {.columns = {.min = 0, .max = size.columns, .bounded = true}, .rows = {.min = 0, .max = size.rows, .bounded = true}};
     NtCellSize preferred;
     result = measure(&measurement, root, constraints, &preferred);
     if (result != NT_RESULT_OK) return result;
@@ -392,13 +402,77 @@ static uint32_t next_paint(const NtSnapshot *snapshot, uint32_t slot)
     return placements[slot].paint_next;
 }
 
+/* A node's paint hook listens on its surface, so every write the
+ * component makes is offered, whichever paint call made it. */
+typedef struct HookTap {
+    const NtPaintHook *hook;
+    NtCellSize assigned;
+    NtTimeUs now;
+    NtMotionPolicy motion;
+    uint32_t sequence;
+} HookTap;
+
+static NtResult hook_glyph(void *user, NtSurfaceGlyph *glyph, bool *keep)
+{
+    HookTap *tap = user;
+    NtPaintCell cell = {.lead = glyph->position, .glyph = glyph->glyph, .columns = glyph->columns, .style = glyph->style,
+                        .assigned = tap->assigned, .now = tap->now, .motion = tap->motion, .sequence = tap->sequence};
+    if (tap->sequence < UINT32_MAX) ++tap->sequence;
+    const NtResult result = tap->hook->glyph(tap->hook->user, &cell, keep);
+    glyph->position = cell.lead;
+    glyph->glyph = cell.glyph;
+    glyph->columns = cell.columns;
+    glyph->style = cell.style;
+    return result;
+}
+
+static NtResult hook_fill(void *user, NtSurfaceFill *fill, bool *keep)
+{
+    const HookTap *tap = user;
+    NtPaintFill area = {.bounds = fill->bounds, .color = fill->color, .assigned = tap->assigned, .now = tap->now, .motion = tap->motion};
+    const NtResult result = tap->hook->fill(tap->hook->user, &area, keep);
+    fill->bounds = area.bounds;
+    fill->color = area.color;
+    return result;
+}
+
+static NtResult hook_blend(void *user, NtSurfaceBlend *cell)
+{
+    const HookTap *tap = user;
+    NtPaintBlend blend = {.lead = cell->position, .fill = cell->fill, .beneath_glyph = cell->beneath_glyph, .beneath = cell->beneath, .glyph = cell->glyph,
+                          .style = cell->style, .assigned = tap->assigned, .now = tap->now, .motion = tap->motion};
+    const NtResult result = tap->hook->blend(tap->hook->user, &blend);
+    cell->glyph = blend.glyph;
+    cell->style = blend.style;
+    return result;
+}
+
 static NtResult paint(NtTree *tree, NtSnapshot *snapshot)
 {
     for (uint32_t slot = tree->root; slot != NT_NO_SLOT; slot = next_paint(snapshot, slot)) {
         NtPlacement *place = &snapshot->placements[slot];
         const NtNode *node = &tree->nodes[slot];
-        NtPaintContext context = {&place->surface, nt_node_owner(place->id), place};
-        const NtResult result = node->ops.paint(node->state, &context, place->surface.bounds.size);
+        const NtCellSize assigned = place->surface.bounds.size;
+        NtPaintContext context = {&place->surface, nt_node_owner(place->id), place,
+                                  assigned, tree->watermark, tree->motion};
+        const NtPaintHook *hook = node->hooked ? &node->hook : NULL;
+        NtResult result = NT_RESULT_OK;
+        if (hook && hook->before) result = hook->before(hook->user, &context, assigned);
+        if (result == NT_RESULT_OK && !(hook && hook->replace)) {
+            HookTap listener = {hook, assigned, tree->watermark, tree->motion, 0};
+            const NtSurfaceTap tap = {.glyph = hook && hook->glyph ? hook_glyph : NULL,
+                                      .fill = hook && hook->fill ? hook_fill : NULL,
+                                      .user = &listener, .origin = place->surface.bounds.origin,
+                                      .blend = hook && hook->blend ? hook_blend : NULL};
+            NtSurfaceView tapped = place->surface;
+            if (tap.glyph || tap.fill || tap.blend) {
+                tapped.tap = &tap;
+                context.surface = &tapped;
+            }
+            result = node->ops.paint(node->state, &context, assigned);
+            context.surface = &place->surface;
+        }
+        if (result == NT_RESULT_OK && hook && hook->after) result = hook->after(hook->user, &context, assigned);
         if (result != NT_RESULT_OK) return result;
         snapshot->order[snapshot->count++].slot = slot;
     }
@@ -414,6 +488,8 @@ NtResult nt_tree_publish(NtTree *tree, NtCellSize size)
     NtResult result = begin_snapshot(tree, size, &candidate);
     if (result == NT_RESULT_OK && tree->root != NT_NO_SLOT) result = arrange(tree, &candidate, size);
     if (result == NT_RESULT_OK && tree->root != NT_NO_SLOT) result = paint(tree, &candidate);
+    if (result == NT_RESULT_OK && tree->post_process && candidate.frame)
+        result = tree->post_process(tree->post_user, candidate.frame, tree->watermark, tree->motion);
     if (result == NT_RESULT_OK) {
         const NtSnapshot previous = tree->committed;
         tree->committed = candidate;

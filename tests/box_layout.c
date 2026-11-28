@@ -37,9 +37,9 @@ static NtResult paint(const void *state, NtPaintContext *context, NtCellSize ass
     return nt_paint_fill(context, (NtCellRect){{0,0},assigned}, (NtRgba){10,20,30,255});
 }
 
-static const NtComponentOps leaf_ops = {measure,layout,NULL,paint,NULL,NULL};
-static const NtMountOptions container = {true,false,false};
-static const NtMountOptions leaf = {true,false,true};
+static const NtComponentOps leaf_ops = {.measure=measure,.layout=layout,.update=NULL,.paint=paint,.event=NULL,.dispose=NULL};
+static const NtMountOptions container = {.enabled=true,.focusable=false,.hit_testable=false};
+static const NtMountOptions leaf = {.enabled=true,.focusable=false,.hit_testable=true};
 static const NtNodeId zero = {0};
 
 static void bounds(const NtTree *tree, NtNodeId id, int32_t x, int32_t y, uint32_t w, uint32_t h)
@@ -70,15 +70,15 @@ static void row_reflows_with_owned_options(void)
     CHECK(nt_tree_create(NULL, &tree) == NT_RESULT_OK);
     NtNodeId row, a, b, c;
     NtBoxItem items[] = {
-        {.columns={2,2,true}},
-        {.columns={2,5,true},.grow_columns=true},
-        {.columns={1,4,true},.grow_columns=true}
+        {.columns={.min=2,.max=2,.bounded=true}},
+        {.columns={.min=2,.max=5,.bounded=true},.grow_columns=true},
+        {.columns={.min=1,.max=4,.bounded=true},.grow_columns=true}
     };
-    const NtBoxLayout options = {.padding={1,1,1,1},.gap=1,.horizontal=NT_BOX_CENTER,
+    const NtBoxLayout options = {.padding={.left=1,.top=1,.right=1,.bottom=1},.gap=1,.horizontal=NT_BOX_CENTER,
         .vertical=NT_BOX_END,.items=items,.item_count=3};
     CHECK(nt_box_layout_mount(tree, zero, container, &options, &row) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree, (NtCellSize){6,4}) == NT_RESULT_OK);
-    items[0].columns = (NtExtentRange){12,12,true};
+    items[0].columns = (NtExtentRange){.min=12,.max=12,.bounded=true};
     NtCellSize first = {9,1}, second = {3,2}, third = {2,1};
     CHECK(nt_tree_mount(tree, row, &leaf_ops, &first, leaf, &a) == NT_RESULT_OK);
     CHECK(nt_tree_mount(tree, row, &leaf_ops, &second, leaf, &b) == NT_RESULT_OK);
@@ -121,7 +121,7 @@ static void change_kind_preserves_children_and_order(void)
     NtTree *tree;
     CHECK(nt_tree_create(NULL, &tree) == NT_RESULT_OK);
     NtNodeId root, a, b;
-    const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.padding={1,1,1,1},.gap=1,
+    const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.padding={.left=1,.top=1,.right=1,.bottom=1},.gap=1,
         .horizontal=NT_BOX_CENTER,.vertical=NT_BOX_CENTER};
     CHECK(nt_box_layout_mount(tree, zero, container, &column, &root) == NT_RESULT_OK);
     NtCellSize first = {3,1}, second = {1,2};
@@ -134,7 +134,7 @@ static void change_kind_preserves_children_and_order(void)
 
     NtBoxLayout stack = column;
     stack.kind = NT_BOX_LAYOUT_STACK;
-    stack.fallback = (NtBoxItem){.columns={2,4,true},.grow_columns=true};
+    stack.fallback = (NtBoxItem){.columns={.min=2,.max=4,.bounded=true},.grow_columns=true};
     CHECK(nt_box_layout_set(tree, root, &stack) == NT_RESULT_OK);
     CHECK(nt_tree_pending(tree) == NT_INVALIDATE_LAYOUT);
     bounds(tree, b, 3,4,1,2);
@@ -155,11 +155,11 @@ static void trailing_edge_omits_zero_extent_children(void)
     CHECK(nt_tree_create(NULL, &tree) == NT_RESULT_OK);
     NtNodeId root, a, b, c;
     const NtBoxItem items[] = {
-        {.columns={5,5,true}},
-        {.columns={0,0,true}},
-        {.rows={0,0,true}}
+        {.columns={.min=5,.max=5,.bounded=true}},
+        {.columns={.min=0,.max=0,.bounded=true}},
+        {.rows={.min=0,.max=0,.bounded=true}}
     };
-    NtBoxLayout config = {.kind=NT_BOX_LAYOUT_STACK,.padding={1,1,1,1},
+    NtBoxLayout config = {.kind=NT_BOX_LAYOUT_STACK,.padding={.left=1,.top=1,.right=1,.bottom=1},
         .horizontal=NT_BOX_END,.vertical=NT_BOX_END,.items=items,.item_count=3};
     NtCellSize preferred = {2,1};
     CHECK(nt_box_layout_mount(tree, zero, container, &config, &root) == NT_RESULT_OK);
@@ -205,13 +205,13 @@ static void release(void *context, void *pointer, size_t bytes, size_t alignment
 static void nested_clip_and_allocation_failure(void)
 {
     Heap heap = {0};
-    const NtAllocator allocator = {&heap,allocate,release};
+    const NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     NtNodeId row, stack, child;
-    const NtBoxLayout outer = {.padding={1,0,1,0},.fallback={.columns={6,6,true}}};
-    const NtBoxLayout inner = {.kind=NT_BOX_LAYOUT_STACK,.padding={0,1,0,0},
-        .fallback={.columns={6,6,true}}};
+    const NtBoxLayout outer = {.padding={.left=1,.top=0,.right=1,.bottom=0},.fallback={.columns={.min=6,.max=6,.bounded=true}}};
+    const NtBoxLayout inner = {.kind=NT_BOX_LAYOUT_STACK,.padding={.left=0,.top=1,.right=0,.bottom=0},
+        .fallback={.columns={.min=6,.max=6,.bounded=true}}};
     NtCellSize preferred = {6,2};
     CHECK(nt_box_layout_mount(tree, zero, container, &outer, &row) == NT_RESULT_OK);
     CHECK(nt_box_layout_mount(tree, row, container, &inner, &stack) == NT_RESULT_OK);

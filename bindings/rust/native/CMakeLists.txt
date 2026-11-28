@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneRustSDK LANGUAGES C)
 
-find_package(Nocturne 1.0 CONFIG REQUIRED COMPONENTS nocturne ${NOCTURNE_RUST_COMPONENTS}
+find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne ${NOCTURNE_RUST_COMPONENTS}
              PATHS "${NOCTURNE_SDK_PREFIX}" NO_DEFAULT_PATH)
 
 get_target_property(include_dirs Nocturne::nocturne INTERFACE_INCLUDE_DIRECTORIES)

@@ -8,12 +8,15 @@ struct NtSpatialMesh {
     NtAllocator allocator;
     NtSpatialVertex *vertices;
     NtSpatialFace *faces;
+    NtRgba *vertex_colors, *face_colors;       /* Optional. */
     size_t vertex_count, face_count;
 };
 
 bool nt_spatial_mesh_counts_valid(size_t vertices, size_t faces);
 NtResult nt_spatial_mesh_allocate(const NtAllocator *allocator, size_t vertices, size_t faces,
                                    NtSpatialMesh **out);
-bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t count, size_t first_face);
+NtResult nt_spatial_mesh_color_vertices(NtSpatialMesh *mesh);
+bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t count, size_t first_face,
+                                    bool strict);
 
 #endif

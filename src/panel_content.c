@@ -55,8 +55,8 @@ NtResult nt_panel_content_mount(NtTree *tree, NtNodeId parent, NtMountOptions mo
     if (!state) return NT_RESULT_ALLOCATION_FAILED;
     *state = (ContentState){tree->allocator,*provider};
     const NtComponentOps ops = {
-        measure_content,nt_control_leaf,provider->update ? update_content : NULL,paint_content,
-        provider->event ? event_content : NULL,dispose_content
+        .measure=measure_content,.layout=nt_control_leaf,.update=provider->update ? update_content : NULL,.paint=paint_content,
+        .event=provider->event ? event_content : NULL,.dispose=dispose_content
     };
     result = nt_tree_mount(tree,parent,&ops,state,mount,out);
     if (result != NT_RESULT_OK) {
@@ -65,4 +65,29 @@ NtResult nt_panel_content_mount(NtTree *tree, NtNodeId parent, NtMountOptions mo
         tree->busy = false;
     }
     return result;
+}
+
+/* The provider's shape (update and event present or not) fixes the node's
+ * component ops, so a replacement must keep it. A replacement with the same
+ * context keeps that context. */
+NtResult nt_panel_content_set(NtTree *tree, NtNodeId node, const NtPanelContentProvider *provider)
+{
+    if (!tree || !provider || !provider->paint) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    NtResult result = nt_node_validate(tree,node);
+    if (result != NT_RESULT_OK) return result;
+    const NtNode *n = &tree->nodes[node.slot];
+    if (n->ops.measure != measure_content) return NT_RESULT_INVALID_ARGUMENT;
+    ContentState *state = n->state;
+    if (!state->provider.update != !provider->update || !state->provider.event != !provider->event)
+        return NT_RESULT_INVALID_ARGUMENT;
+    const NtPanelContentProvider old = state->provider;
+    state->provider = *provider;
+    if (old.dispose && old.context != provider->context) {
+        tree->busy = true;
+        old.dispose(old.context);
+        tree->busy = false;
+    }
+    nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+    return NT_RESULT_OK;
 }

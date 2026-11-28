@@ -7,16 +7,20 @@
 typedef struct ObjLine { const char *at, *end; } ObjLine;
 typedef struct ObjCounts {
     size_t positions, textures, normals, vertices, faces;
+    bool colored, bytes;           /* bytes: some color channel exceeds one, so the file counts to 255. */
 } ObjCounts;
 typedef struct ObjModel {
     NtSpatialMesh *mesh;
     NtVec3 *positions;
     NtPoint *textures;
+    NtRgba *colors;                /* Per position, when any vertex carries a color. */
     ObjCounts used;
+    bool strict, bytes;
 } ObjModel;
 
 NT_DECLARE_ALIGNMENT(NtVec3);
 NT_DECLARE_ALIGNMENT(NtPoint);
+NT_DECLARE_ALIGNMENT(NtRgba);
 
 static bool space(char ch)
 {
@@ -51,6 +55,8 @@ static bool metadata(NtByteView name)
         token(name,"usemtl") || token(name,"mtllib");
 }
 
+static NtResult number(NtByteView field, double *out);
+
 static NtResult count_model(ObjLine input, ObjCounts *out)
 {
     ObjCounts counts = {0};
@@ -58,8 +64,16 @@ static NtResult count_model(ObjLine input, ObjCounts *out)
         ObjLine line = next_line(&input);
         const NtByteView name = word(&line);
         if (!name.count || metadata(name)) continue;
-        if (token(name,"v")) ++counts.positions;
-        else if (token(name,"vt")) ++counts.textures;
+        if (token(name,"v")) {
+            ++counts.positions;
+            size_t fields = 0;
+            NtByteView field;
+            while ((field = word(&line)).count) {
+                double value;
+                if (++fields > 3 && number(field,&value) == NT_RESULT_OK && value > 1) counts.bytes = true;
+            }
+            if (fields == 6) counts.colored = true;
+        } else if (token(name,"vt")) ++counts.textures;
         else if (token(name,"vn")) ++counts.normals;
         else if (token(name,"f")) {
             size_t corners = 0;
@@ -168,15 +182,37 @@ static NtResult number(NtByteView field, double *out)
     return NT_RESULT_OK;
 }
 
-static NtResult coordinates(ObjLine line, size_t minimum, double values[3])
+static NtResult coordinates(ObjLine *line, size_t minimum, double values[3])
 {
     for (size_t i = 0; i < 3; ++i) {
-        const NtByteView field = word(&line);
+        const NtByteView field = word(line);
         if (!field.count && i >= minimum) break;
         const NtResult status = number(field,&values[i]);
         if (status != NT_RESULT_OK) return status;
     }
-    return word(&line).count ? NT_RESULT_INVALID_ARGUMENT : NT_RESULT_OK;
+    return NT_RESULT_OK;
+}
+
+/* The optional "r g b" tail of a vertex. Channels run from 0 to 1, or
+ * from 0 to 255 in a file where any channel exceeds one. */
+static NtResult vertex_color(ObjLine *line, bool bytes, bool *present, NtRgba *out)
+{
+    const double top = bytes ? 255 : 1, scale = bytes ? 1 : 255;
+    double channel[3];
+    for (size_t i = 0; i < 3; ++i) {
+        const NtByteView field = word(line);
+        if (!field.count) {
+            *present = false;
+            return i ? NT_RESULT_INVALID_ARGUMENT : NT_RESULT_OK;
+        }
+        const NtResult status = number(field,&channel[i]);
+        if (status != NT_RESULT_OK) return status;
+        if (!(channel[i] >= 0 && channel[i] <= top)) return NT_RESULT_INVALID_ARGUMENT;
+    }
+    *present = true;
+    *out = (NtRgba){(uint8_t)(channel[0]*scale+.5),(uint8_t)(channel[1]*scale+.5),
+                    (uint8_t)(channel[2]*scale+.5),255};
+    return NT_RESULT_OK;
 }
 
 static NtResult index_of(NtByteView field, size_t count, size_t *out)
@@ -211,6 +247,7 @@ static NtResult vertex(ObjModel *model, NtByteView field, NtSpatialVertex *out)
     NtResult status = index_of(part(&field),model->used.positions,&position);
     if (status != NT_RESULT_OK) return status;
     *out = (NtSpatialVertex){.position=model->positions[position]};
+    if (model->colors) model->mesh->vertex_colors[model->used.vertices] = model->colors[position];
     if (!field.data) return NT_RESULT_OK;
     const NtByteView texture = part(&field);
     if (texture.count) {
@@ -232,7 +269,7 @@ static NtResult append_face(ObjModel *model, ObjLine line)
         ++model->used.vertices;
     }
     const size_t count = model->used.vertices-base;
-    if (!nt_spatial_polygon_triangulate(model->mesh,base,count,model->used.faces))
+    if (!nt_spatial_polygon_triangulate(model->mesh,base,count,model->used.faces,model->strict))
         return NT_RESULT_INVALID_ARGUMENT;
     model->used.faces += count-2;
     return NT_RESULT_OK;
@@ -249,12 +286,20 @@ static NtResult read_model(ObjLine input, ObjModel *model)
             if (status != NT_RESULT_OK) return status;
             continue;
         }
-        const bool texture = token(name,"vt");
+        const bool texture = token(name,"vt"), position = token(name,"v");
         double values[3] = {0};
-        const NtResult status = coordinates(line,texture ? 1u : 3u,values);
+        NtResult status = coordinates(&line,texture ? 1u : 3u,values);
         if (status != NT_RESULT_OK) return status;
+        if (position) {
+            bool colored = false;
+            NtRgba color = {255,255,255,255};
+            status = vertex_color(&line,model->bytes,&colored,&color);
+            if (status != NT_RESULT_OK) return status;
+            if (model->colors) model->colors[model->used.positions] = color;
+        }
+        if (word(&line).count) return NT_RESULT_INVALID_ARGUMENT;
         if (texture) model->textures[model->used.textures++] = (NtPoint){values[0],values[1]};
-        else if (token(name,"v"))
+        else if (position)
             model->positions[model->used.positions++] = (NtVec3){values[0],values[1],values[2]};
         else ++model->used.normals;
     }
@@ -262,6 +307,12 @@ static NtResult read_model(ObjLine input, ObjModel *model)
 }
 
 NtResult nt_spatial_mesh_decode_obj(const NtAllocator *allocator, NtByteView source, NtSpatialMesh **out)
+{
+    return nt_spatial_mesh_decode_obj_with(allocator,source,NULL,out);
+}
+
+NtResult nt_spatial_mesh_decode_obj_with(const NtAllocator *allocator, NtByteView source,
+                                         const NtSpatialObjOptions *options, NtSpatialMesh **out)
 {
     NtAllocator resolved;
     if (!out || !nt_allocator_get(allocator,&resolved) || (source.count && !source.data))
@@ -274,14 +325,17 @@ NtResult nt_spatial_mesh_decode_obj(const NtAllocator *allocator, NtByteView sou
     NtResult status = count_model(input,&counts);
     if (status != NT_RESULT_OK) return status;
 
-    ObjModel model = {0};
+    ObjModel model = {.strict = options && options->strict_polygons, .bytes = counts.bytes};
     status = nt_spatial_mesh_allocate(&resolved,counts.vertices,counts.faces,&model.mesh);
     if (status != NT_RESULT_OK) return status;
     const size_t vertex_bytes = counts.positions*sizeof(model.positions[0]);
     const size_t texture_bytes = counts.textures*sizeof(model.textures[0]);
+    const size_t color_bytes = counts.colored ? counts.positions*sizeof(model.colors[0]) : 0;
     if (vertex_bytes) model.positions = nt_allocate(&resolved,vertex_bytes,NT_ALIGNMENT(NtVec3));
     if (texture_bytes) model.textures = nt_allocate(&resolved,texture_bytes,NT_ALIGNMENT(NtPoint));
-    if ((vertex_bytes && !model.positions) || (texture_bytes && !model.textures)) {
+    if (color_bytes) model.colors = nt_allocate(&resolved,color_bytes,NT_ALIGNMENT(NtRgba));
+    if ((vertex_bytes && !model.positions) || (texture_bytes && !model.textures) ||
+        (color_bytes && (!model.colors || nt_spatial_mesh_color_vertices(model.mesh) != NT_RESULT_OK))) {
         status = NT_RESULT_ALLOCATION_FAILED;
     } else {
         fenv_t saved;
@@ -291,6 +345,7 @@ NtResult nt_spatial_mesh_decode_obj(const NtAllocator *allocator, NtByteView sou
             if (!nt_finish_standard_fp(&saved)) status = NT_RESULT_OUT_OF_RANGE;
         }
     }
+    nt_release(&resolved,model.colors,color_bytes,NT_ALIGNMENT(NtRgba));
     nt_release(&resolved,model.textures,texture_bytes,NT_ALIGNMENT(NtPoint));
     nt_release(&resolved,model.positions,vertex_bytes,NT_ALIGNMENT(NtVec3));
     if (status != NT_RESULT_OK) nt_spatial_mesh_destroy(model.mesh);

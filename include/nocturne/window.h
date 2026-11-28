@@ -43,10 +43,12 @@ NtWindowOptions nt_window_options_default(void);
  * windows are clipped to the remaining workspace. */
 NtResult nt_window_workspace_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
                                     NtCellSize preferred, NtNodeId *out);
+NtResult nt_window_workspace_set(NtTree *tree, NtNodeId node, NtCellSize preferred);
 NtResult nt_window_mount(NtTree *tree, NtNodeId workspace, NtMountOptions mount,
                           const NtWindowOptions *options, NtNodeId *out);
 NtResult nt_window_set(NtTree *tree, NtNodeId node, NtWindowPlacement placement);
 NtResult nt_window_set_panel(NtTree *tree, NtNodeId node, const NtPanelOptions *panel);
+NtResult nt_window_set_behavior(NtTree *tree, NtNodeId node, bool draggable, bool resizable);
 NtResult nt_window_get(const NtTree *tree, NtNodeId node, NtWindowState *out);
 /* Raise a published window and transfer focus to the window (zero target)
  * or a published focusable descendant. The caller chooses the next focus
@@ -71,6 +73,10 @@ typedef struct NtPanelContentProvider {
  * A failed mount leaves ownership with the caller. */
 NtResult nt_panel_content_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
                                  const NtPanelContentProvider *provider, NtNodeId *out);
+/* Replace the provider in place: the old one is disposed and the new one
+ * owned on success. Both must have update and event present alike (they
+ * decide the node's routing); otherwise INVALID_ARGUMENT changes nothing. */
+NtResult nt_panel_content_set(NtTree *tree, NtNodeId node, const NtPanelContentProvider *provider);
 
 #ifdef __cplusplus
 }

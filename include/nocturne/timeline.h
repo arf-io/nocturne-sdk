@@ -2,6 +2,7 @@
 #define NOCTURNE_TIMELINE_H
 
 #include <nocturne/animation.h>
+#include <nocturne/numeric.h>
 #include <nocturne/base.h>
 
 #ifdef __cplusplus
@@ -36,6 +37,7 @@ typedef struct NtRandomTrack {
     bool smooth;
 } NtRandomTrack;
 NtResult nt_random_track_sample(const NtRandomTrack *track, NtTimeUs at_us, double *out);
+/* nt_hash32, the stable 32-bit avalanche, is declared in <nocturne/numeric.h>. */
 
 typedef struct NtTrackSchedule {
     NtTimeUs stagger_us, jitter_us, duration_variation_us;

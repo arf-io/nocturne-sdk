@@ -174,14 +174,14 @@ static NtResult on_child(void *state, NtEventContext *context, const NtEvent *ev
         char bytes[] = {0,'r',0};
         OK(nt_event_emit(context,RAW,(NtByteView){bytes,sizeof(bytes)}));
         bytes[1] = 'b';
-        const NtIntentField fields[] = {{2,{.kind=NT_VALUE_TEXT,.as.text={bytes,sizeof(bytes)}}}};
+        const NtIntentField fields[] = {{.id=2,.value={.kind=NT_VALUE_TEXT,.as.text={bytes,sizeof(bytes)}}}};
         OK(nt_event_emit_fields(context,DIRECT,fields,1));
         bytes[1] = '!';
     }
     model->active = context;
-    NtPropertyRef properties[] = {{model->root,TITLE},{model->root,COUNT}};
-    NtPropertyRef stale = {model->stale,TITLE};
-    NtEventFieldRule fields[] = {{1,NT_VALUE_TEXT,derived_title},{8,NT_VALUE_U64,derived_number}};
+    NtPropertyRef properties[] = {{.node=model->root,.id=TITLE},{.node=model->root,.id=COUNT}};
+    NtPropertyRef stale = {.node=model->stale,.id=TITLE};
+    NtEventFieldRule fields[] = {{.id=1,.kind=NT_VALUE_TEXT,.derive=derived_title},{.id=8,.kind=NT_VALUE_U64,.derive=derived_number}};
     if (model->mode == BAD_ORDER) fields[1].id = 1;
     const NtEventRule rules[] = {
         {.event=NT_EVENT_KEY,.phase=NT_EVENT_TARGET,.properties=properties,.property_count=2,
@@ -233,8 +233,8 @@ static void empty(NtTree *tree)
 
 static NtResult key(NtTree *tree, NtTimeUs at, NtKeyState state, bool reserve)
 {
-    const NtEvent event = {.kind=NT_EVENT_KEY,.at=at,.data.key={NT_KEY_ENTER,0,state}};
-    const NtKeyChord chord = {NT_KEY_ENTER,0};
+    const NtEvent event = {.kind=NT_EVENT_KEY,.at=at,.data.key={.key=NT_KEY_ENTER,.modifiers=0,.state=state}};
+    const NtKeyChord chord = {.key=NT_KEY_ENTER,.modifiers=0};
     const NtDispatchPolicy policy = {.reserved=&chord,.reserved_count=reserve};
     NtDispatchResult report;
     const NtResult result = nt_tree_dispatch(tree,&event,(NtByteView){0},&policy,&report);
@@ -245,7 +245,7 @@ static NtResult key(NtTree *tree, NtTimeUs at, NtKeyState state, bool reserve)
 int main(void)
 {
     Model model = {.title={'e',(char)0xcc,(char)0x81,0,'x'}};
-    const NtAllocator allocator = {&model.allocation,allocate,release};
+    const NtAllocator allocator = {.context=&model.allocation,.allocate=allocate,.release=release};
     OK(nt_tree_create(&allocator,&model.tree));
     const NtMountOptions options = {.enabled=true,.focusable=true};
     const NtComponentOps parent = {.measure=measure,.layout=layout,.paint=paint,.event=on_parent};

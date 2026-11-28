@@ -9,16 +9,6 @@ import "C"
 
 func init() { linked.spatial = true }
 
-type Vec3 struct{ X, Y, Z float64 }
-
-func (value Vec3) native() C.NtVec3 {
-	return C.NtVec3{x: C.double(value.X), y: C.double(value.Y), z: C.double(value.Z)}
-}
-
-func vecFromNative(value C.NtVec3) Vec3 {
-	return Vec3{X: float64(value.x), Y: float64(value.y), Z: float64(value.z)}
-}
-
 func (left Vec3) Add(right Vec3) (Vec3, error) {
 	var out C.NtVec3
 	err := check(C.nt_spatial_vec_add(left.native(), right.native(), &out))
@@ -148,16 +138,22 @@ func (transform SpatialTransform) Direction(direction Vec3) (Vec3, error) {
 }
 
 // SpatialCamera is a right-handed camera pose in world coordinates.
-type SpatialCamera struct{ Position, Right, Up, Backward Vec3 }
+// SpatialCamera is a pose with a right-handed orthonormal basis. Tolerance
+// bounds how far the basis may be from orthonormal; zero selects 64 machine
+// epsilons.
+type SpatialCamera struct {
+	Position, Right, Up, Backward Vec3
+	Tolerance                     float64
+}
 
 func (camera SpatialCamera) native() C.NtSpatialCamera {
 	return C.NtSpatialCamera{position: camera.Position.native(), right: camera.Right.native(),
-		up: camera.Up.native(), backward: camera.Backward.native()}
+		up: camera.Up.native(), backward: camera.Backward.native(), tolerance: C.double(camera.Tolerance)}
 }
 
 func spatialCameraFromNative(camera C.NtSpatialCamera) SpatialCamera {
 	return SpatialCamera{Position: vecFromNative(camera.position), Right: vecFromNative(camera.right),
-		Up: vecFromNative(camera.up), Backward: vecFromNative(camera.backward)}
+		Up: vecFromNative(camera.up), Backward: vecFromNative(camera.backward), Tolerance: float64(camera.tolerance)}
 }
 
 func SpatialLookAt(position, target, upHint Vec3) (SpatialCamera, error) {

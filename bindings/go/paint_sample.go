@@ -6,6 +6,19 @@ package nocturne
 static void go_paint_solid(NtPaint *paint, NtColor color) { paint->content.solid = color; }
 static void go_paint_gradient(NtPaint *paint, NtGradient gradient) { paint->content.gradient = gradient; }
 static void go_paint_palette(NtPaint *paint, NtPaletteRamp palette) { paint->content.palette = palette; }
+static void go_paint_channels(NtPaint *paint, NtPaintChannels channels) { paint->content.channels = channels; }
+
+extern NtResult nocturneGoPaintSampler(uintptr_t handle, NtPaintSample sample, double index, NtColor *out);
+
+static NtResult go_paint_sampler_call(void *user, NtPaintSample sample, double index, NtColor *out)
+{
+    return nocturneGoPaintSampler((uintptr_t)user, sample, index, out);
+}
+
+static void go_paint_sampler(NtPaint *paint, uintptr_t handle)
+{
+    paint->content.sampler = (NtPaintSampler){.sample = go_paint_sampler_call, .user = (void *)handle};
+}
 */
 import "C"
 
@@ -341,7 +354,134 @@ const (
 	PaintSolid    PaintKind = C.NT_PAINT_SOLID
 	PaintGradient PaintKind = C.NT_PAINT_GRADIENT
 	PaintPalette  PaintKind = C.NT_PAINT_PALETTE
+	PaintChannels PaintKind = C.NT_PAINT_CHANNELS
+	PaintSampler  PaintKind = C.NT_PAINT_SAMPLER
 )
+
+// PaintBoundary maps a track's raw value into its range.
+type PaintBoundary uint32
+
+const (
+	PaintClamp        PaintBoundary = C.NT_PAINT_CLAMP
+	PaintLoop         PaintBoundary = C.NT_PAINT_LOOP
+	PaintBounce       PaintBoundary = C.NT_PAINT_BOUNCE
+	PaintRandom       PaintBoundary = C.NT_PAINT_RANDOM
+	PaintSmoothRandom PaintBoundary = C.NT_PAINT_SMOOTH_RANDOM
+)
+
+// PaintTrack is a value moving with time and sample index: Initial + Step *
+// index + Rate * elapsed / PeriodUs, mapped into [Minimum, Maximum].
+type PaintTrack struct {
+	Initial, Step, Rate float64
+	Minimum, Maximum    float64
+	PeriodUs            uint64
+	Boundary            PaintBoundary
+	Easing              Easing
+	Seed                uint32
+	Math                *Math
+}
+
+// ConstantTrack is a fixed value.
+func ConstantTrack(value float64) PaintTrack {
+	return paintTrackFromNative(C.nt_paint_track_constant(C.double(value)))
+}
+
+func paintTrackFromNative(track C.NtPaintTrack) PaintTrack {
+	return PaintTrack{Initial: float64(track.initial), Step: float64(track.step), Rate: float64(track.rate),
+		Minimum: float64(track.minimum), Maximum: float64(track.maximum), PeriodUs: uint64(track.period_us),
+		Boundary: PaintBoundary(track.boundary), Easing: Easing(track.easing), Seed: uint32(track.seed)}
+}
+
+func (track PaintTrack) native(arena *RawArena) (C.NtPaintTrack, error) {
+	math, err := track.Math.nativeIn(arena)
+	return C.NtPaintTrack{initial: C.double(track.Initial), step: C.double(track.Step), rate: C.double(track.Rate),
+		minimum: C.double(track.Minimum), maximum: C.double(track.Maximum), period_us: C.NtTimeUs(track.PeriodUs),
+		boundary: C.NtPaintBoundary(track.Boundary), easing: C.NtEasing(track.Easing), seed: C.uint32_t(track.Seed),
+		math: math}, err
+}
+
+// Sample evaluates the track at elapsed time and sample index.
+func (track PaintTrack) Sample(elapsedUs uint64, index float64) (float64, error) {
+	var arena RawArena
+	defer arena.close()
+	native, err := track.native(&arena)
+	if err != nil {
+		return 0, err
+	}
+	var out C.double
+	status := C.nt_paint_track_sample(&native, C.NtTimeUs(elapsedUs), C.double(index), &out)
+	return float64(out), check(status)
+}
+
+// PaintChannelSet authors a color as one track per channel of a space, the
+// original engine's material model. Stops, when present, replace the channel
+// tracks with a cyclic gradient; a palette selects entries by the first
+// channel.
+type PaintChannelSet struct {
+	Space        ColorSpace
+	Channel      [4]PaintTrack
+	Alpha        *PaintTrack
+	PerIndex     bool
+	HueStep      float64
+	Stops        []PaintColor
+	StopPosition PaintTrack
+	StopSpacing  float64
+	Palette      Palette
+}
+
+func (set PaintChannelSet) native(arena *RawArena) (C.NtPaintChannels, error) {
+	out := C.NtPaintChannels{space: C.NtColorSpace(set.Space), per_index: C.bool(set.PerIndex),
+		hue_step: C.double(set.HueStep), stop_spacing: C.double(set.StopSpacing)}
+	var err error
+	for index := range set.Channel {
+		if out.channel[index], err = set.Channel[index].native(arena); err != nil {
+			return out, err
+		}
+	}
+	if set.Alpha != nil {
+		alpha, err := nativeSlice[C.NtPaintTrack](arena, 1)
+		if err != nil {
+			return out, err
+		}
+		if alpha[0], err = set.Alpha.native(arena); err != nil {
+			return out, err
+		}
+		out.alpha = &alpha[0]
+	}
+	if len(set.Stops) != 0 {
+		stops, err := nativeSlice[C.NtColor](arena, len(set.Stops))
+		if err != nil {
+			return out, err
+		}
+		for index, stop := range set.Stops {
+			stops[index] = stop.native()
+		}
+		out.stops, out.stop_count = &stops[0], C.size_t(len(stops))
+	}
+	if out.stop_position, err = set.StopPosition.native(arena); err != nil {
+		return out, err
+	}
+	out.palette, err = set.Palette.native(arena)
+	return out, err
+}
+
+// PaintSamplerFunc is a caller formula used wherever a paint is: the color of
+// one sample at one index. It must be pure for given arguments.
+type PaintSamplerFunc func(sample PaintSample, index float64) (PaintColor, error)
+
+//export nocturneGoPaintSampler
+func nocturneGoPaintSampler(handle C.uintptr_t, sample C.NtPaintSample, index C.double, out *C.NtColor) C.NtResult {
+	target := callbackFrom(handle)
+	sampler := target.call.(PaintSamplerFunc)
+	return target.run(func() error {
+		color, err := sampler(PaintSample{Position: ContinuousPoint{X: float64(sample.x), Y: float64(sample.y)},
+			ElapsedUs: uint64(sample.elapsed_us), Motion: Motion(sample.motion)}, float64(index))
+		if err == nil {
+			*out = color.native()
+		}
+		return err
+	})
+}
 
 // PaintSource describes a sampled color. Opacity is a straight-alpha
 // multiplier in [0,1]. One selects full opacity.
@@ -353,6 +493,8 @@ type PaintSource struct {
 	Field        PaintField
 	Opacity      float64
 	OpacityTrack *KeyframeTrack
+	Channels     PaintChannelSet
+	Sampler      PaintSamplerFunc
 }
 
 func (paint *PaintSource) native(arena *RawArena) (*C.NtPaint, error) {
@@ -381,6 +523,17 @@ func (paint *PaintSource) native(arena *RawArena) (*C.NtPaint, error) {
 			return nil, err
 		}
 		C.go_paint_palette(native, ramp)
+	case PaintChannels:
+		channels, err := paint.Channels.native(arena)
+		if err != nil {
+			return nil, err
+		}
+		C.go_paint_channels(native, channels)
+	case PaintSampler:
+		if paint.Sampler == nil {
+			return nil, InvalidArgument
+		}
+		C.go_paint_sampler(native, C.uintptr_t(arena.callback("paint sampler", paint.Sampler)))
 	}
 	if paint.Kind == PaintGradient || paint.Kind == PaintPalette {
 		native.field, err = paint.Field.native(arena)
@@ -420,6 +573,25 @@ func (paint PaintSource) Sample(sample PaintSample) (PaintColor, error) {
 	var out C.NtColor
 	status := C.nt_paint_sample(native, sample.native(), &out)
 	return paintColorFromNative(out, status)
+}
+
+// SampleIndex samples per-index channel paint and samplers at an index and
+// converts by an explicit rule.
+func (paint PaintSource) SampleIndex(sample PaintSample, index float64, conversion RGBAConversion) (Color, error) {
+	owner := &callOwner{}
+	arena := RawArena{owner: owner}
+	defer arena.close()
+	native, err := paint.native(&arena)
+	if err != nil {
+		return Color{}, err
+	}
+	rule, err := conversion.native(&arena)
+	if err != nil {
+		return Color{}, err
+	}
+	var out C.NtRgba
+	status := C.nt_paint_sample_index_rgba(native, sample.native(), C.double(index), rule, &out)
+	return colorFromNative(out), owner.result(check(status))
 }
 
 func (paint PaintSource) SampleRGBA(sample PaintSample, gamut GamutPolicy) (Color, error) {

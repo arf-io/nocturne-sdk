@@ -1,0 +1,292 @@
+# Scene: JSON commands over the component SDK
+
+`<nocturne/scene.h>` is a retained scene driven by JSON commands. It owns an
+`NtTree`, a value store, triggers, scheduled commands, delivered events and a
+table of elements. Every element is a node of a stock or registered component.
+`<nocturne/json.h>` (strict, bounded reader and writer) and
+`<nocturne/expression.h>` (typed values, expression languages, conditions)
+work on their own as well.
+
+The value layer (`define`, `set`, `bind`, `remove-value`, `trigger`,
+`remove-trigger`, `schedule`, `cancel-schedule`, `batch`, `emit-intent`,
+`ack-intent`) takes the same JSON as the original engine's command contract,
+and is measured against it (docs/parity/DECL.md). The component vocabulary is
+the SDK's own: one element op per stock component, with fields that mirror
+the component's options record, and resource ops for the objects elements
+share (art, fonts, palettes, paints, materials, frames, meshes, images).
+
+## Using a scene
+
+```c
+NtScene *scene;
+nt_scene_create(NULL, NULL, &scene);          /* zero options: stock limits, 120 value steps/s */
+nt_scene_register_stock(scene);               /* value layer + stock components */
+nt_scene_register_spatial(scene);             /* optional: model view, 3D graph, backdrop, layer view */
+nt_scene_register_simulation(scene);          /* optional: the simulation view (simulation library) */
+nt_scene_command(scene, (NtByteView){json, length});   /* one object or an array: one transaction */
+nt_scene_advance(scene, now_us, NT_MOTION_FULL);
+nt_scene_render(scene, (NtCellSize){80, 24}, &frame);
+nt_scene_dispatch(scene, &event, key_text, NULL, &routed);
+nt_scene_info(scene, writer);  nt_scene_help(scene, writer);
+nt_scene_snapshot(scene, writer);  nt_scene_restore(scene, bytes);
+```
+
+`examples/scene-json` is a standalone runner that feeds a document of steps to
+a scene and renders or dumps it.
+
+## Elements
+
+An element op creates an element the first time an `id` is used. Later
+commands with the same `id` update it, and their fields replace the
+authored ones. A `null` on a nullable field resets it to its default.
+Common fields:
+`id` (1 to 63 of `A-Z a-z 0-9 _ - .`), `parent` (fixed at creation, absent
+mounts at the tree root, which holds one element), `role`, `enabled`,
+`focusable`, `hitTestable`, `paintHook` (a registered paint hook) and
+`material` (a material resource, exclusive with `paintHook`).
+`{"op":"remove","id":...}` removes an element and its descendants.
+
+A later command for an existing element updates the node through the
+component's setter: node, focus and pressed state are kept. A node is
+mounted again only when the component kind changes (or, for `content`, the
+content's shape). Property-backed fields the command leaves unchanged keep
+the value input gave them.
+
+Absent fields read as the zero value of the C record, exactly as a
+zero-initialized options struct. Colors in particular are transparent when
+absent. Colors are `"#rrggbb"`, `"#rrggbbaa"`, `0xRRGGBB` as a number, or
+`{"space":"oklch","channels":[l,c,h],"alpha":1,"gamut":"clip"}`.
+
+**Any element field, at any depth, may be `{"expression": E}`**, where E is a
+data expression. Besides values it can read `{"time":"us"|"ms"|"s"}`,
+`{"element":id,"property":"text|value|checked|selected|offset|foreground|background"}`
+(a live node property) and `{"element":id,"field":name}` (another element's
+resolved field). The scene settles after each command, advance and
+dispatch: it re-resolves every element with expressions, and realizes again
+each element whose resolved fields changed. A field declared with a
+`property` id is written through `nt_tree_properties_apply` when it is the
+only kind of change. Otherwise the op's apply updates the node, through the
+component's setter or by mounting again.
+
+Data and art are kept apart. Glyph ramps, patterns, border sets, marks,
+colors, averaging rules and chart options are fields. Formulas are
+callbacks that the application registers by name with
+`nt_scene_register_callback`: a paint hook (`NT_SCENE_CALLBACK_PAINT_HOOK`),
+a digits ink, or a `FUNCTION` with a signature string that another op
+interprets. Documents name them, as `"name"` or
+`{"callback": name, "params": {...}}`. A callback with `make` gets the
+params and the element's resolved fields at each realization and returns
+an instance, which its function receives; `release` frees it after the next
+successful realization or on removal. Providers (signatures such as
+`panel-mesh`, `backdrop-field`, `backdrop-stars`, `layer-draw`,
+`layer-paint`, `text-effect`, `camera-math`, `particle-program`) fill the
+callback members of the component's record from their instance.
+
+## Resources
+
+A resource op (`NT_SCENE_OP_RESOURCE`) makes a shared object under an `id`.
+Fields of type `resource` name one; the op reads it with
+`nt_scene_context_resource`. Rules:
+
+- create dependencies before consumers: a field naming a missing resource,
+  or one of the wrong kind, fails validation;
+- remove consumers before resources: `remove-resource` of a resource that
+  an element or another resource names fails;
+- a command for an existing id replaces the object when only elements
+  consume it, and those elements are realized again in the same
+  transaction (or the whole command rolls back); a resource other
+  resources depend on cannot be replaced;
+- objects are refcounted, so a consumer's old realization keeps its object
+  until it is replaced.
+
+`reset` returns the scene to its initial state: no values, rules,
+schedules, events, elements or resources, and a fresh tree.
+
+## Values, rules and the clock
+
+Values are numbers (within +-1e12), booleans, strings or JSON (4095 bytes,
+128 tokens, 8 levels). A value can be bound to an element field
+(`"binding":{"element":id,"field":name}`): each write sets that field, and a
+write the field rejects fails the transaction.
+
+Time advances in steps of `1/steps_per_second` (stock 120):
+`step(t) = ((t+1)*hz - 1) / 1e6` and `timeUs(step) = step*1e6/hz`.
+`nt_scene_advance` runs these steps in order:
+
+1. Each step runs the due scheduled commands, ordered by `atUs` then by
+   registration, and then one value tick. With
+   `NtSceneOptions.advance_chunk_steps` set (the original engine uses 240),
+   every chunk of that many steps commits on its own, so a failure in a
+   later chunk keeps the earlier ones; otherwise the advance is one
+   transaction.
+2. After the last step, one more tick runs at the exact target time.
+3. Then the tree ticks.
+
+A tick evaluates every trigger in slot order against a copy of the values
+taken before the tick, so there are no cascades within a tick. A tick:
+
+- applies Schmitt hysteresis per condition leaf, and debounce and cooldown;
+- applies the rising, falling, change and level edges;
+- consumes events once per rule;
+- writes the rule's target, with set or increment, from a constant, the
+  event value or an expression;
+- runs the rule's `commands` (an extension) without a nested tick.
+
+Each of these other paths runs one tick right away:
+
+- `set`
+- `emit-intent`
+- `nt_scene_dispatch`, whose control intents become events named
+  `/element/<id>/<activated|checkbox-changed|...>`; intents from nodes the
+  host mounted become `/host/<name>/<what>` when the host named the node
+  (`nt_scene_name_node`), else `/host/node/<what>` with payload
+  `{slot, generation}`
+
+`batch` defers to one tick at its end.
+
+## Style rules
+
+`style-rule` overrides element fields while its guard holds:
+
+- **Selector.** It selects elements by `op`, plus optional `id`, `role`, and
+  `states` (`selected`, `checked`, `focused`, read from the live node;
+  `hovered` and `pressed`, true for the element nearest above the tree's
+  hover or press node).
+- **Values.** Each style member is a literal of the field's type, or
+  `{"path","inputMin","inputMax","outputMin","outputMax"}`, which maps a
+  number value onto a number field.
+- **Priority.** Per field, the highest `priority` wins, and a later slot
+  wins a tie.
+- **Guard.** The guard is a condition tree (`when`) or a boolean expression
+  (`whenExpression`). It is evaluated when the scene settles.
+- **Validation.** Styled values go through the field's own validation.
+
+## Transactions
+
+`nt_scene_command`, `nt_scene_advance` and `nt_scene_dispatch` each run as
+one transaction:
+
+1. The commands run against a deep copy of the model.
+2. Elements are reconciled into the tree (sync).
+3. The copy is committed.
+
+If a command fails, the tree is not touched. If a realization fails, every
+element the sync touched is realized again from its committed fields. Nodes
+created only by the trial are removed. Removals are applied only at commit.
+On any failure, info, snapshot and frame are byte-identical to before, and
+`nt_scene_error` reports `"<path>: <reason>"`. The path is a command path
+such as `$[2].fill`, or `element <id>.field` for a realization error.
+
+`schedule` validates its command on a throwaway copy, realized and then
+rolled back, against the current state. A scheduled command that fails when
+it falls due fails the whole advance.
+
+Snapshots are JSON. A snapshot holds:
+
+- the model: values in their slots, rules with their runtime state and the
+  per-leaf condition state, schedules, events, and element records in
+  creation order;
+- the live component state that input changed: property-backed fields,
+  editor text and carets (an op's `save`/`load`), and focus;
+- resources, as their commands in creation order.
+
+`nt_scene_restore` treats the snapshot as hostile JSON. It realizes the
+snapshot in a fresh tree, which replaces the old one only on success. That
+is how time goes backward. `nt_scene_tree` returns the new tree afterwards.
+
+## Adding vocabulary
+
+Everything is table driven. To add an op, call `nt_scene_register` with an
+`NtSceneOp`:
+
+```c
+static const NtSceneField gauge_fields[] = {
+    {"value", NT_SCENE_NUMBER, NT_SCENE_BOUNDED, 0, 1, NULL, NULL, "Fill fraction.", NULL, 0, 0, 0, 0},
+    {"face",  NT_SCENE_OBJECT, 0, 0, 0, NULL, NULL, "Colors.", style_fields, 2, 0, 0, 0},
+    {"ink",   NT_SCENE_CALLBACK, 0, 0, 0, "paint-hook", NULL, "Optional art.", NULL, 0, 0, 0, 0},
+};
+static NtResult gauge(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    MyGaugeOptions o = {nt_scene_number(nt_scene_get(a, "value")) /* ... */};
+    NtNodeId node = nt_scene_context_node(c);           /* zero on first realization */
+    if (node.tree) return my_gauge_set(nt_scene_context_tree(c), node, &o);
+    NtResult r = my_gauge_mount(nt_scene_context_tree(c), nt_scene_context_parent(c),
+                                nt_scene_context_mount(c), &o, &node);
+    return r ? r : nt_scene_context_bind(c, node);
+}
+nt_scene_register(scene, &(NtSceneOp){"gauge", "A gauge.", NT_SCENE_OP_ELEMENT,
+                                      gauge_fields, 3, NULL, gauge, NULL, 0});
+```
+
+How the table is used:
+
+- **Validation.** Every command is validated against the table before
+  `apply` runs. Unknown fields, type, range, choice, required members, item
+  counts, element and callback references are all checked.
+- **Defaults.** Fallbacks fill the normalized arguments.
+- **Help.** The same table generates `nt_scene_help`.
+- **Cross-field rules.** "a OR b", "x requires y" and similar rules go in
+  the optional `check` callback.
+- **Command ops.** `NT_SCENE_OP_COMMAND` runs inside the transaction. It
+  can run other commands with `nt_scene_context_command`, so an
+  old-vocabulary op can be written as a translation to new ops.
+
+Registering an existing name replaces the op; stock ops are no exception.
+`nt_scene_unregister` removes an op that no element uses.
+
+Field types are number, integer, boolean, string, choice, color, glyph,
+element, path, json, object (a member table), map (any keys, one value
+type), tuple (an array of exactly `field_count` items, item k described by
+`fields[k]`), expression, condition, command, callback and resource (the id
+of a resource made by one of the ops in `choices`). Flags are required,
+list, dynamic, nullable and bounded. A field's `property` id lets the scene
+write it as a node property.
+
+An op also declares `realizes` (the public mount function it wraps, which
+`tests/consumer/scene_vocabulary.c` checks against the headers), optional
+`save`/`load` for live state that has no property, and `collect`, run after
+dispatch to emit events from component state (`nt_scene_context_emit`).
+
+Libraries outside the core register their own ops the same way, from
+their own library, against the public API:
+`nt_scene_register_graph` (`<nocturne/scene_graph.h>`),
+`nt_scene_register_spatial` (`<nocturne/scene_spatial.h>`) and
+`nt_scene_register_simulation` (`<nocturne/scene_simulation.h>`: the
+`simulation-view` element, a whole surface simulation as data, whose running
+state snapshots carry).
+
+What an op can use from its context:
+
+- `nt_scene_context_lookup` finds another element's node by id.
+- `nt_scene_context_authored_time` is the scene time of the last command that
+  changed the element's fields. An advance realizes elements once, at its
+  end; an op whose component keeps time-dependent state (the simulation
+  view) applies a change scheduled within the advance at that time.
+- `nt_scene_context_memory`, with a release callback, gives an element
+  memory that persists across realizations. The editor op keeps its
+  `NtEditor` there.
+- `nt_scene_context_keep` keeps memory for one realization (text and
+  arrays a component borrows).
+- `nt_scene_context_instance` returns a callback field's instance;
+  `nt_scene_context_resource` and `nt_scene_context_provide` read and make
+  resources.
+
+## Invariants and their tests
+
+| Invariant | Test |
+|---|---|
+| A failed command, batch or late realization leaves info, snapshot and frame byte-identical | `tests/consumer/scene.c` (rollback blocks) |
+| Malformed and hostile JSON is rejected with a located error and changes nothing | `scene.c` hostile list, `tests/consumer/json.c` |
+| Exact numbers in and out | `json.c`, and the Python oracle run in docs/parity/DECL.md |
+| Expression, condition, trigger, schedule, event and batch semantics equal the original engine, including the chunked advance | `tools/parity/decl_parity.py` (406 cases), `tests/consumer/expression.c` |
+| Updates keep node, focus and pressed state; rollback restores input-made live state | `tests/consumer/scene_layer.c` (setters, rollback) |
+| Resources: dependencies first, consumers removed first, replacement re-realizes consumers, nothing leaks, snapshots restore them | `scene_layer.c` (resources) |
+| Reset equals a new scene; a chunked advance keeps committed chunks | `scene_layer.c` (reset, chunks) |
+| Hover and pressed selectors follow the pointer; editor text survives a snapshot; host intents are delivered | `scene_layer.c` |
+| Every public mount function has an op; help lists every op and field | `tests/consumer/scene_vocabulary.c` |
+| Stream examples render byte-identically from JSON documents | `scene_parity.py --streams-only` (22 scenes) |
+| A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly | `tests/consumer/simulation_view.c`, docs/parity/SIMVIEW.md |
+| Op override, unregister and op composition | `scene.c` |
+| A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back | `scene.c` |
+| Element expressions re-evaluate on values, time and element state; bindings write element fields | `scene.c` |
+| The JSON route renders the widget atlas exactly as the widget-sheet example does | `tools/parity/scene_parity.py` |

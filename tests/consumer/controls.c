@@ -10,8 +10,8 @@
 } } while (0)
 
 static const NtNodeId root = {0};
-static const NtMountOptions interactive = {true,true,true};
-static const NtMountOptions display = {true,false,false};
+static const NtMountOptions interactive = {.enabled=true,.focusable=true,.hit_testable=true};
+static const NtMountOptions display = {.enabled=true,.focusable=false,.hit_testable=false};
 
 static NtByteView bytes(const char *s) { return (NtByteView){s,strlen(s)}; }
 
@@ -29,7 +29,7 @@ static NtDispatchResult input(NtTree *tree, NtEvent event, NtByteView text)
 
 static NtDispatchResult key(NtTree *tree, uint32_t identity, NtKeyState state)
 {
-    return input(tree,(NtEvent){.kind=NT_EVENT_KEY,.data.key={identity,0,state}},(NtByteView){0});
+    return input(tree,(NtEvent){.kind=NT_EVENT_KEY,.data.key={.key=identity,.modifiers=0,.state=state}},(NtByteView){0});
 }
 
 static void pointer(NtTree *tree, NtEventKind kind, int32_t x, int32_t y)
@@ -103,7 +103,7 @@ static void press_controls(void)
     CHECK(key(tree,NT_KEY_ENTER,NT_KEY_PRESS).consumed);
     intent(tree,button,NT_CONTROL_ACTIVATED,0);
     CHECK(!key(tree,NT_KEY_ENTER,NT_KEY_REPEAT).consumed);
-    const NtEvent space = {.kind=NT_EVENT_KEY,.data.key={' ',0,NT_KEY_PRESS}};
+    const NtEvent space = {.kind=NT_EVENT_KEY,.data.key={.key=' ',.modifiers=0,.state=NT_KEY_PRESS}};
     const NtDispatchResult space_result = input(tree,space,bytes(" "));
     CHECK(space_result.consumed && !space_result.text_delivered);
     intent(tree,button,NT_CONTROL_ACTIVATED,0);
@@ -146,13 +146,13 @@ static void press_controls(void)
 static void choice_controls(void)
 {
     char first[] = "Alpha";
-    const NtChoiceEntry entries[] = {{{first,5},false},{{"Hold",4},true},
-        {{"Add",3},false},{{"Write",5},false}};
+    const NtChoiceEntry entries[] = {{.label={first,5},.disabled=false},{.label={"Hold",4},.disabled=true},
+        {.label={"Add",3},.disabled=false},{.label={"Write",5},.disabled=false}};
     for (NtChoiceKind kind = NT_CHOICE_LIST; kind <= NT_CHOICE_SELECT; ++kind) {
         NtTree *tree;
         NtNodeId choice;
         NtChoiceState state;
-        const NtChoiceOptions options = {kind,entries,4,0,2,NULL};
+        const NtChoiceOptions options = {.kind=kind,.entries=entries,.count=4,.selected=0,.visible_rows=2,.style=NULL};
         CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
         first[0] = 'A';
         CHECK(nt_choice_mount(tree,root,interactive,&options,&choice) == NT_RESULT_OK);
@@ -190,8 +190,8 @@ static void choice_controls(void)
 
         // Replacing the model while a pointer is down cannot activate new rows.
         pointer(tree,NT_EVENT_POINTER_DOWN,4,0);
-        const NtChoiceEntry replacement[] = {{{"New",3},false}};
-        const NtChoiceOptions next = {kind,replacement,1,NT_CHOICE_NONE,1,NULL};
+        const NtChoiceEntry replacement[] = {{.label={"New",3},.disabled=false}};
+        const NtChoiceOptions next = {.kind=kind,.entries=replacement,.count=1,.selected=NT_CHOICE_NONE,.visible_rows=1,.style=NULL};
         CHECK(nt_choice_configure(tree,choice,&next) == NT_RESULT_OK);
         CHECK(nt_tree_publish(tree,(NtCellSize){12,3}) == NT_RESULT_OK);
         pointer(tree,NT_EVENT_POINTER_UP,4,0);
@@ -214,33 +214,33 @@ static void indicators(void)
     NtNodeId box, cursor, wait, progress, scrollbar;
     const NtControlStyle colors = nt_control_style_default();
     const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.fallback={.grow_columns=true}};
-    const NtProgressOptions initial = {3,8,colors.engaged,colors.normal,false};
-    const NtScrollBarOptions bar = {40,10,100,colors.engaged,colors.normal,false};
+    const NtProgressOptions initial = {.value=3,.maximum=8,.filled=colors.engaged,.remaining=colors.normal,.vertical=false};
+    const NtScrollBarOptions bar = {.content=40,.viewport=10,.offset=100,.thumb=colors.engaged,.track=colors.normal,.vertical=false};
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     CHECK(nt_box_layout_mount(tree,root,display,&column,&box) == NT_RESULT_OK);
-    CHECK(nt_cursor_mount(tree,box,display,(NtCursorOptions){colors.normal,10,true},&cursor) == NT_RESULT_OK);
-    CHECK(nt_wait_mount(tree,box,display,(NtWaitOptions){colors.normal,10,true},&wait) == NT_RESULT_OK);
+    CHECK(nt_cursor_mount(tree,box,display,(NtCursorOptions){.style=colors.normal,.phase_us=10,.visible=true},&cursor) == NT_RESULT_OK);
+    CHECK(nt_wait_mount(tree,box,display,(NtWaitOptions){.style=colors.normal,.phase_us=10,.ascii=true},&wait) == NT_RESULT_OK);
     CHECK(nt_progress_mount(tree,box,display,initial,&progress) == NT_RESULT_OK);
     CHECK(nt_scrollbar_mount(tree,box,interactive,bar,&scrollbar) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,0,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_next_update(tree).scheduled && nt_tree_next_update(tree).at == 10);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,4}) == NT_RESULT_OK);
-    glyph(tree,0,0,"|");
+    glyph(tree,0,0,"█");
     glyph(tree,0,1,"|");
-    glyph(tree,2,2,"#");
-    glyph(tree,3,2,"-");
-    glyph(tree,5,3,".");
-    glyph(tree,6,3,"#");
+    glyph(tree,2,2,"█");
+    glyph(tree,3,2," ");
+    glyph(tree,5,3,"─");
+    glyph(tree,6,3,"█");
     CHECK(nt_tree_tick(tree,10,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,4}) == NT_RESULT_OK);
     glyph(tree,0,0,"");
     glyph(tree,0,1,"/");
     CHECK(nt_tree_tick(tree,20,NT_MOTION_REDUCED) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,4}) == NT_RESULT_OK);
-    glyph(tree,0,0,"|");
+    glyph(tree,0,0,"█");
     glyph(tree,0,1,"|");
-    CHECK(nt_wait_set(tree,wait,(NtWaitOptions){colors.normal,0,false}) == NT_RESULT_OK);
-    CHECK(nt_cursor_set(tree,cursor,(NtCursorOptions){colors.normal,0,false}) == NT_RESULT_OK);
+    CHECK(nt_wait_set(tree,wait,(NtWaitOptions){.style=colors.normal,.phase_us=0,.ascii=false}) == NT_RESULT_OK);
+    CHECK(nt_cursor_set(tree,cursor,(NtCursorOptions){.style=colors.normal,.phase_us=0,.visible=false}) == NT_RESULT_OK);
     CHECK(nt_tree_tick(tree,UINT64_MAX,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(!nt_tree_next_update(tree).scheduled);
 
@@ -259,11 +259,12 @@ static void indicators(void)
     no_intent(tree);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,4}) == NT_RESULT_OK);
     glyph(tree,0,1,"⠋");
-    glyph(tree,7,2,"#");
-    glyph(tree,7,3,"@");
+    glyph(tree,7,2,"█");
+    glyph(tree,7,3,"█");
+    glyph(tree,0,3,"━");
     NtScrollBarOptions queried;
     CHECK(nt_scrollbar_get(tree,scrollbar,&queried) == NT_RESULT_OK && queried.offset == 30);
-    CHECK(nt_scrollbar_set(tree,scrollbar,(NtScrollBarOptions){2,3,5,bar.thumb,bar.track,false}) == NT_RESULT_OK);
+    CHECK(nt_scrollbar_set(tree,scrollbar,(NtScrollBarOptions){.content=2,.viewport=3,.offset=5,.thumb=bar.thumb,.track=bar.track,.vertical=false}) == NT_RESULT_OK);
     CHECK(nt_scrollbar_get(tree,scrollbar,&queried) == NT_RESULT_OK && queried.offset == 0);
     no_intent(tree);
     nt_tree_destroy(tree);
@@ -302,10 +303,10 @@ static void editor_view(void)
     CHECK(nt_editor_create(NULL,bytes("ab\nאב\nlast"),NULL,&editor) == NT_RESULT_OK);
     CHECK(nt_editor_set_undo_limit(editor,4) == NT_RESULT_OK);
     NtEditorBinding bindings[] = {
-        {{NT_KEY_END,0},NT_EDITOR_ACTION_MOVE,NT_EDITOR_DOCUMENT_END,0,false,false},
-        {{'z',NT_MOD_CONTROL},NT_EDITOR_ACTION_UNDO,0,0,false,false}
+        {.chord={.key=NT_KEY_END,.modifiers=0},.action=NT_EDITOR_ACTION_MOVE,.move=NT_EDITOR_DOCUMENT_END,.slot=0,.extend=false,.repeat=false},
+        {.chord={.key='z',.modifiers=NT_MOD_CONTROL},.action=NT_EDITOR_ACTION_UNDO,.move=0,.slot=0,.extend=false,.repeat=false}
     };
-    const NtEditorKeyMap keys = {bindings,2,NULL};
+    const NtEditorKeyMap keys = {.bindings=bindings,.count=2,.registers=NULL};
     const NtEditorViewOptions options = {.editor=editor,.keys=&keys,.wrap=NT_WRAP_NONE,
         .follow_caret=true,.show_caret=true,.submit_on_enter=true};
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
@@ -324,7 +325,7 @@ static void editor_view(void)
     CHECK(nt_tree_publish(tree,(NtCellSize){6,4}) == NT_RESULT_OK);
     CHECK(nt_editor_view_offset(tree,view,&offset) == NT_RESULT_OK && offset.rows == 1 && offset.columns == 1);
 
-    const NtEvent printable = {.kind=NT_EVENT_KEY,.data.key={0xe9,0,NT_KEY_PRESS}};
+    const NtEvent printable = {.kind=NT_EVENT_KEY,.data.key={.key=0xe9,.modifiers=0,.state=NT_KEY_PRESS}};
     CHECK(input(tree,printable,bytes("é")).text_delivered);
     intent(tree,view,NT_CONTROL_EDITOR_CHANGED,0);
     CHECK(nt_editor_text(editor) && nt_text_bytes(nt_editor_text(editor)).count == strlen("ab\nאב\nlasté"));
@@ -341,7 +342,7 @@ static void editor_view(void)
     intent(tree,view,NT_CONTROL_EDITOR_SUBMITTED,0);
     CHECK(key(tree,NT_KEY_ENTER,NT_KEY_REPEAT).consumed);
     no_intent(tree);
-    const NtEvent undo = {.kind=NT_EVENT_KEY,.data.key={'z',NT_MOD_CONTROL,NT_KEY_PRESS}};
+    const NtEvent undo = {.kind=NT_EVENT_KEY,.data.key={.key='z',.modifiers=NT_MOD_CONTROL,.state=NT_KEY_PRESS}};
     CHECK(input(tree,undo,(NtByteView){0}).consumed);
     intent(tree,view,NT_CONTROL_EDITOR_CHANGED,0);
     CHECK(input(tree,undo,(NtByteView){0}).consumed);
@@ -349,7 +350,7 @@ static void editor_view(void)
     nt_tree_destroy(tree);
     nt_editor_destroy(editor);
 
-    const NtEditorOptions read_only = {NT_EDITOR_MULTILINE,true};
+    const NtEditorOptions read_only = {.lines=NT_EDITOR_MULTILINE,.read_only=true};
     CHECK(nt_editor_create(NULL,bytes("zero\none\ntwo\nthree"),&read_only,&editor) == NT_RESULT_OK);
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
     const NtEditorViewOptions reader = {.editor=editor,.wrap=NT_WRAP_CLUSTER,.scroll_keys=true};
@@ -413,7 +414,7 @@ static void release(void *refuse, void *address, size_t count, size_t alignment)
 static void refused_button_release(void)
 {
     bool refuse = false;
-    const NtAllocator allocator = {&refuse,allocate,release};
+    const NtAllocator allocator = {.context=&refuse,.allocate=allocate,.release=release};
     NtTree *tree;
     NtNodeId button;
     CHECK(nt_tree_create(&allocator,&tree) == NT_RESULT_OK);
@@ -449,9 +450,9 @@ static void refused_button_release(void)
 
 static void editor_transactions(void)
 {
-    static const NtComponentOps sentinel = {sentinel_measure,sentinel_layout,NULL,sentinel_paint,NULL,NULL};
+    static const NtComponentOps sentinel = {.measure=sentinel_measure,.layout=sentinel_layout,.update=NULL,.paint=sentinel_paint,.event=NULL,.dispose=NULL};
     bool fail_paint = false, fail_alloc = false;
-    const NtAllocator allocator = {&fail_alloc,allocate,release};
+    const NtAllocator allocator = {.context=&fail_alloc,.allocate=allocate,.release=release};
     NtTree *tree;
     NtEditor *editor;
     NtNodeId stack, view, sibling;
@@ -505,7 +506,7 @@ static void editor_transactions(void)
 
 int main(void)
 {
-    NtControlEvent decoded = {NT_CONTROL_SCROLL_CHANGED,20};
+    NtControlEvent decoded = {.kind=NT_CONTROL_SCROLL_CHANGED,.value=20};
     CHECK(nt_control_event_decode((NtIntentView){0},&decoded) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(decoded.kind == NT_CONTROL_SCROLL_CHANGED && decoded.value == 20);
     press_controls();

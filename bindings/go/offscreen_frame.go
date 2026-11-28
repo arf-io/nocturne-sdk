@@ -15,9 +15,17 @@ import (
 type OffscreenFrame struct{ state *offscreenState }
 
 type offscreenState struct {
-	locked atomic.Bool
-	native *C.NtFrame
+	locked   atomic.Bool
+	native   *C.NtFrame
+	borrowed bool
 }
+
+// borrowFrame lends a native frame to a callback; expire ends the loan.
+func borrowFrame(native *C.NtFrame) *OffscreenFrame {
+	return &OffscreenFrame{state: &offscreenState{native: native, borrowed: true}}
+}
+
+func (frame *OffscreenFrame) expire() { frame.state.native = nil }
 
 func NewOffscreenFrame(size Size) (*OffscreenFrame, error) {
 	if err := ensureABI(); err != nil {
@@ -82,6 +90,9 @@ func (frame *OffscreenFrame) ClearGlyph(at Point) error {
 
 func (frame *OffscreenFrame) Close() error {
 	state := frame.Frame().offscreen
+	if state != nil && state.borrowed {
+		return WrongPhase
+	}
 	native, err := state.acquire()
 	if err == StaleReference {
 		return nil

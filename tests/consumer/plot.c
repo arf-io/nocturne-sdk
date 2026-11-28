@@ -20,7 +20,7 @@ static void same(NtPoint actual, double x, double y)
 
 static void geometry(void)
 {
-    NtPlotViewport view = {.domain={{-2,6},{1,5}},.cells={{-3,7},{20,8}}};
+    NtPlotViewport view = {.domain={.x={.min=-2,.max=6},.y={.min=1,.max=5}},.cells={{-3,7},{20,8}}};
     NtPoint out;
     OK(nt_plot_project(&view,(NtPoint){-2,1},&out)); same(out,-3,15);
     OK(nt_plot_project(&view,(NtPoint){6,5},&out)); same(out,17,7);
@@ -31,12 +31,12 @@ static void geometry(void)
     view.cell_aspect = 1;
     OK(nt_plot_project(&view,(NtPoint){-2,1},&out)); same(out,-1,15);
     OK(nt_plot_project(&view,(NtPoint){6,5},&out)); same(out,15,7);
-    view.domain.x = (NtPlotDomain){4,4};
+    view.domain.x = (NtPlotDomain){.min=4,.max=4};
     OK(nt_plot_project(&view,(NtPoint){4,4},&out)); same(out,7,9);
     CHECK(nt_plot_project(&view,(NtPoint){5,4},&out) == NT_RESULT_OUT_OF_RANGE); same(out,7,9);
-    view.domain = (NtPlotBounds){{-DBL_MAX,DBL_MAX},{-DBL_MAX,DBL_MAX}};
+    view.domain = (NtPlotBounds){.x={.min=-DBL_MAX,.max=DBL_MAX},.y={.min=-DBL_MAX,.max=DBL_MAX}};
     OK(nt_plot_project(&view,(NtPoint){0,0},&out)); same(out,7,11);
-    view.domain = (NtPlotBounds){{0,0x1p-1073},{0,0x1p-1073}};
+    view.domain = (NtPlotBounds){.x={.min=0,.max=0x1p-1073},.y={.min=0,.max=0x1p-1073}};
     view.equal_units = false;
     OK(nt_plot_project(&view,(NtPoint){0x1p-1074,0x1p-1074},&out)); same(out,7,11);
     view.cell_aspect = NAN;
@@ -44,7 +44,7 @@ static void geometry(void)
 
     bool visible = false;
     NtPoint a, b;
-    const NtPlotBounds domain = {{-1,1},{-2,2}};
+    const NtPlotBounds domain = {.x={.min=-1,.max=1},.y={.min=-2,.max=2}};
     OK(nt_plot_clip_segment(domain,(NtPoint){-4,-3},(NtPoint){4,1},&visible,&a,&b));
     CHECK(visible); same(a,-1,-1.5); same(b,1,-.5);
     OK(nt_plot_clip_segment(domain,(NtPoint){4,1},(NtPoint){-4,-3},&visible,&a,&b));
@@ -55,10 +55,10 @@ static void geometry(void)
     CHECK(!visible); same(a,-1,-1); same(b,1,1);
     OK(nt_plot_clip_segment(domain,(NtPoint){1,2},(NtPoint){4,9},&visible,&a,&b));
     CHECK(visible); same(a,1,2); same(b,1,2);
-    const NtPlotBounds constant = {{1,1},{-2,2}};
+    const NtPlotBounds constant = {.x={.min=1,.max=1},.y={.min=-2,.max=2}};
     OK(nt_plot_clip_segment(constant,(NtPoint){-7,0},(NtPoint){9,0},&visible,&a,&b));
     CHECK(visible); same(a,1,0); same(b,1,0);
-    const NtPlotBounds corner = {{0,4},{0,4}};
+    const NtPlotBounds corner = {.x={.min=0,.max=4},.y={.min=0,.max=4}};
     OK(nt_plot_clip_segment(corner,(NtPoint){2,-10},(NtPoint){-1,5},&visible,&a,&b));
     CHECK(visible && a.x == 0 && a.y == 0 && b.x == 0 && b.y == 0);
     OK(nt_plot_clip_segment(corner,(NtPoint){-1,5},(NtPoint){2,-10},&visible,&a,&b));
@@ -91,9 +91,9 @@ static void bars_and_reveal(void)
     NtTree *tree;
     NtNodeId node;
     OK(nt_tree_create(NULL,&tree));
-    NtPlotDatum data[] = {{{0,-2},{0}},{{0,2},{0}}};
+    NtPlotDatum data[] = {{.point={0,-2},.color={0}},{.point={0,2},.color={0}}};
     NtPlotOptions spec = options(NT_PLOT_BARS,data,2);
-    spec.reveal = (NtPlotReveal){10,600,NT_LINEAR};
+    spec.reveal = (NtPlotReveal){.start_us=10,.duration_us=600,.easing=NT_LINEAR};
     OK(nt_plot_mount(tree,(NtNodeId){0},enabled,&spec,&node));
     data[0].point.y = 7;
     const NtCellSize size = {8,4};
@@ -127,7 +127,7 @@ static void sectors(void)
     NtTree *tree;
     NtNodeId node;
     OK(nt_tree_create(NULL,&tree));
-    const NtPlotDatum data[] = {{{0,DBL_MAX},{255,0,0,255}},{{0,DBL_MAX},{0,255,0,255}}};
+    const NtPlotDatum data[] = {{.point={0,DBL_MAX},.color={255,0,0,255}},{.point={0,DBL_MAX},.color={0,255,0,255}}};
     NtPlotOptions spec = options(NT_PLOT_PIE,data,2);
     spec.sample_colors = true;
     const NtCellSize size = {12,6};
@@ -146,7 +146,7 @@ static void sectors(void)
     OK(nt_plot_set(tree,node,&spec));
     OK(nt_tree_publish(tree,size));
     CHECK(!marked(tree,2,2) && marked(tree,8,2));
-    const NtPlotDatum zero[] = {{{0,0},{0}},{{0,0},{0}}};
+    const NtPlotDatum zero[] = {{.point={0,0},.color={0}},{.point={0,0},.color={0}}};
     spec.data = zero;
     OK(nt_plot_set(tree,node,&spec));
     OK(nt_tree_publish(tree,size));
@@ -192,11 +192,11 @@ static void clipped_plot(void)
     const NtComponentOps ops = {.measure=measure_parent,.layout=layout_parent,.paint=paint_parent};
     OK(nt_tree_create(NULL,&tree));
     OK(nt_tree_mount(tree,(NtNodeId){0},&ops,&state,enabled,&root));
-    const NtPlotDatum data[] = {{{-4,-1},{0}},{{4,1},{0}}};
+    const NtPlotDatum data[] = {{.point={-4,-1},.color={0}},{.point={4,1},.color={0}}};
     NtPlotOptions spec = options(NT_PLOT_LINE,data,2);
     spec.auto_x = false;
     spec.auto_y = false;
-    spec.domain = (NtPlotBounds){{-2,2},{-.5,.5}};
+    spec.domain = (NtPlotBounds){.x={.min=-2,.max=2},.y={.min=-.5,.max=.5}};
     spec.ascii = false;
     OK(nt_plot_mount(tree,root,enabled,&spec,&chart));
     OK(nt_tree_publish(tree,(NtCellSize){10,5}));
@@ -222,7 +222,7 @@ static void clipped_plot(void)
     }
     state.clipped = false;
     spec.kind = NT_PLOT_EDGES;
-    const NtPlotDatum pair[] = {{{-2,-.5},{0}},{{-2,.5},{0}},{{2,-.5},{0}},{{2,.5},{0}}};
+    const NtPlotDatum pair[] = {{.point={-2,-.5},.color={0}},{.point={-2,.5},.color={0}},{.point={2,-.5},.color={0}},{.point={2,.5},.color={0}}};
     spec.ascii = true;
     spec.data = pair;
     spec.count = 4;
@@ -230,14 +230,14 @@ static void clipped_plot(void)
     OK(nt_tree_invalidate(tree,root,NT_INVALIDATE_LAYOUT));
     OK(nt_tree_publish(tree,(NtCellSize){10,5}));
     CHECK(marked(tree,0,2) && marked(tree,9,2) && !marked(tree,5,2));
-    const NtPlotDatum dots[] = {{{0,0},{0}},{{1,0},{0}},{{2,0},{0}},{{3,0},{0}}};
+    const NtPlotDatum dots[] = {{.point={0,0},.color={0}},{.point={1,0},.color={0}},{.point={2,0},.color={0}},{.point={3,0},.color={0}}};
     spec = options(NT_PLOT_SCATTER,dots,4);
     spec.sample_stride = SIZE_MAX;
     OK(nt_plot_set(tree,chart,&spec));
     OK(nt_tree_publish(tree,(NtCellSize){10,5}));
     CHECK(marked(tree,0,2) && marked(tree,9,2) && !marked(tree,3,2) && !marked(tree,6,2));
     NtValue ink = {.kind=NT_VALUE_RGBA,.as.rgba=green};
-    OK(nt_tree_property_set(tree,(NtPropertyRef){chart,NT_PROPERTY_FOREGROUND},ink));
+    OK(nt_tree_property_set(tree,(NtPropertyRef){.node=chart,.id=NT_PROPERTY_FOREGROUND},ink));
     OK(nt_tree_publish(tree,(NtCellSize){10,5}));
     CHECK(cell(tree,0,2).style.foreground.green == 255);
     nt_tree_destroy(tree);
@@ -255,11 +255,11 @@ static void digits(void)
     CHECK(marked(tree,6,1) && !marked(tree,4,1));
     CHECK(marked(tree,8,4) && !marked(tree,8,3));
     CHECK(marked(tree,10,0) && marked(tree,10,3));
-    OK(nt_tree_property_set(tree,(NtPropertyRef){node,NT_PROPERTY_VALUE},(NtValue){.kind=NT_VALUE_I64,.as.i64=INT64_MIN}));
+    OK(nt_tree_property_set(tree,(NtPropertyRef){.node=node,.id=NT_PROPERTY_VALUE},(NtValue){.kind=NT_VALUE_I64,.as.i64=INT64_MIN}));
     OK(nt_tree_publish(tree,(NtCellSize){88,5}));
     CHECK(marked(tree,1,2) && marked(tree,4,0) && marked(tree,6,1));
     NtValue actual;
-    OK(nt_tree_property_get(tree,(NtPropertyRef){node,NT_PROPERTY_VALUE},&actual));
+    OK(nt_tree_property_get(tree,(NtPropertyRef){.node=node,.id=NT_PROPERTY_VALUE},&actual));
     CHECK(actual.kind == NT_VALUE_I64 && actual.as.i64 == INT64_MIN);
     spec.fractional_digits = 19;
     CHECK(nt_digits_set(tree,node,&spec) == NT_RESULT_OUT_OF_RANGE);
@@ -271,7 +271,7 @@ static void line_ink(void)
     NtTree *tree;
     NtNodeId chart;
     OK(nt_tree_create(NULL,&tree));
-    NtPlotDatum data[] = {{{0,0},{0,0,255,255}},{{1,0},{0,255,0,0}}};
+    NtPlotDatum data[] = {{.point={0,0},.color={0,0,255,255}},{.point={1,0},.color={0,255,0,0}}};
     NtPlotOptions spec = options(NT_PLOT_LINE,data,2);
     spec.sample_colors = true;
     const NtCellSize size = {4,2};

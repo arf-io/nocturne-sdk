@@ -82,7 +82,7 @@ static void fragmented_keyboard_and_paste(void)
     for (size_t i = 0; i < sizeof(samples)/sizeof(samples[0]); ++i) {
         for (size_t split = 0; split < samples[i].bytes.count; ++split) {
             NtInputDecoder *decoder;
-            const NtInputOptions options = {25000,1024,samples[i].protocol};
+            const NtInputOptions options = {.escape_delay=25000,.paste_limit=1024,.keyboard=samples[i].protocol};
             CHECK(nt_input_create(NULL,&options,&decoder) == NT_RESULT_OK);
             NtInputRead out;
             fragments(decoder,samples[i].bytes,split,&out);
@@ -103,7 +103,7 @@ static void fragmented_keyboard_and_paste(void)
         nt_input_destroy(decoder);
     }
     NtInputDecoder *decoder;
-    const NtInputOptions kitty = {25000,1024,NT_KEYBOARD_KITTY};
+    const NtInputOptions kitty = {.escape_delay=25000,.paste_limit=1024,.keyboard=NT_KEYBOARD_KITTY};
     CHECK(nt_input_create(NULL,&kitty,&decoder) == NT_RESULT_OK);
     for (size_t i = 0; i + 1 < paste.count; ++i)
         complete(decoder,20,(NtByteView){paste.data+i,1},NT_INPUT_PENDING);
@@ -119,7 +119,7 @@ static void fragmented_keyboard_and_paste(void)
 
 static void time_and_input_recovery(void)
 {
-    const NtInputOptions options = {10,4,NT_KEYBOARD_XTERM};
+    const NtInputOptions options = {.escape_delay=10,.paste_limit=4,.keyboard=NT_KEYBOARD_XTERM};
     NtInputDecoder *decoder;
     CHECK(nt_input_create(NULL,&options,&decoder) == NT_RESULT_OK);
     complete(decoder,100,BYTES("\x1b"),NT_INPUT_PENDING);
@@ -244,8 +244,8 @@ static void release(void *context, void *block, size_t size, size_t alignment)
 static void paste_allocation_retry(void)
 {
     Memory memory = {0,true};
-    const NtAllocator allocator = {&memory,allocate,release};
-    const NtInputOptions options = {10,80,NT_KEYBOARD_XTERM};
+    const NtAllocator allocator = {.context=&memory,.allocate=allocate,.release=release};
+    const NtInputOptions options = {.escape_delay=10,.paste_limit=80,.keyboard=NT_KEYBOARD_XTERM};
     NtInputDecoder *decoder = NULL;
     CHECK(nt_input_create(&allocator,&options,&decoder) == NT_RESULT_ALLOCATION_FAILED);
     CHECK(!decoder && !memory.live);

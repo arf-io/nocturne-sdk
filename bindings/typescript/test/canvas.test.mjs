@@ -15,9 +15,10 @@ test("owned canvas reduces clipped subcell ink into an independent frame", async
     canvas.clear(background);
     canvas.line({ x: -1, y: 0 }, { x: 1, y: 0 }, ink);
     const first = canvas.pixel({ x: 0, y: 0 });
-    assert.deepEqual(first, { covered: true, color: ink.color, owner: ink.owner });
+    // NtCanvasPixel grew a draw-order stamp: the canvas numbers each sample write from one.
+    assert.deepEqual(first, { covered: true, color: ink.color, owner: ink.owner, stamp: 1n });
     const blank = canvas.pixel({ x: 2, y: 0 });
-    assert.deepEqual(blank, { covered: false, color: background, owner: 0n });
+    assert.deepEqual(blank, { covered: false, color: background, owner: 0n, stamp: 0n });
     assert.throws(() => canvas.pixel({ x: -1, y: 0 }), error => error.code === 2);
     const reduced = sdk.reduceCellSamples([first, first, blank, blank, blank, blank, blank, blank],
       Array(8).fill(background), mode);

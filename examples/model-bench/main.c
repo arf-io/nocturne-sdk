@@ -152,9 +152,9 @@ static NtResult select_cell(const Bench *app, NtEventContext *context)
         if (status != NT_RESULT_OK) return status;
     }
     const NtIntentField fields[] = {
-        {1,{.kind=NT_VALUE_BOOL,.as.flag=found}},
-        {2,{.kind=NT_VALUE_U64,.as.u64=found ? hit.sample.object_id : 0}},
-        {3,{.kind=NT_VALUE_U64,.as.u64=found ? hit.sample.primitive_id : 0}}
+        {.id=1,.value={.kind=NT_VALUE_BOOL,.as.flag=found}},
+        {.id=2,.value={.kind=NT_VALUE_U64,.as.u64=found ? hit.sample.object_id : 0}},
+        {.id=3,.value={.kind=NT_VALUE_U64,.as.u64=found ? hit.sample.primitive_id : 0}}
     };
     return nt_event_emit_fields(context,SELECT_FACE,fields,sizeof(fields)/sizeof(fields[0]));
 }
@@ -180,12 +180,12 @@ static NtResult view_event(void *state, NtEventContext *context, const NtEvent *
 static NtResult make_mesh(NtSpatialMesh **out)
 {
     const NtSpatialVertex vertices[] = {
-        {{-1.2,-.65,0},{0,1}}, {{1.2,-.65,0},{1,1}},
-        {{1.05,.65,-.2},{1,0}}, {{-.85,.7,-.15},{0,0}},
-        {{.15,.10,.7},{.5,.5}}
+        {.position={-1.2,-.65,0},.uv={0,1}}, {.position={1.2,-.65,0},.uv={1,1}},
+        {.position={1.05,.65,-.2},.uv={1,0}}, {.position={-.85,.7,-.15},.uv={0,0}},
+        {.position={.15,.10,.7},.uv={.5,.5}}
     };
-    const NtSpatialFace faces[] = {{{0,1,4},10},{{1,2,4},11},{{2,3,4},12},{{3,0,4},13}};
-    const NtSpatialMeshData mesh = {vertices,5,faces,4};
+    const NtSpatialFace faces[] = {{.indices={0,1,4},.primitive_id=10},{.indices={1,2,4},.primitive_id=11},{.indices={2,3,4},.primitive_id=12},{.indices={3,0,4},.primitive_id=13}};
+    const NtSpatialMeshData mesh = {.vertices=vertices,.vertex_count=5,.faces=faces,.face_count=4};
     return nt_spatial_mesh_create(NULL,&mesh,out);
 }
 
@@ -208,14 +208,14 @@ static NtResult build(Bench *app)
     static const NtComponentOps view_ops = {
         .measure=view_measure,.layout=leaf_layout,.paint=view_paint,.event=view_event
     };
-    const NtMountOptions passive = {true,false,false}, interactive = {true,true,true};
-    const NtEditorOptions options = {NT_EDITOR_MULTILINE,false};
+    const NtMountOptions passive = {.enabled=true,.focusable=false,.hit_testable=false}, interactive = {.enabled=true,.focusable=true,.hit_testable=true};
+    const NtEditorOptions options = {.lines=NT_EDITOR_MULTILINE,.read_only=false};
     const NtEditorBinding bindings[] = {
-        {{NT_KEY_LEFT,0},NT_EDITOR_ACTION_MOVE,NT_EDITOR_PREVIOUS_CLUSTER,0,false,true},
-        {{NT_KEY_RIGHT,0},NT_EDITOR_ACTION_MOVE,NT_EDITOR_NEXT_CLUSTER,0,false,true},
-        {{NT_KEY_BACKSPACE,0},NT_EDITOR_ACTION_DELETE_PREVIOUS,0,0,false,true}
+        {.chord={.key=NT_KEY_LEFT,.modifiers=0},.action=NT_EDITOR_ACTION_MOVE,.move=NT_EDITOR_PREVIOUS_CLUSTER,.slot=0,.extend=false,.repeat=true},
+        {.chord={.key=NT_KEY_RIGHT,.modifiers=0},.action=NT_EDITOR_ACTION_MOVE,.move=NT_EDITOR_NEXT_CLUSTER,.slot=0,.extend=false,.repeat=true},
+        {.chord={.key=NT_KEY_BACKSPACE,.modifiers=0},.action=NT_EDITOR_ACTION_DELETE_PREVIOUS,.move=0,.slot=0,.extend=false,.repeat=true}
     };
-    const NtEditorKeyMap keys = {bindings,sizeof(bindings)/sizeof(bindings[0]),NULL};
+    const NtEditorKeyMap keys = {.bindings=bindings,.count=sizeof(bindings)/sizeof(bindings[0]),.registers=NULL};
     NtResult status = nt_tree_create(NULL,&app->tree);
     if (status == NT_RESULT_OK) status = make_mesh(&app->mesh);
     if (status == NT_RESULT_OK) status = nt_editor_create(NULL,bytes("Material: clay\n"),&options,&app->editor);
@@ -264,14 +264,14 @@ static NtResult stage_scene(Bench *app)
     if (status == NT_RESULT_OK) status = nt_spatial_surface_pose(&lift,app->raised ? 1 : 0,&transform);
     static const NtRgba colors[] = {{244,153,108,255},{133,204,237,255},
                                     {157,182,228,255},{224,131,116,255}};
-    const NtImageView texture = {colors,{2,2},2,4};
+    const NtImageView texture = {.pixels=colors,.size={2,2},.stride=2,.count=4};
     const NtSpatialMeshInstance model = {
         .mesh=app->mesh,.transform=&transform,.object_id=401,.tint={255,255,255,255},
-        .texture=&texture,.sampling={NT_IMAGE_BILINEAR,NT_PAINT_PAD,NT_PAINT_PAD}
+        .texture=&texture,.sampling={.filter=NT_IMAGE_BILINEAR,.horizontal=NT_PAINT_PAD,.vertical=NT_PAINT_PAD}
     };
     const double aspect = columns && rows ? (double)columns/(2*rows) : 1;
     const NtSpatialRasterOptions opts = {
-        .projection={NT_SPATIAL_PERSPECTIVE,.35*aspect,.35,.1,16},.camera=&camera,
+        .projection={.kind=NT_SPATIAL_PERSPECTIVE,.half_width=.35*aspect,.half_height=.35,.near_depth=.1,.far_depth=16},.camera=&camera,
         .samples={2*columns,4*rows},.background={21,27,41,255},.sample_limit=64*24*8,.triangle_limit=4
     };
     NtSpatialRaster *raster = NULL;
@@ -387,15 +387,15 @@ static NtResult run(Bench *app, NtTerminalCapabilities capabilities, int *signal
     if (capabilities.color == NT_COLOR_INDEXED) {
         const NtResult status = nt_xterm256_palette(indexed,NT_XTERM256_COLORS);
         if (status != NT_RESULT_OK) return status;
-        palette = (NtPaletteView){indexed,NT_XTERM256_COLORS};
+        palette = (NtPaletteView){.colors=indexed,.count=NT_XTERM256_COLORS};
     }
     const NtPosixHostOptions options = {
         .input_fd=STDIN_FILENO,.output_fd=STDOUT_FILENO,.capabilities=capabilities,.palette=palette,
         .matte={13,17,28,255},.output_timeout_ms=250,.alternate_screen=true,.hide_cursor=true,.catch_signals=true,
         .reserved_key=quit_key,.reserved_context=app,.after_input=after_input,.input_context=app
     };
-    const NtKeyChord quit = {'q',NT_MOD_CONTROL};
-    const NtDispatchPolicy policy = {&quit,1,true};
+    const NtKeyChord quit = {.key='q',.modifiers=NT_MOD_CONTROL};
+    const NtDispatchPolicy policy = {.reserved=&quit,.reserved_count=1,.traverse_focus=true};
     NtTimeUs now;
     NtPosixHost *host = NULL;
     NtResult status = current_time(&now);

@@ -4,6 +4,7 @@
 #include "scaled_sum_internal.h"
 
 #include <limits.h>
+#include "nt_math.h"
 
 static inline NtScaledSum nt_spatial_difference(double a, double b)
 {
@@ -86,7 +87,7 @@ static inline bool nt_spatial_unit_terms(const NtScaledTerm components[3], NtVec
     double values[3];
     for (size_t i = 0; i < 3; ++i)
         values[i] = scalbn(components[i].fraction, components[i].exponent-exponent);
-    const double norm = hypot(hypot(values[0], values[1]), values[2]);
+    const double norm = nt_hypot(nt_hypot(values[0], values[1]), values[2]);
     *out = (NtVec3){values[0]/norm, values[1]/norm, values[2]/norm};
     return true;
 }

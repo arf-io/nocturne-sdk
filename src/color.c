@@ -2,6 +2,8 @@
  * Oklab matrices follow Björn Ottosson's published D65 transforms. */
 #include "color_internal.h"
 
+#include <nocturne/numeric.h>
+
 typedef struct Components { double x, y, z; } Components;
 
 static const double radians_per_degree = 0.017453292519943295769;
@@ -36,7 +38,7 @@ static bool color_valid(NtColor color)
 
 static NtColor triple(NtColorSpace space, Components c, double alpha)
 {
-    return (NtColor){space, {c.x, c.y, c.z, 0.0}, alpha};
+    return (NtColor){.space = space, .channel = {c.x, c.y, c.z, 0.0}, .alpha = alpha};
 }
 
 static Components hue_rgb(double hue, double chroma, double minimum)
@@ -79,9 +81,9 @@ static NtColor from_encoded(Components rgb, NtColorSpace target, double alpha)
     const double largest = fmax(rgb.x, fmax(rgb.y, rgb.z));
     const double smallest = fmin(rgb.x, fmin(rgb.y, rgb.z));
     if (target == NT_COLOR_CMYK) {
-        if (largest == 0.0) return (NtColor){target, {0, 0, 0, 1}, alpha};
-        return (NtColor){target, {(largest - rgb.x) / largest, (largest - rgb.y) / largest,
-                                   (largest - rgb.z) / largest, 1.0 - largest}, alpha};
+        if (largest == 0.0) return (NtColor){.space = target, .channel = {0, 0, 0, 1}, .alpha = alpha};
+        return (NtColor){.space = target, .channel = {(largest - rgb.x) / largest, (largest - rgb.y) / largest,
+                                   (largest - rgb.z) / largest, 1.0 - largest}, .alpha = alpha};
     }
     const double delta = largest - smallest;
     const double lightness = smallest + delta / 2.0;
@@ -104,10 +106,10 @@ static NtColor from_encoded(Components rgb, NtColorSpace target, double alpha)
 
 static Components linear_to_lab(Components c)
 {
-    if (c.x == c.y && c.y == c.z) return (Components){cbrt(c.x), 0, 0};
-    const double l = cbrt(0.4122214708*c.x + 0.5363325363*c.y + 0.0514459929*c.z);
-    const double m = cbrt(0.2119034982*c.x + 0.6806995451*c.y + 0.1073969566*c.z);
-    const double s = cbrt(0.0883024619*c.x + 0.2817188376*c.y + 0.6299787005*c.z);
+    if (c.x == c.y && c.y == c.z) return (Components){nt_cbrt(c.x), 0, 0};
+    const double l = nt_cbrt(0.4122214708*c.x + 0.5363325363*c.y + 0.0514459929*c.z);
+    const double m = nt_cbrt(0.2119034982*c.x + 0.6806995451*c.y + 0.1073969566*c.z);
+    const double s = nt_cbrt(0.0883024619*c.x + 0.2817188376*c.y + 0.6299787005*c.z);
     return (Components){
         unit_clip(0.2104542553*l + 0.7936177850*m - 0.0040720468*s),
         1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
@@ -146,7 +148,14 @@ static bool finite_components(Components c)
     return isfinite(c.x) && isfinite(c.y) && isfinite(c.z);
 }
 
+static NtResult gamut_map_steps(Components lab, NtGamutPolicy gamut, unsigned steps, Components *out);
+
 static NtResult gamut_map(Components lab, NtGamutPolicy gamut, Components *out)
+{
+    return gamut_map_steps(lab, gamut, 40, out);
+}
+
+static NtResult gamut_map_steps(Components lab, NtGamutPolicy gamut, unsigned steps, Components *out)
 {
     Components c = lab_to_linear(lab);
     if (!finite_components(c)) return NT_RESULT_OUT_OF_RANGE;
@@ -160,7 +169,7 @@ static NtResult gamut_map(Components lab, NtGamutPolicy gamut, Components *out)
             lab.y /= scale;
             lab.z /= scale;
             double low = 0.0, high = 1.0;
-            for (unsigned i = 0; i < 40; ++i) {
+            for (unsigned i = 0; i < steps; ++i) {
                 const double mid = (low + high) * 0.5;
                 const Components candidate = lab_to_linear(
                     (Components){lab.x, lab.y * mid, lab.z * mid});
@@ -204,8 +213,8 @@ NtResult nt_color_convert(NtColor source, NtColorSpace target, NtGamutPolicy gam
     if (source.space == NT_COLOR_OKLCH) {
         const double angle = lab.z * radians_per_degree;
         const double chroma = lab.y;
-        lab.y = chroma * cos(angle);
-        lab.z = chroma * sin(angle);
+        lab.y = chroma * nt_cos(angle);
+        lab.z = chroma * nt_sin(angle);
     } else if (!source_ok) {
         const Components encoded = to_encoded(source);
         if (!target_ok && target != NT_COLOR_LINEAR_SRGB && source.space != NT_COLOR_LINEAR_SRGB) {
@@ -218,10 +227,10 @@ NtResult nt_color_convert(NtColor source, NtColorSpace target, NtGamutPolicy gam
     }
     if (target_ok) {
         if (target == NT_COLOR_OKLCH) {
-            const double chroma = hypot(lab.y, lab.z);
+            const double chroma = nt_hypot(lab.y, lab.z);
             if (!isfinite(chroma)) return NT_RESULT_OUT_OF_RANGE;
             const double hue = chroma == 0.0 ? 0.0 :
-                               nt_wrap_positive(atan2(lab.z, lab.y) / radians_per_degree, 360.0);
+                               nt_wrap_positive(nt_atan2(lab.z, lab.y) / radians_per_degree, 360.0);
             lab = (Components){lab.x, chroma, hue};
         }
         *out = triple(target, lab, source.alpha);
@@ -242,8 +251,8 @@ NtResult nt_color_convert(NtColor source, NtColorSpace target, NtGamutPolicy gam
 
 NtColor nt_color_from_rgba(NtRgba rgba)
 {
-    return (NtColor){NT_COLOR_SRGB, {rgba.red / 255.0, rgba.green / 255.0, rgba.blue / 255.0, 0.0},
-                     rgba.alpha / 255.0};
+    return (NtColor){.space = NT_COLOR_SRGB, .channel = {rgba.red / 255.0, rgba.green / 255.0, rgba.blue / 255.0, 0.0},
+                     .alpha = rgba.alpha / 255.0};
 }
 
 static uint8_t byte_channel(double channel)
@@ -259,6 +268,101 @@ NtResult nt_color_to_rgba(NtColor source, NtGamutPolicy gamut, NtRgba *out)
     if (status != NT_RESULT_OK) return status;
     *out = (NtRgba){byte_channel(rgb.channel[0]), byte_channel(rgb.channel[1]),
                     byte_channel(rgb.channel[2]), byte_channel(rgb.alpha)};
+    return NT_RESULT_OK;
+}
+
+static const double srgb_linear[256] = {
+#include "srgb_linear.inc"
+#include "nt_math.h"
+};
+
+/* The byte whose decoded linear light is nearest, halves rounding down. */
+static uint8_t linear_byte(double linear)
+{
+    if (!(linear > 0.0)) return 0;
+    if (linear >= 1.0) return 255;
+    unsigned low = 0, high = 255;
+    while (low < high) {
+        const unsigned middle = (low + high) / 2;
+        if (linear > (srgb_linear[middle] + srgb_linear[middle + 1]) * 0.5) low = middle + 1;
+        else high = middle;
+    }
+    return (uint8_t)low;
+}
+
+NtResult nt_color_to_rgba_with(NtColor source, NtRgbaConversion conversion, NtRgba *out)
+{
+    if (!out || !nt_gamut_valid(conversion.gamut) ||
+        (conversion.rounding != NT_QUANTIZE_ENCODED && conversion.rounding != NT_QUANTIZE_LINEAR))
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (conversion.math && !nt_math_valid(conversion.math)) return NT_RESULT_INVALID_ARGUMENT;
+    const unsigned steps = conversion.chroma_steps ? conversion.chroma_steps : 40;
+    if (conversion.rounding == NT_QUANTIZE_ENCODED && steps == 40 && !conversion.math)
+        return nt_color_to_rgba(source, conversion.gamut, out);
+    if (!color_valid(source)) return NT_RESULT_INVALID_ARGUMENT;
+    source = canonical(source);
+    Components linear;
+    if (source.space == NT_COLOR_OKLAB || source.space == NT_COLOR_OKLCH) {
+        Components lab = {source.channel[0], source.channel[1], source.channel[2]};
+        if (source.space == NT_COLOR_OKLCH) {
+            if (conversion.math) {
+                lab.y = source.channel[1] * nt_math_cos(conversion.math, lab.z);
+                lab.z = source.channel[1] * nt_math_sin(conversion.math, source.channel[2]);
+            } else {
+                const double angle = lab.z * radians_per_degree;
+                lab.y = source.channel[1] * nt_cos(angle);
+                lab.z = source.channel[1] * nt_sin(angle);
+            }
+        }
+        const NtResult status = gamut_map_steps(lab, conversion.gamut, steps, &linear);
+        if (status != NT_RESULT_OK) return status;
+    } else {
+        NtColor converted;
+        const NtResult status = nt_color_convert(source, NT_COLOR_LINEAR_SRGB, conversion.gamut, &converted);
+        if (status != NT_RESULT_OK) return status;
+        linear = (Components){converted.channel[0], converted.channel[1], converted.channel[2]};
+    }
+    if (conversion.rounding == NT_QUANTIZE_LINEAR) {
+        *out = (NtRgba){linear_byte(linear.x), linear_byte(linear.y), linear_byte(linear.z),
+                        byte_channel(source.alpha)};
+    } else {
+        *out = (NtRgba){byte_channel(nt_srgb_encode(linear.x)), byte_channel(nt_srgb_encode(linear.y)),
+                        byte_channel(nt_srgb_encode(linear.z)), byte_channel(source.alpha)};
+    }
+    return NT_RESULT_OK;
+}
+
+NtResult nt_color_to_rgba_quantized(NtColor source, NtGamutPolicy gamut, NtQuantize quantize,
+                                    NtRgba *out)
+{
+    return nt_color_to_rgba_with(source, (NtRgbaConversion){.gamut = gamut, .rounding = quantize, .chroma_steps = 0, .math = NULL}, out);
+}
+
+NtResult nt_rgba_rotate_hue(NtRgba color, double degrees, NtColorSpace space, NtGamutPolicy gamut,
+                            NtQuantize quantize, NtRgba *out)
+{
+    if (!out || !isfinite(degrees) || !nt_gamut_valid(gamut) ||
+        (quantize != NT_QUANTIZE_ENCODED && quantize != NT_QUANTIZE_LINEAR) ||
+        (space != NT_COLOR_HSL && space != NT_COLOR_OKLCH)) return NT_RESULT_INVALID_ARGUMENT;
+    const double turn = fmod(degrees, 360.0);
+    NtRgba result;
+    if (space == NT_COLOR_HSL) {
+        NtColor hsl;
+        NtResult status = nt_color_convert(nt_color_from_rgba(color), NT_COLOR_HSL, gamut, &hsl);
+        if (status != NT_RESULT_OK) return status;
+        hsl.channel[0] += turn;
+        status = nt_color_to_rgba(hsl, gamut, &result);
+        if (status != NT_RESULT_OK) return status;
+    } else {
+        const Components lab = linear_to_lab((Components){nt_srgb_decode(color.red / 255.0),
+            nt_srgb_decode(color.green / 255.0), nt_srgb_decode(color.blue / 255.0)});
+        const double angle = turn * radians_per_degree, c = nt_cos(angle), s = nt_sin(angle);
+        const NtColor rotated = {.space = NT_COLOR_OKLAB, .channel = {lab.x, lab.y * c - lab.z * s, lab.y * s + lab.z * c, 0.0}, .alpha = 1.0};
+        const NtResult status = nt_color_to_rgba_quantized(rotated, gamut, quantize, &result);
+        if (status != NT_RESULT_OK) return status;
+    }
+    result.alpha = color.alpha;
+    *out = result;
     return NT_RESULT_OK;
 }
 
@@ -307,7 +411,7 @@ NtResult nt_color_mix(NtColor a, NtColor b, double progress,
 
     const bool premultiplied = spec.alpha == NT_ALPHA_PREMULTIPLIED;
     const double opacity = weighted(first.alpha, second.alpha, 1.0 - progress, progress);
-    NtColor result = {spec.space, {0}, unit_clip(opacity)};
+    NtColor result = {.space = spec.space, .channel = {0}, .alpha = unit_clip(opacity)};
     if (premultiplied && opacity == 0.0) {
         *out = result;
         return NT_RESULT_OK;
@@ -378,6 +482,26 @@ NtResult nt_palette_nearest(NtPaletteView palette, NtColor source, NtGamutPolicy
         const double da = entry_alpha - alpha;
         const double distance = dr*dr + dg*dg + db*db + da*da;
         if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    *out_index = best;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_palette_nearest_encoded(NtPaletteView palette, NtRgba source, size_t *out_index)
+{
+    if (!out_index || !palette.colors || palette.count == 0) return NT_RESULT_INVALID_ARGUMENT;
+    if (palette.count > SIZE_MAX / sizeof(*palette.colors)) return NT_RESULT_OUT_OF_RANGE;
+    size_t best = 0;
+    long best_distance = -1;
+    for (size_t i = 0; i < palette.count; ++i) {
+        const NtRgba entry = palette.colors[i];
+        const long dr = (long)source.red - entry.red, dg = (long)source.green - entry.green;
+        const long db = (long)source.blue - entry.blue;
+        const long distance = dr*dr + dg*dg + db*db;
+        if (best_distance < 0 || distance < best_distance) {
             best_distance = distance;
             best = i;
         }

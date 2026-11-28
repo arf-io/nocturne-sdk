@@ -70,10 +70,10 @@ NtResult nt_text_cluster(const NtText *text, size_t index, NtTextCluster *out);
 NtResult nt_text_replace(NtText *text, NtByteSpan source, NtByteView replacement);
 
 typedef enum NtGlyphPresentation {
-    NT_GLYPH_TEXT,
-    NT_GLYPH_EMOJI,
-    NT_GLYPH_ISOLATED_MARK,
-    NT_GLYPH_REPLACEMENT,
+    NT_GLYPH_PRESENTATION_TEXT,
+    NT_GLYPH_PRESENTATION_EMOJI,
+    NT_GLYPH_PRESENTATION_ISOLATED_MARK,
+    NT_GLYPH_PRESENTATION_REPLACEMENT,
     NT_GLYPH_INVISIBLE,
     NT_GLYPH_TAB,
     NT_GLYPH_LINE_BREAK

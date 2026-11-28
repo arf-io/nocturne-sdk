@@ -44,7 +44,7 @@ static void selection(const NtEditor *editor, size_t anchor, size_t active)
 
 static void select_range(NtEditor *editor, size_t anchor, size_t active)
 {
-    const NtEditorSelection range = {{anchor, NT_CARET_LEADING}, {active, NT_CARET_TRAILING}};
+    const NtEditorSelection range = {.anchor = {.offset = anchor, .affinity = NT_CARET_LEADING}, .active = {.offset = active, .affinity = NT_CARET_TRAILING}};
     CHECK(nt_editor_set_selection(editor, range) == NT_RESULT_OK);
 }
 
@@ -172,7 +172,7 @@ static void line_navigation_and_policy(void)
     selection(editor, 10, 0);
     nt_editor_destroy(editor);
 
-    const NtEditorOptions single = {NT_EDITOR_SINGLE_LINE, false};
+    const NtEditorOptions single = {.lines = NT_EDITOR_SINGLE_LINE, .read_only = false};
     static const NtByteView breaks[] = {
         {"\r\n",2}, {"\r",1}, {"\n",1}, {"\v",1}, {"\f",1},
         {"\xc2\x85",2}, {"\xe2\x80\xa8",3}, {"\xe2\x80\xa9",3}
@@ -192,7 +192,7 @@ static void line_navigation_and_policy(void)
     equal(nt_text_bytes(nt_editor_text(editor)), BYTES("new\tvalue"));
     nt_editor_destroy(editor);
 
-    const NtEditorOptions readonly = {NT_EDITOR_MULTILINE, true};
+    const NtEditorOptions readonly = {.lines = NT_EDITOR_MULTILINE, .read_only = true};
     editor = create(BYTES("read\nonly"), &readonly);
     CHECK(nt_editor_move(editor, NT_EDITOR_DOCUMENT_END, true) == NT_RESULT_OK);
     equal(nt_editor_selected_text(editor), BYTES("read\nonly"));
@@ -206,7 +206,7 @@ static void line_navigation_and_policy(void)
 static NtTextLayout *layout(const NtEditor *editor, uint32_t columns)
 {
     const NtTextLayoutOptions options = {
-        .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}, .bounds.columns = {columns, columns, true},
+        .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .bounds.columns = {.min = columns, .max = columns, .bounded = true},
         .wrap = NT_WRAP_CLUSTER, .base_direction = NT_DIRECTION_LTR, .tab_stop = 4,
     };
     NtTextLayout *result;
@@ -217,12 +217,12 @@ static NtTextLayout *layout(const NtEditor *editor, uint32_t columns)
 static void clamped_motion_keeps_active_affinity(void)
 {
     NtEditor *editor = create(BYTES("ab"), NULL);
-    const NtCaret start = {0, NT_CARET_TRAILING}, end = {2, NT_CARET_LEADING};
-    CHECK(nt_editor_set_selection(editor, (NtEditorSelection){start,start}) == NT_RESULT_OK);
+    const NtCaret start = {.offset = 0, .affinity = NT_CARET_TRAILING}, end = {.offset = 2, .affinity = NT_CARET_LEADING};
+    CHECK(nt_editor_set_selection(editor, (NtEditorSelection){.anchor=start,.active=start}) == NT_RESULT_OK);
     CHECK(nt_editor_move(editor, NT_EDITOR_PREVIOUS_CLUSTER, false) == NT_RESULT_OK);
     CHECK(same_caret(nt_editor_selection(editor).anchor, start));
     CHECK(same_caret(nt_editor_selection(editor).active, start));
-    CHECK(nt_editor_set_selection(editor, (NtEditorSelection){start,end}) == NT_RESULT_OK);
+    CHECK(nt_editor_set_selection(editor, (NtEditorSelection){.anchor=start,.active=end}) == NT_RESULT_OK);
     CHECK(nt_editor_move(editor, NT_EDITOR_NEXT_CLUSTER, true) == NT_RESULT_OK);
     CHECK(same_caret(nt_editor_selection(editor).anchor, start));
     CHECK(same_caret(nt_editor_selection(editor).active, end));
@@ -305,7 +305,7 @@ static void release(void *context, void *memory, size_t bytes, size_t alignment)
 static void allocation_failure_and_long_document(void)
 {
     AllocationTrace trace = {0};
-    const NtAllocator allocator = {&trace, allocate, release};
+    const NtAllocator allocator = {.context = &trace, .allocate = allocate, .release = release};
     for (size_t site = 1; site <= 4; ++site) {
         trace = (AllocationTrace){.fail=site};
         NtEditor *out = NULL;

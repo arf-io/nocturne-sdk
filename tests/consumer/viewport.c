@@ -17,7 +17,7 @@ typedef struct Content {
 } Content;
 
 static const NtNodeId none = {0};
-static const NtMountOptions container = {true,false,false}, interactive = {true,false,true};
+static const NtMountOptions container = {.enabled=true,.focusable=false,.hit_testable=false}, interactive = {.enabled=true,.focusable=false,.hit_testable=true};
 
 static void *allocate(void *value, size_t bytes, size_t alignment)
 {
@@ -70,7 +70,7 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize siz
 {
     (void)size;
     const Content *content = value;
-    const NtCellStyle style = {{235,245,255,255},{0,0,0,0}};
+    const NtCellStyle style = {.foreground={235,245,255,255},.background={0,0,0,0}};
     const NtByteView marker = {content->decline_paint ? "!" : ".",1};
     NtResult result = nt_paint_glyph(context, (NtCellPoint){0,3}, marker, 1, style);
     if (result != NT_RESULT_OK) return result;
@@ -90,7 +90,7 @@ static NtResult event(void *value, NtEventContext *context, const NtEvent *input
     return NT_RESULT_OK;
 }
 
-static const NtComponentOps content_ops = {measure, arrange, NULL, paint, event, NULL};
+static const NtComponentOps content_ops = {.measure = measure, .layout = arrange, .update = NULL, .paint = paint, .event = event, .dispose = NULL};
 
 static bool same(NtNodeId a, NtNodeId b)
 {
@@ -121,7 +121,7 @@ static NtViewportView viewport_view(const NtTree *tree, NtNodeId node)
 static void viewport_resize_commits_geometry_and_scroll_together(void)
 {
     Heap heap = {0};
-    const NtAllocator allocator = {&heap,allocate,release};
+    const NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator, &tree) == NT_RESULT_OK);
     const NtViewportOptions scroll = {.scroll_rows=true,.requested={0,4}};
@@ -227,7 +227,7 @@ static void nested_viewports_and_requested_scroll(void)
 
 static void scroll_and_anchor_limits(void)
 {
-    const NtViewportOptions scroll = {true,true,{UINT32_MAX,UINT32_MAX}};
+    const NtViewportOptions scroll = {.scroll_columns=true,.scroll_rows=true,.requested={UINT32_MAX,UINT32_MAX}};
     const NtCellSize resolved = nt_scroll_resolve(scroll, (NtCellSize){20,0}, (NtCellSize){12,UINT32_MAX});
     CHECK(resolved.columns == 0 && resolved.rows == UINT32_MAX);
     NtCellRect rect;

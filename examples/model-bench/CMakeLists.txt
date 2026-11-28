@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneModelBench LANGUAGES C)
 
-find_package(Nocturne 1.0 CONFIG REQUIRED COMPONENTS spatial)
+find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)
 if(NOT TARGET Nocturne::posix_host)
     message(FATAL_ERROR "Model Bench requires the installed Nocturne POSIX host")
 endif()

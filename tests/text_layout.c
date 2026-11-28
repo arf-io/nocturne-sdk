@@ -7,7 +7,7 @@
 
 #define BYTES(s) ((NtByteView){s, sizeof(s) - 1})
 #define POINT(x, y) ((NtCellPoint){x, y})
-#define CARET(i, side) ((NtCaret){i, NT_CARET_ ## side})
+#define CARET(i, side) ((NtCaret){.offset = i, .affinity = NT_CARET_ ## side})
 #define CJK "\xe4\xb8\xad"
 #define EMOJI "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"
 #define ALEF "\xd7\x90"
@@ -20,7 +20,7 @@
 
 static NtTextLayoutOptions options(void)
 {
-    return (NtTextLayoutOptions){.width = {NT_WIDTH_ONE, NT_WIDTH_TWO},
+    return (NtTextLayoutOptions){.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
         .wrap = NT_WRAP_WORD, .align = NT_TEXT_ALIGN_START,
         .base_direction = NT_DIRECTION_AUTO, .tab_stop = 4};
 }
@@ -106,7 +106,7 @@ static bool mixed_text_round_trip(void)
 static bool wrapping_and_bounds(void)
 {
     NtTextLayoutOptions o = options();
-    o.bounds.columns = (NtExtentRange){0, 4, true};
+    o.bounds.columns = (NtExtentRange){.min = 0, .max = 4, .bounded = true};
     NtTextLayout *layout;
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES("ab cd"), &o, &layout) == NT_RESULT_OK);
     CHECK(cell_size(layout, 3, 2) && nt_text_layout_cluster_count(layout) == 5);
@@ -148,14 +148,14 @@ static bool wrapping_and_bounds(void)
     CHECK(glyph(layout, 6, BYTES("z"), 6, 7, 0, 2, 1));
     nt_text_layout_destroy(layout);
 
-    o.bounds.columns = (NtExtentRange){0, 0, true};
+    o.bounds.columns = (NtExtentRange){.min = 0, .max = 0, .bounded = true};
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES(CJK "\r\nx"), &o, &layout) == NT_RESULT_OK);
     CHECK(cell_size(layout, 0, 2) && nt_text_layout_cluster_count(layout) == 0);
     CHECK(nt_text_layout_hit(layout, POINT(0, 0), &miss) == NT_RESULT_OUT_OF_RANGE);
     nt_text_layout_destroy(layout);
 
-    o.bounds.columns = (NtExtentRange){3, 4, true};
-    o.bounds.rows = (NtExtentRange){0, 0, true};
+    o.bounds.columns = (NtExtentRange){.min = 3, .max = 4, .bounded = true};
+    o.bounds.rows = (NtExtentRange){.min = 0, .max = 0, .bounded = true};
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES("a"), &o, &layout) == NT_RESULT_OK);
     CHECK(cell_size(layout, 3, 0) && nt_text_layout_cluster_count(layout) == 0);
     nt_text_layout_destroy(layout);
@@ -165,7 +165,7 @@ static bool wrapping_and_bounds(void)
 static bool truncation_and_alignment(void)
 {
     NtTextLayoutOptions o = options();
-    o.bounds.columns = (NtExtentRange){3, 3, true};
+    o.bounds.columns = (NtExtentRange){.min = 3, .max = 3, .bounded = true};
     o.wrap = NT_WRAP_NONE;
     o.ellipsis = true;
     NtTextLayout *layout;
@@ -189,7 +189,7 @@ static bool truncation_and_alignment(void)
     nt_text_layout_destroy(layout);
 
     o.base_direction = NT_DIRECTION_LTR;
-    o.bounds.columns = (NtExtentRange){0, 1, true};
+    o.bounds.columns = (NtExtentRange){.min = 0, .max = 1, .bounded = true};
     o.width.ambiguous = NT_WIDTH_TWO;
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES("ab"), &o, &layout) == NT_RESULT_OK);
     CHECK(nt_text_layout_cluster_count(layout) == 1 && glyph(layout, 0, BYTES("a"), 0, 1, 0, 0, 1));
@@ -198,8 +198,8 @@ static bool truncation_and_alignment(void)
     o = options();
     o.align = NT_TEXT_ALIGN_CENTER;
     o.ellipsis = true;
-    o.bounds.columns = (NtExtentRange){6, 6, true};
-    o.bounds.rows = (NtExtentRange){0, 1, true};
+    o.bounds.columns = (NtExtentRange){.min = 6, .max = 6, .bounded = true};
+    o.bounds.rows = (NtExtentRange){.min = 0, .max = 1, .bounded = true};
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES("ab\ncd"), &o, &layout) == NT_RESULT_OK);
     CHECK(cell_size(layout, 6, 1));
     CHECK(glyph(layout, 0, BYTES("a"), 0, 1, 1, 0, 1));
@@ -212,7 +212,7 @@ static bool truncation_and_alignment(void)
     nt_text_layout_destroy(layout);
 
     o.align = NT_TEXT_ALIGN_END;
-    o.bounds.rows = (NtExtentRange){4, 0, false};
+    o.bounds.rows = (NtExtentRange){.min = 4, .max = 0, .bounded = false};
     CHECK(nt_text_layout_create_borrowed(NULL, BYTES("a\n\n"), &o, &layout) == NT_RESULT_OK);
     CHECK(cell_size(layout, 6, 4));
     CHECK(glyph(layout, 0, BYTES("a"), 0, 1, 5, 0, 1));
@@ -279,7 +279,7 @@ static bool mirror_width_policy(void)
     o.base_direction = NT_DIRECTION_RTL;
     o.wrap = NT_WRAP_NONE;
     o.width.ambiguous = NT_WIDTH_TWO;
-    o.bounds.columns = (NtExtentRange){0, 1, true};
+    o.bounds.columns = (NtExtentRange){.min = 0, .max = 1, .bounded = true};
     NtTextLayout *layout;
     CHECK(nt_text_layout_create_borrowed(NULL, reverse_solidus, &o, &layout) == NT_RESULT_OK);
     CHECK(glyph(layout, 0, reverse_solidus, 0, 3, 0, 0, 1));
@@ -347,7 +347,7 @@ static bool ownership_and_failure(void)
 
     CHECK(nt_text_create(NULL, BYTES(ACCENT "(" ALEF ")"), &text) == NT_RESULT_OK);
     Allocations a = {0};
-    NtAllocator allocator = {&a, allocate, release};
+    NtAllocator allocator = {.context = &a, .allocate = allocate, .release = release};
     CHECK(nt_text_layout_create(&allocator, text, &o, &layout) == NT_RESULT_OK);
     const size_t calls = a.calls;
     nt_text_layout_destroy(layout);
@@ -402,8 +402,8 @@ static bool generated_round_trips(void)
         o.base_direction = (NtDirection)(trial / 9 % 3);
         o.ellipsis = (trial / 27 % 2) != 0;
         o.width.ambiguous = (trial / 54 % 2) ? NT_WIDTH_ONE : NT_WIDTH_TWO;
-        o.bounds.columns = (NtExtentRange){0, random_value(&rng) % 14, (trial % 4) != 0};
-        o.bounds.rows = (NtExtentRange){0, random_value(&rng) % 9, (trial % 5) != 0};
+        o.bounds.columns = (NtExtentRange){.min = 0, .max = random_value(&rng) % 14, .bounded = (trial % 4) != 0};
+        o.bounds.rows = (NtExtentRange){.min = 0, .max = random_value(&rng) % 9, .bounded = (trial % 5) != 0};
         NtTextLayout *layout;
         CHECK(nt_text_layout_create_borrowed(NULL, source, &o, &layout) == NT_RESULT_OK);
         const NtCellSize size = nt_text_layout_size(layout);

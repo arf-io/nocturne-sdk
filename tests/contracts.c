@@ -33,7 +33,7 @@ static void easing_contract(void) {
 }
 
 static void tween_contract(void) {
-    NtTween tween = { 10, 30, 100, 50, NT_LINEAR, NT_ONCE };
+    NtTween tween = { .from = 10, .to = 30, .duration_us = 100, .delay_us = 50, .easing = NT_LINEAR, .repeat = NT_ONCE };
     NtAnimationSample sample;
     CHECK(nt_tween_sample(&tween, 49, &sample) == NT_OK);
     CHECK(sample.phase == NT_DELAYED); NEAR(sample.value, 10);
@@ -58,9 +58,9 @@ static void tween_contract(void) {
     tween.repeat = NT_ONCE;
     CHECK(nt_tween_sample(&tween, 49, &sample) == NT_OK); NEAR(sample.value, 10);
     CHECK(nt_tween_sample(&tween, 50, &sample) == NT_OK); NEAR(sample.value, 30);
-    tween = (NtTween){-DBL_MAX, DBL_MAX, 100, 0, NT_LINEAR, NT_ONCE};
+    tween = (NtTween){.from = -DBL_MAX, .to = DBL_MAX, .duration_us = 100, .delay_us = 0, .easing = NT_LINEAR, .repeat = NT_ONCE};
     CHECK(nt_tween_sample(&tween, 50, &sample) == NT_OK); NEAR(sample.value, 0);
-    tween = (NtTween){0, 1, UINT64_MAX, 0, NT_LINEAR, NT_PING_PONG};
+    tween = (NtTween){.from = 0, .to = 1, .duration_us = UINT64_MAX, .delay_us = 0, .easing = NT_LINEAR, .repeat = NT_PING_PONG};
     CHECK(nt_tween_sample(&tween, UINT64_MAX, &sample) == NT_OK);
     NEAR(sample.value, 1); CHECK(sample.direction == -1);
     before = sample; tween.from = INFINITY;
@@ -69,8 +69,8 @@ static void tween_contract(void) {
 }
 
 static void keyframe_contract(void) {
-    NtKeyframe keys[] = {{0, 0, NT_EASE_IN}, {100, 10, NT_LINEAR}, {300, 30, NT_LINEAR}};
-    NtKeyframeTrack track = {keys, 3, 20, NT_ONCE};
+    NtKeyframe keys[] = {{.at_us = 0, .value = 0, .easing = NT_EASE_IN}, {.at_us = 100, .value = 10, .easing = NT_LINEAR}, {.at_us = 300, .value = 30, .easing = NT_LINEAR}};
+    NtKeyframeTrack track = {.keys = keys, .count = 3, .delay_us = 20, .repeat = NT_ONCE};
     NtAnimationSample sample;
     CHECK(nt_keyframes_sample(&track, 70, &sample) == NT_OK); NEAR(sample.value, 2.5);
     CHECK(nt_keyframes_sample(&track, 120, &sample) == NT_OK); NEAR(sample.value, 10);
@@ -84,9 +84,9 @@ static void keyframe_contract(void) {
     track.count = 1; track.repeat = NT_ONCE;
     CHECK(nt_keyframes_sample(&track, 20, &sample) == NT_OK);
     NEAR(sample.value, 0); CHECK(sample.phase == NT_FINISHED);
-    NtKeyframe long_keys[] = {{0, 10, NT_LINEAR}, {UINT64_MAX - 1, 20, NT_LINEAR},
-                              {UINT64_MAX, 30, NT_LINEAR}};
-    track = (NtKeyframeTrack){long_keys, 3, 0, NT_ONCE};
+    NtKeyframe long_keys[] = {{.at_us = 0, .value = 10, .easing = NT_LINEAR}, {.at_us = UINT64_MAX - 1, .value = 20, .easing = NT_LINEAR},
+                              {.at_us = UINT64_MAX, .value = 30, .easing = NT_LINEAR}};
+    track = (NtKeyframeTrack){.keys = long_keys, .count = 3, .delay_us = 0, .repeat = NT_ONCE};
     CHECK(nt_keyframes_sample(&track, UINT64_MAX - 1, &sample) == NT_OK); NEAR(sample.value, 20);
     CHECK(nt_keyframes_sample(&track, UINT64_MAX, &sample) == NT_OK); NEAR(sample.value, 30);
 }
@@ -120,7 +120,7 @@ static void playback_contract(void) {
 
 static void path_contract(void) {
     const NtPoint points[] = {{0, 0}, {3, 0}, {3, 4}};
-    NtPath path = {points, 3, 0, NT_ONCE}; NtPathSample sample;
+    NtPath path = {.points = points, .count = 3, .closed = 0, .boundary = NT_ONCE}; NtPathSample sample;
     CHECK(nt_path_sample(&path, 5, &sample) == NT_OK);
     NEAR(sample.length, 7); NEAR(sample.position.x, 3); NEAR(sample.position.y, 2);
     NEAR(sample.tangent.x, 0); NEAR(sample.tangent.y, 1);
@@ -142,7 +142,7 @@ static void path_contract(void) {
     CHECK(nt_path_sample(&path, NAN, &sample) == NT_INVALID_ARGUMENT);
     CHECK(memcmp(&sample, &before, sizeof sample) == 0);
     NtPoint degenerate[] = {{0, 0}, {0, 0}};
-    path = (NtPath){degenerate, 2, 0, NT_ONCE};
+    path = (NtPath){.points = degenerate, .count = 2, .closed = 0, .boundary = NT_ONCE};
     CHECK(nt_path_sample(&path, 1, &sample) == NT_INVALID_ARGUMENT);
     CHECK(memcmp(&sample, &before, sizeof sample) == 0);
     const NtPoint huge[] = {{-DBL_MAX, 0}, {DBL_MAX, 0}};
@@ -158,9 +158,9 @@ static void composition_contract(void) {
     /* Two independent properties and a custom consumer-owned object. Sampling
      * unrelated times must not change the result at a given time. */
     const NtPoint points[] = {{0, 0}, {20, 0}, {20, 10}};
-    NtPath path = {points, 3, 0, NT_ONCE};
-    NtTween distance = {0, 30, 1000, 0, NT_LINEAR, NT_ONCE};
-    NtTween opacity = {0, 1, 400, 0, NT_SMOOTH, NT_ONCE};
+    NtPath path = {.points = points, .count = 3, .closed = 0, .boundary = NT_ONCE};
+    NtTween distance = {.from = 0, .to = 30, .duration_us = 1000, .delay_us = 0, .easing = NT_LINEAR, .repeat = NT_ONCE};
+    NtTween opacity = {.from = 0, .to = 1, .duration_us = 400, .delay_us = 0, .easing = NT_SMOOTH, .repeat = NT_ONCE};
     NtAnimationSample travel, alpha; NtPathSample position;
     CHECK(nt_tween_sample(&distance, 500, &travel) == NT_OK);
     CHECK(nt_tween_sample(&opacity, 500, &alpha) == NT_OK);
@@ -172,9 +172,9 @@ static void composition_contract(void) {
     /* Equivalent one-segment descriptions must agree through delay, both
      * repeat boundaries, and the reverse leg for every supported easing. */
     for (int e = NT_LINEAR; e <= NT_STEP_END; ++e) {
-        NtTween tween = {-5, 7, 100, 20, (NtEasing)e, NT_PING_PONG};
-        NtKeyframe keys[] = {{0, -5, (NtEasing)e}, {100, 7, NT_LINEAR}};
-        NtKeyframeTrack track = {keys, 2, 20, NT_PING_PONG};
+        NtTween tween = {.from = -5, .to = 7, .duration_us = 100, .delay_us = 20, .easing = (NtEasing)e, .repeat = NT_PING_PONG};
+        NtKeyframe keys[] = {{.at_us = 0, .value = -5, .easing = (NtEasing)e}, {.at_us = 100, .value = 7, .easing = NT_LINEAR}};
+        NtKeyframeTrack track = {.keys = keys, .count = 2, .delay_us = 20, .repeat = NT_PING_PONG};
         for (uint64_t time = 0; time < 450; ++time) {
             NtAnimationSample a, b;
             CHECK(nt_tween_sample(&tween, time, &a) == NT_OK);

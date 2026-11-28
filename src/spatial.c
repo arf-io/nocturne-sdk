@@ -5,6 +5,7 @@
  * determinant, so leave room for 3 * 6 * 8 expansion terms. */
 #define NT_SCALED_SUM_CAPACITY 144
 #include "spatial_norm_internal.h"
+#include "nt_math.h"
 
 static NtScaledTerm term(double value)
 {
@@ -220,8 +221,8 @@ NtResult nt_spatial_transform_create(const NtSpatialTransformOptions *options, N
         NtVec3 axis;
         if (!unit_vec(options->rotation_axis, &axis))
             return nt_finish_standard_fp(&saved) ? NT_RESULT_INVALID_ARGUMENT : NT_RESULT_OUT_OF_RANGE;
-        const double c = cos(options->rotation_radians), s = sin(options->rotation_radians);
-        const double half_sine = sin(.5 * options->rotation_radians);
+        const double c = nt_cos(options->rotation_radians), s = nt_sin(options->rotation_radians);
+        const double half_sine = nt_sin(.5 * options->rotation_radians);
         const double d = 2 * half_sine * half_sine;
         const double x = axis.x, y = axis.y, z = axis.z;
         value = (NtSpatialTransform){.linear = {
@@ -322,7 +323,8 @@ static double simple_dot(NtVec3 a, NtVec3 b)
 
 static bool camera_basis_valid(const NtSpatialCamera *camera)
 {
-    const double tolerance = 64 * DBL_EPSILON;
+    const double tolerance = camera->tolerance > 0 ? camera->tolerance : 64 * DBL_EPSILON;
+    if (!(camera->tolerance >= 0) || camera->tolerance > .5) return false;
     const NtVec3 r = camera->right, u = camera->up, b = camera->backward;
     const NtVec3 cross_r_u = {r.y*u.z-r.z*u.y, r.z*u.x-r.x*u.z, r.x*u.y-r.y*u.x};
     return fabs(simple_dot(r, r)-1) <= tolerance && fabs(simple_dot(u, u)-1) <= tolerance &&
@@ -377,8 +379,8 @@ NtResult nt_spatial_camera_orbit(NtVec3 target, double radius, double azimuth,
         !isfinite(elevation) || fabs(elevation) > pole || radius <= 0) return NT_RESULT_INVALID_ARGUMENT;
     fenv_t saved;
     if (!nt_begin_standard_fp(&saved)) return NT_RESULT_OUT_OF_RANGE;
-    const double ca = cos(azimuth), sa = sin(azimuth);
-    const double ce = fabs(elevation) == pole ? 0 : cos(elevation), se = sin(elevation);
+    const double ca = nt_cos(azimuth), sa = nt_sin(azimuth);
+    const double ce = fabs(elevation) == pole ? 0 : nt_cos(elevation), se = nt_sin(elevation);
     NtSpatialCamera camera = {.right = {ca, 0, -sa}, .up = {-sa*se, ce, -ca*se},
                               .backward = {sa*ce, se, ca*ce}};
     camera.position = (NtVec3){affine_component(target.x, radius, camera.backward.x),
@@ -402,8 +404,8 @@ NtResult nt_spatial_camera_fly(const NtSpatialCamera *camera, NtVec3 local_trans
     NtSpatialCamera value = *camera;
     value.position = apply(&world, local_translation, camera->position);
     if (yaw != 0 || pitch != 0 || roll != 0) {
-        const double cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
-        const double cr = cos(roll), sr = sin(roll);
+        const double cy = nt_cos(yaw), sy = nt_sin(yaw), cp = nt_cos(pitch), sp = nt_sin(pitch);
+        const double cr = nt_cos(roll), sr = nt_sin(roll);
         const NtVec3 up = {-cy*sr+sy*sp*cr, cp*cr, sy*sr+cy*sp*cr};
         const NtVec3 backward = {sy*cp, -sp, cy*cp};
         (void)unit_vec(apply(&world, backward, (NtVec3){0}), &value.backward);

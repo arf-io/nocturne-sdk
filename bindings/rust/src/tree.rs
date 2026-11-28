@@ -1,8 +1,9 @@
 use crate::component::{self, CallbackFailure, CallbackFailures, Component, MountOptions};
 use crate::{
-    bytes, ensure_abi, native_error, raw, status, DispatchError, DispatchPolicy, Frame, Input,
-    NativeError, Rect, Size,
+    bytes, ensure_abi, native_error, raw, status, DispatchError, DispatchPolicy, Frame, FrameMut,
+    Input, NativeError, Rect, Size,
 };
+use std::any::Any;
 use std::cell::RefCell;
 use std::fmt;
 use std::mem::{self, MaybeUninit};
@@ -75,12 +76,35 @@ pub struct Intent<'tree> {
     pub payload: &'tree [u8],
 }
 
+/// The kinds of Rust state a node keeps for the native tree. A node holds at
+/// most one value of each kind; replacing a kind drops the earlier value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kept {
+    Hook,
+    Retained,
+    Background,
+    /// Used by the optional modules.
+    #[allow(dead_code)]
+    Content,
+    Ink,
+}
+
+struct KeptEntry {
+    id: raw::NtNodeId,
+    kind: Kept,
+    value: Box<dyn Any>,
+}
+
 /// An owned, caller-driven component tree. Cell and intent borrows are scoped
 /// to immutable borrows of this tree.
 pub struct Tree {
     native: Option<NonNull<raw::NtTree>>,
     identity: Rc<()>,
     failures: CallbackFailures,
+    // Declared last: native borrows of this state end when the tree is
+    // destroyed in `Drop`, before the fields drop.
+    kept: Vec<KeptEntry>,
+    post_process: Option<Box<dyn Any>>,
 }
 
 fn root() -> raw::NtNodeId {
@@ -89,6 +113,28 @@ fn root() -> raw::NtNodeId {
         slot: 0,
         generation: 0,
     }
+}
+
+struct PostProcess<F> {
+    process: F,
+    failures: CallbackFailures,
+}
+
+unsafe extern "C" fn post_process<F>(
+    user: *mut std::ffi::c_void,
+    frame: *mut raw::NtFrame,
+    now: raw::NtTimeUs,
+    motion: raw::NtMotionPolicy,
+) -> raw::NtResult
+where
+    F: FnMut(&mut FrameMut<'_>, u64, raw::NtMotionPolicy) -> Result<(), NativeError>,
+{
+    let state = unsafe { &mut *user.cast::<PostProcess<F>>() };
+    let failures = Rc::clone(&state.failures);
+    component::callback(&failures, component::CallbackPhase::Frame, || {
+        let mut view = unsafe { FrameMut::from_raw(frame) };
+        (state.process)(&mut view, now, motion)
+    })
 }
 
 impl Tree {
@@ -102,10 +148,115 @@ impl Tree {
             ),
             identity: Rc::new(()),
             failures: Rc::new(RefCell::new(Vec::new())),
+            kept: Vec::new(),
+            post_process: None,
         })
     }
 
-    fn raw(&self) -> *mut raw::NtTree {
+    /// The failure list shared by this tree's native callbacks.
+    pub(crate) fn failures(&self) -> CallbackFailures {
+        Rc::clone(&self.failures)
+    }
+
+    /// Keep Rust state the native node borrows, for as long as the node and
+    /// its replacement allow. Dropped state is released after the native
+    /// side no longer refers to it.
+    pub(crate) fn keep(&mut self, node: &Node, kind: Kept, value: Box<dyn Any>) {
+        self.prune();
+        let id = node.id;
+        let same = |entry: &KeptEntry| {
+            entry.kind == kind && entry.id.slot == id.slot && entry.id.generation == id.generation
+        };
+        if let Some(entry) = self.kept.iter_mut().find(|entry| same(entry)) {
+            entry.value = value;
+        } else {
+            self.kept.push(KeptEntry { id, kind, value });
+        }
+    }
+
+    /// Keep a value alive for as long as a node exists, such as a closure
+    /// handle a native record points at. Retaining never replaces.
+    pub fn retain(&mut self, node: &Node, value: impl Any) {
+        self.prune();
+        self.kept.push(KeptEntry {
+            id: node.id,
+            kind: Kept::Retained,
+            value: Box::new(value),
+        });
+    }
+
+    /// Release the state of one kind kept for a node.
+    pub(crate) fn unkeep(&mut self, node: &Node, kind: Kept) {
+        let id = node.id;
+        self.kept.retain(|entry| {
+            !(entry.kind == kind
+                && entry.id.slot == id.slot
+                && entry.id.generation == id.generation)
+        });
+    }
+
+    /// Release state kept for nodes that no longer exist.
+    fn prune(&mut self) {
+        let native = self.raw();
+        self.kept.retain(|entry| {
+            let mut out = MaybeUninit::uninit();
+            let result = unsafe { raw::nt_tree_geometry(native, entry.id, out.as_mut_ptr()) };
+            result == raw::NT_RESULT_OK
+        });
+    }
+
+    /// Mount through a native function with the stock result handling.
+    pub(crate) fn mount_with(
+        &mut self,
+        parent: Option<&Node>,
+        mount: impl FnOnce(*mut raw::NtTree, raw::NtNodeId, *mut raw::NtNodeId) -> raw::NtResult,
+    ) -> Result<Node, CallError> {
+        // The caller passes borrowed options that outlive this call, and the
+        // native mount function copies what the node keeps.
+        unsafe { self.mount_native(parent, mount) }
+    }
+
+    /// Mount through a native function that takes a node of this tree as its
+    /// container, such as pushing a modal layer onto a stack.
+    pub(crate) fn mount_with_node(
+        &mut self,
+        container: &Node,
+        mount: impl FnOnce(*mut raw::NtTree, raw::NtNodeId, *mut raw::NtNodeId) -> raw::NtResult,
+    ) -> Result<Node, CallError> {
+        let id = self.id(container)?;
+        let mut out = root();
+        let result = mount(self.raw(), id, &mut out);
+        self.finish(result)?;
+        let node = self.node(out);
+        self.geometry(&node)?;
+        Ok(node)
+    }
+
+    /// A node of this tree from a native id, or `None` for the zero id.
+    pub(crate) fn node_from(&self, id: raw::NtNodeId) -> Option<Node> {
+        self.optional_node(id)
+    }
+
+    /// Call a native node operation with the stock result handling.
+    pub(crate) fn call_with(
+        &mut self,
+        node: &Node,
+        operation: impl FnOnce(*mut raw::NtTree, raw::NtNodeId) -> raw::NtResult,
+    ) -> Result<(), CallError> {
+        unsafe { self.call_native(node, operation) }
+    }
+
+    /// Read native node state through an immutable borrow of the tree.
+    pub(crate) fn read_with(
+        &self,
+        node: &Node,
+        operation: impl FnOnce(*const raw::NtTree, raw::NtNodeId) -> raw::NtResult,
+    ) -> Result<(), NativeError> {
+        let id = self.id(node)?;
+        status(operation(self.raw(), id))
+    }
+
+    pub(crate) fn raw(&self) -> *mut raw::NtTree {
         self.native.expect("live tree").as_ptr()
     }
 
@@ -274,6 +425,7 @@ impl Tree {
             },
             items: ptr::null(),
             item_count: 0,
+            ..Default::default()
         };
         let mut id = root();
         let result =
@@ -284,7 +436,71 @@ impl Tree {
 
     pub fn remove(&mut self, node: &Node) -> Result<(), CallError> {
         let id = self.id(node)?;
-        self.finish(unsafe { raw::nt_tree_remove(self.raw(), id) })
+        let result = self.finish(unsafe { raw::nt_tree_remove(self.raw(), id) });
+        self.prune();
+        result
+    }
+
+    /// The node the latest positioned pointer event hit, for styling.
+    pub fn hover(&self) -> Option<Node> {
+        self.optional_node(unsafe { raw::nt_tree_hover(self.raw()) })
+    }
+
+    /// The node a still-held press went down on.
+    pub fn pressed(&self) -> Option<Node> {
+        self.optional_node(unsafe { raw::nt_tree_pressed(self.raw()) })
+    }
+
+    pub fn set_mount_options(
+        &mut self,
+        node: &Node,
+        options: MountOptions,
+    ) -> Result<(), CallError> {
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_tree_set_mount_options(tree, id, options)
+        })
+    }
+
+    pub fn mount_options(&self, node: &Node) -> Result<MountOptions, NativeError> {
+        let mut out = MountOptions::default();
+        self.read_with(node, |tree, id| unsafe {
+            raw::nt_tree_mount_options(tree, id, &mut out)
+        })?;
+        Ok(out)
+    }
+
+    pub fn invalidate(&mut self, node: &Node, flags: raw::NtInvalidation) -> Result<(), CallError> {
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_tree_invalidate(tree, id, flags)
+        })
+    }
+
+    /// Run a closure on each frame a publish has painted, before it becomes
+    /// the published frame: palette reduction, a tint, a dim, a custom pass.
+    /// A failure fails the publish and keeps the last frame. `None` clears it.
+    pub fn set_post_process<F>(&mut self, process: Option<F>) -> Result<(), CallError>
+    where
+        F: FnMut(&mut FrameMut<'_>, u64, raw::NtMotionPolicy) -> Result<(), NativeError> + 'static,
+    {
+        let mut state = process.map(|process| {
+            Box::new(PostProcess {
+                process,
+                failures: self.failures(),
+            })
+        });
+        let result = unsafe {
+            match state.as_mut() {
+                Some(state) => raw::nt_tree_set_post_process(
+                    self.raw(),
+                    Some(post_process::<F>),
+                    ptr::from_mut(&mut **state).cast(),
+                ),
+                None => raw::nt_tree_set_post_process(self.raw(), None, ptr::null_mut()),
+            }
+        };
+        self.finish(result)?;
+        self.post_process = state.map(|state| state as Box<dyn Any>);
+        Ok(())
     }
 
     pub fn tick(&mut self, now: u64, motion: raw::NtMotionPolicy) -> Result<(), CallError> {
@@ -400,6 +616,8 @@ impl Tree {
         if let Some(tree) = self.native.take() {
             unsafe { raw::nt_tree_destroy(tree.as_ptr()) };
         }
+        self.kept.clear();
+        self.post_process = None;
     }
 }
 

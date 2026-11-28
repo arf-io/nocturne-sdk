@@ -72,7 +72,7 @@ static NtResult paint_editor(const void *value, NtPaintContext *paint, NtCellSiz
     if (!size.columns || !size.rows) return NT_RESULT_OK;
     const NtCellSize window = {min_extent(size.columns,INT32_MAX),min_extent(size.rows,INT32_MAX)};
     const bool wrapped = view->wrap != NT_WRAP_NONE;
-    const NtConstraints bounds = {.columns={window.columns,window.columns,wrapped}};
+    const NtConstraints bounds = {.columns={.min=window.columns,.max=window.columns,.bounded=wrapped}};
     EditorPaint *snapshot = nt_allocate(&view->allocator,sizeof(*snapshot),NT_ALIGNMENT(EditorPaint));
     if (!snapshot) return NT_RESULT_ALLOCATION_FAILED;
     *snapshot = (EditorPaint){.allocator=view->allocator,.window=window};
@@ -263,7 +263,7 @@ static void dispose_editor(void *value)
     nt_release(&allocator,view,sizeof(*view),NT_ALIGNMENT(EditorView));
 }
 
-static const NtComponentOps editor_ops = {measure_editor,nt_control_leaf,NULL,paint_editor,event_editor,dispose_editor};
+static const NtComponentOps editor_ops = {.measure=measure_editor,.layout=nt_control_leaf,.update=NULL,.paint=paint_editor,.event=event_editor,.dispose=dispose_editor};
 
 static NtResult validate_bindings(const NtEditorKeyMap *keys)
 {
@@ -272,7 +272,7 @@ static NtResult validate_bindings(const NtEditorKeyMap *keys)
     if (keys->count > SIZE_MAX / sizeof(*keys->bindings)) return NT_RESULT_OUT_OF_RANGE;
     for (size_t i = 0; i < keys->count; ++i) {
         const NtEditorBinding b = keys->bindings[i];
-        const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={b.chord.key,b.chord.modifiers,NT_KEY_PRESS}};
+        const NtEvent key = {.kind=NT_EVENT_KEY,.data.key={.key=b.chord.key,.modifiers=b.chord.modifiers,.state=NT_KEY_PRESS}};
         if (nt_event_validate(&key) != NT_RESULT_OK || b.action < NT_EDITOR_ACTION_MOVE ||
             b.action > NT_EDITOR_ACTION_REGISTER_PASTE ||
             (b.action == NT_EDITOR_ACTION_MOVE &&
@@ -318,7 +318,7 @@ NtResult nt_editor_view_mount(NtTree *tree, NtNodeId parent, NtMountOptions moun
             return NT_RESULT_ALLOCATION_FAILED;
         }
         memcpy(view->bindings,options->keys->bindings,bytes);
-        view->keys = (NtEditorKeyMap){view->bindings,options->keys->count,options->keys->registers};
+        view->keys = (NtEditorKeyMap){.bindings=view->bindings,.count=options->keys->count,.registers=options->keys->registers};
     }
     tree->busy = false;
     result = nt_tree_mount(tree,parent,&editor_ops,view,mount,&view->node);
@@ -329,6 +329,43 @@ NtResult nt_editor_view_mount(NtTree *tree, NtNodeId parent, NtMountOptions moun
         tree->busy = false;
     }
     return result;
+}
+
+NtResult nt_editor_view_configure(NtTree *tree, NtNodeId node, const NtEditorViewOptions *options)
+{
+    if (!tree || !options || !options->editor || options->wrap < NT_WRAP_NONE || options->wrap > NT_WRAP_CLUSTER)
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    void *state;
+    NtResult result = nt_control_lookup(tree,node,&editor_ops,&state);
+    if (result != NT_RESULT_OK) return result;
+    EditorView *view = state;
+    const NtControlStyle style = options->style ? *options->style : nt_control_style_default();
+    if (!nt_control_style_valid(style)) return NT_RESULT_INVALID_ARGUMENT;
+    if ((result = validate_bindings(options->keys)) != NT_RESULT_OK) return result;
+    NtEditorBinding *bindings = NULL;
+    const size_t count = options->keys ? options->keys->count : 0;
+    if (count) {
+        tree->busy = true;
+        bindings = nt_allocate(&view->allocator,count*sizeof(*bindings),NT_ALIGNMENT(NtEditorBinding));
+        tree->busy = false;
+        if (!bindings) return NT_RESULT_ALLOCATION_FAILED;
+        memcpy(bindings,options->keys->bindings,count*sizeof(*bindings));
+    }
+    nt_release(&view->allocator,view->bindings,view->keys.count*sizeof(*view->bindings),NT_ALIGNMENT(NtEditorBinding));
+    view->bindings = bindings;
+    view->keys = count ? (NtEditorKeyMap){.bindings=bindings,.count=count,.registers=options->keys->registers} :
+                         (NtEditorKeyMap){.bindings=NULL,.count=0,.registers=options->keys ? options->keys->registers : NULL};
+    view->editor = options->editor;
+    view->style = style;
+    view->wrap = options->wrap;
+    view->following = options->follow_caret && (!view->follow_caret || view->following);
+    view->follow_caret = options->follow_caret;
+    view->show_caret = options->show_caret;
+    view->submit = options->submit_on_enter;
+    view->scroll_keys = options->scroll_keys;
+    nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+    return NT_RESULT_OK;
 }
 
 NtResult nt_editor_view_scroll(NtTree *tree, NtNodeId node, NtCellSize requested)

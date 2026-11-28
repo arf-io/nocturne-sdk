@@ -13,7 +13,7 @@
 } while (0)
 
 static const NtColorInterpolation linear = {
-    NT_COLOR_LINEAR_SRGB, NT_GAMUT_REJECT, NT_HUE_SHORTER, NT_ALPHA_PREMULTIPLIED
+    .space = NT_COLOR_LINEAR_SRGB, .gamut = NT_GAMUT_REJECT, .hue = NT_HUE_SHORTER, .alpha = NT_ALPHA_PREMULTIPLIED
 };
 
 static void near(double actual, double expected, double tolerance)
@@ -27,7 +27,7 @@ static void near(double actual, double expected, double tolerance)
 
 static NtColor color(NtColorSpace space, double a, double b, double c, double alpha)
 {
-    return (NtColor){space, {a, b, c, 0}, alpha};
+    return (NtColor){.space = space, .channel = {a, b, c, 0}, .alpha = alpha};
 }
 
 static NtColor conversion(NtColor source, NtColorSpace space)
@@ -56,7 +56,7 @@ static void conversions(void)
     near(result.channel[0], 120, exact);
     near(result.channel[1], .6, exact);
     near(result.channel[2], .5, exact);
-    result = conversion((NtColor){NT_COLOR_CMYK, {.25, 0, 1, .2}, 1}, NT_COLOR_SRGB);
+    result = conversion((NtColor){.space = NT_COLOR_CMYK, .channel = {.25, 0, 1, .2}, .alpha = 1}, NT_COLOR_SRGB);
     near(result.channel[0], .6, exact);
     near(result.channel[1], .8, exact);
     CHECK(result.channel[2] == 0);
@@ -74,7 +74,7 @@ static void conversions(void)
         {.4520137184, -.0324569842, -.3115281477}
     };
     for (size_t i = 0; i < 3; ++i) {
-        NtColor primary = {NT_COLOR_LINEAR_SRGB, {0}, 1};
+        NtColor primary = {.space = NT_COLOR_LINEAR_SRGB, .channel = {0}, .alpha = 1};
         primary.channel[i] = 1;
         result = conversion(primary, NT_COLOR_OKLAB);
         for (size_t j = 0; j < 3; ++j) near(result.channel[j], primary_lab[i][j], 5e-10);
@@ -192,7 +192,7 @@ static void ramps(void)
 {
     const NtRgba black = {0, 0, 0, 255}, white = {255, 255, 255, 255};
     const NtRgba colors[] = {black, white, white, {255, 0, 0, 0}, {0, 255, 0, 0}};
-    const NtPaletteView palette = {colors, sizeof(colors) / sizeof(*colors)};
+    const NtPaletteView palette = {.colors = colors, .count = sizeof(colors) / sizeof(*colors)};
     NtRgba bytes;
     size_t nearest = SIZE_MAX;
     CHECK(nt_palette_lookup(palette, 1, &bytes) == NT_RESULT_OK && same_rgba(bytes, white));
@@ -202,17 +202,17 @@ static void ramps(void)
           NT_RESULT_OK && nearest == 1);
     CHECK(nt_palette_nearest(palette, color(NT_COLOR_SRGB, 0, 0, 1, 0), NT_GAMUT_REJECT, &nearest) ==
           NT_RESULT_OK && nearest == 3);
-    CHECK(nt_palette_nearest((NtPaletteView){colors, SIZE_MAX}, nt_color_from_rgba(white),
+    CHECK(nt_palette_nearest((NtPaletteView){.colors = colors, .count = SIZE_MAX}, nt_color_from_rgba(white),
                              NT_GAMUT_REJECT, &nearest) == NT_RESULT_OUT_OF_RANGE && nearest == 3);
     const NtRgba alpha_tie[] = {{0, 0, 0, 252}, {0, 0, 0, 3}};
-    CHECK(nt_palette_nearest((NtPaletteView){alpha_tie, 2}, color(NT_COLOR_SRGB, 0, 0, 0, .5),
+    CHECK(nt_palette_nearest((NtPaletteView){.colors = alpha_tie, .count = 2}, color(NT_COLOR_SRGB, 0, 0, 0, .5),
                              NT_GAMUT_REJECT, &nearest) == NT_RESULT_OK && nearest == 0);
 
     const NtColor low = nt_color_from_rgba(black), high = nt_color_from_rgba(white);
     const NtGradientStop stops[] = {
-        {.1, low, NT_EASE_IN}, {.5, high, NT_LINEAR}, {.5, low, NT_STEP_END}, {.9, high, NT_LINEAR}
+        {.position = .1, .color = low, .from_here = NT_EASE_IN}, {.position = .5, .color = high, .from_here = NT_LINEAR}, {.position = .5, .color = low, .from_here = NT_STEP_END}, {.position = .9, .color = high, .from_here = NT_LINEAR}
     };
-    NtGradient gradient = {stops, 4, NT_PAINT_PAD, linear};
+    NtGradient gradient = {.stops = stops, .count = 4, .address = NT_PAINT_PAD, .interpolation = linear};
     NtColor result;
     CHECK(nt_gradient_sample(&gradient, -5, &result) == NT_RESULT_OK && result.channel[0] == 0);
     CHECK(nt_gradient_sample(&gradient, .3, &result) == NT_RESULT_OK);
@@ -228,13 +228,13 @@ static void ramps(void)
     gradient.address = NT_PAINT_REFLECT;
     CHECK(nt_gradient_sample(&gradient, -1.7, &result) == NT_RESULT_OK);
     near(result.channel[0], .25, 1e-12);
-    NtGradientStop bad_stops[] = {{0, low, NT_LINEAR}, {1, high, (NtEasing)-1}};
+    NtGradientStop bad_stops[] = {{.position = 0, .color = low, .from_here = NT_LINEAR}, {.position = 1, .color = high, .from_here = (NtEasing)-1}};
     gradient.stops = bad_stops;
     gradient.count = 2;
     CHECK(nt_gradient_sample(&gradient, 0, &result) == NT_RESULT_INVALID_ARGUMENT &&
           result.channel[0] > .249 && result.channel[0] < .251);
 
-    NtPaletteRamp ramp = {{colors, 2}, NT_PALETTE_LINEAR, NT_PAINT_PAD, linear, NT_LINEAR};
+    NtPaletteRamp ramp = {.palette = {.colors = colors, .count = 2}, .filter = NT_PALETTE_LINEAR, .address = NT_PAINT_PAD, .interpolation = linear, .easing = NT_LINEAR};
     CHECK(nt_palette_sample(&ramp, .5, &result) == NT_RESULT_OK && result.channel[0] == .5);
     ramp.address = NT_PAINT_REPEAT;
     CHECK(nt_palette_sample(&ramp, -.25, &result) == NT_RESULT_OK && result.channel[0] == .5);
@@ -248,7 +248,7 @@ static void ramps(void)
     CHECK(nt_palette_sample(&ramp, 40, &result) == NT_RESULT_OK && result.channel[0] == 0);
 
     const NtRgba bins[] = {black, white, black, white, black, white};
-    ramp.palette = (NtPaletteView){bins, 6};
+    ramp.palette = (NtPaletteView){.colors = bins, .count = 6};
     ramp.address = NT_PAINT_PAD;
     const double split = 5.0 / 6.0;
     CHECK(nt_palette_sample(&ramp, nextafter(split, 0), &result) == NT_RESULT_OK &&
@@ -276,13 +276,13 @@ static void fields(void)
     }
     field.pattern = NT_PAINT_PLASMA;
     field.phase = .125;
-    CHECK(nt_paint_coordinate(&field, (NtPaintSample){0x1p54, 0, 0, NT_MOTION_FULL},
+    CHECK(nt_paint_coordinate(&field, (NtPaintSample){.x = 0x1p54, .y = 0, .elapsed_us = 0, .motion = NT_MOTION_FULL},
                               &coordinate) == NT_RESULT_OK);
     near(coordinate, .125, 1e-12);
     field.phase = 0;
     field.pattern = NT_PAINT_LINEAR;
     field.angle_degrees = -1e-16;
-    CHECK(nt_paint_coordinate(&field, (NtPaintSample){0, 1, 0, NT_MOTION_FULL},
+    CHECK(nt_paint_coordinate(&field, (NtPaintSample){.x = 0, .y = 1, .elapsed_us = 0, .motion = NT_MOTION_FULL},
                               &coordinate) == NT_RESULT_OK);
     near(coordinate, -1.7453292519943296e-18, 1e-31);
     field.pattern = NT_PAINT_CHECKER;
@@ -307,7 +307,7 @@ static void fields(void)
     field = (NtPaintField){.pattern = NT_PAINT_LINEAR, .origin_x = 4, .origin_y = 6,
                           .scale_x = 2, .scale_y = 3, .rotation = NT_PAINT_SPIN,
                           .rotation_period_us = 400, .swing_degrees = 90};
-    sample = (NtPaintSample){4, 7, 100, NT_MOTION_FULL};
+    sample = (NtPaintSample){.x = 4, .y = 7, .elapsed_us = 100, .motion = NT_MOTION_FULL};
     CHECK(nt_paint_coordinate(&field, sample, &coordinate) == NT_RESULT_OK && coordinate == .5);
     sample.elapsed_us = 500;
     CHECK(nt_paint_coordinate(&field, sample, &coordinate) == NT_RESULT_OK && coordinate == .5);
@@ -330,17 +330,17 @@ static void fields(void)
 static void paint(void)
 {
     const NtTween phase = {.from = 0, .to = 1, .duration_us = 400, .easing = NT_LINEAR, .repeat = NT_LOOP};
-    const NtKeyframe keys[] = {{0, .25, NT_LINEAR}, {400, .75, NT_LINEAR}};
-    const NtKeyframeTrack track = {keys, 2, 0, NT_ONCE};
+    const NtKeyframe keys[] = {{.at_us = 0, .value = .25, .easing = NT_LINEAR}, {.at_us = 400, .value = .75, .easing = NT_LINEAR}};
+    const NtKeyframeTrack track = {.keys = keys, .count = 2, .delay_us = 0, .repeat = NT_ONCE};
     const NtRgba colors[] = {{0, 0, 0, 255}, {255, 255, 255, 255}};
     NtPaint paint = {
         .kind = NT_PAINT_PALETTE,
         .field = {.pattern = NT_PAINT_UNIFORM, .scale_x = 1, .scale_y = 1, .phase_track = &phase},
-        .content.palette = {{colors, 2}, NT_PALETTE_LINEAR, NT_PAINT_PAD, linear, NT_LINEAR},
+        .content.palette = {.palette = {.colors = colors, .count = 2}, .filter = NT_PALETTE_LINEAR, .address = NT_PAINT_PAD, .interpolation = linear, .easing = NT_LINEAR},
         .opacity = .5,
         .opacity_track = &track
     };
-    NtPaintSample sample = {10, 20, 200, NT_MOTION_FULL};
+    NtPaintSample sample = {.x = 10, .y = 20, .elapsed_us = 200, .motion = NT_MOTION_FULL};
     NtRgba bytes;
     CHECK(nt_paint_sample_rgba(&paint, sample, NT_GAMUT_REJECT, &bytes) == NT_RESULT_OK &&
           same_rgba(bytes, (NtRgba){188, 188, 188, 64}));
@@ -351,8 +351,8 @@ static void paint(void)
     paint.content.solid = color(NT_COLOR_SRGB, 1, .5, 0, .5);
     CHECK(nt_paint_sample_rgba(&paint, sample, NT_GAMUT_REJECT, &bytes) == NT_RESULT_OK &&
           same_rgba(bytes, (NtRgba){255, 128, 0, 16}));
-    const NtKeyframe invalid_keys[] = {{0, .25, NT_LINEAR}, {400, 2, NT_LINEAR}};
-    const NtKeyframeTrack invalid = {invalid_keys, 2, 0, NT_ONCE};
+    const NtKeyframe invalid_keys[] = {{.at_us = 0, .value = .25, .easing = NT_LINEAR}, {.at_us = 400, .value = 2, .easing = NT_LINEAR}};
+    const NtKeyframeTrack invalid = {.keys = invalid_keys, .count = 2, .delay_us = 0, .repeat = NT_ONCE};
     paint.opacity_track = &invalid;
     CHECK(nt_paint_sample_rgba(&paint, sample, NT_GAMUT_REJECT, &bytes) == NT_RESULT_INVALID_ARGUMENT &&
           same_rgba(bytes, (NtRgba){255, 128, 0, 16}));
@@ -370,7 +370,7 @@ static void rotation_boundaries(void)
     NtPaintField field = {.pattern = NT_PAINT_CHECKER, .scale_x = 1, .scale_y = 1,
                           .angle_degrees = -150, .rotation = NT_PAINT_SPIN,
                           .rotation_period_us = 3};
-    NtPaintSample sample = {-1, 0, 2, NT_MOTION_FULL};
+    NtPaintSample sample = {.x = -1, .y = 0, .elapsed_us = 2, .motion = NT_MOTION_FULL};
     checker(field, sample, 1);
 
     field.rotation_period_us = UINT64_C(3) << 62;
@@ -395,15 +395,15 @@ static void rotation_boundaries(void)
     const NtTimeUs tick = (UINT64_C(1) << 53) + 1;
     field.angle_degrees = -.5;
     field.rotation_period_us = 720 * tick;
-    checker(field, (NtPaintSample){0, 1, tick, NT_MOTION_FULL}, 1);
+    checker(field, (NtPaintSample){.x = 0, .y = 1, .elapsed_us = tick, .motion = NT_MOTION_FULL}, 1);
     field.angle_degrees = -0x1.642cp+5;
     field.rotation_period_us = UINT64_C(15414383575434977280);
-    checker(field, (NtPaintSample){-1, 0, UINT64_C(5759904886925369250), NT_MOTION_FULL}, 1);
+    checker(field, (NtPaintSample){.x = -1, .y = 0, .elapsed_us = UINT64_C(5759904886925369250), .motion = NT_MOTION_FULL}, 1);
 
     field.angle_degrees = 45;
     field.rotation_period_us = UINT64_C(1) << 63;
-    checker(field, (NtPaintSample){-1, 0, UINT64_C(1) << 60, NT_MOTION_FULL}, 1);
-    checker(field, (NtPaintSample){-1, 0, (UINT64_C(1) << 60) - 1, NT_MOTION_FULL}, 0);
+    checker(field, (NtPaintSample){.x = -1, .y = 0, .elapsed_us = UINT64_C(1) << 60, .motion = NT_MOTION_FULL}, 1);
+    checker(field, (NtPaintSample){.x = -1, .y = 0, .elapsed_us = (UINT64_C(1) << 60) - 1, .motion = NT_MOTION_FULL}, 0);
 
     field.angle_degrees = 0;
     field.rotation = NT_PAINT_SWING;
@@ -416,7 +416,7 @@ static void rotation_boundaries(void)
     }
     field.rotation_period_us = UINT64_C(1) << 63;
     field.swing_degrees = 90;
-    sample = (NtPaintSample){0, -1, UINT64_C(1) << 62, NT_MOTION_FULL};
+    sample = (NtPaintSample){.x = 0, .y = -1, .elapsed_us = UINT64_C(1) << 62, .motion = NT_MOTION_FULL};
     checker(field, sample, 1);
     --sample.elapsed_us;
     checker(field, sample, 0);

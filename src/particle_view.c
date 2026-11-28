@@ -54,7 +54,7 @@ NtResult nt_particle_glyph_validate(NtByteView glyph, NtWidthPolicy width)
     NtGlyphMetrics metrics;
     const NtResult result = nt_glyph_measure(glyph,width,&metrics);
     if (result != NT_RESULT_OK) return result;
-    if (metrics.columns != 1 || (metrics.presentation != NT_GLYPH_TEXT && metrics.presentation != NT_GLYPH_EMOJI))
+    if (metrics.columns != 1 || (metrics.presentation != NT_GLYPH_PRESENTATION_TEXT && metrics.presentation != NT_GLYPH_PRESENTATION_EMOJI))
         return NT_RESULT_INVALID_ARGUMENT;
     return NT_RESULT_OK;
 }
@@ -103,14 +103,18 @@ static NtResult draw_particles(const NtParticleEmitter *emitter, NtPaintContext 
             NtParticleAge earlier = age;
             earlier.age -= (length-j)*options->trail.spacing_us;
             NtParticleSample sample;
-            NtResult result = nt_particle_sample_age(emitter,id,earlier,true,&sample);
+            bool live;
+            NtResult result = nt_particle_evaluate(emitter,id,earlier,now-(length-j)*options->trail.spacing_us,
+                                                   true,&sample,&live);
             if (result != NT_RESULT_OK) return result;
+            if (!live) continue;
             result = stamp(paint,clip,options->glyph,sample,options->trail_opacity,j+1,length+1);
             if (result != NT_RESULT_OK) return result;
         }
         NtParticleSample sample;
-        NtResult result = nt_particle_sample_age(emitter,id,age,true,&sample);
-        if (result == NT_RESULT_OK) result = stamp(paint,clip,options->glyph,sample,1,1,1);
+        bool live;
+        NtResult result = nt_particle_evaluate(emitter,id,age,now,true,&sample,&live);
+        if (result == NT_RESULT_OK && live) result = stamp(paint,clip,options->glyph,sample,1,1,1);
         if (result != NT_RESULT_OK) return result;
     }
     return NT_RESULT_OK;
@@ -121,6 +125,7 @@ NtResult nt_particle_emitter_draw(const NtParticleEmitter *emitter, NtPaintConte
 {
     if (!emitter || !paint || (motion != NT_MOTION_FULL && motion != NT_MOTION_REDUCED))
         return NT_RESULT_INVALID_ARGUMENT;
+    if (emitter->states) return NT_RESULT_WRONG_PHASE;
     const NtResult result = nt_particle_paint_validate(options);
     return result == NT_RESULT_OK ? draw_particles(emitter,paint,now,motion,options) : result;
 }
@@ -157,12 +162,13 @@ static void dispose_view(void *value)
 }
 
 static const NtComponentOps view_ops = {
-    measure_view,nt_control_leaf,update_view,paint_view,NULL,dispose_view
+    .measure=measure_view,.layout=nt_control_leaf,.update=update_view,.paint=paint_view,.event=NULL,.dispose=dispose_view
 };
 
 static NtResult validate_view(const NtParticleViewOptions *options, const NtParticleEffectMotion *motion)
 {
     if (!options) return NT_RESULT_INVALID_ARGUMENT;
+    if (options->emitter.stepping.rate) return NT_RESULT_INVALID_ARGUMENT;
     NtResult result = nt_particle_options_validate(&options->emitter);
     if (result == NT_RESULT_OK && motion) result = nt_particle_effect_motion_validate(motion);
     return result == NT_RESULT_OK ? nt_particle_paint_validate(&options->paint) : result;
@@ -228,7 +234,7 @@ static NtResult set_view(NtTree *tree, NtNodeId node, const NtParticleViewOption
     ParticleView *view = state;
     copy_options(view,options,motion);
     view->now = tree->watermark;
-    tree->nodes[node.slot].deadline = (NtDeadline){true,view->now};
+    tree->nodes[node.slot].deadline = (NtDeadline){.scheduled=true,.at=view->now};
     nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
     return NT_RESULT_OK;
 }

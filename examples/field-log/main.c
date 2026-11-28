@@ -25,8 +25,8 @@ static const char help_text[] =
     "Ctrl+Q closes the log.";
 
 static const NtNodeId root = {0};
-static const NtMountOptions passive = {true,false,false};
-static const NtMountOptions interactive = {true,true,true};
+static const NtMountOptions passive = {.enabled=true,.focusable=false,.hit_testable=false};
+static const NtMountOptions interactive = {.enabled=true,.focusable=true,.hit_testable=true};
 static const char key_help[] = "Tab changes focus  |  Ctrl+Q quits";
 
 typedef struct Note { char text[NOTE_BYTES]; size_t length; } Note;
@@ -123,18 +123,20 @@ static NtResult mount_panel(FieldLog *app, NtNodeId parent, const char *title, N
 static NtChoiceOptions choices(const FieldLog *app, NtChoiceEntry *entries, size_t selected)
 {
     for (size_t i = 0; i < app->count; ++i)
-        entries[i] = (NtChoiceEntry){{app->notes[i].text,app->notes[i].length},false};
-    return (NtChoiceOptions){NT_CHOICE_LIST,entries,app->count,selected,0,&app->style};
+        entries[i] = (NtChoiceEntry){.label={app->notes[i].text,app->notes[i].length},.disabled=false};
+    return (NtChoiceOptions){.kind=NT_CHOICE_LIST,.entries=entries,.count=app->count,.selected=selected,.visible_rows=0,.style=&app->style};
 }
 
 static NtProgressOptions capacity(const FieldLog *app)
 {
-    return (NtProgressOptions){(uint32_t)app->count,NOTE_COUNT,app->style.engaged,app->style.normal,false};
+    /* This example keeps to ASCII so it reads the same on any terminal. */
+    return (NtProgressOptions){.value=(uint32_t)app->count,.maximum=NOTE_COUNT,
+                               .filled=app->style.engaged,.remaining=app->style.normal,.ascii=true};
 }
 
 static NtResult mount_header(FieldLog *app, NtNodeId layout)
 {
-    const NtBoxItem columns[] = {{.grow_columns=true},{.columns={7,7,true}}};
+    const NtBoxItem columns[] = {{.grow_columns=true},{.columns={.min=7,.max=7,.bounded=true}}};
     const NtBoxLayout row = {.kind=NT_BOX_LAYOUT_ROW,.items=columns,.item_count=2};
     NtNodeId header, title, pulse;
     NtResult result = nt_box_layout_mount(app->tree, layout, passive, &row, &header);
@@ -147,20 +149,20 @@ static NtResult mount_header(FieldLog *app, NtNodeId layout)
 static NtResult mount_entry(FieldLog *app, NtNodeId layout)
 {
     const NtEditorBinding bindings[] = {
-        {{NT_KEY_LEFT,0}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_PREVIOUS_CLUSTER, 0,false,true},
-        {{NT_KEY_RIGHT,0}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_NEXT_CLUSTER, 0,false,true},
-        {{NT_KEY_LEFT,NT_MOD_SHIFT}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_PREVIOUS_CLUSTER, 0,true,true},
-        {{NT_KEY_RIGHT,NT_MOD_SHIFT}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_NEXT_CLUSTER, 0,true,true},
-        {{NT_KEY_HOME,0}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_DOCUMENT_START, 0,false,false},
-        {{NT_KEY_END,0}, NT_EDITOR_ACTION_MOVE, NT_EDITOR_DOCUMENT_END, 0,false,false},
-        {{NT_KEY_BACKSPACE,0}, NT_EDITOR_ACTION_DELETE_PREVIOUS, 0, 0,false,true},
-        {{NT_KEY_DELETE,0}, NT_EDITOR_ACTION_DELETE_NEXT, 0, 0,false,true},
-        {{'z',NT_MOD_CONTROL}, NT_EDITOR_ACTION_UNDO, 0, 0,false,false},
-        {{'y',NT_MOD_CONTROL}, NT_EDITOR_ACTION_REDO, 0, 0,false,false},
-        {{NT_KEY_UP,0}, NT_EDITOR_ACTION_HISTORY_OLDER, 0, 0,false,false},
-        {{NT_KEY_DOWN,0}, NT_EDITOR_ACTION_HISTORY_NEWER, 0, 0,false,false},
+        {.chord = {.key=NT_KEY_LEFT,.modifiers=0}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_PREVIOUS_CLUSTER, .slot = 0,.extend = false,.repeat = true},
+        {.chord = {.key=NT_KEY_RIGHT,.modifiers=0}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_NEXT_CLUSTER, .slot = 0,.extend = false,.repeat = true},
+        {.chord = {.key=NT_KEY_LEFT,.modifiers=NT_MOD_SHIFT}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_PREVIOUS_CLUSTER, .slot = 0,.extend = true,.repeat = true},
+        {.chord = {.key=NT_KEY_RIGHT,.modifiers=NT_MOD_SHIFT}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_NEXT_CLUSTER, .slot = 0,.extend = true,.repeat = true},
+        {.chord = {.key=NT_KEY_HOME,.modifiers=0}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_DOCUMENT_START, .slot = 0,.extend = false,.repeat = false},
+        {.chord = {.key=NT_KEY_END,.modifiers=0}, .action = NT_EDITOR_ACTION_MOVE, .move = NT_EDITOR_DOCUMENT_END, .slot = 0,.extend = false,.repeat = false},
+        {.chord = {.key=NT_KEY_BACKSPACE,.modifiers=0}, .action = NT_EDITOR_ACTION_DELETE_PREVIOUS, .move = 0, .slot = 0,.extend = false,.repeat = true},
+        {.chord = {.key=NT_KEY_DELETE,.modifiers=0}, .action = NT_EDITOR_ACTION_DELETE_NEXT, .move = 0, .slot = 0,.extend = false,.repeat = true},
+        {.chord = {.key='z',.modifiers=NT_MOD_CONTROL}, .action = NT_EDITOR_ACTION_UNDO, .move = 0, .slot = 0,.extend = false,.repeat = false},
+        {.chord = {.key='y',.modifiers=NT_MOD_CONTROL}, .action = NT_EDITOR_ACTION_REDO, .move = 0, .slot = 0,.extend = false,.repeat = false},
+        {.chord = {.key=NT_KEY_UP,.modifiers=0}, .action = NT_EDITOR_ACTION_HISTORY_OLDER, .move = 0, .slot = 0,.extend = false,.repeat = false},
+        {.chord = {.key=NT_KEY_DOWN,.modifiers=0}, .action = NT_EDITOR_ACTION_HISTORY_NEWER, .move = 0, .slot = 0,.extend = false,.repeat = false},
     };
-    const NtEditorKeyMap keys = {bindings,sizeof(bindings)/sizeof(*bindings),NULL};
+    const NtEditorKeyMap keys = {.bindings=bindings,.count=sizeof(bindings)/sizeof(*bindings),.registers=NULL};
     const NtEditorViewOptions view = {
         .editor=app->draft,.keys=&keys,.style=&app->style,.wrap=NT_WRAP_NONE,
         .follow_caret=true,.show_caret=true,.submit_on_enter=true,
@@ -178,16 +180,17 @@ static NtResult mount_body(FieldLog *app, NtNodeId layout)
 {
     const NtBoxItem pane_columns[] = {
         {.columns={.min=15},.grow_columns=true,.grow_rows=true},
-        {.columns={25,25,true},.grow_rows=true},
+        {.columns={.min=25,.max=25,.bounded=true},.grow_rows=true},
     };
     const NtBoxLayout body_options = {.kind=NT_BOX_LAYOUT_ROW,.gap=1,.items=pane_columns,.item_count=2};
     const NtBoxItem reader_columns[] = {{.grow_columns=true,.grow_rows=true},
-                                       {.columns={1,1,true},.grow_rows=true}};
+                                       {.columns={.min=1,.max=1,.bounded=true},.grow_rows=true}};
     const NtBoxLayout reader_options = {.kind=NT_BOX_LAYOUT_ROW,.items=reader_columns,.item_count=2};
     NtNodeId body, list_panel, help_panel, reader_row;
     NtChoiceEntry entries[NOTE_COUNT];
     const NtChoiceOptions initial = choices(app,entries,0);
-    const NtScrollBarOptions scrollbar = {HELP_LINES,1,0,app->style.engaged,app->style.normal,true};
+    const NtScrollBarOptions scrollbar = {.content=HELP_LINES,.viewport=1,.thumb=app->style.engaged,
+                                          .track=app->style.normal,.vertical=true,.ascii=true};
     const NtEditorViewOptions reader = {
         .editor=app->help,.style=&app->style,.wrap=NT_WRAP_NONE,.scroll_keys=true,
     };
@@ -207,13 +210,13 @@ static NtResult mount_body(FieldLog *app, NtNodeId layout)
 
 static NtResult build_log(FieldLog *app)
 {
-    const NtEditorOptions entry = {NT_EDITOR_SINGLE_LINE,false};
-    const NtEditorOptions reader = {NT_EDITOR_MULTILINE,true};
+    const NtEditorOptions entry = {.lines=NT_EDITOR_SINGLE_LINE,.read_only=false};
+    const NtEditorOptions reader = {.lines=NT_EDITOR_MULTILINE,.read_only=true};
     const NtBoxItem rows[] = {
-        {.rows={1,1,true},.grow_columns=true}, {.rows={1,1,true},.grow_columns=true},
-        {.rows={3,3,true},.grow_columns=true}, {.rows={1,1,true}},
+        {.rows={.min=1,.max=1,.bounded=true},.grow_columns=true}, {.rows={.min=1,.max=1,.bounded=true},.grow_columns=true},
+        {.rows={.min=3,.max=3,.bounded=true},.grow_columns=true}, {.rows={.min=1,.max=1,.bounded=true}},
         {.rows={.min=3},.grow_columns=true,.grow_rows=true},
-        {.rows={1,1,true},.grow_columns=true}, {.rows={1,1,true},.grow_columns=true},
+        {.rows={.min=1,.max=1,.bounded=true},.grow_columns=true}, {.rows={.min=1,.max=1,.bounded=true},.grow_columns=true},
     };
     const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.items=rows,.item_count=sizeof(rows)/sizeof(*rows)};
     const NtRuleOptions rule = {.ascii=true,.color=app->style.normal};
@@ -349,7 +352,7 @@ static NtResult run(FieldLog *app, NtPosixTerminalReport terminal, NtMotionPolic
     if (terminal.capabilities.color == NT_COLOR_INDEXED) {
         const NtResult result = nt_xterm256_palette(indexed_colors,NT_XTERM256_COLORS);
         if (result != NT_RESULT_OK) return result;
-        palette = (NtPaletteView){indexed_colors,NT_XTERM256_COLORS};
+        palette = (NtPaletteView){.colors=indexed_colors,.count=NT_XTERM256_COLORS};
     }
     NtPosixHost *host = NULL;
     const NtPosixHostOptions options = {
@@ -358,8 +361,8 @@ static NtResult run(FieldLog *app, NtPosixTerminalReport terminal, NtMotionPolic
         .hide_cursor=true,.catch_signals=true,.reserved_key=quit_key,.reserved_context=app,
         .after_input=apply_intents,.input_context=app,
     };
-    const NtKeyChord quit = {'q',NT_MOD_CONTROL};
-    const NtDispatchPolicy policy = {&quit,1,true};
+    const NtKeyChord quit = {.key='q',.modifiers=NT_MOD_CONTROL};
+    const NtDispatchPolicy policy = {.reserved=&quit,.reserved_count=1,.traverse_focus=true};
     NtTimeUs now;
     NtResult result = current_time(&now);
     if (result == NT_RESULT_OK) result = nt_posix_host_open(app->tree,now,NULL,&options,&host);

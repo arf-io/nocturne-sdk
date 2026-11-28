@@ -70,7 +70,7 @@ static void cell(App *app, int x, int y, const char *glyph, size_t size,
     if (overlay.alpha) app->result = nt_rgba_composite(bg, overlay, NULL, &bg);
     if (app->result == NT_RESULT_OK) {
         app->result = nt_frame_set_glyph(app->frame, position, (NtByteView){glyph, size},
-                                         1, (NtCellStyle){fg, bg}, 0);
+                                         1, (NtCellStyle){.foreground = fg, .background = bg}, 0);
     }
 }
 
@@ -109,7 +109,7 @@ static void box(App *app, int x, int y, int width, int height, const char *title
 static void dot(App *app, int x, int y, NtRgba color)
 {
     if (app->result == NT_RESULT_OK) {
-        app->result = nt_canvas_point(app->canvas, (NtCellPoint){x,y}, (NtCanvasInk){color,0,NULL});
+        app->result = nt_canvas_point(app->canvas, (NtCellPoint){x,y}, (NtCanvasInk){.color=color,.owner=0,.composite=NULL});
     }
 }
 
@@ -149,7 +149,7 @@ static void show_stream(App *app, NtTimeUs elapsed, int x, int y, const char *te
 {
     NtAnimationSample sample;
     const size_t length = strlen(text);
-    const NtTween reveal = {0, (double)length, length * 19000, 0, NT_LINEAR, NT_ONCE};
+    const NtTween reveal = {.from = 0, .to = (double)length, .duration_us = length * 19000, .delay_us = 0, .easing = NT_LINEAR, .repeat = NT_ONCE};
     if (nt_tween_sample(&reveal, elapsed, &sample) == NT_OK) {
         label(app, x, y, text, (size_t)sample.value, ink);
     }
@@ -325,7 +325,7 @@ int main(int argc, char **argv)
         app.result = nt_canvas_create(NULL, (NtCellSize){COLS * 2, ROWS * 4}, &app.canvas);
     }
     NtAnsiPresenter presenter = {
-        .capabilities = {.color = NT_COLOR_TRUECOLOR, .interactive = true, .utf8 = true, .braille = true, .width = {NT_WIDTH_ONE, NT_WIDTH_TWO}},
+        .capabilities = {.color = NT_COLOR_TRUECOLOR, .interactive = true, .utf8 = true, .braille = true, .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}},
         .matte = night, .write = write_bytes, .write_context = stdout
     };
     app.start = clock_us();

@@ -1,7 +1,7 @@
 #include <nocturne/abi.h>
 
 extern "C" int nocturne_abi_conformance(void);
-static_assert(NT_ABI_VERSION == 1, "C++ must read the same ABI version as C");
+static_assert(NT_ABI_VERSION == 2, "C++ must read the same ABI version as C");
 
 int main()
 {

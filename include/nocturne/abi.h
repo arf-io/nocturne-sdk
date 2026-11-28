@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define NT_ABI_VERSION UINT32_C(1)
+#define NT_ABI_VERSION UINT32_C(2)
 
 /* Version of the C ABI implemented by the linked portable core. */
 uint32_t nt_abi_version(void);

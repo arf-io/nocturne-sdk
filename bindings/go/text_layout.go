@@ -35,10 +35,10 @@ func (policy WidthPolicy) native() C.NtWidthPolicy {
 type GlyphPresentation uint32
 
 const (
-	GlyphText         GlyphPresentation = C.NT_GLYPH_TEXT
-	GlyphEmoji        GlyphPresentation = C.NT_GLYPH_EMOJI
-	GlyphIsolatedMark GlyphPresentation = C.NT_GLYPH_ISOLATED_MARK
-	GlyphReplacement  GlyphPresentation = C.NT_GLYPH_REPLACEMENT
+	GlyphText         GlyphPresentation = C.NT_GLYPH_PRESENTATION_TEXT
+	GlyphEmoji        GlyphPresentation = C.NT_GLYPH_PRESENTATION_EMOJI
+	GlyphIsolatedMark GlyphPresentation = C.NT_GLYPH_PRESENTATION_ISOLATED_MARK
+	GlyphReplacement  GlyphPresentation = C.NT_GLYPH_PRESENTATION_REPLACEMENT
 	GlyphInvisible    GlyphPresentation = C.NT_GLYPH_INVISIBLE
 	GlyphTab          GlyphPresentation = C.NT_GLYPH_TAB
 	GlyphLineBreak    GlyphPresentation = C.NT_GLYPH_LINE_BREAK
@@ -104,6 +104,19 @@ type textLayoutState struct {
 	closed bool
 }
 
+func (options TextLayoutOptions) native() C.NtTextLayoutOptions {
+	tabStop := options.TabStop
+	if tabStop == 0 {
+		tabStop = 4
+	}
+	return C.NtTextLayoutOptions{
+		width: options.Width.native(), bounds: options.Bounds.native(),
+		wrap: C.NtWrapMode(options.Wrap), align: C.NtTextAlign(options.Align),
+		base_direction: C.NtDirection(options.BaseDirection), tab_stop: C.uint32_t(tabStop),
+		ellipsis: C.bool(options.Ellipsis),
+	}
+}
+
 // NewTextLayout snapshots an owned Text and preserves its current cluster IDs.
 func NewTextLayout(text *Text, options TextLayoutOptions) (*TextLayout, error) {
 	state, err := text.borrow()
@@ -111,16 +124,7 @@ func NewTextLayout(text *Text, options TextLayoutOptions) (*TextLayout, error) {
 		return nil, err
 	}
 	defer state.mu.Unlock()
-	tabStop := options.TabStop
-	if tabStop == 0 {
-		tabStop = 4
-	}
-	nativeOptions := C.NtTextLayoutOptions{
-		width: options.Width.native(), bounds: options.Bounds.native(),
-		wrap: C.NtWrapMode(options.Wrap), align: C.NtTextAlign(options.Align),
-		base_direction: C.NtDirection(options.BaseDirection), tab_stop: C.uint32_t(tabStop),
-		ellipsis: C.bool(options.Ellipsis),
-	}
+	nativeOptions := options.native()
 	var native *C.NtTextLayout
 	if err := check(C.nt_text_layout_create(nil, state.native, &nativeOptions, &native)); err != nil {
 		return nil, err

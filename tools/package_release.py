@@ -16,13 +16,17 @@ from package_support import archive_prefix, check_markdown_links, native_sdk_ver
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = (
-    "ABI.md", "BINDINGS.md", "COMPATIBILITY.md", "COMPONENT-PROTOCOL.md",
+    "ABI.md", "BINDINGS.md", "COMPATIBILITY.md", "COMPONENT-PROTOCOL.md", "COMPONENTS.md",
     "CONTRACTS.md", "CONTROL-REFERENCE.md", "CUSTOM-COMPONENT.md",
     "PACKAGE-DEPENDENCIES.md", "PANEL-RECIPES.md", "QUICKSTART.md",
     "RELEASES.md", "TEXT-RECIPES.md", "WINDOWS-HOST.md", "component-contract.schema.json",
     "component-contracts.json", "package-dependencies.json",
 )
 EXAMPLES = ("field-log", "model-bench", "signal-c", "surface-lab")
+ADDITIONAL_REFERENCES = (
+    "docs/SCENE.md", "docs/parity/CONSOLIDATION.md", "docs/parity/WINDOW.md",
+    "bindings/rust/examples/original_look.rs",
+)
 EXTENSIONS = ("GRAPH", "SPATIAL", "SIMULATION", "POSIX_HOST", "WINDOWS_HOST")
 
 
@@ -78,7 +82,9 @@ def install_consumer_material(source, prefix):
         binding = material / "bindings" / language
         binding.mkdir(parents=True)
         shutil.copyfile(source / "bindings" / language / "README.md", binding / "README.md")
-    for relative in ("bindings/rust/examples/signal.rs", "bindings/rust/tests/component.rs"):
+    references = ("bindings/rust/examples/signal.rs", "bindings/rust/tests/component.rs")
+    references += tuple(path for path in ADDITIONAL_REFERENCES if (source / path).is_file())
+    for relative in references:
         target = material / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, target)
@@ -91,6 +97,17 @@ def install_consumer_material(source, prefix):
     (material / "tools").mkdir()
     shutil.copyfile(source / "tools/check_presentation.py", material / "tools/check_presentation.py")
     check_markdown_links(material)
+    check_component_contract_links(material)
+
+
+def check_component_contract_links(material):
+    root = material.resolve()
+    catalog = json.loads((root / "docs/component-contracts.json").read_text(encoding="utf-8"))
+    for component in catalog["components"]:
+        reference = component["contract"]
+        target = (root / reference.partition("#")[0]).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            raise ValueError(f"Missing contract for component {component['id']}: {reference}")
 
 
 def package(reference, profile, output_directory, generator, toolchain):
@@ -103,6 +120,12 @@ def package(reference, profile, output_directory, generator, toolchain):
         git("archive", "--format=tar", f"--output={snapshot}", commit)
         subprocess.run(("tar", "-xf", str(snapshot), "-C", str(source)), check=True)
         version = native_sdk_version((source / "CMakeLists.txt").read_text())
+        abi_header = (source / "include/nocturne/abi.h").read_text(encoding="utf-8")
+        abi_match = re.search(r"^#define NT_ABI_VERSION UINT32_C\(([0-9]+)\)$",
+                              abi_header, re.MULTILINE)
+        if not abi_match:
+            raise ValueError("The clean source snapshot has no native ABI version")
+        abi_version = int(abi_match[1])
         build_options = ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
                          "-DNOCTURNE_BUILD_EXAMPLES=OFF"]
         if profile == "minimal":
@@ -150,11 +173,12 @@ def package(reference, profile, output_directory, generator, toolchain):
         if not expected <= set(components) or (profile == "minimal" and set(components) != expected):
             raise ValueError(f"Installed {profile} components differ from the requested profile: {components}")
         install_consumer_material(source, prefix)
-        info.update(version=version, source_commit=commit, components=sorted(components))
+        info.update(version=version, abi_version=abi_version, source_commit=commit,
+                    components=sorted(components))
         (prefix / "BUILD-INFO.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         (prefix / "SOURCE-COMMIT.txt").write_text(commit + "\n", encoding="utf-8")
         (prefix / "README.txt").write_text(
-            f"Nocturne SDK {version} ({profile})\n\n"
+            f"Nocturne SDK {version} ({profile}, C ABI {abi_version})\n\n"
             "Set CMAKE_PREFIX_PATH to the extracted directory.\n"
             "Start with share/nocturne/docs/QUICKSTART.md and COMPATIBILITY.md.\n"
             "This archive contains native SDK libraries for the configured target.\n"

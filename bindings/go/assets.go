@@ -1,0 +1,782 @@
+package nocturne
+
+/*
+#include <nocturne/cell_art.h>
+#include <nocturne/cell_layer.h>
+#include <nocturne/material.h>
+#include <nocturne/outline_font.h>
+#include <nocturne/palette.h>
+#include <nocturne/shade.h>
+#include <nocturne/tdf.h>
+
+extern NtResult nocturneGoCellShade(uintptr_t handle, NtShadeSample *sample, NtShadeCell *out, bool *keep);
+
+static NtResult go_layer_shade(void *context, const NtShadeSample *sample, NtShadeCell *out, bool *keep)
+{
+    return nocturneGoCellShade((uintptr_t)context, (NtShadeSample *)sample, out, keep);
+}
+
+static NtResult go_cell_layer_shade(NtCellLayer *layer, NtCellRect bounds, NtTimeUs now, NtMotionPolicy motion,
+                                    NtMixRules rules, uintptr_t handle)
+{
+    return nt_cell_layer_shade(layer, bounds, now, motion, rules, go_layer_shade, (void *)handle);
+}
+*/
+import "C"
+
+import (
+	"runtime"
+	"runtime/cgo"
+	"sync"
+	"unsafe"
+)
+
+func assetBytes(data []byte) C.NtByteView {
+	return C.NtByteView{data: (*C.char)(unsafe.Pointer(unsafe.SliceData(data))), count: C.size_t(len(data))}
+}
+
+// LayerCell is one resolved cell: a scalar (32 is a space) and opaque colors.
+type LayerCell struct {
+	Scalar                 rune
+	Foreground, Background Color
+}
+
+func (cell LayerCell) native() C.NtLayerCell {
+	return C.NtLayerCell{scalar: C.uint32_t(cell.Scalar), foreground: cell.Foreground.native(),
+		background: cell.Background.native()}
+}
+
+func layerCellFromNative(cell C.NtLayerCell) LayerCell {
+	return LayerCell{Scalar: rune(cell.scalar), Foreground: colorFromNative(cell.foreground),
+		Background: colorFromNative(cell.background)}
+}
+
+// CellLayer is a grid of resolved cells painted after sample resolution:
+// glyph stamps, braille dots, tints and layers composited onto a host. Its
+// zero mix rules mix by weighted rounding and flatten by half blocks. Copies
+// share one owner. Concurrent and reentrant operations return WrongPhase.
+type CellLayer struct{ state *cellLayerState }
+
+type cellLayerState struct {
+	mu     sync.Mutex
+	native *C.NtCellLayer
+}
+
+func NewCellLayer(size Size) (*CellLayer, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	state := &cellLayerState{}
+	if err := check(C.nt_cell_layer_create(nil, size.native(), &state.native)); err != nil {
+		return nil, err
+	}
+	return &CellLayer{state: state}, nil
+}
+
+func (layer *CellLayer) borrow() (*C.NtCellLayer, func(), error) {
+	if layer == nil || layer.state == nil {
+		return nil, nil, StaleReference
+	}
+	state := layer.state
+	if !state.mu.TryLock() {
+		return nil, nil, WrongPhase
+	}
+	if state.native == nil {
+		state.mu.Unlock()
+		return nil, nil, StaleReference
+	}
+	return state.native, state.mu.Unlock, nil
+}
+
+func (layer *CellLayer) call(operation func(*C.NtCellLayer) C.NtResult) error {
+	native, release, err := layer.borrow()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return check(operation(native))
+}
+
+// Close releases the layer and invalidates any copies of it.
+func (layer *CellLayer) Close() error {
+	native, release, err := layer.borrow()
+	if err == StaleReference {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	C.nt_cell_layer_destroy(native)
+	layer.state.native = nil
+	return nil
+}
+
+func (layer *CellLayer) Size() (Size, error) {
+	var size Size
+	err := layer.call(func(native *C.NtCellLayer) C.NtResult {
+		size = sizeFromNative(C.nt_cell_layer_size(native))
+		return C.NT_RESULT_OK
+	})
+	return size, err
+}
+
+func (layer *CellLayer) Fill(cell LayerCell) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult { return C.nt_cell_layer_fill(native, cell.native()) })
+}
+
+func (layer *CellLayer) Cell(at Point) (LayerCell, error) {
+	var out C.NtLayerCell
+	err := layer.call(func(native *C.NtCellLayer) C.NtResult { return C.nt_cell_layer_get(native, at.native(), &out) })
+	return layerCellFromNative(out), err
+}
+
+func (layer *CellLayer) SetCell(at Point, cell LayerCell) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_set(native, at.native(), cell.native())
+	})
+}
+
+// Glyph stamps a scalar: the background becomes the flattened cell and the
+// ink mixes from it toward color by alpha.
+func (layer *CellLayer) Glyph(at Point, scalar rune, color Color, alpha float64, rules MixRules) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_glyph(native, at.native(), C.uint32_t(scalar), color.native(), C.double(alpha), rules.native())
+	})
+}
+
+// Tint mixes the background toward color by alpha, from the flattened cell
+// when flatten is set.
+func (layer *CellLayer) Tint(at Point, color Color, alpha float64, flatten bool, rules MixRules) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_tint(native, at.native(), color.native(), C.double(alpha), C.bool(flatten), rules.native())
+	})
+}
+
+// Dot lights one braille dot at a sample of the 2 by 4 grid.
+func (layer *CellLayer) Dot(sample Point, color Color, alpha float64, rules MixRules) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_dot(native, sample.native(), color.native(), C.double(alpha), rules.native())
+	})
+}
+
+// Line draws a braille line between cell-unit points.
+func (layer *CellLayer) Line(from, to ContinuousPoint, color Color, alpha float64, rules MixRules) error {
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_line(native, C.double(from.X), C.double(from.Y), C.double(to.X), C.double(to.Y),
+			color.native(), C.double(alpha), rules.native())
+	})
+}
+
+// Shade rewrites every cell of a region in row order through a Go shade.
+func (layer *CellLayer) Shade(bounds Rect, now uint64, motion Motion, rules MixRules, shade CellShade) error {
+	if shade == nil {
+		return InvalidArgument
+	}
+	owner := &callOwner{}
+	defer owner.close()
+	handle := cgo.NewHandle(&callbackTarget{owner: owner, phase: "layer shade", call: shade})
+	defer handle.Delete()
+	err := layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.go_cell_layer_shade(native, bounds.native(), C.NtTimeUs(now), C.NtMotionPolicy(motion), rules.native(),
+			C.uintptr_t(handle))
+	})
+	return owner.result(err)
+}
+
+// CellComposite places a source layer onto a host: each cell lands at
+// floor(Origin + source - Pivot + 0.5). Cells matching Key contribute
+// nothing on that channel; weights mix the background and stamp the glyph.
+type CellComposite struct {
+	Origin                             ContinuousPoint
+	Pivot                              Point
+	ForegroundWeight, BackgroundWeight float64
+	Key                                Color
+	Rules                              MixRules
+}
+
+// DefaultCellComposite has both weights one, a black key and stock rules.
+func DefaultCellComposite() CellComposite {
+	native := C.nt_cell_composite_options_default()
+	return CellComposite{Origin: ContinuousPoint{float64(native.origin_x), float64(native.origin_y)},
+		Pivot: pointFromNative(native.pivot), ForegroundWeight: float64(native.foreground_weight),
+		BackgroundWeight: float64(native.background_weight), Key: colorFromNative(native.key),
+		Rules: mixRulesFromNative(&native.rules)}
+}
+
+func (layer *CellLayer) Composite(source *CellLayer, options CellComposite) error {
+	if source == nil || layer != nil && layer.state != nil && source.state == layer.state {
+		return InvalidArgument
+	}
+	sourceNative, release, err := source.borrow()
+	if err != nil {
+		return err
+	}
+	defer release()
+	record := C.NtCellCompositeOptions{origin_x: C.double(options.Origin.X), origin_y: C.double(options.Origin.Y),
+		pivot: options.Pivot.native(), foreground_weight: C.double(options.ForegroundWeight),
+		background_weight: C.double(options.BackgroundWeight), key: options.Key.native(), rules: options.Rules.native()}
+	return layer.call(func(native *C.NtCellLayer) C.NtResult {
+		return C.nt_cell_layer_composite(native, sourceNative, &record)
+	})
+}
+
+// ReadFrame copies a frame's lead cells into a layer of the same size.
+func (layer *CellLayer) ReadFrame(frame Frame) error {
+	native, release, err := frame.borrow()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return layer.call(func(cells *C.NtCellLayer) C.NtResult { return C.nt_cell_layer_read_frame(cells, native) })
+}
+
+// WriteFrame stores each scalar of the layer as one column with owner zero.
+func (layer *CellLayer) WriteFrame(frame *OffscreenFrame) error {
+	cells, release, err := layer.borrow()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return frame.call(func(native *C.NtFrame) C.NtResult { return C.nt_cell_layer_write_frame(cells, native) })
+}
+
+// ArtCell is one cell of art. Scalar zero is transparent.
+type ArtCell struct {
+	Scalar                 rune
+	Foreground, Background Color
+}
+
+// CellArt owns a retained rectangle of art cells. Copies share one owner.
+type CellArt struct{ state *cellArtState }
+
+type cellArtState struct {
+	mu     sync.Mutex
+	native *C.NtCellArt
+}
+
+func NewCellArt(size Size) (*CellArt, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	art := &CellArt{state: &cellArtState{}}
+	if err := check(C.nt_cell_art_create(nil, size.native(), &art.state.native)); err != nil {
+		return nil, err
+	}
+	return art, nil
+}
+
+// ANSIArtLimits bound decoding; zero is unbounded extents and 8 Mi cells.
+type ANSIArtLimits struct {
+	MaxColumns, MaxRows uint32
+	MaxCells            uint64
+}
+
+// DecodeANSIArt reads UTF-8 text with SGR colors, CR and LF.
+func DecodeANSIArt(text string, limits ANSIArtLimits) (*CellArt, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	options := C.NtAnsiArtOptions{max_columns: C.uint32_t(limits.MaxColumns), max_rows: C.uint32_t(limits.MaxRows),
+		max_cells: C.uint64_t(limits.MaxCells)}
+	art := &CellArt{state: &cellArtState{}}
+	status := C.nt_cell_art_decode_ansi(nativeBytes(text), &options, nil, &art.state.native)
+	runtime.KeepAlive(text)
+	if err := check(status); err != nil {
+		return nil, err
+	}
+	return art, nil
+}
+
+func (art *CellArt) borrow() (*C.NtCellArt, func(), error) {
+	if art == nil || art.state == nil {
+		return nil, nil, StaleReference
+	}
+	state := art.state
+	if !state.mu.TryLock() {
+		return nil, nil, WrongPhase
+	}
+	if state.native == nil {
+		state.mu.Unlock()
+		return nil, nil, StaleReference
+	}
+	return state.native, state.mu.Unlock, nil
+}
+
+// Close releases the art and invalidates any copies of it.
+func (art *CellArt) Close() error {
+	native, release, err := art.borrow()
+	if err == StaleReference {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	C.nt_cell_art_destroy(native)
+	art.state.native = nil
+	return nil
+}
+
+func (art *CellArt) Set(at Point, cell ArtCell) error {
+	native, release, err := art.borrow()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return check(C.nt_cell_art_set(native, at.native(), C.NtArtCell{scalar: C.uint32_t(cell.Scalar),
+		foreground: cell.Foreground.native(), background: cell.Background.native()}))
+}
+
+// Cells copies the art's size and row-major cells.
+func (art *CellArt) Cells() (Size, []ArtCell, error) {
+	native, release, err := art.borrow()
+	if err != nil {
+		return Size{}, nil, err
+	}
+	defer release()
+	view := C.nt_cell_art_view(native)
+	size := sizeFromNative(view.size)
+	cells := make([]ArtCell, int(size.Columns)*int(size.Rows))
+	for i, cell := range unsafe.Slice(view.cells, len(cells)) {
+		cells[i] = ArtCell{Scalar: rune(cell.scalar), Foreground: colorFromNative(cell.foreground),
+			Background: colorFromNative(cell.background)}
+	}
+	return size, cells, nil
+}
+
+// CellArtOptions draw art at an opacity; below one the art mixes with the
+// color each cell beneath flattens to.
+type CellArtOptions struct {
+	Art     *CellArt
+	Opacity float64
+	Mix     MixRules
+}
+
+func (options CellArtOptions) with(draw func(*C.NtCellArtOptions) C.NtResult) C.NtResult {
+	native, release, err := options.Art.borrow()
+	if err != nil {
+		return nativeStatus(err)
+	}
+	defer release()
+	record := C.NtCellArtOptions{art: C.nt_cell_art_view(native), opacity: C.double(options.Opacity), mix: options.Mix.native()}
+	return draw(&record)
+}
+
+// MountCellArt mounts a leaf that measures to the art and draws a copy of it.
+func (tree *Tree) MountCellArt(parent Node, mount MountOptions, options CellArtOptions) (Node, error) {
+	return tree.mountNative(parent, func(native *C.NtTree, parent C.NtNodeId, out *C.NtNodeId) C.NtResult {
+		return options.with(func(record *C.NtCellArtOptions) C.NtResult {
+			return C.nt_cell_art_mount(native, parent, mount.native(), record, out)
+		})
+	})
+}
+
+func (tree *Tree) UpdateCellArt(node Node, options CellArtOptions) error {
+	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
+		return options.with(func(record *C.NtCellArtOptions) C.NtResult { return C.nt_cell_art_update(native, id, record) })
+	})
+}
+
+// CellArt draws art in the component clip at a local cell.
+func (context *Paint) CellArt(at Point, options CellArtOptions) error {
+	if err := context.check(); err != nil {
+		return err
+	}
+	return check(options.with(func(record *C.NtCellArtOptions) C.NtResult {
+		return C.nt_paint_cell_art(context.native, at.native(), record)
+	}))
+}
+
+// CellArt draws art with its upper left at a view-local cell.
+func (surface Surface) CellArt(at Point, options CellArtOptions, owner uint64) error {
+	return surface.withView(func(_ *RawArena, view *C.NtSurfaceView) error {
+		return check(options.with(func(record *C.NtCellArtOptions) C.NtResult {
+			return C.nt_surface_cell_art(view, at.native(), record, C.NtOwnerToken(owner))
+		}))
+	})
+}
+
+type TDFKind uint32
+
+const (
+	TDFOutline TDFKind = C.NT_TDF_OUTLINE
+	TDFBlock   TDFKind = C.NT_TDF_BLOCK
+	TDFColor   TDFKind = C.NT_TDF_COLOR
+)
+
+// TDFFontInfo describes one TheDraw font of a file.
+type TDFFontInfo struct {
+	Name            string
+	Kind            TDFKind
+	Spacing, Height uint8
+	Glyphs          uint32
+}
+
+// TDFFonts owns a decoded TheDraw font file. Copies share one owner.
+type TDFFonts struct{ state *tdfFontsState }
+
+type tdfFontsState struct {
+	mu     sync.Mutex
+	native *C.NtTdfFontSet
+}
+
+func DecodeTDF(data []byte) (*TDFFonts, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	set := &TDFFonts{state: &tdfFontsState{}}
+	status := C.nt_tdf_decode(assetBytes(data), nil, &set.state.native)
+	runtime.KeepAlive(data)
+	if err := check(status); err != nil {
+		return nil, err
+	}
+	return set, nil
+}
+
+func (set *TDFFonts) use(call func(*C.NtTdfFontSet) error) error {
+	if set == nil || set.state == nil {
+		return StaleReference
+	}
+	state := set.state
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.native == nil {
+		return StaleReference
+	}
+	return call(state.native)
+}
+
+func (set *TDFFonts) Close() {
+	_ = set.use(func(native *C.NtTdfFontSet) error {
+		C.nt_tdf_destroy(native)
+		set.state.native = nil
+		return nil
+	})
+}
+
+func (set *TDFFonts) Count() (uint, error) {
+	var count uint
+	err := set.use(func(native *C.NtTdfFontSet) error {
+		count = uint(C.nt_tdf_font_count(native))
+		return nil
+	})
+	return count, err
+}
+
+func (set *TDFFonts) Info(font uint) (TDFFontInfo, error) {
+	var info TDFFontInfo
+	err := set.use(func(native *C.NtTdfFontSet) error {
+		var out C.NtTdfFontInfo
+		if err := check(C.nt_tdf_font_info(native, C.size_t(font), &out)); err != nil {
+			return err
+		}
+		name, err := copyBytes(out.name)
+		info = TDFFontInfo{Name: name, Kind: TDFKind(out.kind), Spacing: uint8(out.spacing), Height: uint8(out.height),
+			Glyphs: uint32(out.glyphs)}
+		return err
+	})
+	return info, err
+}
+
+// TDFTextOptions lay out lettering. Outline maps an outline font's codes
+// 'A'..'R' to scalars and is required for outline fonts.
+type TDFTextOptions struct {
+	Font              uint
+	Colors            Style
+	Outline           *[18]rune
+	ExtraSpacing      int32
+	SpaceColumns      uint32
+	TransparentBlanks bool
+	ICEColors         bool
+}
+
+// Render lays out text as owned cell art.
+func (set *TDFFonts) Render(text string, options TDFTextOptions) (*CellArt, error) {
+	art := &CellArt{state: &cellArtState{}}
+	err := set.use(func(native *C.NtTdfFontSet) error {
+		record := C.NtTdfTextOptions{font: C.size_t(options.Font), colors: options.Colors.native(),
+			extra_spacing: C.int32_t(options.ExtraSpacing), space_columns: C.uint32_t(options.SpaceColumns),
+			transparent_blanks: C.bool(options.TransparentBlanks), ice_colors: C.bool(options.ICEColors)}
+		var arena RawArena
+		defer arena.close()
+		if options.Outline != nil {
+			outline, err := nativeSlice[C.NtTdfOutlineStyle](&arena, 1)
+			if err != nil {
+				return err
+			}
+			for i, scalar := range options.Outline {
+				outline[0].glyphs[i] = C.uint32_t(scalar)
+			}
+			record.outline = &outline[0]
+		}
+		status := C.nt_tdf_render(native, nativeBytes(text), &record, nil, &art.state.native)
+		runtime.KeepAlive(text)
+		return check(status)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return art, nil
+}
+
+// CP437Scalar is the Unicode scalar of one CP437 byte.
+func CP437Scalar(value byte) rune { return rune(C.nt_cp437_scalar(C.uint8_t(value))) }
+
+// NamedPalette is one palette of a palette file.
+type NamedPalette struct {
+	ID, Name, Group, Note string
+	Background, Ink       Color
+	Colors                Palette
+}
+
+// PaletteLimits bound decoding; zero is 4096 palettes of 256 colors.
+type PaletteLimits struct{ MaxPalettes, MaxColors uint32 }
+
+// DecodePalettes reads the original engine's palettes.json format and
+// returns copies of every palette in order.
+func DecodePalettes(json []byte, limits PaletteLimits) ([]NamedPalette, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	var set *C.NtPaletteSet
+	native := C.NtPaletteLimits{max_palettes: C.uint32_t(limits.MaxPalettes), max_colors: C.uint32_t(limits.MaxColors)}
+	status := C.nt_palette_set_decode_json(assetBytes(json), &native, nil, &set)
+	runtime.KeepAlive(json)
+	if err := check(status); err != nil {
+		return nil, err
+	}
+	defer C.nt_palette_set_destroy(set)
+	palettes := make([]NamedPalette, int(C.nt_palette_set_count(set)))
+	for i := range palettes {
+		var entry C.NtNamedPalette
+		if err := check(C.nt_palette_set_entry(set, C.size_t(i), &entry)); err != nil {
+			return nil, err
+		}
+		palette := NamedPalette{Background: colorFromNative(entry.background), Ink: colorFromNative(entry.ink)}
+		for _, text := range []struct {
+			view C.NtByteView
+			out  *string
+		}{{entry.id, &palette.ID}, {entry.name, &palette.Name}, {entry.group, &palette.Group}, {entry.note, &palette.Note}} {
+			value, err := copyBytes(text.view)
+			if err != nil {
+				return nil, err
+			}
+			*text.out = value
+		}
+		for _, color := range unsafe.Slice(entry.colors.colors, int(entry.colors.count)) {
+			palette.Colors = append(palette.Colors, colorFromNative(color))
+		}
+		palettes[i] = palette
+	}
+	return palettes, nil
+}
+
+// ParseHexColor reads "#rrggbb" or "#rgb", opaque.
+func ParseHexColor(text string) (Color, error) {
+	var out C.NtRgba
+	status := C.nt_color_parse_hex(nativeBytes(text), &out)
+	runtime.KeepAlive(text)
+	return colorFromNative(out), check(status)
+}
+
+// XtermColor is entry 0..255 of the xterm palette.
+func XtermColor(index uint32) (Color, error) {
+	var out C.NtRgba
+	status := C.nt_palette_xterm(C.uint32_t(index), &out)
+	return colorFromNative(out), check(status)
+}
+
+// OutlineFontMetrics are a font's design units.
+type OutlineFontMetrics struct {
+	UnitsPerEm                   uint16
+	Ascender, Descender, LineGap int16
+	Glyphs                       uint32
+}
+
+// OutlineFont owns a TrueType or OpenType CFF font that draws onto a canvas.
+// Copies share one owner.
+type OutlineFont struct{ state *outlineFontState }
+
+type outlineFontState struct {
+	mu     sync.Mutex
+	native *C.NtOutlineFont
+}
+
+func DecodeOutlineFont(data []byte) (*OutlineFont, error) {
+	if err := ensureABI(); err != nil {
+		return nil, err
+	}
+	font := &OutlineFont{state: &outlineFontState{}}
+	status := C.nt_outline_font_decode(assetBytes(data), nil, &font.state.native)
+	runtime.KeepAlive(data)
+	if err := check(status); err != nil {
+		return nil, err
+	}
+	return font, nil
+}
+
+func (font *OutlineFont) use(call func(*C.NtOutlineFont) C.NtResult) error {
+	if font == nil || font.state == nil {
+		return StaleReference
+	}
+	state := font.state
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.native == nil {
+		return StaleReference
+	}
+	return check(call(state.native))
+}
+
+func (font *OutlineFont) Close() {
+	_ = font.use(func(native *C.NtOutlineFont) C.NtResult {
+		C.nt_outline_font_destroy(native)
+		font.state.native = nil
+		return C.NT_RESULT_OK
+	})
+}
+
+func (font *OutlineFont) Metrics() (OutlineFontMetrics, error) {
+	var out C.NtOutlineFontMetrics
+	err := font.use(func(native *C.NtOutlineFont) C.NtResult { return C.nt_outline_font_metrics(native, &out) })
+	return OutlineFontMetrics{UnitsPerEm: uint16(out.units_per_em), Ascender: int16(out.ascender),
+		Descender: int16(out.descender), LineGap: int16(out.line_gap), Glyphs: uint32(out.glyphs)}, err
+}
+
+// Glyph maps a scalar to its glyph index, zero when unmapped.
+func (font *OutlineFont) Glyph(scalar rune) (uint32, error) {
+	var out C.uint32_t
+	err := font.use(func(native *C.NtOutlineFont) C.NtResult {
+		return C.nt_outline_font_glyph(native, C.uint32_t(scalar), &out)
+	})
+	return uint32(out), err
+}
+
+func (font *OutlineFont) Advance(glyph uint32) (int32, error) {
+	var out C.int32_t
+	err := font.use(func(native *C.NtOutlineFont) C.NtResult {
+		return C.nt_outline_font_advance(native, C.uint32_t(glyph), &out)
+	})
+	return int32(out), err
+}
+
+func (font *OutlineFont) Kerning(left, right uint32) (int32, error) {
+	var out C.int32_t
+	err := font.use(func(native *C.NtOutlineFont) C.NtResult {
+		return C.nt_outline_font_kerning(native, C.uint32_t(left), C.uint32_t(right), &out)
+	})
+	return int32(out), err
+}
+
+// OutlineText places text in canvas samples: Size samples per em, the pen at
+// X, Y on the baseline. Zero Aspect is one, zero Threshold is one half, zero
+// Oversample is 16.
+type OutlineText struct {
+	Size, X, Y, Aspect float64
+	Ink                CanvasInk
+	Threshold          float64
+	CoverageAlpha      bool
+	Oversample         uint8
+	Kerning            bool
+	Tracking           float64
+}
+
+func (text OutlineText) native(ink C.NtCanvasInk) C.NtOutlineTextOptions {
+	return C.NtOutlineTextOptions{size: C.double(text.Size), x: C.double(text.X), y: C.double(text.Y),
+		aspect: C.double(text.Aspect), ink: ink, threshold: C.double(text.Threshold),
+		coverage_alpha: C.bool(text.CoverageAlpha), oversample: C.uint8_t(text.Oversample),
+		kerning: C.bool(text.Kerning), tracking: C.double(text.Tracking)}
+}
+
+// Draw draws UTF-8 text onto the canvas and returns the pen travel.
+func (font *OutlineFont) Draw(canvas *Canvas, text string, options OutlineText) (float64, error) {
+	var advance C.double
+	err := canvas.draw(options.Ink, func(value *C.NtCanvas, ink C.NtCanvasInk) C.NtResult {
+		record := options.native(ink)
+		err := font.use(func(native *C.NtOutlineFont) C.NtResult {
+			return C.nt_outline_text_draw(native, value, nativeBytes(text), &record, &advance)
+		})
+		runtime.KeepAlive(text)
+		if err != nil {
+			return nativeStatus(err)
+		}
+		return C.NT_RESULT_OK
+	})
+	return float64(advance), err
+}
+
+// Measure returns the width in samples Draw would advance.
+func (font *OutlineFont) Measure(text string, options OutlineText) (float64, error) {
+	var advance C.double
+	record := options.native(C.NtCanvasInk{})
+	err := font.use(func(native *C.NtOutlineFont) C.NtResult {
+		return C.nt_outline_text_measure(native, nativeBytes(text), &record, &advance)
+	})
+	runtime.KeepAlive(text)
+	return float64(advance), err
+}
+
+// MaterialMix writes a node's fills and glyphs by the encoded-sRGB mix rule
+// at exact coverages instead of the surface's linear-light blend.
+type MaterialMix struct {
+	FillAlpha, InkAlpha float64
+	Fill, Glyph         MixOptions
+}
+
+// Material colors a mounted node from paint samples: Ink recolors every
+// glyph, Fill fills the node beneath its own output. Origin is where the
+// node's local origin lies in the paint's space.
+type Material struct {
+	Ink, Fill               *PaintSource
+	Origin                  Point
+	Centers                 bool
+	Index                   float64
+	InkOpacity, FillOpacity float64
+	Conversion              RGBAConversion
+	RepaintUs               uint64
+	Mix                     *MaterialMix
+}
+
+// SetMaterial installs a material as the node's paint hook, replacing any
+// hook. SetPaintHook(node, nil) removes it.
+func (tree *Tree) SetMaterial(node Node, material Material) error {
+	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
+		held := &lease{}
+		arena := held.storage(tree.state)
+		record, err := nativeSlice[C.NtMaterialHook](arena, 1)
+		if err != nil {
+			held.release()
+			return nativeStatus(err)
+		}
+		hook := &record[0]
+		if hook.ink, err = material.Ink.native(arena); err == nil {
+			if hook.fill, err = material.Fill.native(arena); err == nil {
+				hook.conversion, err = material.Conversion.native(arena)
+			}
+		}
+		if err == nil && material.Mix != nil {
+			mix, allocated := nativeSlice[C.NtMaterialMix](arena, 1)
+			if err = allocated; err == nil {
+				mix[0] = C.NtMaterialMix{fill_alpha: C.double(material.Mix.FillAlpha), ink_alpha: C.double(material.Mix.InkAlpha),
+					fill: material.Mix.Fill.native(), glyph: material.Mix.Glyph.native()}
+				hook.mix = &mix[0]
+			}
+		}
+		if err != nil {
+			held.release()
+			return nativeStatus(err)
+		}
+		hook.origin, hook.centers, hook.index = material.Origin.native(), C.bool(material.Centers), C.double(material.Index)
+		hook.ink_opacity, hook.fill_opacity = C.double(material.InkOpacity), C.double(material.FillOpacity)
+		hook.repaint_us = C.NtTimeUs(material.RepaintUs)
+		paint := C.nt_material_hook(hook)
+		status := C.nt_tree_set_paint_hook(native, id, &paint)
+		if status == C.NT_RESULT_OK {
+			tree.state.keep(id, leasePaintHook, held)
+		} else {
+			held.release()
+		}
+		return status
+	})
+}

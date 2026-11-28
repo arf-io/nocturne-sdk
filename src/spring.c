@@ -2,6 +2,7 @@
 #include "fp_environment_internal.h"
 #include "scaled_ticks_internal.h"
 #include "spring_range_internal.h"
+#include "nt_math.h"
 
 static bool spring_valid(const NtSpring *spring)
 {
@@ -16,7 +17,7 @@ static double settling_bound(NtScaledTerm envelope, double tolerance)
 {
     if (!envelope.fraction) return 1;
     const NtScaledTerm half = nt_scaled_term(tolerance, -1);
-    const double logarithm = log(envelope.fraction / half.fraction) +
+    const double logarithm = nt_log(envelope.fraction / half.fraction) +
         (envelope.exponent - half.exponent) * 0.69314718055994530942;
     return (4.0 / 3.0) * logarithm;
 }
@@ -82,7 +83,7 @@ static NtScaledTerm spring_decay(double logarithm)
     /* Splitting the exponential keeps its scale after a single exp()
      * would underflow. The expanded result may still be representable. */
     int exponent;
-    const double third = frexp(exp(logarithm / 3.0), &exponent);
+    const double third = frexp(nt_exp(logarithm / 3.0), &exponent);
     return nt_scaled_term(third * third * third, exponent * 3);
 }
 
@@ -110,7 +111,7 @@ static double spring_position(const NtSpring *spring, uint64_t elapsed, double u
         nt_scaled_add_sum(&position, &amplitude, nt_scaled_term(-initial_blend(u), 0));
     } else {
         add_million_ticks(&position, spring->target, response, elapsed);
-        nt_scaled_add_sum(&position, &amplitude, spring_decay(log1p(u) - u));
+        nt_scaled_add_sum(&position, &amplitude, spring_decay(nt_log1p(u) - u));
     }
     const double approximate = nt_scaled_quotient(&position, &divisor, nt_scaled_value(&divisor));
     if (fabs(approximate) < DBL_MAX * .5) return approximate;
@@ -136,7 +137,7 @@ static double spring_velocity(const NtSpring *spring, uint64_t elapsed, double u
     NtScaledSum velocity = {0};
     if (u < 1.0 / 16.0) {
         velocity = derivative;
-        nt_scaled_add_sum(&velocity, &derivative, nt_scaled_term(expm1(-u), 0));
+        nt_scaled_add_sum(&velocity, &derivative, nt_scaled_term(nt_expm1(-u), 0));
     } else {
         nt_scaled_add_sum(&velocity, &derivative, spring_decay(-u));
     }
@@ -148,13 +149,13 @@ static double spring_velocity(const NtSpring *spring, uint64_t elapsed, double u
 static NtStatus spring_sample(const NtSpring *spring, uint64_t now_us,
                               bool reduced_motion, NtSpringSample *out)
 {
-    const NtSpringSample settled = {spring->target, 0, NT_FINISHED};
+    const NtSpringSample settled = {.value = spring->target, .velocity = 0, .phase = NT_FINISHED};
     if (reduced_motion) {
         *out = settled;
         return NT_OK;
     }
     if (now_us < spring->start_us) {
-        *out = (NtSpringSample){spring->initial_value, 0, NT_DELAYED};
+        *out = (NtSpringSample){.value = spring->initial_value, .velocity = 0, .phase = NT_DELAYED};
         return NT_OK;
     }
     if (spring->initial_value == spring->target && spring->initial_velocity == 0) {
@@ -163,12 +164,12 @@ static NtStatus spring_sample(const NtSpring *spring, uint64_t now_us,
     }
     const uint64_t elapsed = now_us - spring->start_us;
     if (!elapsed) {
-        *out = (NtSpringSample){spring->initial_value, spring->initial_velocity, NT_RUNNING};
+        *out = (NtSpringSample){.value = spring->initial_value, .velocity = spring->initial_velocity, .phase = NT_RUNNING};
         return NT_OK;
     }
     const double u = (double)elapsed / (double)spring->tuning.response_us;
     *out = u >= spring->settling_age ? settled : (NtSpringSample){
-        spring_position(spring, elapsed, u), spring_velocity(spring, elapsed, u), NT_RUNNING
+        .value = spring_position(spring, elapsed, u), .velocity = spring_velocity(spring, elapsed, u), .phase = NT_RUNNING
     };
     return isfinite(out->value) && isfinite(out->velocity) ? NT_OK : NT_OUT_OF_RANGE;
 }
@@ -179,7 +180,7 @@ NtStatus nt_spring_init(NtSpring *spring, NtSpringTuning tuning, double value,
     if (!spring) return NT_INVALID_ARGUMENT;
     fenv_t saved;
     if (!nt_begin_standard_fp(&saved)) return NT_OUT_OF_RANGE;
-    NtSpring candidate = {tuning, value, velocity, target, start_us, 1};
+    NtSpring candidate = {.tuning = tuning, .initial_value = value, .initial_velocity = velocity, .target = target, .start_us = start_us, .settling_age = 1};
     const bool valid = spring_valid(&candidate);
     if (valid) candidate.settling_age = spring_settling_age(&candidate);
     if (!nt_finish_standard_fp(&saved)) return NT_OUT_OF_RANGE;
@@ -212,11 +213,11 @@ NtStatus nt_spring_retarget(NtSpring *spring, uint64_t now_us, double target,
     NtStatus status = NT_INVALID_ARGUMENT;
     NtSpring candidate;
     if (spring_valid(spring) && now_us >= spring->start_us && isfinite(target)) {
-        NtSpringSample initial = {target, 0, NT_FINISHED};
+        NtSpringSample initial = {.value = target, .velocity = 0, .phase = NT_FINISHED};
         status = policy == NT_RETARGET_SETTLE ? NT_OK : spring_sample(spring, now_us, false, &initial);
         if (status == NT_OK) {
             const double velocity = policy == NT_RETARGET_RESET_VELOCITY ? 0 : initial.velocity;
-            candidate = (NtSpring){spring->tuning, initial.value, velocity, target, now_us, 1};
+            candidate = (NtSpring){.tuning = spring->tuning, .initial_value = initial.value, .initial_velocity = velocity, .target = target, .start_us = now_us, .settling_age = 1};
             candidate.settling_age = spring_settling_age(&candidate);
         }
     }

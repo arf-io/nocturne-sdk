@@ -6,6 +6,7 @@
 #include "fp_environment_internal.h"
 #include "panel_transform_internal.h"
 #include <string.h>
+#include "nt_math.h"
 
 #if defined(__clang__) && !defined(__wasm__)
 #pragma STDC FENV_ACCESS ON
@@ -88,7 +89,7 @@ static uint8_t mask_alpha(const NtSurfaceMask *mask, int64_t x, int64_t y)
         const double radius = fmin(mask->radius, fmin(half_width, half_height));
         const double edge_x = fmax(0.0, dx - (half_width - radius));
         const double edge_y = fmax(0.0, dy - (half_height - radius));
-        return hypot(edge_x, edge_y) <= radius ? 255 : 0;
+        return nt_hypot(edge_x, edge_y) <= radius ? 255 : 0;
     }
     const double u = dx / half_width, v = dy / half_height;
     return u*u + v*v <= 1.0 ? 255 : 0;
@@ -109,7 +110,7 @@ NtResult nt_surface_child(const NtSurfaceView *parent, NtCellRect placement,
     for (const NtSurfaceView *ancestor = parent; ancestor; ancestor = ancestor->parent) {
         if (ancestor == out) return NT_RESULT_INVALID_ARGUMENT;
     }
-    NtSurfaceView view = {.frame = parent->frame, .parent = parent, .bounds = placement};
+    NtSurfaceView view = {.frame = parent->frame, .parent = parent, .bounds = placement, .tap = parent->tap};
     if (!translate(parent->bounds.origin, placement.origin, &view.bounds.origin))
         return NT_RESULT_OUT_OF_RANGE;
     view.clip = intersect(parent->clip, view.bounds);
@@ -379,7 +380,7 @@ static NtRgba source_over(NtRgba destination, NtRgba source, PaintSpan paint)
 
 static void store_background(FrameCell *cell, NtRgba color, NtOwnerToken owner)
 {
-    cell->background = (NtCellBackground){color,owner};
+    cell->background = (NtCellBackground){.color=color,.owner=owner};
     cell->attached_background = false;
 }
 
@@ -388,14 +389,74 @@ static void paint_background(FrameCell *cell, NtRgba source, PaintSpan paint, Nt
     store_background(cell,source_over(cell->background.color,source,paint),owner);
 }
 
+/* A tap's compositor decides one cell, which then stores its result as is. */
+static NtResult blend_cell(const NtSurfaceView *view, NtCellPoint position, bool fill, NtByteView glyph,
+                           uint8_t columns, NtCellStyle style, NtOwnerToken owner)
+{
+    const NtSurfaceTap *tap = view->tap;
+    NtFrame *frame = view->frame;
+    const size_t index = nt_frame_index(frame, position), lead = nt_frame_lead(frame, index);
+    const FrameCell *under = &frame->cells[lead];
+    const NtByteView beneath = {under->glyph, under->bytes};
+    const bool keep_wide = fill && under->columns == 2;
+    NtSurfaceBlend cell = {.position = position, .fill = fill, .beneath_glyph = beneath, .beneath = {.foreground = under->foreground, .background = frame->cells[index].background.color},
+                           .glyph = fill ? beneath : glyph, .style = fill ? (NtCellStyle){.foreground = under->foreground, .background = style.background} : style,
+                           .owner = owner};
+    if (tap->origin.x == INT32_MIN || tap->origin.y == INT32_MIN ||
+        !translate(position, (NtCellPoint){-tap->origin.x, -tap->origin.y}, &cell.position))
+        return NT_RESULT_OUT_OF_RANGE;
+    NtResult result = tap->blend(tap->user, &cell);
+    if (result != NT_RESULT_OK) return result;
+    if (!keep_wide && fill) columns = 1;
+    char *copy = NULL;
+    if (!keep_wide && cell.glyph.count) {
+        result = nt_frame_validate_glyph(cell.glyph);
+        if (result == NT_RESULT_OK) result = nt_frame_copy_glyph(frame, cell.glyph, &copy);
+        if (result != NT_RESULT_OK) return result;
+    }
+    if (!keep_wide) {
+        if (copy) nt_frame_store_glyph(frame, index, copy, cell.glyph.count, columns, cell.style.foreground,
+                                       cell.owner, true);
+        else if (under->columns) nt_frame_remove_glyph(frame, index, true);
+    }
+    for (unsigned offset = 0; offset < (keep_wide ? 1u : columns); ++offset)
+        store_background(&frame->cells[index + offset], cell.style.background, cell.owner);
+    return NT_RESULT_OK;
+}
+
 NtResult nt_surface_fill(const NtSurfaceView *view, NtCellRect local,
                          NtRgba background, NtOwnerToken owner)
 {
     if (!view || !view->frame) return NT_RESULT_INVALID_ARGUMENT;
     NtCellRect area = local;
     if (!translate(view->bounds.origin, local.origin, &area.origin)) return NT_RESULT_OUT_OF_RANGE;
-    area = intersect(area, effective_clip(view));
+    if (view->tap && view->tap->fill) {
+        const NtSurfaceTap *tap = view->tap;
+        if (tap->origin.x == INT32_MIN || tap->origin.y == INT32_MIN) return NT_RESULT_OUT_OF_RANGE;
+        const NtCellPoint away = {-tap->origin.x, -tap->origin.y};
+        NtSurfaceFill fill = {.bounds = area, .color = background, .owner = owner};
+        bool keep = true;
+        if (!translate(area.origin, away, &fill.bounds.origin)) return NT_RESULT_OUT_OF_RANGE;
+        const NtResult result = tap->fill(tap->user, &fill, &keep);
+        if (result != NT_RESULT_OK || !keep) return result;
+        if (!translate(tap->origin, fill.bounds.origin, &area.origin)) return NT_RESULT_OUT_OF_RANGE;
+        area.size = fill.bounds.size;
+        background = fill.color;
+        owner = fill.owner;
+    }
+    const NtCellRect clip = effective_clip(view);
+    area = intersect(area, clip);
     if (!background.alpha) return NT_RESULT_OK;
+    if (view->tap && view->tap->blend) {
+        for (int64_t y = area.origin.y; y < bottom(area); ++y)
+            for (int64_t x = area.origin.x; x < right(area); ++x) {
+                if (!coverage(view, clip, x, y).visible) continue;
+                const NtResult result = blend_cell(view, (NtCellPoint){(int32_t)x, (int32_t)y}, true,
+                                                   (NtByteView){0}, 1, (NtCellStyle){.foreground = {0}, .background = background}, owner);
+                if (result != NT_RESULT_OK) return result;
+            }
+        return NT_RESULT_OK;
+    }
     for (int64_t y = area.origin.y; y < bottom(area); ++y) {
         for (int64_t x = area.origin.x; x < right(area); ++x) {
             const NtCellPoint position = {(int32_t)x, (int32_t)y};
@@ -449,10 +510,31 @@ NtResult nt_surface_write_glyph(const NtSurfaceView *view, NtCellPoint local, Nt
     if (!view || !view->frame || (columns != 1 && columns != 2)) return NT_RESULT_INVALID_ARGUMENT;
     NtCellPoint position;
     if (!translate(view->bounds.origin, local, &position)) return NT_RESULT_OUT_OF_RANGE;
-    NtResult result = nt_frame_validate_glyph(glyph);
+    NtResult result;
+    if (view->tap && view->tap->glyph) {
+        const NtSurfaceTap *tap = view->tap;
+        if (tap->origin.x == INT32_MIN || tap->origin.y == INT32_MIN) return NT_RESULT_OUT_OF_RANGE;
+        const NtCellPoint away = {-tap->origin.x, -tap->origin.y};
+        NtSurfaceGlyph cell = {.position = position, .glyph = glyph, .columns = columns, .style = style, .owner = owner};
+        bool keep = true;
+        if (!translate(position, away, &cell.position)) return NT_RESULT_OUT_OF_RANGE;
+        result = tap->glyph(tap->user, &cell, &keep);
+        if (result != NT_RESULT_OK || !keep) return result;
+        if ((cell.columns != 1 && cell.columns != 2) || !translate(tap->origin, cell.position, &position))
+            return NT_RESULT_INVALID_ARGUMENT;
+        glyph = cell.glyph;
+        columns = cell.columns;
+        style = cell.style;
+        owner = cell.owner;
+    }
+    result = nt_frame_validate_glyph(glyph);
     if (result != NT_RESULT_OK) return result;
     NtFrame *frame = view->frame;
     const NtCellRect clip = effective_clip(view);
+    if (view->tap && view->tap->blend) {
+        if (!glyph_coverage(view, clip, frame, position, columns)) return NT_RESULT_OK;
+        return blend_cell(view, position, false, glyph, columns, style, owner);
+    }
     fenv_t saved;
     if (isolate_math && !nt_begin_standard_fp(&saved)) return NT_RESULT_OUT_OF_RANGE;
     const PaintSpan foreground = {view, position, columns, 1, 1,
@@ -705,9 +787,9 @@ static NtResult project_cell(const NtPanelLayer *layer, const NtPanelBasis *basi
     if (!nt_panel_finish_geometry(&saved)) return NT_RESULT_UNSUPPORTED_CAPABILITY;
     if (inverse_result != NT_RESULT_OK || !mask.visible) return inverse_result;
     const NtCellRect region = layer->region;
-    NtPanelPixel pixel = {inverse,1};
+    NtPanelPixel pixel = {.source=inverse,.opacity=1};
     if (layer->remap) {
-        const NtPanelSample sample = {destination,inverse,view->bounds.size,region.size,layer->elapsed_us};
+        const NtPanelSample sample = {.destination=destination,.source=inverse,.viewport_size=view->bounds.size,.region_size=region.size,.elapsed_us=layer->elapsed_us};
         const NtResult result = layer->remap(layer->remap_context,&sample,&pixel);
         if (result != NT_RESULT_OK) return result;
     }

@@ -109,15 +109,34 @@ static bool ear(const NtPoint *points, const unsigned *order, size_t count, size
 
 static void face(NtSpatialMesh *mesh, size_t index, size_t base, unsigned a, unsigned b, unsigned c)
 {
-    mesh->faces[index] = (NtSpatialFace){{(uint32_t)(base+a),(uint32_t)(base+b),(uint32_t)(base+c)},
-                                        (uint64_t)index};
+    mesh->faces[index] = (NtSpatialFace){.indices={(uint32_t)(base+a),(uint32_t)(base+b),(uint32_t)(base+c)},
+                                        .primitive_id=(uint64_t)index};
 }
 
-bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t count, size_t first_face)
+/* Drop the axis the polygon faces most, by its Newell normal. */
+static bool flatten_nearest(const NtSpatialVertex *points, size_t count, NtPoint *flat)
 {
-    NtPoint points[NT_SPATIAL_OBJ_MAX_FACE_VERTICES];
+    double n[3] = {0,0,0};
+    for (size_t i = 0; i < count; ++i) {
+        const NtVec3 a = points[i].position, b = points[(i+1)%count].position;
+        n[0] += (a.y-b.y)*(a.z+b.z);
+        n[1] += (a.z-b.z)*(a.x+b.x);
+        n[2] += (a.x-b.x)*(a.y+b.y);
+    }
+    unsigned axis = 0;
+    for (unsigned j = 1; j < 3; ++j) if (fabs(n[j]) > fabs(n[axis])) axis = j;
+    if (!(fabs(n[axis]) > 0) || !isfinite(n[axis])) return false;
+    for (size_t i = 0; i < count; ++i) {
+        const NtVec3 p = points[i].position;
+        flat[i] = axis == 0 ? (NtPoint){p.y,p.z} : axis == 1 ? (NtPoint){p.z,p.x} : (NtPoint){p.x,p.y};
+    }
+    return true;
+}
+
+static bool clip_ears(NtSpatialMesh *mesh, const NtPoint *points, size_t base, size_t count, size_t first_face)
+{
     unsigned order[NT_SPATIAL_OBJ_MAX_FACE_VERTICES];
-    if (!flatten(mesh->vertices+base, count, points) || !simple(points,count)) return false;
+    if (!simple(points,count)) return false;
     const int sign = winding(points, count);
     if (!sign) return false;
     for (size_t i = 0; i < count; ++i) order[i] = (unsigned)i;
@@ -131,5 +150,22 @@ bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t cou
     }
     if (orient(points[order[0]],points[order[1]],points[order[2]]) != sign) return false;
     face(mesh, first_face, base, order[0], order[1], order[2]);
+    return true;
+}
+
+/* Strict mode accepts simple planar polygons only. Otherwise a nonplanar
+ * polygon is cut on the plane it faces most, and one that still cannot be
+ * ear-clipped becomes a fan from its first vertex. Every polygon yields
+ * count - 2 triangles; a degenerate one yields triangles of no area. */
+bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t count, size_t first_face,
+                                    bool strict)
+{
+    NtPoint points[NT_SPATIAL_OBJ_MAX_FACE_VERTICES];
+    if (flatten(mesh->vertices+base, count, points) && clip_ears(mesh,points,base,count,first_face))
+        return true;
+    if (strict) return false;
+    if (flatten_nearest(mesh->vertices+base, count, points) && clip_ears(mesh,points,base,count,first_face))
+        return true;
+    for (size_t i = 1; i+1 < count; ++i) face(mesh, first_face++, base, 0, (unsigned)i, (unsigned)(i+1));
     return true;
 }

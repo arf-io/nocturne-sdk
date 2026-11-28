@@ -3,12 +3,11 @@
 
 #include <nocturne/animation.h>
 #include <nocturne/base.h>
+#include <nocturne/motion.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-typedef struct NtVec3 { double x, y, z; } NtVec3;
 
 NtResult nt_spatial_vec_add(NtVec3 a, NtVec3 b, NtVec3 *out);
 NtResult nt_spatial_vec_subtract(NtVec3 a, NtVec3 b, NtVec3 *out);
@@ -63,7 +62,11 @@ NtResult nt_spatial_path_sample(const NtSpatialPath *path, double distance, NtSp
 /* Camera pose in world space. right, up and backward are a right-handed
  * orthonormal basis. Visible points in front of the camera have negative
  * view z. Camera vectors stand apart from terminal rows and columns. */
-typedef struct NtSpatialCamera { NtVec3 position, right, up, backward; } NtSpatialCamera;
+/* tolerance bounds how far the basis may be from orthonormal (each unit
+ * length, pairwise dot product and handedness); zero selects 64 machine
+ * epsilons. A basis built from tabulated or polynomial sines can need
+ * more, and is then used as given rather than renormalized. */
+typedef struct NtSpatialCamera { NtVec3 position, right, up, backward; double tolerance; } NtSpatialCamera;
 
 NtResult nt_spatial_camera_look_at(NtVec3 position, NtVec3 target, NtVec3 up_hint, NtSpatialCamera *out);
 /* Orbit world +Y. At zero azimuth and elevation the camera is on +Z. */

@@ -4,6 +4,7 @@
 #include <nocturne/component.h>
 #include <nocturne/paint.h>
 #include <nocturne/present.h>
+#include <nocturne/scene.h>
 
 NtResult nt_go_mount(NtTree *tree, NtNodeId parent, uintptr_t handle,
                      NtMountOptions options, NtNodeId *out);
@@ -35,5 +36,8 @@ typedef struct NtGoInput {
 NtResult nt_go_dispatch(NtTree *tree, const NtGoInput *input, NtByteView text,
                         const NtKeyChord *reserved, size_t reserved_count,
                         bool traverse_focus, NtDispatchResult *out);
+NtResult nt_go_scene_dispatch(NtScene *scene, const NtGoInput *input, NtByteView text,
+                              const NtKeyChord *reserved, size_t reserved_count,
+                              bool traverse_focus, NtDispatchResult *out);
 
 #endif

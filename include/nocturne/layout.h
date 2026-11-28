@@ -27,6 +27,8 @@ typedef struct NtBoxLayout {
     NtBoxItem fallback;
     const NtBoxItem *items;       /* Overrides by direct-child insertion index. */
     size_t item_count;
+    NtCellPoint offset;           /* Moves each placed child, which may then start before the
+                                     content box; children stay clipped to it. */
 } NtBoxLayout;
 
 /* Mount a container with owned copies of layout and its item overrides.

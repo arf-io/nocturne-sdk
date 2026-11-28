@@ -20,6 +20,14 @@ pub enum CallbackPhase {
     Paint,
     Event,
     Dispose,
+    /// A paint hook, a shade, a cell face or another host paint callback.
+    Hook,
+    /// An ink, turn or sample callback of a chart, digits or surface.
+    Ink,
+    /// A frame post-process or color map.
+    Frame,
+    /// A scene op, scene callback or other scene host callback.
+    Scene,
 }
 
 #[derive(Debug)]
@@ -31,6 +39,10 @@ pub enum CallbackCause {
 pub struct CallbackPanic(Box<dyn Any + Send>);
 
 impl CallbackPanic {
+    pub(crate) fn new(payload: Box<dyn Any + Send>) -> Self {
+        Self(payload)
+    }
+
     pub fn message(&self) -> Option<&str> {
         self.0
             .downcast_ref::<String>()
@@ -123,11 +135,19 @@ impl Layout<'_> {
 }
 
 pub struct Paint<'call> {
-    native: *mut raw::NtPaintContext,
+    pub(crate) native: *mut raw::NtPaintContext,
     borrow: PhantomData<&'call mut raw::NtPaintContext>,
 }
 
 impl Paint<'_> {
+    /// Wrap a native paint context for the duration of one callback.
+    pub(crate) fn from_raw(native: *mut raw::NtPaintContext) -> Self {
+        Self {
+            native,
+            borrow: PhantomData,
+        }
+    }
+
     pub fn clip(&self) -> Rect {
         unsafe { raw::nt_paint_clip(self.native) }
     }
@@ -144,6 +164,19 @@ impl Paint<'_> {
 
     pub fn fill(&mut self, bounds: Rect, color: raw::NtRgba) -> Result<(), NativeError> {
         status(unsafe { raw::nt_paint_fill(self.native, bounds, color) })
+    }
+
+    pub fn erase_glyph(&mut self, lead: Point) -> Result<(), NativeError> {
+        status(unsafe { raw::nt_paint_erase_glyph(self.native, lead) })
+    }
+
+    /// The tree time of the latest tick, in microseconds.
+    pub fn time(&self) -> u64 {
+        unsafe { raw::nt_paint_time(self.native) }
+    }
+
+    pub fn motion(&self) -> raw::NtMotionPolicy {
+        unsafe { raw::nt_paint_motion(self.native) }
     }
 }
 
@@ -248,7 +281,7 @@ pub(crate) struct State<C> {
     pub failures: CallbackFailures,
 }
 
-fn callback(
+pub(crate) fn callback(
     failures: &CallbackFailures,
     phase: CallbackPhase,
     operation: impl FnOnce() -> Result<(), NativeError>,
@@ -360,4 +393,34 @@ pub(crate) fn ops<C: Component>() -> raw::NtComponentOps {
         event: Some(event::<C>),
         dispose: Some(dispose::<C>),
     }
+}
+
+/// Resolve a native result against the callback failures recorded while it ran:
+/// a panicking closure resumes unwinding, a failing one reports its status.
+pub(crate) fn resolve(
+    failures: &CallbackFailures,
+    result: raw::NtResult,
+) -> Result<(), NativeError> {
+    let mut failed = std::mem::take(&mut *failures.borrow_mut());
+    if let Some(index) = failed
+        .iter()
+        .position(|failure| matches!(failure.cause, CallbackCause::Panic(_)))
+    {
+        if let CallbackCause::Panic(panic) = failed.swap_remove(index).cause {
+            std::panic::resume_unwind(panic.into_payload());
+        }
+    }
+    status(result)
+}
+
+/// Run a native call that invokes borrowed Rust closures. A failing closure
+/// reports its status; a panicking closure resumes unwinding once native
+/// code has returned, so it surfaces where the caller can handle it.
+pub(crate) fn scoped(
+    _phase: CallbackPhase,
+    operation: impl FnOnce(&CallbackFailures) -> raw::NtResult,
+) -> Result<(), NativeError> {
+    let failures: CallbackFailures = Rc::new(RefCell::new(Vec::new()));
+    let result = operation(&failures);
+    resolve(&failures, result)
 }

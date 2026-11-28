@@ -55,7 +55,7 @@ static bool owned_text(void)
     CHECK(nt_text_replace(text, RANGE(0, 0), (NtByteView){ before.data, SIZE_MAX }) ==
           NT_RESULT_OUT_OF_RANGE);
     CHECK(nt_text_bytes(text).data == before.data && cluster_id(text, 3, 3, 6) == accent);
-    NtTextCluster untouched = { 42, { 500, 600 } };
+    NtTextCluster untouched = { .id = 42, .source = { 500, 600 } };
     CHECK(nt_text_cluster(text, 5, &untouched) == NT_RESULT_OUT_OF_RANGE);
     CHECK(untouched.id == 42 && untouched.source.begin == 500);
     CHECK(nt_text_replace(text, RANGE(0, 1), BYTES("")) == NT_RESULT_OK);
@@ -133,40 +133,40 @@ static bool width_policy(void)
         NtGlyphPresentation kind;
         uint8_t columns[4]; /* narrow/narrow, narrow/wide, wide/narrow, wide/wide */
     } cases[] = {
-        { BYTES("a" ACCENT), NT_GLYPH_TEXT, {1, 1, 1, 1} },
-        { BYTES(CJK ACCENT), NT_GLYPH_TEXT, {2, 2, 2, 2} },
-        { BYTES("\xef\xbc\xa1"), NT_GLYPH_TEXT, {2, 2, 2, 2} }, /* Fullwidth A */
-        { BYTES("\xc2\xb7"), NT_GLYPH_TEXT, {1, 1, 2, 2} }, /* Middle dot */
-        { BYTES("\xd8\x80\xd9\xa1"), NT_GLYPH_TEXT, {1, 1, 1, 1} }, /* Visible prepend */
-        { BYTES("\xe1\x80\xab"), NT_GLYPH_TEXT, {1, 1, 1, 1} }, /* UAX #29 spacing exception */
-        { BYTES("\xe0\xb8\xb3"), NT_GLYPH_ISOLATED_MARK, {1, 1, 1, 1} }, /* Thai SARA AM */
-        { BYTES(ACCENT ACCENT), NT_GLYPH_ISOLATED_MARK, {1, 1, 1, 1} },
-        { BYTES("\xe0\xa4\xbe"), NT_GLYPH_ISOLATED_MARK, {1, 1, 1, 1} }, /* Mc */
-        { BYTES("\xef\xbe\x9e"), NT_GLYPH_ISOLATED_MARK, {1, 1, 1, 1} }, /* Extend Lm */
-        { BYTES(HEART VS15), NT_GLYPH_TEXT, {1, 1, 2, 2} },
-        { BYTES(HEART VS16), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("A" VS16), NT_GLYPH_TEXT, {1, 1, 1, 1} },
-        { BYTES("\xe2\x8c\x9a" VS15), NT_GLYPH_TEXT, {2, 2, 2, 2} }, /* Watch */
-        { BYTES(TWO_HEARTS VS15), NT_GLYPH_EMOJI, {1, 2, 1, 2} }, /* No registered VS15 */
-        { BYTES(HEART ZWJ HEART), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES(HEART VS15 ZWJ HEART), NT_GLYPH_TEXT, {1, 1, 2, 2} },
-        { BYTES("1" KEYCAP), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("\xdb\x9d" "1" KEYCAP), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("\xdb\x9d" "1" VS16 KEYCAP), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("#" VS16 KEYCAP), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("#" VS15 KEYCAP), NT_GLYPH_TEXT, {1, 1, 1, 1} },
-        { BYTES(RI_A RI_B), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES(POINT_UP TONE), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES(THUMB TONE ZWJ THUMB), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES(TONE), NT_GLYPH_EMOJI, {1, 2, 1, 2} },
-        { BYTES("A" TONE), NT_GLYPH_TEXT, {1, 1, 1, 1} },
+        { BYTES("a" ACCENT), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} },
+        { BYTES(CJK ACCENT), NT_GLYPH_PRESENTATION_TEXT, {2, 2, 2, 2} },
+        { BYTES("\xef\xbc\xa1"), NT_GLYPH_PRESENTATION_TEXT, {2, 2, 2, 2} }, /* Fullwidth A */
+        { BYTES("\xc2\xb7"), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 2, 2} }, /* Middle dot */
+        { BYTES("\xd8\x80\xd9\xa1"), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} }, /* Visible prepend */
+        { BYTES("\xe1\x80\xab"), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} }, /* UAX #29 spacing exception */
+        { BYTES("\xe0\xb8\xb3"), NT_GLYPH_PRESENTATION_ISOLATED_MARK, {1, 1, 1, 1} }, /* Thai SARA AM */
+        { BYTES(ACCENT ACCENT), NT_GLYPH_PRESENTATION_ISOLATED_MARK, {1, 1, 1, 1} },
+        { BYTES("\xe0\xa4\xbe"), NT_GLYPH_PRESENTATION_ISOLATED_MARK, {1, 1, 1, 1} }, /* Mc */
+        { BYTES("\xef\xbe\x9e"), NT_GLYPH_PRESENTATION_ISOLATED_MARK, {1, 1, 1, 1} }, /* Extend Lm */
+        { BYTES(HEART VS15), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 2, 2} },
+        { BYTES(HEART VS16), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("A" VS16), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} },
+        { BYTES("\xe2\x8c\x9a" VS15), NT_GLYPH_PRESENTATION_TEXT, {2, 2, 2, 2} }, /* Watch */
+        { BYTES(TWO_HEARTS VS15), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} }, /* No registered VS15 */
+        { BYTES(HEART ZWJ HEART), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES(HEART VS15 ZWJ HEART), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 2, 2} },
+        { BYTES("1" KEYCAP), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("\xdb\x9d" "1" KEYCAP), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("\xdb\x9d" "1" VS16 KEYCAP), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("#" VS16 KEYCAP), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("#" VS15 KEYCAP), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} },
+        { BYTES(RI_A RI_B), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES(POINT_UP TONE), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES(THUMB TONE ZWJ THUMB), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES(TONE), NT_GLYPH_PRESENTATION_EMOJI, {1, 2, 1, 2} },
+        { BYTES("A" TONE), NT_GLYPH_PRESENTATION_TEXT, {1, 1, 1, 1} },
         { BYTES("\xe2\x81\xa7"), NT_GLYPH_INVISIBLE, {0, 0, 0, 0} }, /* RLI */
         { BYTES("\xe2\x80\x8b"), NT_GLYPH_INVISIBLE, {0, 0, 0, 0} }, /* ZWSP */
         { BYTES(VS16), NT_GLYPH_INVISIBLE, {0, 0, 0, 0} },
-        { BYTES("\0"), NT_GLYPH_REPLACEMENT, {1, 1, 1, 1} },
-        { BYTES("\x1b"), NT_GLYPH_REPLACEMENT, {1, 1, 1, 1} },
-        { BYTES("\xc2\x9b"), NT_GLYPH_REPLACEMENT, {1, 1, 1, 1} },
-        { BYTES("\xef\xbf\xb9"), NT_GLYPH_REPLACEMENT, {1, 1, 1, 1} }, /* Annotation */
+        { BYTES("\0"), NT_GLYPH_PRESENTATION_REPLACEMENT, {1, 1, 1, 1} },
+        { BYTES("\x1b"), NT_GLYPH_PRESENTATION_REPLACEMENT, {1, 1, 1, 1} },
+        { BYTES("\xc2\x9b"), NT_GLYPH_PRESENTATION_REPLACEMENT, {1, 1, 1, 1} },
+        { BYTES("\xef\xbf\xb9"), NT_GLYPH_PRESENTATION_REPLACEMENT, {1, 1, 1, 1} }, /* Annotation */
         { BYTES("\t"), NT_GLYPH_TAB, {0, 0, 0, 0} },
         { BYTES("\r\n"), NT_GLYPH_LINE_BREAK, {0, 0, 0, 0} },
         { BYTES("\r"), NT_GLYPH_LINE_BREAK, {0, 0, 0, 0} },
@@ -175,8 +175,8 @@ static bool width_policy(void)
         { BYTES("\xe2\x80\xa8"), NT_GLYPH_LINE_BREAK, {0, 0, 0, 0} },
     };
     const NtWidthPolicy policies[] = {
-        {NT_WIDTH_ONE, NT_WIDTH_ONE}, {NT_WIDTH_ONE, NT_WIDTH_TWO},
-        {NT_WIDTH_TWO, NT_WIDTH_ONE}, {NT_WIDTH_TWO, NT_WIDTH_TWO},
+        {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_ONE}, {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
+        {.ambiguous = NT_WIDTH_TWO, .emoji = NT_WIDTH_ONE}, {.ambiguous = NT_WIDTH_TWO, .emoji = NT_WIDTH_TWO},
     };
     for (size_t i = 0; i < COUNT(cases); ++i) {
         for (size_t p = 0; p < COUNT(policies); ++p) {
@@ -186,10 +186,10 @@ static bool width_policy(void)
         }
     }
     const NtByteView bad[] = { {NULL, 0}, {NULL, 5}, BYTES("ab"), BYTES("\r\n\n"), BYTES("\xff") };
-    NtGlyphMetrics untouched = { NT_GLYPH_EMOJI, 42 };
+    NtGlyphMetrics untouched = { .presentation = NT_GLYPH_PRESENTATION_EMOJI, .columns = 42 };
     for (size_t i = 0; i < COUNT(bad); ++i) {
         CHECK(nt_glyph_measure(bad[i], policies[0], &untouched) == NT_RESULT_INVALID_ARGUMENT);
-        CHECK(untouched.presentation == NT_GLYPH_EMOJI && untouched.columns == 42);
+        CHECK(untouched.presentation == NT_GLYPH_PRESENTATION_EMOJI && untouched.columns == 42);
     }
     CHECK(nt_glyph_measure(BYTES("a"), (NtWidthPolicy){0}, &untouched) == NT_RESULT_INVALID_ARGUMENT);
     return true;
@@ -239,7 +239,7 @@ static void release(void *context, void *pointer, size_t bytes, size_t alignment
 static bool text_allocation(void)
 {
     Heap heap = { .valid = true };
-    NtAllocator allocator = { &heap, allocate, release };
+    NtAllocator allocator = { .context = &heap, .allocate = allocate, .release = release };
     NtText *text = NULL;
     for (size_t i = 1; i <= 3; ++i) {
         heap.fail_at = heap.calls + i;
@@ -270,7 +270,7 @@ static bool text_allocation(void)
     return true;
 }
 
-static const NtCellStyle style = { {1, 2, 3, 4}, {5, 6, 7, 8} };
+static const NtCellStyle style = { .foreground = {1, 2, 3, 4}, .background = {5, 6, 7, 8} };
 
 static bool verify_cell(const NtFrame *frame, NtCellPoint cell, int32_t lead_x,
                         uint8_t columns, NtByteView glyph, NtOwnerToken owner)
@@ -292,7 +292,7 @@ static bool verify_cell(const NtFrame *frame, NtCellPoint cell, int32_t lead_x,
 static bool cell_storage(void)
 {
     Heap heap = { .valid = true };
-    const NtAllocator allocator = { &heap, allocate, release };
+    const NtAllocator allocator = { .context = &heap, .allocate = allocate, .release = release };
     NtFrame *frame = NULL;
     for (size_t i = 1; i <= 2; ++i) {
         heap.fail_at = heap.calls + i;
@@ -313,10 +313,15 @@ static bool cell_storage(void)
     CHECK(nt_frame_set_glyph(frame, CELL(4, 0), BYTES(CJK), 2, style, 6) == NT_RESULT_OUT_OF_RANGE);
     CHECK(nt_frame_set_glyph(frame, CELL(-1, 0), BYTES("X"), 1, style, 6) == NT_RESULT_OUT_OF_RANGE);
     const NtByteView bad[] = { BYTES(""), BYTES("\xff"), BYTES("ab"), BYTES("\x1b"),
-                               BYTES("\t"), BYTES("\r\n"), BYTES(ACCENT), BYTES(VS16) };
+                               BYTES("\t"), BYTES("\r\n"), BYTES(VS16) };
     for (size_t i = 0; i < COUNT(bad); ++i) {
         CHECK(nt_frame_set_glyph(frame, CELL(1, 0), bad[i], 1, style, 8) == NT_RESULT_INVALID_ARGUMENT);
     }
+    /* A lone combining mark is a cell's glyph as given; the presenter adds
+     * its dotted circle. The cell under it is restored for the checks below. */
+    CHECK(nt_frame_set_glyph(frame, CELL(0, 1), BYTES(ACCENT), 1, style, 8) == NT_RESULT_OK);
+    CHECK(verify_cell(frame, CELL(0, 1), 0, 1, BYTES(ACCENT), 8));
+    CHECK(nt_frame_clear_glyph(frame, CELL(0, 1)) == NT_RESULT_OK);
     heap.fail_at = heap.calls + 1;
     CHECK(nt_frame_set_glyph(frame, CELL(0, 0), BYTES(CJK), 2, style, 8) ==
           NT_RESULT_ALLOCATION_FAILED);

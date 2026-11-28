@@ -1,0 +1,58 @@
+/* Windows with generated content: one window on a 120 x 40 screen. */
+#ifndef WINDOW_CATALOG_CONTENT_H
+#define WINDOW_CATALOG_CONTENT_H
+
+#include <nocturne/frame.h>
+
+#include "old_math.h"
+#include "palette.h"
+#include "transitions.h"
+#include "ui.h"
+
+typedef enum ContentAction {
+    CONTENT_RESTORE, CONTENT_MINIMIZE, CONTENT_CLOSE, CONTENT_MAXIMIZE, CONTENT_ROLL_UP, CONTENT_ROLL_DOWN, CONTENT_READ
+} ContentAction;
+typedef struct ContentStep { NtTimeUs at; ContentAction action; } ContentStep;
+
+int content_shape(const char *name);
+/* The window enters already shown with its transition set to effect, then
+ * takes the steps in order; 2 for unknown arguments, 1 on failure. */
+/* waveform: 128 scope samples in [-1, 1] (zero is flat). */
+int content_render(NtFrame *screen, const char *effect, const ContentStep *steps, size_t count, int shape,
+                   const double waveform[128], NtTimeUs now);
+
+/* The RC2 camera of generated windows: horizontal field of view in
+ * degrees, cell aspect two, near and far planes. */
+typedef struct ContentCamera { Vec3 position; double yaw, pitch, roll, fov, near_plane, far_plane; } ContentCamera;
+
+/* One generated window as the original draws it: its pose and transition
+ * geometry (window.width and height are world units), visibility and
+ * maximize tween in [0,1], opacity (the window alpha after its source
+ * presentation's depth fade), its document, footer label, palette and
+ * accent, and 128 scope samples. */
+typedef struct ContentWindow {
+    TransitionWindow window;
+    Vec3 position;
+    double yaw, pitch, roll, visibility, maximized, opacity;
+    const char *title, *text, *label;
+    const Palette *palette;
+    uint32_t background, ink, accent;
+    const double *waveform;
+} ContentWindow;
+
+/* The screen it lands on, the camera, the texture clock, and a depth
+ * buffer of screen columns x rows shared by every window of a frame
+ * (cleared to DBL_MAX before the first). */
+typedef struct ContentView {
+    NtCellSize screen;
+    ContentCamera camera;
+    double clock_ms;
+    double *depth;
+} ContentView;
+
+/* Draw one window over what target holds, clipped to rows 9 to rows - 11. */
+NtResult content_draw_window(const UiTarget *target, const ContentView *view, const ContentWindow *window);
+/* The depth the original sorts windows by, far to near. */
+double content_depth(const ContentCamera *camera, Vec3 position);
+
+#endif

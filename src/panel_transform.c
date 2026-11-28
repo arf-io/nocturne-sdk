@@ -7,6 +7,7 @@
 #include <fenv.h>
 #include <float.h>
 #include <math.h>
+#include "nt_math.h"
 
 #if defined(__clang__) && !defined(__wasm__)
 #pragma STDC FENV_ACCESS ON
@@ -49,7 +50,7 @@ static NtPoint rotation(double turns)
         const double diagonal = sqrt(.5);
         unit = (NtPoint){diagonal,diagonal};
     } else if (octant) {
-        unit = (NtPoint){cos(angle),sin(angle)};
+        unit = (NtPoint){nt_cos(angle),nt_sin(angle)};
     }
     const double cosine = swap ? unit.y : unit.x;
     const double sine = swap ? unit.x : unit.y;
@@ -206,7 +207,7 @@ NtResult nt_panel_pose_at(const NtPanelTransition *transition, NtTimeUs elapsed_
                          NtMotionPolicy motion, NtPanelPose *out)
 {
     if (!transition || !out ||
-        transition->easing < NT_LINEAR || transition->easing > NT_STEP_END ||
+        transition->easing < NT_LINEAR || transition->easing > NT_BOUNCE_OUT ||
         (motion != NT_MOTION_FULL && motion != NT_MOTION_REDUCED))
         return NT_RESULT_INVALID_ARGUMENT;
     if (transition->duration_us > UINT64_MAX-transition->delay_us) return NT_RESULT_OUT_OF_RANGE;

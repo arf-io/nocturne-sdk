@@ -24,7 +24,7 @@ static int place_cluster(NtByteView input)
     const NtWidthPolicy policy = {NT_WIDTH_ONE, NT_WIDTH_TWO};
     const NtCellStyle style = {{250, 250, 250, 255}, {0, 0, 0, 255}};
     if (nt_glyph_measure(glyph, policy, &metrics) != NT_RESULT_OK ||
-        metrics.presentation != NT_GLYPH_EMOJI || metrics.columns != 2 ||
+        metrics.presentation != NT_GLYPH_PRESENTATION_EMOJI || metrics.columns != 2 ||
         nt_frame_set_glyph(frame, (NtCellPoint){0, 0}, glyph, metrics.columns, style, 11) !=
             NT_RESULT_OK)
         goto cleanup;

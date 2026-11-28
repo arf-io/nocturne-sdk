@@ -173,7 +173,7 @@ NtResult nt_tree_schedule_cancel(NtTree *tree, NtScheduleId id)
 NtDeadline nt_tree_schedule_next(const NtTree *tree)
 {
     const ScheduledBatch *head = tree && tree->schedule ? tree->schedule->batches : NULL;
-    return head ? (NtDeadline){true,head->deadline} : (NtDeadline){0};
+    return head ? (NtDeadline){.scheduled=true,.at=head->deadline} : (NtDeadline){0};
 }
 
 NtResult nt_tree_schedule_run(NtTree *tree, NtTimeUs now, size_t budget, NtScheduleRun *out)

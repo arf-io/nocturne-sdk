@@ -63,7 +63,7 @@ static NtGlyphMetrics printable_metrics(NtByteView glyph, NtWidthPolicy policy,
         const bool emoji_style = (flags & W_EMOJI_VARIATION) && next == 0xfe0f;
 
         if ((flags & W_CONTROL) && !(flags & W_IGNORABLE))
-            return (NtGlyphMetrics){ NT_GLYPH_REPLACEMENT, 1 };
+            return (NtGlyphMetrics){ .presentation = NT_GLYPH_PRESENTATION_REPLACEMENT, .columns = 1 };
 
         /* UAX #29's pictographic join shape. A valid text selector opts
          * out of joined presentation, even if another base is emoji. */
@@ -91,10 +91,10 @@ static NtGlyphMetrics printable_metrics(NtByteView glyph, NtWidthPolicy policy,
             modifier_base = (flags & W_MODIFIER_BASE) != 0 && !text_style;
     }
     if (emoji || (joined && !explicit_text))
-        return (NtGlyphMetrics){ NT_GLYPH_EMOJI, (uint8_t)policy.emoji };
-    if (width) return (NtGlyphMetrics){ NT_GLYPH_TEXT, width };
-    if (mark) return (NtGlyphMetrics){ NT_GLYPH_ISOLATED_MARK, 1 };
-    return (NtGlyphMetrics){ NT_GLYPH_INVISIBLE, 0 };
+        return (NtGlyphMetrics){ .presentation = NT_GLYPH_PRESENTATION_EMOJI, .columns = (uint8_t)policy.emoji };
+    if (width) return (NtGlyphMetrics){ .presentation = NT_GLYPH_PRESENTATION_TEXT, .columns = width };
+    if (mark) return (NtGlyphMetrics){ .presentation = NT_GLYPH_PRESENTATION_ISOLATED_MARK, .columns = 1 };
+    return (NtGlyphMetrics){ .presentation = NT_GLYPH_INVISIBLE, .columns = 0 };
 }
 
 NtResult nt_glyph_measure(NtByteView glyph, NtWidthPolicy policy, NtGlyphMetrics *out)
@@ -113,9 +113,9 @@ NtResult nt_glyph_measure(NtByteView glyph, NtWidthPolicy policy, NtGlyphMetrics
     size_t offset = 0;
     const uint32_t first = next_scalar(glyph, &offset);
     if (nt_text_hard_break(first)) {
-        *out = (NtGlyphMetrics){ NT_GLYPH_LINE_BREAK, 0 };
+        *out = (NtGlyphMetrics){ .presentation = NT_GLYPH_LINE_BREAK, .columns = 0 };
     } else if (first == 0x09) {
-        *out = (NtGlyphMetrics){ NT_GLYPH_TAB, 0 };
+        *out = (NtGlyphMetrics){ .presentation = NT_GLYPH_TAB, .columns = 0 };
     } else {
         const uint32_t second = next_scalar(glyph, &offset);
         *out = printable_metrics(glyph, policy, first, second, offset);

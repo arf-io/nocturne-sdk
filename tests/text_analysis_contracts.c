@@ -25,7 +25,7 @@
 
 static bool line_breaks(void)
 {
-    NtLineBreak rows[4] = {{42, true}};
+    NtLineBreak rows[4] = {{.offset = 42, .mandatory = true}};
     size_t count = 70;
     const NtByteView text = BYTES("A B\r\nC\xe2\x80\xa8" "D");
     CHECK(nt_line_breaks(NULL, text, NULL, 0, &count) == NT_RESULT_OK && count == 4);
@@ -74,7 +74,7 @@ static bool bidi_lines(void)
     CHECK(nt_bidi_scalar(bidi, 3, &scalar) == NT_RESULT_OK);
     CHECK(scalar.level == 1 && scalar.paragraph_level == 0 && scalar.scalar == ' ');
 
-    NtBidiVisual visual[8] = {{77, {77, 88}, '@', 42}};
+    NtBidiVisual visual[8] = {{.logical_index = 77, .source = {77, 88}, .display_scalar = '@', .level = 42}};
     size_t count = 55;
     CHECK(nt_bidi_reorder_line(bidi, SPAN(4, 7), NULL, 0, &count) == NT_RESULT_OK);
     CHECK(count == 2);
@@ -131,7 +131,7 @@ static bool bidi_lines(void)
 
 static bool script_runs(void)
 {
-    NtScriptRun runs[4] = {{{77, 88}, "Zzzz"}};
+    NtScriptRun runs[4] = {{.source = {77, 88}, .script = "Zzzz"}};
     const NtByteView text = BYTES(".a" ACCENT " " HIRA PROLONG KANA);
     size_t count = 12;
     CHECK(nt_script_runs(NULL, text, NULL, 0, &count) == NT_RESULT_OK && count == 3);
@@ -187,7 +187,7 @@ static void release(void *context, void *pointer, size_t bytes, size_t alignment
 static bool allocation_and_long_input(void)
 {
     Memory memory = {0};
-    const NtAllocator allocator = {&memory, allocate, release};
+    const NtAllocator allocator = {.context = &memory, .allocate = allocate, .release = release};
     NtBidi *bidi;
     CHECK(nt_bidi_create(NULL, BYTES(""), NT_DIRECTION_AUTO, &bidi) == NT_RESULT_OK);
     CHECK(nt_bidi_count(bidi) == 0);
@@ -199,11 +199,11 @@ static bool allocation_and_long_input(void)
         CHECK(out == bidi && memory.live == 0);
     }
     size_t count = 99;
-    NtLineBreak row = {77, true};
+    NtLineBreak row = {.offset = 77, .mandatory = true};
     memory = (Memory){0, 1, 0};
     CHECK(nt_line_breaks(&allocator, BYTES("ab"), &row, 1, &count) == NT_RESULT_ALLOCATION_FAILED);
     CHECK(count == 99 && row.offset == 77 && memory.live == 0);
-    NtScriptRun run = {{77, 88}, "Zzzz"};
+    NtScriptRun run = {.source = {77, 88}, .script = "Zzzz"};
     memory = (Memory){0, 1, 0};
     CHECK(nt_script_runs(&allocator, BYTES("ab"), &run, 1, &count) == NT_RESULT_ALLOCATION_FAILED);
     CHECK(count == 99 && run.source.begin == 77 && memory.live == 0);

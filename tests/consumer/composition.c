@@ -34,13 +34,13 @@ static void release(void *value, void *block, size_t bytes, size_t alignment)
 }
 
 static const NtNodeId none = {0};
-static const NtMountOptions visible = {true,false,true};
-static const NtCellStyle ink = {{210,225,250,255},{0,0,0,0}};
+static const NtMountOptions visible = {.enabled=true,.focusable=false,.hit_testable=true};
+static const NtCellStyle ink = {.foreground={210,225,250,255},.background={0,0,0,0}};
 
 static NtLabelOptions label(NtByteView text)
 {
-    return (NtLabelOptions){text,{{NT_WIDTH_ONE,NT_WIDTH_TWO},NT_WRAP_WORD,NT_TEXT_ALIGN_START,
-        NT_DIRECTION_AUTO,4,true,ink}};
+    return (NtLabelOptions){.text=text,.style={.width={.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO},.wrap=NT_WRAP_WORD,.align=NT_TEXT_ALIGN_START,
+        .direction=NT_DIRECTION_AUTO,.tab_stop=4,.ellipsis=true,.color=ink}};
 }
 
 static void glyph(const NtTree *tree, int32_t x, int32_t y, const char *expected, NtNodeId owner)
@@ -68,18 +68,18 @@ static void region(const NtTree *tree, NtNodeId node, NtNodeId parent, int32_t x
 static void two_compositions_and_lifetimes(void)
 {
     Heap heap = {0};
-    const NtAllocator allocator = {&heap,allocate,release};
+    const NtAllocator allocator = {.context=&heap,.allocate=allocate,.release=release};
     NtTree *tree;
     CHECK(nt_tree_create(&allocator,&tree) == NT_RESULT_OK);
     NtNodeId root, panel, well, list, stack, text, rule, meter;
-    const NtBoxItem rows[] = {{.rows={5,5,true},.grow_columns=true},
-                             {.rows={3,3,true},.grow_columns=true}};
+    const NtBoxItem rows[] = {{.rows={.min=5,.max=5,.bounded=true},.grow_columns=true},
+                             {.rows={.min=3,.max=3,.bounded=true},.grow_columns=true}};
     const NtBoxLayout column = {.kind=NT_BOX_LAYOUT_COLUMN,.gap=1,.items=rows,.item_count=2};
     CHECK(nt_box_layout_mount(tree,none,visible,&column,&root) == NT_RESULT_OK);
 
     char heading[] = "Lab";
-    NtRowSpan spans[] = {{{0,0},4},{{0,1},12},{{0,2},1}};
-    const NtClipMask mask = {spans,3};
+    NtRowSpan spans[] = {{.first={0,0},.columns=4},{.first={0,1},.columns=12},{.first={0,2},.columns=1}};
+    const NtClipMask mask = {.spans=spans,.count=3};
     const NtPanelOptions framed = {.fill={12,25,38,255},.framed=true,.border=ink,
         .title=label((NtByteView){heading,3}),.body_mask=&mask};
     const NtPanelOptions box = {.fill={65,33,48,255}};
@@ -129,7 +129,7 @@ static void two_compositions_and_lifetimes(void)
     glyph(tree,1,1,"c",text);
 
     const NtBoxLayout row = {.kind=NT_BOX_LAYOUT_ROW,.gap=1,
-        .fallback={.columns={6,6,true},.grow_rows=true}};
+        .fallback={.columns={.min=6,.max=6,.bounded=true},.grow_rows=true}};
     CHECK(nt_box_layout_set(tree,root,&row) == NT_RESULT_OK);
     CHECK(nt_tree_move(tree,meter,stack) == NT_RESULT_OK);
     CHECK(nt_rule_set(tree,rule,(NtRuleOptions){.ascii=true,.color=ink}) == NT_RESULT_OK);

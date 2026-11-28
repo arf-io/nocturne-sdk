@@ -2,6 +2,7 @@
 #include "spatial_geometry_internal.h"
 #include "simulation_wide_internal.h"
 #include <float.h>
+#include "nt_math.h"
 
 #define BODY_LOAD_LIMIT 1e38
 #define BODY_TURN_LIMIT .25
@@ -117,8 +118,8 @@ static NT_SIMULATION_NOINLINE NtResult angular_acceleration(const NtFloatingBody
 static void body_quaternion(NtVec3 axis, double angle, BodyRotation *out)
 {
     const bool tiny = fabs(angle)<BODY_TINY_ROTATION;
-    const double sine = tiny ? angle : 2*sin(.5*angle);
-    out->scalar = tiny ? 1 : cos(.5*angle);
+    const double sine = tiny ? angle : 2*nt_sin(.5*angle);
+    out->scalar = tiny ? 1 : nt_cos(.5*angle);
     nt_simulation_product(&out->twice_vector[0],sine,axis.x);
     nt_simulation_product(&out->twice_vector[1],sine,axis.y);
     nt_simulation_product(&out->twice_vector[2],sine,axis.z);
@@ -175,7 +176,7 @@ static NT_SIMULATION_NOINLINE NtResult rotation_vector(const NtSpatialExact n[3]
         component[i] = nt_spatial_exact_quotient(&scaled,unit);
     }
     const NtVec3 scaled = {component[0],component[1],component[2]};
-    const double length = hypot(hypot(component[0],component[1]),component[2]);
+    const double length = nt_hypot(nt_hypot(component[0],component[1]),component[2]);
     out->magnitude = nt_simulation_round_norm(n,unit,scalbn(length,32*shift));
     return nt_spatial_vec_normalize(scaled,&out->axis);
 }
@@ -254,10 +255,10 @@ static NT_SIMULATION_NOINLINE void compose_near_opposite(const StartingRotation 
 {
     const NtVec3 raw_axis = start->axis;
     const double scale = fmax(fabs(raw_axis.x),fmax(fabs(raw_axis.y),fabs(raw_axis.z)));
-    const double length = hypot(hypot(raw_axis.x/scale,raw_axis.y/scale),raw_axis.z/scale);
+    const double length = nt_hypot(nt_hypot(raw_axis.x/scale,raw_axis.y/scale),raw_axis.z/scale);
     const double initial = fabs(start->angle);
-    const double sine = sin(.5*motion.magnitude), cosine = cos(.5*motion.magnitude);
-    const double old_sine = sin(.5*initial), old_cosine = cos(.5*initial);
+    const double sine = nt_sin(.5*motion.magnitude), cosine = nt_cos(.5*motion.magnitude);
+    const double old_sine = nt_sin(.5*initial), old_cosine = nt_cos(.5*initial);
     NtSpatialExact axis[3], direction[3], cross[3], sine_axis[3], tangent[3];
     nt_simulation_exact_vec(raw_axis,axis);
     nt_simulation_exact_vec(motion.axis,direction);
@@ -283,7 +284,7 @@ static NT_SIMULATION_NOINLINE void compose_near_opposite(const StartingRotation 
     NtSpatialExact along, across, offset, twist;
     const double difference = nt_spatial_exact_quotient(residual,&one);
     if (fabs(difference)>=BODY_TINY_ROTATION)
-        nt_spatial_exact_number(residual,2*sin(.5*difference),0);
+        nt_spatial_exact_number(residual,2*nt_sin(.5*difference),0);
     /* If u and b are the nearly parallel motion and reversed body axes,
      * u-b = u×(u×b) + (|u×b|^2/(1+u·b))*u. This keeps the small change
      * from subtracting large quaternion components. */
@@ -353,7 +354,7 @@ static NT_SIMULATION_NOINLINE NtResult compose_body_rotation(
     } else {
         const double orientation = combined.scalar<0 ? -1 : 1;
         result->rotation_axis = (NtVec3){orientation*rotation.axis.x,orientation*rotation.axis.y,orientation*rotation.axis.z};
-        result->rotation_radians = magnitude<BODY_TINY_ROTATION ? magnitude : 2*atan2(.5*magnitude,fabs(combined.scalar));
+        result->rotation_radians = magnitude<BODY_TINY_ROTATION ? magnitude : 2*nt_atan2(.5*magnitude,fabs(combined.scalar));
     }
     return NT_RESULT_OK;
 }

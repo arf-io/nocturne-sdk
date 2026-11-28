@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/arf-io/nocturne-sdk/bindings/go"
+	"github.com/arf-io/nocturne-sdk/bindings/go/v2"
 )
 
 var ink = nocturne.Style{

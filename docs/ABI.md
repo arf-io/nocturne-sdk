@@ -2,7 +2,11 @@
 
 Build adapters against the installed C headers and libraries for their target.
 Include `<nocturne/abi.h>` and compare `nt_abi_version()` with the header's
-`NT_ABI_VERSION` before constructing native objects. The ABI version is `1`.
+`NT_ABI_VERSION` before constructing native objects. The ABI version is `2`.
+Version 2 grew many option records (skins, paint hooks, sampler rules, spatial
+raster options and more), added modules, and renamed a handful of identifiers
+listed in [the consolidation notes](parity/CONSOLIDATION.md); an adapter built
+for version 1 must be rebuilt against these headers.
 It identifies the native calling contract independently of the CMake package
 version and the Unicode data version. Changes that break the native calling
 contract require a new ABI version. Public C structs follow the target's C
@@ -13,7 +17,7 @@ serialized state and wire formats.
 
 ## Link the installed components
 
-`find_package(Nocturne 0.1 CONFIG REQUIRED COMPONENTS nocturne)` loads the
+`find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne)` loads the
 portable core. `Nocturne_INSTALLED_COMPONENTS` lists the installed CMake
 component names. `Nocturne_<component>_FOUND` is a boolean for each of
 `nocturne`, `posix_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names

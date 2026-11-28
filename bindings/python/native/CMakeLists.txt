@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturnePythonSDK LANGUAGES C)
 
-find_package(Nocturne 1.0 CONFIG REQUIRED COMPONENTS nocturne ${NOCTURNE_PYTHON_COMPONENTS}
+find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne ${NOCTURNE_PYTHON_COMPONENTS}
              PATHS "${NOCTURNE_SDK_PREFIX}" NO_DEFAULT_PATH)
 get_target_property(includes Nocturne::nocturne INTERFACE_INCLUDE_DIRECTORIES)
 string(REPLACE ";" "\n" includes "${includes}")

@@ -129,7 +129,7 @@ NtResult nt_grapheme_iterator_init(NtGraphemeIterator *iterator, NtByteView inpu
 {
     if (!iterator) return NT_RESULT_INVALID_ARGUMENT;
     const NtResult result = nt_utf8_validate(input, NULL);
-    if (result == NT_RESULT_OK) *iterator = (NtGraphemeIterator){ input, 0 };
+    if (result == NT_RESULT_OK) *iterator = (NtGraphemeIterator){ .input = input, .offset = 0 };
     return result;
 }
 

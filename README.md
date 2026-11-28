@@ -1,7 +1,8 @@
 # Nocturne component SDK
 
 Nocturne is a software development kit for composing dynamic terminal interfaces
-from reusable components and documented contracts.
+from reusable components and documented contracts. Version 2.0.0 uses native ABI 2
+and includes bindings for Go, Rust, TypeScript and Python.
 
 The SDK provides animation, 2D path movement, Unicode 17 text layout,
 styled text, color and image sampling, subcell drawing and offscreen layers.
@@ -11,15 +12,71 @@ Terminal adapters connect the tree to POSIX and Windows consoles. Optional
 packages add graph composition, spatial geometry and surface simulation.
 [Install and compatibility](docs/COMPATIBILITY.md) · [Language bindings](docs/BINDINGS.md)
 
+## Built with Nocturne
+
+[Switchyard](https://github.com/arf-io/switchyard) uses one Nocturne component tree for its terminal and GTK window. Its live desk lets you hold a tool event for inspection while the agent continues in its terminal. The recording below follows a local Git observer through a colored diff and its event history.
+
+![Switchyard Live showing a colored patch and inspecting the events that produced it](docs/gallery/switchyard-live.webp)
+
+Fleet Review uses the same renderer to show which agents changed the same file. This recording follows a review handoff into the comparison between two Git revisions.
+
+![Fleet Review handing off a shared path and opening its Git diff](docs/gallery/switchyard-fleet-review.webp)
+
 ## Runnable examples
 
-[![Flight Deck running through the Nocturne SDK](docs/gallery/flight.png)](docs/gallery/flight.png)
+[![The Nocturne Gallery running the SDK in a browser](docs/gallery/gallery.png)](docs/gallery/gallery.png)
 
-The [scene-gallery example](examples/scene-gallery/README.md) runs Flight Deck,
-Tidal Console, Signal Desk, and an agent workspace with streamed text and
-file diffs. Browse the [HTML example gallery](docs/gallery/index.html) locally
-for captures and clips, or open the [visual coverage index](docs/gallery/COVERAGE.md)
-to see component examples and outstanding RC5 ports.
+The [Gallery and Workshop](gallery/README.md) are two single-file web pages
+with the SDK embedded as WebAssembly. The Gallery plays every catalogue
+entry live, with controls generated from each component's field table. The
+Workshop composes scenes and exports runnable programs.
+`node tools/gallery/build.mjs` writes both pages to `dist/`.
+
+### The original Nocturne look, measured
+
+Every example below is built on the public API only and compared cell by
+cell (glyph, foreground, background) with nocturne-tui-sdk 1.0.0. The
+[parity index](docs/PARITY.md) has the full table and one report per area.
+
+[![Copper Causeway in nocturne-tui-sdk (left) and in this SDK (right)](docs/gallery/parity/copper-causeway.png)](docs/gallery/parity/copper-causeway.png)
+
+| Example | What it reproduces | Result |
+|---|---|---|
+| [widget-sheet](examples/widget-sheet/README.md) | The 18 widget kinds from stock components | 18 of 18 exact |
+| [mixed-materials](examples/mixed-materials) | 11 chart kinds in 7 sampling modes across their reveals | 7,928 of 7,928 frames |
+| [stage-sheet](examples/stage-sheet) | Stage widgets, status areas, backgrounds, colour reduction | 2,622 of 2,622 frames |
+| [scenic-art](examples/scenic-art/README.md) | Pearl Cascade, Copper Causeway, Red Shift, Tidal Glass, Silt | 8,320 of 8,320 cells per atlas state |
+| [model-view](examples/model-view/README.md) | A 4,608-triangle OBJ model in one call | 2,532 of 2,560 cells same glyph; exact through the old projection |
+| [text-transitions](examples/text-transitions) | All 36 text transitions | 576 of 576 frames |
+| [window-catalog](examples/window-catalog) | All 43 window transitions, 15 backgrounds, chrome, modal | every result exact |
+| [weather-catalog](examples/weather-catalog) | 28 weather identities and 4 surface fields | 1,272,000 of 1,272,000 cells |
+| [camera-sky](examples/camera-sky) | Camera rigs, flight plans, 134 skies and starfields | every sky frame exact |
+| [prompt-catalog](examples/prompt-catalog) | Prompt presets, cursors, typing effects, modal editing | 699 of 699 frames |
+| [surface-flow-float](examples/surface-flow-float) | Floating bodies, waves, flow, foam, deposits, all on one simulation component | 1,084,320 of 1,084,320 cells |
+| [graph-3d](examples/graph-3d) | 3D graph layouts and scenes | 1,056,000 of 1,056,000 cells |
+| [asset-lab](examples/asset-lab) | TheDraw, TrueType and CFF text, cell art, materials, palettes | every scored cell equal |
+| [scene-json](examples/scene-json) | All of the above driven from JSON documents | 22 of 22 scenes identical to C |
+
+[![The 18 widget kinds: old atlas on the left of each pair, stock SDK components on the right](docs/gallery/parity/widgets.png)](docs/gallery/parity/widgets.png)
+
+The old look is never built in. It comes from options, and all of it can
+be changed:
+
+- [`<nocturne/skin.h>`](include/nocturne/skin.h) holds the glyphs a
+  component draws with: bar ramps, rule patterns, border sets, cursor and
+  scrollbar glyphs, and the marks beside buttons, items and choices.
+- `nt_tree_set_paint_hook` restyles, augments or replaces what any mounted
+  node paints, stock or custom: every glyph and every fill, including
+  label, button and editor text.
+- `nt_tree_set_post_process` rewrites the finished frame.
+- `nt_cell_sample_with` and [`<nocturne/mix.h>`](include/nocturne/mix.h)
+  choose how subcell colours are averaged and mixed.
+- [`<nocturne/scene.h>`](docs/SCENE.md) builds and changes all of it from
+  JSON commands, with values, expressions, triggers and schedules.
+
+The [scene-gallery example](examples/scene-gallery/README.md) runs Flight
+Deck, Tidal Console, Signal Desk and an agent workspace with streamed text
+and file diffs.
 
 ## Build and run
 
@@ -200,7 +257,7 @@ cmake --install build --prefix "$PWD/install"
 A separate project's `CMakeLists.txt` can use:
 
 ```cmake
-find_package(Nocturne 1.0 CONFIG REQUIRED)
+find_package(Nocturne 2.0 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE Nocturne::nocturne)
 ```
 
@@ -214,7 +271,7 @@ the `spatial` component and link
 `Nocturne::spatial`.
 
 ```cmake
-find_package(Nocturne 1.0 CONFIG REQUIRED COMPONENTS spatial)
+find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)
 target_link_libraries(my_app PRIVATE Nocturne::spatial)
 ```
 
@@ -302,6 +359,8 @@ an animated custom component.
 
 - [Installation and compatibility](docs/COMPATIBILITY.md)
 - [Component catalog](docs/COMPONENTS.md)
+- [JSON scene layer](docs/SCENE.md)
+- [Parity with nocturne-tui-sdk](docs/PARITY.md)
 - [Public contracts](docs/CONTRACTS.md)
 - [Language bindings](docs/BINDINGS.md)
 - [Release builds and package contents](docs/RELEASES.md)

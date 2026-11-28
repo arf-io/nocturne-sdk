@@ -14,9 +14,11 @@ fn header_component(header: &str) -> Option<&'static str> {
     match header {
         "posix_host.h" => Some("posix_host"),
         "windows_host.h" => Some("windows_host"),
-        "graph.h" => Some("graph"),
-        "spatial.h" | "spatial_mesh.h" | "spatial_surface.h" => Some("spatial"),
-        "simulation.h" => Some("simulation"),
+        "graph.h" | "scene_graph.h" => Some("graph"),
+        "spatial.h" | "spatial_mesh.h" | "spatial_surface.h" | "model_view.h" | "camera_rig.h"
+        | "backdrop.h" | "layer_raster.h" | "spatial_ribbon.h" | "graph_spatial.h"
+        | "layer_view.h" | "scene_spatial.h" => Some("spatial"),
+        "simulation.h" | "simulation_view.h" | "scene_simulation.h" => Some("simulation"),
         _ => None,
     }
 }
@@ -81,6 +83,8 @@ fn main() {
         .allowlist_function("nt_.*")
         .allowlist_var("NT_.*")
         .prepend_enum_name(false)
+        .derive_default(true)
+        .derive_partialeq(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
     let mut headers = Vec::new();
     for dir in includes.lines().filter(|line| !line.is_empty()) {
@@ -102,6 +106,20 @@ fn main() {
     }
     headers.sort_unstable();
     headers.dedup();
+    // The raw coverage test reads exactly the headers this build declared.
+    let mut header_paths = Vec::new();
+    for dir in includes.lines().filter(|line| !line.is_empty()) {
+        for name in &headers {
+            let path = Path::new(dir).join("nocturne").join(name);
+            if path.is_file() {
+                header_paths.push(path.display().to_string());
+            }
+        }
+    }
+    println!(
+        "cargo:rustc-env=NOCTURNE_RAW_HEADERS={}",
+        header_paths.join(";")
+    );
     let mut umbrella = headers
         .into_iter()
         .map(|name| format!("#include <nocturne/{name}>\n"))

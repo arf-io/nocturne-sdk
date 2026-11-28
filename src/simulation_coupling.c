@@ -125,10 +125,10 @@ static NtResult drag_exchange(NtVec3 first_inertia, NtVec3 second_inertia, NtVec
         add_energy(&dissipated,&unit,&axis);
     }
     const NtDragResult result = {
-        {updated_a[0],updated_a[1],updated_a[2]},
-        {updated_b[0],updated_b[1],updated_b[2]},
-        {impulse[0],impulse[1],impulse[2]},
-        nt_spatial_exact_quotient(&dissipated,&unit)
+        .first_velocity={updated_a[0],updated_a[1],updated_a[2]},
+        .second_velocity={updated_b[0],updated_b[1],updated_b[2]},
+        .impulse_on_second={impulse[0],impulse[1],impulse[2]},
+        .dissipated_energy=nt_spatial_exact_quotient(&dissipated,&unit)
     };
     const NtResult status = nt_simulation_finish(&saved,NT_RESULT_OK);
     if (status==NT_RESULT_OK) *out = result;

@@ -1,20 +1,104 @@
 #include "controls_internal.h"
 #include "property_internal.h"
+#include "skin_internal.h"
+
+#include <string.h>
+
+static const NtControlMarks stock_marks = {
+    .button_open = {.utf8="[",.length=1}, .button_close = {.utf8="]",.length=1},
+    .item_off = {.utf8="[ ] ",.length=4}, .item_on = {.utf8="[*] ",.length=4},
+    .checkbox_off = {.utf8="[ ] ",.length=4}, .checkbox_on = {.utf8="[x] ",.length=4},
+    .radio_off = {.utf8="( ) ",.length=4}, .radio_on = {.utf8="(*) ",.length=4},
+    .list_off = {.utf8="    ",.length=4}, .list_on = {.utf8=" >  ",.length=4},
+    .choice_disabled = {.utf8=" -  ",.length=4},
+    .select_closed = {.utf8="v ",.length=2}, .select_open = {.utf8="^ ",.length=2},
+};
+
+NtControlMarks nt_control_marks_default(void)
+{
+    return stock_marks;
+}
 
 NtControlStyle nt_control_style_default(void)
 {
     return (NtControlStyle){
-        .normal = {{230,234,241,255},{31,37,48,255}},
-        .focused = {{250,251,255,255},{55,70,102,255}},
-        .engaged = {{19,26,35,255},{147,214,255,255}},
-        .width = {NT_WIDTH_ONE, NT_WIDTH_TWO},
+        .normal = {.foreground={230,234,241,255},.background={31,37,48,255}},
+        .focused = {.foreground={250,251,255,255},.background={55,70,102,255}},
+        .engaged = {.foreground={19,26,35,255},.background={147,214,255,255}},
+        .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
+        .marks = stock_marks,
     };
+}
+
+/* Count the scalars of a mark, or return UINT32_MAX when one is malformed
+ * or does not occupy exactly one column. */
+static uint32_t mark_scan(const char *utf8, size_t length)
+{
+    const NtByteView text = {utf8,length};
+    size_t offset = 0;
+    uint32_t columns = 0;
+    while (offset < length) {
+        const size_t first = offset;
+        uint32_t scalar;
+        if (nt_utf8_decode(text,&offset,&scalar) != NT_RESULT_OK ||
+            !nt_glyph_utf8((NtByteView){utf8 + first,offset - first}).length) return UINT32_MAX;
+        ++columns;
+    }
+    return columns;
+}
+
+NtMark nt_mark_text(const char *utf8)
+{
+    NtMark mark = {0};
+    const size_t length = utf8 ? strlen(utf8) : 0;
+    if (!length || length > NT_MARK_BYTES || mark_scan(utf8,length) == UINT32_MAX) return mark;
+    memcpy(mark.utf8,utf8,length);
+    mark.length = (uint8_t)length;
+    return mark;
+}
+
+static bool mark_valid(const NtMark *mark)
+{
+    return mark->length <= NT_MARK_BYTES && mark_scan(mark->utf8,mark->length) != UINT32_MAX;
+}
+
+uint32_t nt_mark_columns(const NtMark *mark)
+{
+    return mark_scan(mark->utf8,mark->length);
+}
+
+const NtControlMarks *nt_control_marks(const NtControlStyle *style)
+{
+    return style->custom_marks ? &style->marks : &stock_marks;
+}
+
+NtResult nt_mark_paint(NtPaintContext *paint, const NtMark *mark, uint32_t x, uint32_t y,
+                       uint32_t limit, NtCellStyle colors)
+{
+    const NtByteView text = {mark->utf8,mark->length};
+    size_t offset = 0;
+    for (uint32_t column = 0; offset < mark->length && column < limit; ++column) {
+        const size_t first = offset;
+        uint32_t scalar;
+        NtResult result = nt_utf8_decode(text,&offset,&scalar);
+        if (result == NT_RESULT_OK)
+            result = nt_paint_glyph(paint,(NtCellPoint){(int32_t)(x + column),(int32_t)y},
+                                    (NtByteView){mark->utf8 + first,offset - first},1,colors);
+        if (result != NT_RESULT_OK) return result;
+    }
+    return NT_RESULT_OK;
 }
 
 bool nt_control_style_valid(NtControlStyle style)
 {
+    if (style.custom_marks) {
+        const NtMark *marks = &style.marks.button_open;
+        for (size_t i = 0; i < sizeof(style.marks) / sizeof(NtMark); ++i)
+            if (!mark_valid(&marks[i])) return false;
+    }
     return (style.width.ambiguous == NT_WIDTH_ONE || style.width.ambiguous == NT_WIDTH_TWO) &&
-           (style.width.emoji == NT_WIDTH_ONE || style.width.emoji == NT_WIDTH_TWO);
+           (style.width.emoji == NT_WIDTH_ONE || style.width.emoji == NT_WIDTH_TWO) &&
+           style.wrap >= NT_WRAP_NONE && style.wrap <= NT_WRAP_CLUSTER;
 }
 
 const NtAllocator *nt_control_allocator(const NtAllocator *allocator)
@@ -81,11 +165,18 @@ NtResult nt_control_draw_label(const NtAllocator *allocator, const NtText *text,
                                 NtPaintContext *paint, uint32_t x, uint32_t y, uint32_t columns,
                                 NtCellStyle colors)
 {
-    if (!columns || !nt_text_bytes(text).count) return NT_RESULT_OK;
+    return nt_control_draw_wrapped(allocator,text,width,NT_WRAP_NONE,paint,x,y,(NtCellSize){columns,1},colors);
+}
+
+NtResult nt_control_draw_wrapped(const NtAllocator *allocator, const NtText *text, NtWidthPolicy width,
+                                 NtWrapMode wrap, NtPaintContext *paint, uint32_t x, uint32_t y,
+                                 NtCellSize box, NtCellStyle colors)
+{
+    if (!box.columns || !box.rows || !nt_text_bytes(text).count) return NT_RESULT_OK;
     if (x > INT32_MAX || y > INT32_MAX) return NT_RESULT_OUT_OF_RANGE;
     NtTextLayout *layout;
-    const NtConstraints bounds = {{0,columns,true},{0,1,true}};
-    NtResult result = nt_control_text_layout(allocator,text,width,NT_WRAP_NONE,bounds,false,&layout);
+    const NtConstraints bounds = {.columns={.min=0,.max=box.columns,.bounded=true},.rows={.min=0,.max=wrap == NT_WRAP_NONE ? 1 : box.rows,.bounded=true}};
+    NtResult result = nt_control_text_layout(allocator,text,width,wrap,bounds,false,&layout);
     if (result != NT_RESULT_OK) return result;
     const NtTextPaintOptions options = {.base={.color=colors}};
     result = nt_component_paint_text(paint,(NtCellPoint){(int32_t)x,(int32_t)y},layout,&options);
@@ -114,7 +205,7 @@ NtResult nt_control_event_decode(NtIntentView intent, NtControlEvent *out)
     if (kind == NT_CONTROL_SCROLL_CHANGED && value > UINT32_MAX) return NT_RESULT_INVALID_ARGUMENT;
     if ((kind == NT_CONTROL_ACTIVATED || kind == NT_CONTROL_EDITOR_CHANGED ||
          kind == NT_CONTROL_EDITOR_SUBMITTED) && value) return NT_RESULT_INVALID_ARGUMENT;
-    *out = (NtControlEvent){kind,value};
+    *out = (NtControlEvent){.kind=kind,.value=value};
     return NT_RESULT_OK;
 }
 
@@ -193,27 +284,44 @@ typedef struct PressControl {
 
 NT_DECLARE_ALIGNMENT(PressControl);
 
+/* The marks before and after the label, and the columns they reserve. A
+ * two-state control reserves the wider state so its label stays put. */
+typedef struct PressMarks { const NtMark *before, *after; uint32_t lead, trail; } PressMarks;
+
+static PressMarks press_marks(const PressControl *state)
+{
+    const NtControlMarks *marks = nt_control_marks(&state->style);
+    if (state->kind == BUTTON)
+        return (PressMarks){&marks->button_open,&marks->button_close,
+                            nt_mark_columns(&marks->button_open),nt_mark_columns(&marks->button_close)};
+    const NtMark *off = state->kind == ITEM ? &marks->item_off : &marks->checkbox_off;
+    const NtMark *on = state->kind == ITEM ? &marks->item_on : &marks->checkbox_on;
+    const uint32_t a = nt_mark_columns(off), b = nt_mark_columns(on);
+    return (PressMarks){state->value ? on : off,NULL,a > b ? a : b,0};
+}
+
 static NtResult measure_press(const void *value, NtMeasureContext *context,
                               NtConstraints bounds, NtCellSize *out)
 {
     if (nt_measure_child_count(context)) return NT_RESULT_INVALID_ARGUMENT;
     const PressControl *state = value;
     NtTextLayout *layout;
+    const PressMarks marks = press_marks(state);
+    const uint32_t chrome = marks.lead + marks.trail;
+    const bool wrap = state->style.wrap != NT_WRAP_NONE;
+    /* A wrapping label measures at the widest columns it may take. */
+    const NtConstraints text = wrap && bounds.columns.bounded ?
+        (NtConstraints){.columns={.min=0,.max=bounds.columns.max > chrome ? bounds.columns.max - chrome : 0,.bounded=true},.rows={.min=0,.max=0,.bounded=false}} :
+        (NtConstraints){.rows={.min=0,.max=1,.bounded=true}};
     const NtResult result = nt_control_text_layout(&state->allocator,state->label,state->style.width,
-        NT_WRAP_NONE,(NtConstraints){.rows={0,1,true}},false,&layout);
+        wrap ? state->style.wrap : NT_WRAP_NONE,text,false,&layout);
     if (result != NT_RESULT_OK) return result;
-    const uint32_t label = nt_text_layout_size(layout).columns;
+    const NtCellSize label = nt_text_layout_size(layout);
     nt_text_layout_destroy(layout);
-    const uint32_t chrome = state->kind == BUTTON ? 2u : 4u;
-    *out = nt_control_fit((NtCellSize){label + chrome,1},bounds);
+    /* Saturate so that a very long label cannot wrap the preferred width. */
+    *out = nt_control_fit((NtCellSize){label.columns > UINT32_MAX - chrome ? UINT32_MAX : label.columns + chrome,
+                                       wrap && label.rows > 1 ? label.rows : 1},bounds);
     return NT_RESULT_OK;
-}
-
-static NtResult press_marker(NtPaintContext *paint, uint32_t columns, uint32_t x, char glyph,
-                             NtCellStyle colors)
-{
-    if (x >= columns) return NT_RESULT_OK;
-    return nt_paint_glyph(paint,(NtCellPoint){(int32_t)x,0},(NtByteView){&glyph,1},1,colors);
 }
 
 static NtResult paint_press(const void *value, NtPaintContext *paint, NtCellSize size)
@@ -224,21 +332,17 @@ static NtResult paint_press(const void *value, NtPaintContext *paint, NtCellSize
         nt_control_colors(state->node,state->style,state->value);
     NtResult result = nt_paint_fill(paint,(NtCellRect){{0,0},size},colors.background);
     if (result != NT_RESULT_OK) return result;
-    uint32_t chrome;
-    if (state->kind == BUTTON) {
-        chrome = 2;
-        result = press_marker(paint,size.columns,0,'[',colors);
-        if (result == NT_RESULT_OK && size.columns > 1)
-            result = press_marker(paint,size.columns,size.columns-1,']',colors);
-    } else {
-        chrome = 4;
-        const char prefix[] = {'[',state->value ? (state->kind == ITEM ? '*' : 'x') : ' ',']'};
-        for (uint32_t x = 0; x < 3 && result == NT_RESULT_OK; ++x)
-            result = press_marker(paint,size.columns,x,prefix[x],colors);
+    const PressMarks marks = press_marks(state);
+    result = nt_mark_paint(paint,marks.before,0,0,size.columns,colors);
+    /* The closing mark keeps the far edge and yields to the opening one. */
+    if (result == NT_RESULT_OK && marks.after && size.columns > marks.lead) {
+        const uint32_t room = size.columns - marks.lead;
+        const uint32_t shown = marks.trail < room ? marks.trail : room;
+        result = nt_mark_paint(paint,marks.after,size.columns - shown,0,shown,colors);
     }
-    if (result != NT_RESULT_OK || size.columns <= chrome) return result;
-    return nt_control_draw_label(&state->allocator,state->label,state->style.width,paint,
-                                 state->kind == BUTTON ? 1 : 4,0,size.columns-chrome,colors);
+    if (result != NT_RESULT_OK || size.columns <= marks.lead + marks.trail) return result;
+    return nt_control_draw_wrapped(&state->allocator,state->label,state->style.width,state->style.wrap,paint,
+                                   marks.lead,0,(NtCellSize){size.columns - marks.lead - marks.trail,size.rows},colors);
 }
 
 static NtResult event_press(void *value, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -271,7 +375,7 @@ static void dispose_press(void *value)
     nt_release(&allocator,state,sizeof(*state),NT_ALIGNMENT(PressControl));
 }
 
-static const NtComponentOps press_ops = {measure_press,nt_control_leaf,NULL,paint_press,event_press,dispose_press};
+static const NtComponentOps press_ops = {.measure=measure_press,.layout=nt_control_leaf,.update=NULL,.paint=paint_press,.event=event_press,.dispose=dispose_press};
 
 static NtResult read_press_flag(const void *value, NtValue *out)
 {
@@ -288,10 +392,10 @@ static void finish_press_flag(void *value, NtValue flag, void *prepared, bool co
 }
 
 static const NtPropertyDescriptor item_property = {
-    NT_PROPERTY_SELECTED, NT_VALUE_BOOL, NT_INVALIDATE_PAINT, read_press_flag, NULL, finish_press_flag
+    .id = NT_PROPERTY_SELECTED, .kind = NT_VALUE_BOOL, .invalidation = NT_INVALIDATE_PAINT, .read = read_press_flag, .prepare = NULL, .finish = finish_press_flag
 };
 static const NtPropertyDescriptor checkbox_property = {
-    NT_PROPERTY_CHECKED, NT_VALUE_BOOL, NT_INVALIDATE_PAINT, read_press_flag, NULL, finish_press_flag
+    .id = NT_PROPERTY_CHECKED, .kind = NT_VALUE_BOOL, .invalidation = NT_INVALIDATE_PAINT, .read = read_press_flag, .prepare = NULL, .finish = finish_press_flag
 };
 
 static NtResult mount_press(NtTree *tree, NtNodeId parent, NtMountOptions mount, NtByteView label,
@@ -374,6 +478,44 @@ NtResult nt_checkbox_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
                            NtByteView label, const NtControlStyle *style, bool checked, NtNodeId *out)
 {
     return mount_press(tree,parent,mount,label,style,CHECKBOX,checked,out);
+}
+
+/* Replace label and style in place: the node, its focus, its value and a
+ * press in progress are kept. */
+static NtResult configure_press(NtTree *tree, NtNodeId node, PressKind kind, NtByteView label,
+                                const NtControlStyle *style)
+{
+    if (!tree || (!label.data && label.count)) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    PressControl *state;
+    NtResult result = press_state(tree,node,kind,&state);
+    if (result != NT_RESULT_OK) return result;
+    const NtControlStyle colors = style ? *style : nt_control_style_default();
+    if (!nt_control_style_valid(colors)) return NT_RESULT_INVALID_ARGUMENT;
+    NtText *text;
+    tree->busy = true;
+    result = nt_text_create(nt_control_allocator(&state->allocator),label,&text);
+    if (result == NT_RESULT_OK) {
+        nt_text_destroy(state->label);
+        state->label = text;
+        state->style = colors;
+        nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+    }
+    tree->busy = false;
+    return result;
+}
+
+NtResult nt_button_configure(NtTree *tree, NtNodeId node, NtByteView label, const NtControlStyle *style)
+{
+    return configure_press(tree,node,BUTTON,label,style);
+}
+NtResult nt_item_configure(NtTree *tree, NtNodeId node, NtByteView label, const NtControlStyle *style)
+{
+    return configure_press(tree,node,ITEM,label,style);
+}
+NtResult nt_checkbox_configure(NtTree *tree, NtNodeId node, NtByteView label, const NtControlStyle *style)
+{
+    return configure_press(tree,node,CHECKBOX,label,style);
 }
 
 NtResult nt_button_pressed(const NtTree *tree, NtNodeId node, bool *out) { return get_press(tree,node,BUTTON,out); }

@@ -234,7 +234,7 @@ static NtPosixTerminalHints terminal_environment(void)
     if (!locale || !*locale) locale = getenv("LC_CTYPE");
     if (!locale || !*locale) locale = getenv("LANG");
     const char *no_color = getenv("NO_COLOR");
-    return (NtPosixTerminalHints){getenv("TERM"), getenv("COLORTERM"), locale, no_color && *no_color};
+    return (NtPosixTerminalHints){.term = getenv("TERM"), .color_term = getenv("COLORTERM"), .locale = locale, .no_color = no_color && *no_color};
 }
 
 NtResult nt_posix_terminal_probe(int input_fd, int output_fd, const NtPosixTerminalHints *hints,
@@ -273,7 +273,7 @@ NtResult nt_posix_terminal_probe(int input_fd, int output_fd, const NtPosixTermi
             .half_blocks = utf8 && (!interactive || extensions),
             .braille = utf8 && (!interactive || extensions),
             .pointer = can_host && extensions, .bracketed_paste = can_host && extensions,
-            .width = {NT_WIDTH_ONE, NT_WIDTH_TWO},
+            .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
         },
         .input_tty = input.tty, .output_tty = output.tty, .host_available = can_host,
     };
@@ -306,8 +306,8 @@ NtResult nt_posix_host_open(NtTree *tree, NtTimeUs now, const NtAllocator *provi
     *host = (NtPosixHost){.allocator = allocator, .tree = tree, .options = *options,
                           .time = now, .prior_output_flags = output.flags};
     host->options.input = NULL;
-    host->presenter = (NtAnsiPresenter){options->capabilities, options->matte, options->palette,
-                                       write_terminal, host};
+    host->presenter = (NtAnsiPresenter){.capabilities = options->capabilities, .matte = options->matte, .palette = options->palette,
+                                       .write = write_terminal, .write_context = host};
     result = nt_input_create(provided, options->input, &host->decoder);
     if (result == NT_RESULT_OK) {
         received_signal = 0;

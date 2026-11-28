@@ -151,7 +151,7 @@ static NtResult image_cell(NtFrame *frame, uint32_t x, uint32_t y, const NtImage
         if (sx >= extent.columns || sy >= extent.rows) continue;
         const NtRgba color = sample_image(image, spec, ((double)sx + 0.5) / extent.columns,
                                                         ((double)sy + 0.5) / extent.rows);
-        samples.pixels[i] = (NtCanvasPixel){color, owner, color.alpha != 0};
+        samples.pixels[i] = (NtCanvasPixel){.color = color, .owner = owner, .covered = color.alpha != 0};
     }
     return nt_frame_write_samples(frame, (NtCellPoint){(int32_t)x, (int32_t)y}, &samples, mode);
 }

@@ -1,7 +1,7 @@
 # Nocturne for TypeScript and WebAssembly
 
 Build using Node, CMake, a WASI C toolchain, and an installed
-`wasm32-wasi` build of Nocturne. Use the same CMake toolchain
+`wasm32-wasi` build of Nocturne 2.0. Use the same CMake toolchain
 for the C installation and this bridge.
 
 ```sh
@@ -13,6 +13,11 @@ NOCTURNE_WASI_TOOLCHAIN=/path/to/wasi-toolchain.cmake npm run build
 npm test
 npm pack
 ```
+
+`tools/wasi/toolchain.cmake` in the SDK repository builds both the WASI
+SDK install and this bridge with zig. When several zig builds share a
+machine, point `ZIG_GLOBAL_CACHE_DIR` at a private directory so a
+concurrent build cannot remove the runtime objects a link needs.
 
 The package includes JavaScript, TypeScript declarations and the
 WebAssembly module. It includes the Unicode license from the installed
@@ -318,20 +323,94 @@ settings into a clocked leaf. `paint.drawParticles` draws an owned emitter
 through a custom component's clip. Reduced motion keeps birth and expiry
 timing while drawing stationary particles without trails.
 
-`sdk.createParticleDeposits` owns a bounded store of contacts. Supply
-monotonic microsecond times to `add` and `advance`. The copied results
-from `piles` and `releases` preserve deposit IDs, mass and times as
-`bigint`. Use `deadline` to drive updates and `paint.drawParticleDeposits`
-to draw in a custom component. Call `close` when the store is no longer used.
+`sdk.createDeposits` owns the one deposit store of `<nocturne/deposit.h>`:
+matter that settled on a floor, on surface triangles or in cells. Set
+per-surface rules with `setRules`, `add` deposits at an explicit `bigint`
+time (the outcome reports stored, merged, tiled or rejected and the slot),
+and `advance` to remove what retention has run out. An optional `expired`
+callback sees each entry before it goes; a thrown cause stops the advance
+and reaches the caller in `CallError`. `sdk.depositFade` gives an entry's
+opacity. Close the store when finished.
 
 `sdk.sampleVisualBranch` samples seeded, parent-linked segments at an
 explicit microsecond time. `VisualBranchNoParent` marks the root.
 `sdk.visualBranchDeadline` reports the next update, and
 `paint.drawVisualBranch` draws in a custom component using a one-cell glyph.
 
+Glyph skins come from the C constructors: `sdk.glyph` validates one
+single-column cluster, and `sdk.glyphRamp`, `glyphPattern`, `borderGlyphs`
+and `defaultControlMarks` return the stock sets. Progress, scrollbar,
+cursor, wait, rule, panel and control options take ramps, glyphs,
+patterns, border strokes and marks; stock bars, tracks and cursors are
+block and line glyphs, and `ascii: true` restores the old ones. Getters
+report a new field only when it differs from its stock value.
+
+`tree.setPaintHook` restyles, augments or replaces what one node draws:
+`glyph` and `fill` callbacks return a change or `false` to drop the write,
+`before` and `after` receive a `Paint`, `blend` decides each cell, and
+`repaintUs` repaints on a cadence. `surface.withTap` taps a view and its
+children until closed. Panels take a `background` cell shade, and
+`paint.shade` and `surface.shade` rewrite a region from what is drawn.
+Replacement glyph bytes live with the registration. A node's callbacks
+are released when the node is set again, removed or its tree closes; a
+thrown cause fails the frame and reaches `publish` in `CallError`.
+Plots take bar, pie, marker, ground, cell and line rules, a host `ink`,
+a `turn` rule and a `samplePaint`; digits take faces, padding, glyphs,
+text, a host segment `ink` and a host `cells` face.
+
+`canvas.depthClear` gives a canvas a depth plane; `canvas.fragment` draws
+one sample through a `DepthRule` with an optional host `blend`.
+`sdk.reduceCellSamples`, `canvas.render` and `canvas.cell` take sample
+averages, cell rules and contrast coverage.
+
+Meshes carry vertex and face colors, `decodeOBJ` takes `strictPolygons`,
+and `rasterize` takes depth-tested lines and points, a flat light,
+translucent layers, a composite and a fragment `shade`.
+`tree.mountModelView` mounts the stock model view, starting from the
+recommended options of `nt_model_view_options`; it keeps its mesh alive
+until the node is set again or removed, even after the mesh handle closes.
+`tree.modelViewHit` reads the fragment under a cell.
+
+`sdk.createScene` drives the JSON scene layer with the stock vocabulary
+of every linked library. `command` runs one transaction and throws
+`SceneError` with the scene's `where: why` explanation; `advance`,
+`render`, `dispatch`, `info`, `help`, `snapshot` and `restore` follow
+`docs/SCENE.md`. A rendered frame expires at the next call that changes
+the scene. `registerOp` adds a command, element or resource op whose
+`apply` runs in TypeScript: read arguments with `args.get(name)`, run
+other commands with `context.command`, refuse with `context.fail(at,
+message)`, and realize an element with `context.label` or
+`context.native`. `registerCallback` names a paint hook or digits ink
+that documents refer to. Op `check`, `collect`, `save` and `load` are
+available only through `sdk.raw`.
+
+`tree.mountModalStack` and `pushModal` stack modal layers with backdrop
+shades; `dismissModal`, `modalDepth` and `modalTop` manage them.
+`tree.mountStatusArea` and `postStatus` show timed, scrolling, fading
+messages. An optional synchronous `ink` callback receives the message ID,
+cluster index, node-local cell, caller time and current tint. Return a
+tint to recolor that glyph, or return `undefined` to keep its tint.
+`sdk.createCellLayer`, `sdk.mixRgba` and `sdk.flattenGlyph`
+expose cell layers and the shared mix rules. `sdk.math` is the bundled
+deterministic math. `sdk.decodeAnsiArt`, `tree.mountCellArt` and
+`sdk.decodePalettes` load assets. `sdk.spatial` adds camera poses,
+`layoutGraph3D` and `createLayerRaster`. `tree.mountSimulationView`
+mounts the stock simulation scene: its options are plain data written
+member by member from the compiled C layouts, with camelCase names for
+the C members and C constant names for enumerations.
+
 Run `node examples/signal.mjs` after building. Enter `+` or `-` to
 change the level and `q` to quit. The host supplies the input, clock
 and output pipe.
+
+`node examples/old-look.mjs <progress|rule|digits|donut> <default|active>`
+draws stock widgets in the original Nocturne look: a braille progress
+meter, the travelling rule hued by a paint hook, segment digits inked per
+segment and a donut. `node examples/old-look.mjs model` mounts the model
+view of a colored cube and requires the spatial module. With `--dump PATH`
+both write the cell dump of
+`examples/widget-sheet --dump` and `examples/model-view --dump`; the test
+suite checks that they match the C examples' output.
 
 ## Optional native modules
 

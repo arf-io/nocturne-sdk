@@ -1,0 +1,415 @@
+#include <nocturne/panel_mesh.h>
+#include <nocturne/blend.h>
+
+#include "allocator.h"
+#include "component_internal.h"
+#include "fp_environment_internal.h"
+#include "frame_internal.h"
+#include "shade_internal.h"
+
+#include <math.h>
+#include <string.h>
+
+/* Fused multiply-add would make coverage and texel choice depend on the
+ * target; the raster is specified in separately rounded operations. GCC in
+ * ISO mode does not contract and ignores STDC pragmas. */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+#if defined(__clang__) && !defined(__wasm__)
+#pragma STDC FENV_ACCESS ON
+#elif defined(_MSC_VER)
+#pragma fenv_access(on)
+#endif
+
+typedef struct MeshPoint { double x, y, z, u, v, opacity; } MeshPoint;
+
+NT_DECLARE_ALIGNMENT(double);
+
+typedef struct MeshTarget {
+    NtFrame *stage;
+    NtCellPoint origin;        /* View origin in the frame. */
+    NtCellSize bounds;         /* View size, for depth indexing. */
+    NtCellRect clip;           /* View-local, intersected with the frame and view clip. */
+    const NtSurfaceView *view;
+    NtMeshDepth *depth;
+    NtOwnerToken forced_owner;
+    bool forced;
+} MeshTarget;
+
+#define right nt_shade_right
+#define bottom nt_shade_bottom
+#define intersect nt_shade_intersect
+
+static NtRgba scaled(NtRgba color, double opacity)
+{
+    color.alpha = (uint8_t)floor(color.alpha*opacity+.5);
+    return color;
+}
+
+static NtResult stock_shade(const NtMeshFragment *fragment, NtShadeCell *out, bool *keep)
+{
+    const double opacity = fragment->opacity < 0 ? 0 : fragment->opacity > 1 ? 1 : fragment->opacity;
+    if (!(opacity > 0)) {
+        *keep = false;
+        return NT_RESULT_OK;
+    }
+    NtRgba background;
+    NtResult result = nt_rgba_composite(fragment->destination.style.background,
+                                        scaled(fragment->source.style.background,opacity),NULL,&background);
+    if (result != NT_RESULT_OK) return result;
+    *out = fragment->destination;
+    out->style.background = background;
+    if (!fragment->source.glyph.count || !fragment->source.style.foreground.alpha) return NT_RESULT_OK;
+    NtRgba foreground;
+    result = nt_rgba_composite(background,scaled(fragment->source.style.foreground,opacity),NULL,&foreground);
+    if (result != NT_RESULT_OK) return result;
+    *out = (NtShadeCell){.glyph=fragment->source.glyph,.columns=fragment->source.columns,.style={.foreground=foreground,.background=background}};
+    return NT_RESULT_OK;
+}
+
+static NtResult write_cell(const MeshTarget *target, NtCellPoint local, const NtShadeCell *cell,
+                           NtOwnerToken owner)
+{
+    const NtCellPoint at = {target->origin.x+local.x,target->origin.y+local.y};
+    return nt_shade_write(target->stage,at,target->origin.x+right(target->clip),cell,owner);
+}
+
+static bool finite_point(const MeshPoint *p)
+{
+    return isfinite(p->x) && isfinite(p->y) && isfinite(p->z) && isfinite(p->u) &&
+        isfinite(p->v) && isfinite(p->opacity);
+}
+
+typedef struct Barycentric { double aa, bb, cc, z, u, v, opacity; } Barycentric;
+
+/* One for a covered center, zero for uncovered and -1 for unusable arithmetic. */
+static int barycentric(const MeshPoint t[3], double denominator, int64_t x, int64_t y, Barycentric *out)
+{
+    const double px = (double)x+.5, py = (double)y+.5;
+    out->aa = ((t[1].y-t[2].y)*(px-t[2].x)+(t[2].x-t[1].x)*(py-t[2].y))/denominator;
+    out->bb = ((t[2].y-t[0].y)*(px-t[2].x)+(t[0].x-t[2].x)*(py-t[2].y))/denominator;
+    out->cc = 1.0-out->aa-out->bb;
+    if (!isfinite(out->aa) || !isfinite(out->bb) || !isfinite(out->cc)) return -1;
+    if (out->aa < -0.0001 || out->bb < -0.0001 || out->cc < -0.0001) return 0;
+    const double inverse = out->aa/t[0].z+out->bb/t[1].z+out->cc/t[2].z;
+    if (!isfinite(inverse) || inverse == 0.0) return -1;
+    out->z = 1.0/inverse;
+    out->u = (out->aa*t[0].u/t[0].z+out->bb*t[1].u/t[1].z+out->cc*t[2].u/t[2].z)/inverse;
+    out->v = (out->aa*t[0].v/t[0].z+out->bb*t[1].v/t[1].z+out->cc*t[2].v/t[2].z)/inverse;
+    out->opacity = out->aa*t[0].opacity+out->bb*t[1].opacity+out->cc*t[2].opacity;
+    if (!isfinite(out->z) || !isfinite(out->u) || !isfinite(out->v) || !isfinite(out->opacity)) return -1;
+    return 1;
+}
+
+static int32_t texel(double coordinate, uint32_t limit)
+{
+    const double value = floor(coordinate*limit);
+    if (value <= 0.0) return 0;
+    if (value >= (double)limit) return (int32_t)(limit-1);
+    return (int32_t)value;
+}
+
+static NtResult fragment(const MeshTarget *target, const NtPanelMesh *mesh, NtCellRect clip,
+                         int64_t x, int64_t y, const Barycentric *b)
+{
+    const NtCellPoint local = {(int32_t)x,(int32_t)y};
+    double *stored = NULL;
+    if (target->depth) {
+        stored = &target->depth->values[(size_t)y*target->bounds.columns+(size_t)x];
+        if (b->z > *stored+target->depth->tolerance) return NT_RESULT_OK;
+    }
+    double weight;
+    NtResult result = nt_surface_coverage(target->view,local,&weight);
+    if (result != NT_RESULT_OK) return result;
+    if (!(weight > 0)) return NT_RESULT_OK;
+    const NtCellPoint t = {texel(b->u,mesh->region.size.columns),texel(b->v,mesh->region.size.rows)};
+    const NtCellPoint from = {mesh->region.origin.x+t.x,mesh->region.origin.y+t.y};
+    const NtCellPoint at = {target->origin.x+local.x,target->origin.y+local.y};
+    NtMeshFragment f = {
+        .position=local, .uv={b->u,b->v}, .depth=b->z, .opacity=b->opacity, .texel=t,
+        .region_size=mesh->region.size,
+        .source=nt_shade_cell_at(mesh->source,nt_frame_index(mesh->source,from)),
+        .destination=nt_shade_cell_at(target->stage,nt_frame_index(target->stage,at))
+    };
+    NtShadeCell out = f.destination;
+    bool keep = true;
+    result = stock_shade(&f,&out,&keep);
+    if (result != NT_RESULT_OK) return result;
+    if (mesh->shade) {
+        out = keep ? out : f.destination;
+        keep = true;
+        result = mesh->shade(mesh->shade_context,&f,&out,&keep);
+        if (result != NT_RESULT_OK) return result;
+    }
+    if (!keep) return NT_RESULT_OK;
+    (void)clip;
+    result = write_cell(target,local,&out,target->forced ? target->forced_owner : mesh->owner);
+    if (result != NT_RESULT_OK) return result;
+    if (stored) *stored = b->z;
+    return NT_RESULT_OK;
+}
+
+static NtResult triangle(const MeshTarget *target, const NtPanelMesh *mesh, NtCellRect clip,
+                         const MeshPoint t[3])
+{
+    for (int i = 0; i < 3; ++i)
+        if (!finite_point(&t[i]) || t[i].z <= 0.0) return NT_RESULT_OK;
+    const double denominator = (t[1].y-t[2].y)*(t[0].x-t[2].x)+(t[2].x-t[1].x)*(t[0].y-t[2].y);
+    if (!isfinite(denominator) || fabs(denominator) < 1e-8) return NT_RESULT_OK;
+    double min_x = t[0].x, max_x = t[0].x, min_y = t[0].y, max_y = t[0].y;
+    for (int i = 1; i < 3; ++i) {
+        min_x = fmin(min_x,t[i].x); max_x = fmax(max_x,t[i].x);
+        min_y = fmin(min_y,t[i].y); max_y = fmax(max_y,t[i].y);
+    }
+    if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
+    const double cx0 = clip.origin.x, cy0 = clip.origin.y;
+    const double cx1 = (double)right(clip)-1, cy1 = (double)bottom(clip)-1;
+    if (max_x < cx0-1 || min_x > cx1+1 || max_y < cy0-1 || min_y > cy1+1) return NT_RESULT_OK;
+    const int64_t x0 = min_x <= cx0 ? (int64_t)cx0 : (int64_t)floor(min_x);
+    const int64_t y0 = min_y <= cy0 ? (int64_t)cy0 : (int64_t)floor(min_y);
+    const int64_t x1 = max_x >= cx1 ? (int64_t)cx1 : (int64_t)ceil(max_x);
+    const int64_t y1 = max_y >= cy1 ? (int64_t)cy1 : (int64_t)ceil(max_y);
+    if (x0 > x1 || y0 > y1) return NT_RESULT_OK;
+    Barycentric b;
+    for (int64_t y = y0; y <= y1; ++y)
+        for (int64_t x = x0; x <= x1; ++x)
+            if (barycentric(t,denominator,x,y,&b) < 0) return NT_RESULT_OK;
+    for (int64_t y = y0; y <= y1; ++y) {
+        for (int64_t x = x0; x <= x1; ++x) {
+            if (barycentric(t,denominator,x,y,&b) <= 0) continue;
+            const NtResult result = fragment(target,mesh,clip,x,y,&b);
+            if (result != NT_RESULT_OK) return result;
+        }
+    }
+    return NT_RESULT_OK;
+}
+
+static NtResult place(const NtPanelMesh *mesh, double u, double v, MeshPoint *out, bool *visible)
+{
+    NtMeshVertex vertex = {.position={0,0},.depth=1,.opacity=1};
+    *visible = true;
+    const NtResult result = mesh->place(mesh->place_context,(NtPoint){u,v},&vertex,visible);
+    if (result != NT_RESULT_OK) return result;
+    *out = (MeshPoint){vertex.position.x,vertex.position.y,vertex.depth,u,v,vertex.opacity};
+    return NT_RESULT_OK;
+}
+
+static bool region_fits(const NtFrame *source, NtCellRect region)
+{
+    const NtCellSize size = nt_frame_size(source);
+    return region.origin.x >= 0 && region.origin.y >= 0 && region.size.columns && region.size.rows &&
+        right(region) <= size.columns && bottom(region) <= size.rows;
+}
+
+static NtResult draw_mesh(const MeshTarget *target, const NtPanelMesh *mesh)
+{
+    if (!mesh->source || !mesh->place || !mesh->columns || !mesh->rows ||
+        !isfinite(mesh->seam) || mesh->seam < 0 ||
+        mesh->seam*2*(mesh->columns > mesh->rows ? mesh->columns : mesh->rows) >= 1)
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (!region_fits(mesh->source,mesh->region)) return NT_RESULT_OUT_OF_RANGE;
+    const NtCellRect clip = intersect(target->clip,mesh->viewport);
+    if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
+    for (uint32_t row = 0; row < mesh->rows; ++row) {
+        for (uint32_t column = 0; column < mesh->columns; ++column) {
+            const double u = column/(double)mesh->columns, v = row/(double)mesh->rows;
+            const double u2 = (column+1)/(double)mesh->columns-mesh->seam;
+            const double v2 = (row+1)/(double)mesh->rows-mesh->seam;
+            MeshPoint a, b, d, e;
+            bool va, vb, vd, ve;
+            NtResult result = place(mesh,u,v,&a,&va);
+            if (result == NT_RESULT_OK) result = place(mesh,u2,v,&b,&vb);
+            if (result == NT_RESULT_OK) result = place(mesh,u2,v2,&d,&vd);
+            if (result == NT_RESULT_OK) result = place(mesh,u,v2,&e,&ve);
+            if (result != NT_RESULT_OK) return result;
+            if (!va || !vb || !vd || !ve) continue;
+            const MeshPoint first[3] = {a,b,d}, second[3] = {a,d,e};
+            result = triangle(target,mesh,clip,first);
+            if (result == NT_RESULT_OK) result = triangle(target,mesh,clip,second);
+            if (result != NT_RESULT_OK) return result;
+        }
+    }
+    return NT_RESULT_OK;
+}
+
+typedef NtResult (*DrawItem)(const MeshTarget *target, const void *items, size_t index);
+
+static NtResult draw_mesh_item(const MeshTarget *target, const void *items, size_t index)
+{
+    return draw_mesh(target, &((const NtPanelMesh *)items)[index]);
+}
+
+static NtResult run(const NtSurfaceView *view, const void *items, size_t count, DrawItem draw,
+                    NtMeshDepth *depth, bool forced, NtOwnerToken owner)
+{
+    if (!view || !view->frame || (count && !items)) return NT_RESULT_INVALID_ARGUMENT;
+    const NtCellSize bounds = view->bounds.size;
+    if (depth) {
+        if (!depth->values || !isfinite(depth->tolerance) || depth->tolerance < 0) return NT_RESULT_INVALID_ARGUMENT;
+        if (bounds.rows && bounds.columns > SIZE_MAX/bounds.rows) return NT_RESULT_OUT_OF_RANGE;
+        if (depth->count < (size_t)bounds.columns*bounds.rows) return NT_RESULT_OUT_OF_RANGE;
+    }
+    NtCellRect frame_clip;
+    NtResult result = nt_surface_clip(view,&frame_clip);
+    if (result != NT_RESULT_OK) return result;
+    const NtCellRect local = {{(int32_t)((int64_t)frame_clip.origin.x-view->bounds.origin.x),
+                               (int32_t)((int64_t)frame_clip.origin.y-view->bounds.origin.y)},frame_clip.size};
+    /* Depth and cells publish together, so a failed batch changes neither. */
+    const size_t cells = (size_t)bounds.columns*bounds.rows;
+    const NtAllocator *allocator = &view->frame->allocator;
+    NtMeshDepth scratch = depth ? *depth : (NtMeshDepth){0};
+    if (depth && cells) {
+        if (cells > SIZE_MAX/sizeof(double)) return NT_RESULT_OUT_OF_RANGE;
+        scratch.values = nt_allocate(allocator,cells*sizeof(double),NT_ALIGNMENT(double));
+        if (!scratch.values) return NT_RESULT_ALLOCATION_FAILED;
+        memcpy(scratch.values,depth->values,cells*sizeof(double));
+    }
+    NtFrame stage;
+    result = nt_frame_stage(view->frame,&stage);
+    if (result == NT_RESULT_OK) {
+        const MeshTarget target = {&stage,view->bounds.origin,bounds,
+                                   intersect(local,(NtCellRect){{0,0},bounds}),
+                                   view,depth ? &scratch : NULL,owner,forced};
+        fenv_t saved;
+        if (nt_begin_standard_fp(&saved)) {
+            for (size_t i = 0; i < count && result == NT_RESULT_OK; ++i) result = draw(&target,items,i);
+            if (!nt_finish_standard_fp(&saved) && result == NT_RESULT_OK) result = NT_RESULT_UNSUPPORTED_CAPABILITY;
+        } else {
+            result = NT_RESULT_UNSUPPORTED_CAPABILITY;
+        }
+        if (result == NT_RESULT_OK) nt_frame_publish(view->frame,&stage);
+        else nt_frame_discard(&stage);
+    }
+    if (depth && cells) {
+        if (result == NT_RESULT_OK) memcpy(depth->values,scratch.values,cells*sizeof(double));
+        nt_release(allocator,scratch.values,cells*sizeof(double),NT_ALIGNMENT(double));
+    }
+    return result;
+}
+
+NtResult nt_surface_project_meshes(const NtSurfaceView *view, const NtPanelMesh *meshes, size_t count,
+                                   NtMeshDepth *depth)
+{
+    return run(view,meshes,count,draw_mesh_item,depth,false,0);
+}
+
+NtResult nt_paint_project_meshes(NtPaintContext *paint, const NtPanelMesh *meshes, size_t count,
+                                 NtMeshDepth *depth)
+{
+    return paint ? run(paint->surface,meshes,count,draw_mesh_item,depth,true,paint->owner) : NT_RESULT_INVALID_ARGUMENT;
+}
+
+/* ---- Splat panels ---- */
+
+static NtResult splat_place(const NtPanelSplat *s, double x, double y, bool neighbour, NtSplatPoint *out,
+                            bool *visible)
+{
+    *out = (NtSplatPoint){.position={0,0},.depth=1,.opacity=1};
+    *visible = true;
+    const NtResult result = s->place(s->place_context,(NtPoint){x,y},neighbour,out,visible);
+    if (result != NT_RESULT_OK) return result;
+    if (*visible && (!isfinite(out->position.x) || !isfinite(out->position.y) || !isfinite(out->depth) ||
+                     !isfinite(out->opacity) || fabs(out->position.x) > 1e9 || fabs(out->position.y) > 1e9))
+        *visible = false;
+    return NT_RESULT_OK;
+}
+
+static NtResult splat_cell(const MeshTarget *target, const NtPanelSplat *s, NtSplatPass pass, NtCellRect clip,
+                           int64_t x, int64_t y, NtCellPoint texel, const NtSplatPoint *point)
+{
+    if (x < clip.origin.x || y < clip.origin.y || x >= right(clip) || y >= bottom(clip)) return NT_RESULT_OK;
+    const NtCellPoint local = {(int32_t)x,(int32_t)y};
+    double weight;
+    NtResult result = nt_surface_coverage(target->view,local,&weight);
+    if (result != NT_RESULT_OK || !(weight > 0)) return result;
+    const NtCellPoint from = {s->region.origin.x+texel.x,s->region.origin.y+texel.y};
+    const NtCellPoint at = {target->origin.x+local.x,target->origin.y+local.y};
+    NtSplatFragment f = {.pass=pass,.position=local,.texel=texel,.depth=point->depth,.opacity=point->opacity,
+                         .source=nt_shade_cell_at(s->source,nt_frame_index(s->source,from)),
+                         .destination=nt_shade_cell_at(target->stage,nt_frame_index(target->stage,at))};
+    /* The stock shade is the mesh's: source-over at the clamped opacity. */
+    const NtMeshFragment m = {.position=local,.depth=point->depth,.opacity=point->opacity,.texel=texel,
+                              .region_size=s->region.size,.destination=f.destination,
+                              .source=pass == NT_SPLAT_BACKGROUND ?
+                                  (NtShadeCell){.style={.background=f.source.style.background}} :
+                                  (NtShadeCell){.glyph=f.source.glyph,.columns=f.source.columns,.style={.foreground=f.source.style.foreground,.background={0}}}};
+    NtShadeCell out = f.destination;
+    bool keep = true;
+    result = stock_shade(&m,&out,&keep);
+    if (result != NT_RESULT_OK) return result;
+    if (pass == NT_SPLAT_GLYPH && !f.source.glyph.count) keep = false;
+    if (s->shade) {
+        out = keep ? out : f.destination;
+        keep = true;
+        result = s->shade(s->shade_context,&f,&out,&keep);
+        if (result != NT_RESULT_OK) return result;
+    }
+    if (!keep) return NT_RESULT_OK;
+    result = write_cell(target,local,&out,target->forced ? target->forced_owner : s->owner);
+    if (result == NT_RESULT_OK && target->depth && pass == NT_SPLAT_BACKGROUND)
+        target->depth->values[(size_t)y*target->bounds.columns+(size_t)x] = point->depth;
+    return result;
+}
+
+static NtResult draw_splat(const MeshTarget *target, const NtPanelSplat *s)
+{
+    if (!s->source || !s->place) return NT_RESULT_INVALID_ARGUMENT;
+    if (!region_fits(s->source,s->region)) return NT_RESULT_OUT_OF_RANGE;
+    const NtCellRect clip = intersect(target->clip,s->viewport);
+    if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
+    const double max_w = s->max_extent.columns ? s->max_extent.columns : 1;
+    const double max_h = s->max_extent.rows ? s->max_extent.rows : 1;
+    for (int pass = 0; pass < 2; ++pass)
+        for (uint32_t yy = 0; yy < s->region.size.rows; ++yy)
+            for (uint32_t xx = 0; xx < s->region.size.columns; ++xx) {
+                NtSplatPoint p;
+                bool visible;
+                NtResult result = splat_place(s,xx+.5,yy+.5,false,&p,&visible);
+                if (result != NT_RESULT_OK) return result;
+                if (!visible) continue;
+                const NtCellPoint texel = {(int32_t)xx,(int32_t)yy};
+                if (pass) {
+                    result = splat_cell(target,s,NT_SPLAT_GLYPH,clip,(int64_t)floor(p.position.x),
+                                        (int64_t)floor(p.position.y),texel,&p);
+                    if (result != NT_RESULT_OK) return result;
+                    continue;
+                }
+                NtSplatPoint n;
+                bool next;
+                result = splat_place(s,xx+1.5,yy+1.5,true,&n,&next);
+                if (result != NT_RESULT_OK) return result;
+                double sx = 1, sy = 1;
+                if (next) {
+                    sx = fmin(max_w,fabs(n.position.x-p.position.x));
+                    sy = fmin(max_h,fabs(n.position.y-p.position.y));
+                }
+                const double px = p.position.x, py = p.position.y;
+                const int64_t y0 = (int64_t)floor(py-sy/2+1e-7), x0 = (int64_t)floor(px-sx/2+1e-7);
+                const int64_t y1 = (int64_t)fmax((double)y0,-floor(-(py+sy/2-1e-7))-1);
+                const int64_t x1 = (int64_t)fmax((double)x0,-floor(-(px+sx/2-1e-7))-1);
+                for (int64_t ry = y0; ry <= y1; ++ry)
+                    for (int64_t rx = x0; rx <= x1; ++rx) {
+                        result = splat_cell(target,s,NT_SPLAT_BACKGROUND,clip,rx,ry,texel,&p);
+                        if (result != NT_RESULT_OK) return result;
+                    }
+            }
+    return NT_RESULT_OK;
+}
+
+static NtResult draw_splat_item(const MeshTarget *target, const void *items, size_t index)
+{
+    return draw_splat(target,&((const NtPanelSplat *)items)[index]);
+}
+
+NtResult nt_surface_splat_panels(const NtSurfaceView *view, const NtPanelSplat *splats, size_t count,
+                                 NtMeshDepth *depth)
+{
+    return run(view,splats,count,draw_splat_item,depth,false,0);
+}
+
+NtResult nt_paint_splat_panels(NtPaintContext *paint, const NtPanelSplat *splats, size_t count,
+                               NtMeshDepth *depth)
+{
+    return paint ? run(paint->surface,splats,count,draw_splat_item,depth,true,paint->owner) : NT_RESULT_INVALID_ARGUMENT;
+}

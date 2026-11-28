@@ -31,7 +31,7 @@ static bool same_body(NtFloatingBody a, NtFloatingBody b)
 static int exchanges(void)
 {
     const double ln2 = 0x1.62e42fefa39efp-1;
-    NtLinearPair pair = {{1,{4,-1,0}},{1,{-2,-1,0}}};
+    NtLinearPair pair = {.first={.mass=1,.velocity={4,-1,0}},.second={.mass=1,.velocity={-2,-1,0}}};
     NtDragResult result;
     OK(nt_linear_drag_exchange(&pair,ln2/2,SECOND,&result));
     CHECK(near_vec(result.first_velocity,(NtVec3){2.5,-1,0}));
@@ -45,18 +45,18 @@ static int exchanges(void)
     CHECK(near_vec(result.first_velocity,pair.first.velocity) &&
           near_vec(result.second_velocity,pair.second.velocity) && result.dissipated_energy==0);
 
-    const NtAngularPair angular = {{{1,2,4},{4,8,-3}},{{1,2,4},{-2,0,1}}};
+    const NtAngularPair angular = {.first={.inertia={1,2,4},.velocity={4,8,-3}},.second={.inertia={1,2,4},.velocity={-2,0,1}}};
     OK(nt_angular_drag_exchange(&angular,(NtVec3){ln2/2,ln2,0},SECOND,&result));
     CHECK(near_vec(result.first_velocity,(NtVec3){2.5,6,-3}));
     CHECK(near_vec(result.second_velocity,(NtVec3){-.5,2,1}));
     CHECK(near_vec(result.impulse_on_second,(NtVec3){1.5,4,0}));
     CHECK(near(result.dissipated_energy,30.75));
 
-    pair = (NtLinearPair){{1e-6,{1e6,0,0}},{1e6,{-1e6,0,0}}};
+    pair = (NtLinearPair){.first={.mass=1e-6,.velocity={1e6,0,0}},.second={.mass=1e6,.velocity={-1e6,0,0}}};
     OK(nt_linear_drag_exchange(&pair,0x1p-1074,1,&result));
     CHECK(result.impulse_on_second.x==0x1p-1073);
     CHECK(result.dissipated_energy==0x0.00000003d09p-1022);
-    pair = (NtLinearPair){{1,{1e6,0,0}},{1,{-1e6,0,0}}};
+    pair = (NtLinearPair){.first={.mass=1,.velocity={1e6,0,0}},.second={.mass=1,.velocity={-1e6,0,0}}};
     OK(nt_linear_drag_exchange(&pair,375,SECOND,&result));
     const double tail = (1e6*exp(-375))*exp(-375);
     CHECK(result.first_velocity.x==tail && result.second_velocity.x==-tail);
@@ -72,7 +72,7 @@ static int exchanges(void)
 
 static int invariants(void)
 {
-    NtLinearPair pair = {{12,{1,4,-2}},{5,{7,-2,3}}};
+    NtLinearPair pair = {.first={.mass=12,.velocity={1,4,-2}},.second={.mass=5,.velocity={7,-2,3}}};
     const NtLinearPair original = pair;
     const NtVec3 initial_momentum = {47,38,-9};
     const double initial_energy = (12*(1+16+4)+5*(49+4+9))/2.0;
@@ -105,14 +105,14 @@ static int invariants(void)
 static int pose_step(void)
 {
     NtFloatingBody body = {.position={3,0,0},.mass=2,.principal_inertia={2,2,2},.linear_velocity={4,0,0}};
-    NtBodyLoad load = {{-6,0,0},{0,0,0}};
+    NtBodyLoad load = {.force={-6,0,0},.torque={0,0,0}};
     NtFloatingBody next;
     OK(nt_floating_body_step(&body,&load,SECOND/2,&next));
     CHECK(next.position.x==37.0/8 && next.linear_velocity.x==2.5);
 
     body.rotation_axis = (NtVec3){1,0,0};
     body.rotation_radians = acos(0.0);
-    load = (NtBodyLoad){{0,0,0},{0,0,2}};
+    load = (NtBodyLoad){.force={0,0,0},.torque={0,0,2}};
     OK(nt_floating_body_step(&body,&load,SECOND/4,&next));
     CHECK(near_vec(next.angular_velocity,(NtVec3){0,0,.25}));
     NtSpatialTransform pose;
@@ -226,18 +226,18 @@ static int pose_step(void)
 static int coupled_pose(void)
 {
     const NtVec3 vertices[] = {{0,0,0},{1,0,0},{0,1,0},{0,0,1}};
-    const NtHullTriangle faces[] = {{{0,2,1}},{{0,1,3}},{{0,3,2}},{{1,2,3}}};
-    const NtHullGeometry mesh = {vertices,4,faces,4};
+    const NtHullTriangle faces[] = {{.indices={0,2,1}},{.indices={0,1,3}},{.indices={0,3,2}},{.indices={1,2,3}}};
+    const NtHullGeometry mesh = {.vertices=vertices,.vertex_count=4,.triangles=faces,.triangle_count=4};
     NtHull *hull;
     OK(nt_hull_create(NULL,&mesh,&hull));
     NtFloatingBody body = {.mass=2,.principal_inertia={8,8,8}};
-    const NtWaterPlane plane = {{0,.5,0},{0,1,0}};
+    const NtWaterPlane plane = {.point={0,.5,0},.normal={0,1,0}};
     NtHullImmersion wet;
     NtBuoyancy buoyancy;
     OK(nt_hull_immerse_plane(hull,&body,&plane,&wet));
     OK(nt_hull_buoyancy(&wet,&body,30,10,&buoyancy));
     nt_hull_destroy(hull);
-    const NtBodyLoad load = {buoyancy.force,buoyancy.torque};
+    const NtBodyLoad load = {.force=buoyancy.force,.torque=buoyancy.torque};
     const NtFloatingBody snapshot = body;
     OK(nt_floating_body_step(&body,&load,SECOND/10,&body));
     CHECK(body.position.y>0 && body.linear_velocity.y>0 && body.rotation_radians>0);

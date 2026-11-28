@@ -2,6 +2,7 @@
 #define NOCTURNE_COLOR_H
 
 #include <nocturne/base.h>
+#include <nocturne/numeric.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -60,6 +61,28 @@ NtResult nt_color_convert(NtColor source, NtColorSpace target, NtGamutPolicy gam
                           NtColor *out);
 NtColor nt_color_from_rgba(NtRgba rgba);
 NtResult nt_color_to_rgba(NtColor source, NtGamutPolicy gamut, NtRgba *out);
+/* ENCODED rounds each encoded channel to the nearest byte. LINEAR selects
+ * the byte whose decoded value is nearest in linear light, with a tie at a
+ * midpoint going to the lower byte. Alpha always rounds directly. */
+typedef enum NtQuantize { NT_QUANTIZE_ENCODED, NT_QUANTIZE_LINEAR } NtQuantize;
+/* How a color becomes bytes. A zero record is nt_color_to_rgba's rule.
+ *   chroma_steps  Bisection steps of REDUCE_CHROMA; zero is 40. Fewer
+ *                 steps stop at a slightly lower chroma. */
+typedef struct NtRgbaConversion {
+    NtGamutPolicy gamut;
+    NtQuantize rounding;
+    uint8_t chroma_steps;
+    const NtMath *math;   /* OKLCH hue to OKLab axes (nt_math_sin, nt_math_cos); NULL is stock. */
+} NtRgbaConversion;
+NtResult nt_color_to_rgba_with(NtColor source, NtRgbaConversion conversion, NtRgba *out);
+/* nt_color_to_rgba_with at the stock chroma steps. */
+NtResult nt_color_to_rgba_quantized(NtColor source, NtGamutPolicy gamut, NtQuantize quantize,
+                                    NtRgba *out);
+/* Rotate hue by finite degrees in HSL or OKLCH (an OKLab a/b rotation),
+ * keeping alpha. OKLCH uses lightness clamped to [0,1], the gamut policy
+ * and the quantizer; HSL always rounds encoded channels. */
+NtResult nt_rgba_rotate_hue(NtRgba color, double degrees, NtColorSpace space, NtGamutPolicy gamut,
+                            NtQuantize quantize, NtRgba *out);
 
 /* Both operands convert to interpolation.space. Progress is finite in
  * [0,1]. The result is straight alpha in that space. See the color
@@ -78,6 +101,10 @@ NtResult nt_palette_lookup(NtPaletteView palette, size_t index, NtRgba *out);
  * Equal distances select the lowest index. */
 NtResult nt_palette_nearest(NtPaletteView palette, NtColor source, NtGamutPolicy gamut,
                             size_t *out_index);
+/* Nearest by squared distance between the encoded sRGB bytes, alpha
+ * ignored, as integer renderers reduce to a palette. Equal distances
+ * select the lowest index, so the order of the palette decides ties. */
+NtResult nt_palette_nearest_encoded(NtPaletteView palette, NtRgba source, size_t *out_index);
 
 #ifdef __cplusplus
 }

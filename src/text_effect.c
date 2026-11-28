@@ -5,6 +5,7 @@
 
 #include <math.h>
 #include <string.h>
+#include "nt_math.h"
 
 NT_DECLARE_ALIGNMENT(EffectEntry);
 NT_DECLARE_ALIGNMENT(EffectGlyph);
@@ -34,7 +35,7 @@ static NtResult renderable(NtByteView glyph, NtWidthPolicy width, uint8_t *colum
     NtGlyphMetrics metrics;
     const NtResult result = nt_glyph_measure(glyph,width,&metrics);
     if (result != NT_RESULT_OK) return result;
-    if ((metrics.presentation != NT_GLYPH_TEXT && metrics.presentation != NT_GLYPH_EMOJI) ||
+    if ((metrics.presentation != NT_GLYPH_PRESENTATION_TEXT && metrics.presentation != NT_GLYPH_PRESENTATION_EMOJI) ||
         !metrics.columns || metrics.columns > 2) return NT_RESULT_INVALID_ARGUMENT;
     *columns = metrics.columns;
     return NT_RESULT_OK;
@@ -43,7 +44,7 @@ static NtResult renderable(NtByteView glyph, NtWidthPolicy width, uint8_t *colum
 static NtResult sample_random(uint64_t seed, uint64_t identity, NtTimeUs at, NtTimeUs interval,
                               bool smooth, double low, double high, double *out)
 {
-    const NtRandomTrack track = {low,high,interval,seed,identity,smooth};
+    const NtRandomTrack track = {.from=low,.to=high,.interval_us=interval,.seed=seed,.stream=identity,.smooth=smooth};
     return nt_random_track_sample(&track,at,out);
 }
 
@@ -67,8 +68,8 @@ NtResult nt_text_pose_motion(const NtTextEffectSample *sample, const NtTextMotio
     if (!isfinite(phase)) return NT_RESULT_OUT_OF_RANGE;
     const double angle = fmod(phase,1) * 6.28318530717958647692;
     NtTextPose next = *pose;
-    next.offset.x += weight * motion->travel.x + weight * cos(angle) * motion->orbit.x;
-    next.offset.y += weight * motion->travel.y + weight * sin(angle) * motion->orbit.y;
+    next.offset.x += weight * motion->travel.x + weight * nt_cos(angle) * motion->orbit.x;
+    next.offset.y += weight * motion->travel.y + weight * nt_sin(angle) * motion->orbit.y;
     next.hue_degrees += weight * motion->hue_degrees;
     if (!pose_valid(&next)) return NT_RESULT_OUT_OF_RANGE;
     *pose = next;
@@ -107,6 +108,39 @@ static int compare_logical(const void *left, const void *right)
     if (a->cluster.source.begin != b->cluster.source.begin)
         return a->cluster.source.begin < b->cluster.source.begin ? -1 : 1;
     return compare_visual(left,right);
+}
+
+static NtTextEffectSample entry_sample(const EffectWork *work, const EffectEntry *entry)
+{
+    return (NtTextEffectSample){.cluster=entry->cluster,.visual_index=entry->visual,
+        .logical_index=entry->logical,.rank=entry->rank,.count=work->count,
+        .line_begin=entry->line_begin,.line_end=entry->line_end,
+        .duration_us=entry->duration,.seed=work->effect->seed,.identity=entry->identity,
+        .start_us=entry->hooked ? entry->exact_start : (double)entry->start,
+        .span_us=entry->hooked ? entry->exact_span : (double)entry->duration};
+}
+
+static NtResult schedule_entry(EffectWork *work, EffectEntry *entry)
+{
+    const NtTextEffect *effect = work->effect;
+    const NtTextEffectSample sample = entry_sample(work,entry);
+    NtTextSlot slot = {.start_us=(double)entry->start,.duration_us=(double)entry->duration};
+    const NtResult result = effect->schedule_hook(effect->context,&sample,&slot);
+    if (result != NT_RESULT_OK) return result;
+    if (!isfinite(slot.start_us) || !isfinite(slot.duration_us) || slot.start_us < 0 ||
+        slot.duration_us < 0) return NT_RESULT_INVALID_ARGUMENT;
+    const double end = slot.start_us + slot.duration_us;
+    if (!(end < 18446744073709551616.0)) return NT_RESULT_OUT_OF_RANGE;
+    entry->hooked = true;
+    entry->exact_start = slot.start_us;
+    entry->exact_span = slot.duration_us;
+    entry->start = (NtTimeUs)floor(slot.start_us);
+    entry->duration = (NtTimeUs)ceil(end) - entry->start;
+    if (slot.duration_us > 0) {
+        if (entry->start < work->first_start) work->first_start = entry->start;
+        if (entry->start+entry->duration > work->last_end) work->last_end = entry->start+entry->duration;
+    }
+    return NT_RESULT_OK;
 }
 
 static NtResult prepare_entries(const NtAllocator *allocator, const NtTextLayout *layout,
@@ -156,7 +190,10 @@ static NtResult prepare_entries(const NtAllocator *allocator, const NtTextLayout
             entry->start = effect->delay_us + slot.delay_us;
             entry->duration = slot.span_us;
             if (entry->duration > UINT64_MAX-entry->start) return NT_RESULT_OUT_OF_RANGE;
-            if (entry->duration) {
+            if (effect->schedule_hook) {
+                const NtResult hooked = schedule_entry(work,entry);
+                if (hooked != NT_RESULT_OK) return hooked;
+            } else if (entry->duration) {
                 if (entry->start < work->first_start) work->first_start = entry->start;
                 if (entry->start+entry->duration > work->last_end) work->last_end = entry->start+entry->duration;
             }
@@ -173,9 +210,16 @@ NtResult nt_text_effect_prepare(const NtAllocator *allocator, const NtTextLayout
     const NtTextGlyphEffect glyphs = effect->glyphs;
     if (effect->order < NT_TEXT_EFFECT_LOGICAL || effect->order > NT_TEXT_EFFECT_REVERSE_VISUAL ||
         effect->visibility < NT_TEXT_REVEAL || effect->visibility > NT_TEXT_VISIBLE ||
-        effect->opacity_easing < NT_LINEAR || effect->opacity_easing > NT_STEP_END ||
+        effect->opacity_easing < NT_LINEAR || effect->opacity_easing > NT_BOUNCE_OUT ||
         glyphs.kind < NT_TEXT_ORIGINAL_GLYPHS || glyphs.kind > NT_TEXT_FLIPBOARD ||
-        !unit(effect->trails.decay) || (effect->trails.count && !effect->trails.spacing_us))
+        !unit(effect->trails.decay) || effect->trails.mode < NT_TEXT_TRAIL_HISTORY ||
+        effect->trails.mode > NT_TEXT_TRAIL_ECHO_RISING ||
+        (effect->trails.mode == NT_TEXT_TRAIL_HISTORY && effect->trails.count && !effect->trails.spacing_us) ||
+        (effect->trails.mode != NT_TEXT_TRAIL_HISTORY && effect->trails.spacing_us) ||
+        effect->hue < NT_TEXT_HUE_HSL || effect->hue > NT_TEXT_HUE_OKLAB ||
+        effect->quantize < NT_QUANTIZE_ENCODED || effect->quantize > NT_QUANTIZE_LINEAR ||
+        effect->ink < NT_TEXT_INK_OVER || effect->ink > NT_TEXT_INK_FLATTEN ||
+        effect->rounding < NT_TEXT_ROUND_NEAREST || effect->rounding > NT_TEXT_ROUND_FLOOR || !nt_mix_rules_valid(&effect->mix))
         return NT_RESULT_INVALID_ARGUMENT;
     if (glyphs.kind != NT_TEXT_ORIGINAL_GLYPHS) {
         if (!glyphs.alphabet || !glyphs.count || !glyphs.interval_us) return NT_RESULT_INVALID_ARGUMENT;
@@ -291,18 +335,74 @@ static NtResult substitute(const EffectWork *work, const NtTextEffectSample *sam
     return NT_RESULT_OK;
 }
 
-NtResult nt_text_effect_sample(const EffectWork *work, const EffectEntry *entry,
-                               NtTimeUs elapsed, NtMotionPolicy motion, bool trail, NtTextPose *pose)
+typedef struct EffectClock {
+    NtPhase phase;
+    NtTimeUs local;
+    double progress, travel, age;
+} EffectClock;
+
+static EffectClock effect_clock(const EffectWork *work, const EffectEntry *entry, NtTimeUs elapsed,
+                                NtMotionPolicy motion)
 {
-    const NtTextEffect *effect = work->effect;
-    NtAnimationSample clock;
-    const NtTimeUs local = nt_animation_timing(elapsed,entry->start,entry->duration,NT_ONCE,&clock);
+    const bool hide = work->effect->visibility == NT_TEXT_HIDE;
+    EffectClock clock = {0};
+    if (entry->hooked) {
+        clock.age = (double)elapsed - entry->exact_start;
+        const double raw = clock.age < 0 ? 0 : entry->exact_span == 0 ? 1 : clock.age / entry->exact_span;
+        clock.phase = clock.age < 0 ? NT_DELAYED : raw >= 1 ? NT_FINISHED : NT_RUNNING;
+        clock.progress = raw >= 1 ? 1 : raw;
+        clock.local = clock.age <= 0 ? 0 : (NtTimeUs)clock.age;
+    } else {
+        NtAnimationSample sample;
+        clock.local = nt_animation_timing(elapsed,entry->start,entry->duration,NT_ONCE,&sample);
+        clock.phase = sample.phase;
+        clock.progress = sample.progress;
+        clock.age = (double)elapsed - (double)entry->start;
+    }
     if (motion == NT_MOTION_REDUCED) {
         clock.phase = NT_FINISHED;
         clock.progress = 1;
     }
+    if (hide) clock.travel = clock.progress;
+    else if (clock.phase == NT_RUNNING && !entry->hooked)
+        clock.travel = nt_animation_progress(entry->duration-clock.local,entry->duration);
+    else clock.travel = 1 - clock.progress;
+    return clock;
+}
+
+static NtTextEffectSample clock_sample(const EffectWork *work, const EffectEntry *entry, NtTimeUs elapsed,
+                                       EffectClock clock, uint32_t trail, NtMotionPolicy motion)
+{
+    NtTextEffectSample sample = entry_sample(work,entry);
+    sample.motion = motion;
+    sample.elapsed_us = elapsed;
+    sample.local_us = clock.local;
+    sample.progress = clock.progress;
+    sample.travel = clock.travel;
+    sample.phase = clock.phase;
+    sample.age_us = clock.age;
+    sample.trail = trail;
+    return sample;
+}
+
+static NtResult checked_pose(const EffectWork *work, const EffectEntry *entry, const NtTextPose *pose)
+{
+    if (!pose_valid(pose)) return NT_RESULT_INVALID_ARGUMENT;
+    if (!bytes_equal(pose->glyph,entry->cluster.glyph)) {
+        uint8_t columns;
+        if (entry->tab || renderable(pose->glyph,work->width,&columns) != NT_RESULT_OK ||
+            columns != entry->cluster.columns) return NT_RESULT_INVALID_ARGUMENT;
+    }
+    return NT_RESULT_OK;
+}
+
+NtResult nt_text_effect_sample(const EffectWork *work, const EffectEntry *entry,
+                               NtTimeUs elapsed, NtMotionPolicy motion, uint32_t history, NtTextPose *pose)
+{
+    const NtTextEffect *effect = work->effect;
+    const EffectClock clock = effect_clock(work,entry,elapsed,motion);
     *pose = (NtTextPose){.glyph=entry->cluster.glyph,.opacity=1};
-    if (trail && clock.phase != NT_RUNNING) {
+    if (history && clock.phase != NT_RUNNING) {
         pose->opacity = 0;
         return NT_RESULT_OK;
     }
@@ -313,35 +413,45 @@ NtResult nt_text_effect_sample(const EffectWork *work, const EffectEntry *entry,
             return NT_RESULT_INVALID_ARGUMENT;
         pose->opacity = hide ? 1-alpha : alpha;
     }
-    if (clock.phase != NT_RUNNING) return NT_RESULT_OK;
-    const NtTextEffectSample sample = {.cluster=entry->cluster,.visual_index=entry->visual,
-        .logical_index=entry->logical,.rank=entry->rank,.count=work->count,
-        .line_begin=entry->line_begin,.line_end=entry->line_end,.elapsed_us=elapsed,
-        .local_us=local,.duration_us=entry->duration,.progress=clock.progress,
-        .travel=hide ? clock.progress : nt_animation_progress(entry->duration-local,entry->duration),
-        .seed=effect->seed,.identity=entry->identity};
-    NtResult result = entry->tab ? NT_RESULT_OK : substitute(work,&sample,pose);
+    const bool running = clock.phase == NT_RUNNING;
+    if (!running && !(effect->transform_all && effect->transform)) return NT_RESULT_OK;
+    const NtTextEffectSample sample = clock_sample(work,entry,elapsed,clock,history,motion);
+    NtResult result = entry->tab || !running ? NT_RESULT_OK : substitute(work,&sample,pose);
     if (result == NT_RESULT_OK && effect->transform) result = effect->transform(effect->context,&sample,pose);
     if (result != NT_RESULT_OK) return result;
-    if (!pose_valid(pose)) return NT_RESULT_INVALID_ARGUMENT;
-    if (!bytes_equal(pose->glyph,entry->cluster.glyph)) {
-        uint8_t columns;
-        if (entry->tab || renderable(pose->glyph,work->width,&columns) != NT_RESULT_OK ||
-            columns != entry->cluster.columns) return NT_RESULT_INVALID_ARGUMENT;
-    }
-    return NT_RESULT_OK;
+    return checked_pose(work,entry,pose);
 }
 
-NtResult nt_text_effect_color(NtCellStyle *color, const NtTextPose *pose, double opacity)
+NtResult nt_text_effect_echo(const EffectWork *work, const EffectEntry *entry, NtTimeUs elapsed,
+                             NtMotionPolicy motion, uint32_t layer, const NtTextPose *current,
+                             NtTextPose *pose)
+{
+    const NtTextEffect *effect = work->effect;
+    const EffectClock clock = effect_clock(work,entry,elapsed,motion);
+    *pose = *current;
+    if (motion == NT_MOTION_REDUCED || (clock.phase != NT_RUNNING && !effect->transform_all)) {
+        pose->opacity = 0;
+        pose->stamp = false;
+        return NT_RESULT_OK;
+    }
+    if (!effect->transform) return NT_RESULT_OK;
+    const NtTextEffectSample sample = clock_sample(work,entry,elapsed,clock,layer,motion);
+    const NtResult result = effect->transform(effect->context,&sample,pose);
+    if (result != NT_RESULT_OK) return result;
+    return checked_pose(work,entry,pose);
+}
+
+NtResult nt_text_effect_color(const NtTextEffect *effect, NtCellStyle *color, const NtTextPose *pose,
+                              double opacity)
 {
     if (pose->hue_degrees && color->foreground.alpha) {
-        NtColor hsl;
-        NtResult result = nt_color_convert(nt_color_from_rgba(color->foreground),NT_COLOR_HSL,NT_GAMUT_CLIP,&hsl);
-        if (result != NT_RESULT_OK) return result;
-        hsl.channel[0] += fmod(pose->hue_degrees,360);
-        result = nt_color_to_rgba(hsl,NT_GAMUT_CLIP,&color->foreground);
+        const bool oklab = effect->hue == NT_TEXT_HUE_OKLAB;
+        const NtResult result = nt_rgba_rotate_hue(color->foreground,pose->hue_degrees,
+            oklab ? NT_COLOR_OKLCH : NT_COLOR_HSL,oklab ? NT_GAMUT_REDUCE_CHROMA : NT_GAMUT_CLIP,
+            oklab ? effect->quantize : NT_QUANTIZE_ENCODED,&color->foreground);
         if (result != NT_RESULT_OK) return result;
     }
+    if (effect->ink == NT_TEXT_INK_FLATTEN) return NT_RESULT_OK;
     color->foreground.alpha = (uint8_t)round(color->foreground.alpha*opacity);
     color->background.alpha = (uint8_t)round(color->background.alpha*opacity);
     return NT_RESULT_OK;

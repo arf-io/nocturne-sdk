@@ -19,7 +19,7 @@ static NtParticleEffectOptions single_effect(void)
     options.view.emitter.period_us = 0;
     options.view.emitter.lifetime_min_us = options.view.emitter.lifetime_max_us = 3000000;
     options.view.emitter.end_color = options.view.emitter.birth_color;
-    options.view.emitter.origin = (NtParticleRange){{3,2},{3,2}};
+    options.view.emitter.origin = (NtParticleRange){.min={3,2},.max={3,2}};
     return options;
 }
 
@@ -36,7 +36,7 @@ static int radial_and_sway(void)
     CHECK(nt_particle_emitter_sample(emitter,1000000,&sample,1,&count) == NT_RESULT_OK && count == 1);
     CHECK(sample.position.x == 3 && sample.position.y == 5 && sample.velocity.x == 0 && sample.velocity.y == 2);
     NtParticleSample trail[2];
-    CHECK(nt_particle_emitter_trail(emitter,0,1000000,(NtParticleTrailOptions){500000,2},trail,2,&count) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_trail(emitter,0,1000000,(NtParticleTrailOptions){.spacing_us=500000,.samples=2},trail,2,&count) == NT_RESULT_OK);
     CHECK(count == 2 && trail[0].position.y == 2 && trail[1].position.y == 3.75);
     nt_particle_emitter_destroy(emitter);
 
@@ -156,7 +156,7 @@ static int glitter_and_recipes(void)
         NtTree *tree;
         NtNodeId id;
         CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-        CHECK(nt_particle_effect_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},&options,&id) == NT_RESULT_OK);
+        CHECK(nt_particle_effect_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&options,&id) == NT_RESULT_OK);
         CHECK(nt_tree_tick(tree,1000,NT_MOTION_FULL) == NT_RESULT_OK);
         CHECK(nt_tree_publish(tree,(NtCellSize){32,9}) == NT_RESULT_OK);
         nt_tree_destroy(tree);
@@ -177,7 +177,7 @@ static int effect_mount(void)
     NtTree *tree;
     NtNodeId id;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_particle_effect_mount(tree,(NtNodeId){0},(NtMountOptions){true,false,false},&options,&id) == NT_RESULT_OK);
+    CHECK(nt_particle_effect_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&options,&id) == NT_RESULT_OK);
     glyph = 'x';
     NtCellView cell;
     CHECK(nt_tree_tick(tree,500000,NT_MOTION_FULL) == NT_RESULT_OK);
@@ -260,7 +260,7 @@ static NtResult branch_paint(const void *state, NtPaintContext *context, NtCellS
     (void)assigned;
     const BranchFixture *fixture = state;
     return nt_visual_branch_draw(&fixture->options,context,0,NT_MOTION_REDUCED,fixture->glyph,
-                                 (NtWidthPolicy){NT_WIDTH_ONE,NT_WIDTH_TWO});
+                                 (NtWidthPolicy){.ambiguous=NT_WIDTH_ONE,.emoji=NT_WIDTH_TWO});
 }
 
 static NtResult branch_measure(const void *state, NtMeasureContext *context, NtConstraints constraints, NtCellSize *out)
@@ -292,7 +292,7 @@ static int branch_draw(void)
     NtTree *tree;
     NtNodeId id;
     CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
-    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&fixture,(NtMountOptions){true,false,false},&id) == NT_RESULT_OK);
+    CHECK(nt_tree_mount(tree,(NtNodeId){0},&ops,&fixture,(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false},&id) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){6,3}) == NT_RESULT_OK);
     for (int x = 0; x < 6; ++x) {
         NtCellView cell;

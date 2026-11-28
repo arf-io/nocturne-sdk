@@ -185,10 +185,10 @@ static size_t find_breaks(const LineUnit *units, size_t used, size_t byte_count,
     size_t count = 0;
     for (size_t i = 1; i < used; ++i) {
         if (!permits_break(units, used, i)) continue;
-        if (out) out[count] = (NtLineBreak){units[i].offset, hard_break(units[i - 1].kind)};
+        if (out) out[count] = (NtLineBreak){.offset = units[i].offset, .mandatory = hard_break(units[i - 1].kind)};
         ++count;
     }
-    if (out) out[count] = (NtLineBreak){byte_count, true};
+    if (out) out[count] = (NtLineBreak){.offset = byte_count, .mandatory = true};
     return count + 1;
 }
 

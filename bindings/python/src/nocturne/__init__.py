@@ -1,8 +1,16 @@
-"""Python integration for the Nocturne C component SDK."""
+"""Python integration for the Nocturne C component SDK.
+
+The package root holds text, the tree, custom components, input and animation. Typed wrappers for the rest are
+submodules, imported on use: `skin`, `controls`, `paint`, `shade`, `mix`, `plot`, `canvas`, `surface`, `blend`,
+`color`, `numeric`, `assets`, `material`, `text_effect`, `window`, `status`, `prompt`, `editor`, `scene`,
+`strict_json`, `cell_layer`, `deposit`, `particle`, and, when the wheel links the optional components, `spatial`,
+`camera`, `backdrop`, `graph3d` and `simulation_view`. `nocturne.raw` exposes every native declaration."""
 
 from ._base import NativeError
+from ._components import available_components
 from .animation import AnimationPhase, AnimationSample, Easing, Repeat, sample_tween
-from .component import CallbackFailure, CallError, Component, Constraints, Event, Layout, Measure, Paint, Update
+from ._bridge import CallbackFailure, CallError
+from .component import Component, Constraints, Event, Layout, Measure, Paint, Update
 from .input import DispatchError, Input
 from .raw import ffi, lib
 from .text import Cluster, Text
@@ -15,12 +23,6 @@ def abi_version():
 
 def unicode_version():
     return ffi.string(lib.nt_unicode_version()).decode("ascii")
-
-
-def available_components():
-    optional = ("posix_host", "graph", "spatial", "simulation")
-    mask = int(lib.NT_PYTHON_COMPONENTS_MASK)
-    return ("nocturne", *(name for bit, name in enumerate(optional) if mask & (1 << bit)))
 
 
 __all__ = ["AnimationPhase", "AnimationSample", "CallbackFailure", "CallError", "Cell", "Cluster", "Component",

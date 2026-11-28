@@ -56,7 +56,7 @@ NtResult nt_editor_register_read(const NtEditorRegisters *registers, size_t slot
     if (!registers || !out) return NT_RESULT_INVALID_ARGUMENT;
     if (slot >= registers->count) return NT_RESULT_OUT_OF_RANGE;
     const NtEditorRegister entry = registers->entries[slot];
-    *out = (NtEditorRegisterValue){{entry.bytes, entry.count}, entry.occupied};
+    *out = (NtEditorRegisterValue){.text = {entry.bytes, entry.count}, .occupied = entry.occupied};
     return NT_RESULT_OK;
 }
 
@@ -91,6 +91,42 @@ static NtResult register_action(NtEditor *editor, const NtEditorBinding *binding
     const NtByteView selected = nt_editor_selected_text(editor);
     return selected.count ? nt_editor_register_write(registers, binding->slot, selected) : NT_RESULT_OK;
 }
+
+#define MOVE(KEY, MODS, MOVE_, EXTEND, REPEAT) \
+    {.chord = {.key = (KEY), .modifiers = (MODS)}, .action = NT_EDITOR_ACTION_MOVE, .move = (MOVE_), .extend = (EXTEND), .repeat = (REPEAT)}
+#define ACT(KEY, MODS, ACTION, REPEAT) {.chord = {.key = (KEY), .modifiers = (MODS)}, .action = (ACTION), .repeat = (REPEAT)}
+
+const NtEditorKeyMap *nt_editor_stock_keys(void)
+{
+    static const NtEditorBinding bindings[] = {
+        MOVE(NT_KEY_LEFT, 0, NT_EDITOR_PREVIOUS_CLUSTER, false, true),
+        MOVE(NT_KEY_RIGHT, 0, NT_EDITOR_NEXT_CLUSTER, false, true),
+        MOVE(NT_KEY_LEFT, NT_MOD_SHIFT, NT_EDITOR_PREVIOUS_CLUSTER, true, true),
+        MOVE(NT_KEY_RIGHT, NT_MOD_SHIFT, NT_EDITOR_NEXT_CLUSTER, true, true),
+        MOVE(NT_KEY_HOME, 0, NT_EDITOR_LINE_START, false, false),
+        MOVE(NT_KEY_END, 0, NT_EDITOR_LINE_END, false, false),
+        MOVE(NT_KEY_HOME, NT_MOD_SHIFT, NT_EDITOR_LINE_START, true, false),
+        MOVE(NT_KEY_END, NT_MOD_SHIFT, NT_EDITOR_LINE_END, true, false),
+        MOVE(NT_KEY_HOME, NT_MOD_CONTROL, NT_EDITOR_DOCUMENT_START, false, false),
+        MOVE(NT_KEY_END, NT_MOD_CONTROL, NT_EDITOR_DOCUMENT_END, false, false),
+        MOVE(NT_KEY_HOME, NT_MOD_CONTROL | NT_MOD_SHIFT, NT_EDITOR_DOCUMENT_START, true, false),
+        MOVE(NT_KEY_END, NT_MOD_CONTROL | NT_MOD_SHIFT, NT_EDITOR_DOCUMENT_END, true, false),
+        ACT(NT_KEY_BACKSPACE, 0, NT_EDITOR_ACTION_DELETE_PREVIOUS, true),
+        ACT(NT_KEY_DELETE, 0, NT_EDITOR_ACTION_DELETE_NEXT, true),
+        ACT(NT_KEY_ENTER, 0, NT_EDITOR_ACTION_NEWLINE, true),
+        ACT(NT_KEY_ENTER, NT_MOD_SHIFT, NT_EDITOR_ACTION_NEWLINE, true),
+        ACT('z', NT_MOD_CONTROL, NT_EDITOR_ACTION_UNDO, true),
+        ACT('y', NT_MOD_CONTROL, NT_EDITOR_ACTION_REDO, true),
+        ACT('z', NT_MOD_CONTROL | NT_MOD_SHIFT, NT_EDITOR_ACTION_REDO, true),
+        ACT(NT_KEY_UP, 0, NT_EDITOR_ACTION_HISTORY_OLDER, false),
+        ACT(NT_KEY_DOWN, 0, NT_EDITOR_ACTION_HISTORY_NEWER, false),
+    };
+    static const NtEditorKeyMap map = {.bindings = bindings, .count = sizeof bindings / sizeof *bindings, .registers = NULL};
+    return &map;
+}
+
+#undef MOVE
+#undef ACT
 
 const NtEditorBinding *nt_editor_match_key(const NtEditorKeyMap *map, NtKeyInput key)
 {
