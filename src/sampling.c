@@ -32,7 +32,7 @@ static NtRgba average_linear(const NtRgba colors[8], unsigned selected)
         for (unsigned j = 0; j < 3; ++j) {
             if (color.alpha && channels[j] > 10) linear_segment &= ~(1u << j);
             encoded[j] += color.alpha * channels[j];
-            linear[j] += color.alpha * nt_srgb_decode(channels[j] / 255.0);
+            linear[j] += color.alpha * nt_srgb_decode_byte(channels[j]);
         }
         alpha += color.alpha;
         ++count;
@@ -41,7 +41,7 @@ static NtRgba average_linear(const NtRgba colors[8], unsigned selected)
     uint8_t rgb[3];
     for (unsigned j = 0; j < 3; ++j) {
         rgb[j] = linear_segment & (1u << j) ? (uint8_t)((encoded[j] + alpha / 2) / alpha) :
-                 (uint8_t)round(255.0 * nt_srgb_encode(linear[j] / alpha));
+                 nt_srgb_encode_byte(linear[j] / alpha);
     }
     return (NtRgba){rgb[0], rgb[1], rgb[2], (uint8_t)((alpha + count / 2) / count)};
 }

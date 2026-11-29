@@ -1,7 +1,10 @@
 #include "scene_fields.h"
 
+#include <nocturne/animation.h>
+
 #include <stdio.h>
 #include <stdlib.h>
+#include "nt_math.h"
 
 enum { STOCK_STEPS = 120, STOCK_VALUES = 64, STOCK_TRIGGERS = 32, STOCK_SCHEDULES = 32, STOCK_INTENTS = 64,
        STOCK_ELEMENTS = 4096, STOCK_ITEMS = 4096 };
@@ -2411,9 +2414,106 @@ static Model *current(NtScene *s) { return s->eval ? s->eval : s->trial ? s->tri
 
 static const char *const property_names[] = {"", "text", "value", "checked", "selected", "offset", "foreground", "background"};
 
+/* ---- motion leaves ----
+ * {"track": {"keys": [{"atUs", "value", "easing"}...], "repeat", "startUs"}}
+ * is a keyframe track over scene time: 1 to 64 keys in strictly ascending
+ * atUs, each easing shaping the segment that starts at its key. Before the
+ * first key the track holds its value; "repeat" (once, loop, ping-pong)
+ * says what follows the last. startUs is the scene time the keys count from.
+ * {"wave": {"shape", "periodUs", "min", "max", "phase", "startUs"}} is an
+ * oscillator between min and max, starting at min for phase zero (phase is
+ * in turns): sine, triangle, saw (rising) or square. Both are numeric
+ * leaves, so any number a document holds can move without a callback. */
+enum { TRACK_KEYS = 64 };
+
+static bool member_number(const NtJson *j, uint32_t object, const char *name, double fallback, double *out)
+{
+    const uint32_t at = nt_json_field(j, object, name);
+    if (at == NT_JSON_NONE) { *out = fallback; return true; }
+    const NtJsonToken *t = nt_json_token(j, at);
+    if (t->type != NT_JSON_NUMBER || !(t->number >= -NT_DATA_NUMBER_LIMIT && t->number <= NT_DATA_NUMBER_LIMIT)) return false;
+    *out = t->number;
+    return true;
+}
+
+static bool member_time(const NtJson *j, uint32_t object, const char *name, uint64_t *out)
+{
+    double value;
+    if (!member_number(j, object, name, 0, &value) || value < 0 || value != (double)(uint64_t)value) return false;
+    *out = (uint64_t)value;
+    return true;
+}
+
+#define MOTION_EASINGS "linear ease-in ease-out ease-in-out smooth smoother sine step-start step-end cubic-in-out bounce-out"
+
+static NtResult track_sample(const NtJson *j, uint32_t track, NtTimeUs now, double *out)
+{
+    if (nt_json_token(j, track)->type != NT_JSON_OBJECT) return NT_RESULT_INVALID_ARGUMENT;
+    const uint32_t list = nt_json_field(j, track, "keys"), repeat_at = nt_json_field(j, track, "repeat");
+    if (list == NT_JSON_NONE || nt_json_token(j, list)->type != NT_JSON_ARRAY) return NT_RESULT_INVALID_ARGUMENT;
+    const uint32_t n = nt_json_token(j, list)->count;
+    const size_t members = 1u + (repeat_at != NT_JSON_NONE) + (nt_json_field(j, track, "startUs") != NT_JSON_NONE);
+    if (!n || n > TRACK_KEYS || nt_json_token(j, track)->count != members) return NT_RESULT_INVALID_ARGUMENT;
+    NtKeyframe keys[TRACK_KEYS];
+    uint64_t first = 0, start = 0;
+    uint32_t at = nt_json_first(j, list);
+    for (uint32_t i = 0; i < n; ++i, at = nt_json_after(j, list, at)) {
+        if (at == NT_JSON_NONE || nt_json_token(j, at)->type != NT_JSON_OBJECT) return NT_RESULT_INVALID_ARGUMENT;
+        const uint32_t easing = nt_json_field(j, at, "easing");
+        size_t ease = 0;
+        uint64_t when;
+        if (nt_json_field(j, at, "value") == NT_JSON_NONE || !member_number(j, at, "value", 0, &keys[i].value) ||
+            !member_time(j, at, "atUs", &when) || (easing != NT_JSON_NONE && !choice_index(MOTION_EASINGS, j, easing, &ease)) ||
+            nt_json_token(j, at)->count != 1u + (nt_json_field(j, at, "atUs") != NT_JSON_NONE) + (easing != NT_JSON_NONE))
+            return NT_RESULT_INVALID_ARGUMENT;
+        if (!i) first = when;
+        else if (when <= first + keys[i - 1].at_us) return NT_RESULT_INVALID_ARGUMENT;
+        keys[i].at_us = when - first;
+        keys[i].easing = (NtEasing)ease;
+    }
+    size_t repeat = 0;
+    if (repeat_at != NT_JSON_NONE && !choice_index("once loop ping-pong", j, repeat_at, &repeat)) return NT_RESULT_INVALID_ARGUMENT;
+    if (!member_time(j, track, "startUs", &start)) return NT_RESULT_INVALID_ARGUMENT;
+    /* A single key cannot repeat; it is a constant. */
+    const NtKeyframeTrack sampled = {keys, n, first, n > 1 ? (NtRepeat)repeat : NT_ONCE};
+    NtAnimationSample sample;
+    if (nt_keyframes_sample(&sampled, now > start ? now - start : 0, &sample) != NT_OK) return NT_RESULT_INVALID_ARGUMENT;
+    *out = sample.value;
+    return NT_RESULT_OK;
+}
+
+static NtResult wave_sample(const NtJson *j, uint32_t wave, NtTimeUs now, double *out)
+{
+    if (nt_json_token(j, wave)->type != NT_JSON_OBJECT) return NT_RESULT_INVALID_ARGUMENT;
+    static const char *const names[] = {"shape", "periodUs", "min", "max", "phase", "startUs"};
+    size_t known = 0;
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i) known += nt_json_field(j, wave, names[i]) != NT_JSON_NONE;
+    const uint32_t shape_at = nt_json_field(j, wave, "shape");
+    size_t shape = 0;
+    uint64_t period, start;
+    double low, high, phase;
+    if (known != nt_json_token(j, wave)->count || (shape_at != NT_JSON_NONE && !choice_index("sine triangle saw square", j, shape_at, &shape)) ||
+        !member_time(j, wave, "periodUs", &period) || !period || !member_time(j, wave, "startUs", &start) ||
+        !member_number(j, wave, "min", 0, &low) || !member_number(j, wave, "max", 1, &high) ||
+        !member_number(j, wave, "phase", 0, &phase))
+        return NT_RESULT_INVALID_ARGUMENT;
+    const uint64_t elapsed = now > start ? now - start : 0;
+    double turn = phase + (double)(elapsed % period) / (double)period;
+    turn -= floor(turn);
+    double level;
+    switch (shape) {
+    case 0: level = 0.5 - 0.5 * nt_cos(turn * 6.283185307179586); break;
+    case 1: level = turn < 0.5 ? turn * 2 : 2 - turn * 2; break;
+    case 2: level = turn; break;
+    default: level = turn < 0.5 ? 0 : 1; break;
+    }
+    *out = low + (high - low) * level;
+    return NT_RESULT_OK;
+}
+
 /* Extension leaves: {"time":"us"|"ms"|"s"}, {"element":id,"property":name}
- * reading a live node property, and {"element":id,"field":name} reading the
- * element's resolved field. */
+ * reading a live node property, {"element":id,"field":name} reading the
+ * element's resolved field, and the motion leaves above. */
 static NtResult host_compile(void *context, const NtJson *j, uint32_t token, bool *claimed, bool *numeric, uint64_t *ref)
 {
     NtScene *s = (NtScene *)context;
@@ -2423,6 +2523,17 @@ static NtResult host_compile(void *context, const NtJson *j, uint32_t token, boo
         if (nt_json_token(j, token)->count != 1 || !choice_index("us ms s", j, time, &unit)) return NT_RESULT_INVALID_ARGUMENT;
         *claimed = *numeric = true;
         *ref = unit;
+        return NT_RESULT_OK;
+    }
+    const uint32_t track = nt_json_field(j, token, "track"), wave = nt_json_field(j, token, "wave");
+    if (track != NT_JSON_NONE || wave != NT_JSON_NONE) {
+        /* Motion as data: validated here, sampled at the scene's time. */
+        if (nt_json_token(j, token)->count != 1) return NT_RESULT_INVALID_ARGUMENT;
+        double ignored;
+        const NtResult r = track != NT_JSON_NONE ? track_sample(j, track, 0, &ignored) : wave_sample(j, wave, 0, &ignored);
+        if (r != NT_RESULT_OK) return r;
+        *claimed = *numeric = true;
+        *ref = track != NT_JSON_NONE ? 128 : 129;
         return NT_RESULT_OK;
     }
     if (element == NT_JSON_NONE) return NT_RESULT_OK;
@@ -2447,6 +2558,12 @@ static NtResult host_evaluate(void *context, const NtJson *j, uint32_t token, ui
     if (ref < 3) {
         static const double scale[] = {1, 1000, 1000000};
         return nt_json_write_number(out, ref ? (double)m->time / scale[ref] : (double)m->time);
+    }
+    if (ref == 128 || ref == 129) {
+        double value;
+        const NtResult r = ref == 128 ? track_sample(j, nt_json_field(j, token, "track"), m->time, &value)
+                                      : wave_sample(j, nt_json_field(j, token, "wave"), m->time, &value);
+        return r != NT_RESULT_OK ? r : nt_json_write_number(out, value);
     }
     char id[SCENE_ID_BYTES + 1], name[96];
     if (nt_json_string(j, nt_json_field(j, token, "element"), id, sizeof id, NULL)) return NT_RESULT_INVALID_ARGUMENT;

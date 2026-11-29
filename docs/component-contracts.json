@@ -922,11 +922,16 @@
       "partial_capability_ids": ["RUNTIME-11"],
       "contract": "docs/CONTRACTS.md",
       "public_headers": ["nocturne/present.h"],
-      "ownership": "The caller owns transport and terminal settings. Sink callbacks borrow the frame and their emitted slices for the call.",
+      "ownership": "The caller owns transport and terminal settings. Sink callbacks borrow the frame and their emitted slices for the call. A differential presenter owns its retained cell grid and output buffer and borrows nothing between calls.",
       "operations": [
         {"id": "present", "phase": "any", "symbol": "nt_frame_present", "behavior": "Delegate a borrowed frame and explicit timestamp to a caller-owned sink.", "errors": ["invalid-argument", "transport-failed"]},
         {"id": "ansi", "phase": "any", "symbol": "nt_ansi_present", "behavior": "Encode the frame as plain rows or a full interactive ANSI repaint with explicit capabilities.", "errors": ["invalid-argument", "out-of-range", "transport-failed"]},
-        {"id": "reference-indexed-palette", "phase": "any", "symbol": "nt_xterm256_palette", "behavior": "Fill 256 caller-owned entries in xterm reference index order.", "errors": ["invalid-argument", "insufficient-buffer"]}
+        {"id": "reference-indexed-palette", "phase": "any", "symbol": "nt_xterm256_palette", "behavior": "Fill 256 caller-owned entries in xterm reference index order.", "errors": ["invalid-argument", "insufficient-buffer"]},
+        {"id": "ansi-diff-create", "phase": "any", "symbol": "nt_ansi_diff_create", "behavior": "Create a differential presenter that knows nothing of the terminal yet.", "errors": ["invalid-argument", "allocation-failed"]},
+        {"id": "ansi-diff-present", "phase": "any", "symbol": "nt_ansi_diff_present", "behavior": "Write only the cells that changed since the last successful present, each resolved as the full presenter resolves it, as addressed runs in one write call, optionally bracketed by synchronized output. Repaint every cell in place, without clearing, after invalidation, a size change or a presenter change. Noninteractive presenters get plain rows in one call. A failure repaints in full next time.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "transport-failed"]},
+        {"id": "ansi-diff-invalidate", "phase": "any", "symbol": "nt_ansi_diff_invalidate", "behavior": "Forget the terminal contents and attributes so the next present repaints every cell.", "errors": []},
+        {"id": "ansi-diff-stats", "phase": "any", "symbol": "nt_ansi_diff_stats", "behavior": "Read frame, byte, changed-cell and run totals and the latest present's bytes and changed cells.", "errors": []},
+        {"id": "ansi-diff-destroy", "phase": "any", "symbol": "nt_ansi_diff_destroy", "behavior": "Release the retained grid and output buffer.", "errors": []}
       ]
     },
     {
@@ -941,9 +946,11 @@
       "operations": [
         {"id": "probe", "phase": "any", "symbol": "nt_posix_terminal_probe", "behavior": "Check descriptors and suggest a terminal profile without acquiring terminal modes or changing process locale.", "errors": ["invalid-argument", "transport-failed"]},
         {"id": "open", "phase": "any", "symbol": "nt_posix_host_open", "behavior": "Acquire and record tty modes and optional signal handling for a caller-supplied device.", "errors": ["invalid-argument", "allocation-failed", "wrong-phase", "unsupported-capability", "transport-failed"]},
-        {"id": "step", "phase": "any", "symbol": "nt_posix_host_step", "behavior": "Drive update, kernel resize, input and presentation at caller time. Optional application callbacks act after publishing and dispatching resize or after each accepted input dispatch. Close on failure or a managed signal.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "wrong-phase", "transport-failed"]},
+        {"id": "step", "phase": "any", "symbol": "nt_posix_host_step", "behavior": "Drive update, kernel resize, input and presentation at caller time. Present differentially in one synchronized write by default. Optional application callbacks act after publishing and dispatching resize or after each accepted input dispatch. Close on failure or a managed signal.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "wrong-phase", "transport-failed"]},
         {"id": "after-resize", "phase": "any", "symbol": "nt_posix_host_set_after_resize", "behavior": "Set or clear application policy run after size publication and resize dispatch, before reading terminal input.", "errors": ["invalid-argument", "wrong-phase"]},
         {"id": "input-deadline", "phase": "any", "symbol": "nt_posix_host_input_deadline", "behavior": "Read the pending Escape deadline for the external driver.", "errors": []},
+        {"id": "tune", "phase": "any", "symbol": "nt_posix_host_tune", "behavior": "Choose differential or full presentation, synchronized output and hover reporting while open. Write tracking-mode changes, restore them on close, and repaint every cell on the next frame.", "errors": ["invalid-argument", "wrong-phase", "transport-failed"]},
+        {"id": "present-stats", "phase": "any", "symbol": "nt_posix_host_present_stats", "behavior": "Read presentation totals since open in either presentation mode.", "errors": ["invalid-argument"]},
         {"id": "close", "phase": "any", "symbol": "nt_posix_host_close", "behavior": "Restore terminal ownership and notify the tree of host cancellation.", "errors": ["invalid-argument", "wrong-phase", "transport-failed"]},
         {"id": "destroy", "phase": "any", "symbol": "nt_posix_host_destroy", "behavior": "Close any active tty session and release adapter storage.", "errors": []}
       ]

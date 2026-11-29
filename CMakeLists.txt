@@ -51,6 +51,7 @@ add_library(nocturne STATIC
     src/text_paint.c
     src/text_effect.c
     src/present.c
+    src/present_diff.c
     src/component.c
     src/property.c
     src/schedule.c
@@ -455,12 +456,27 @@ if(BUILD_TESTING)
     add_executable(nocturne_blend tests/blend.c)
     target_link_libraries(nocturne_blend PRIVATE Nocturne::nocturne)
     add_test(NAME blend COMMAND nocturne_blend)
+    add_executable(nocturne_srgb_tables tests/srgb_tables.c)
+    target_link_libraries(nocturne_srgb_tables PRIVATE Nocturne::nocturne)
+    # The test evaluates the library's own formulas, so it is compiled as the library is.
+    if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(nocturne_srgb_tables PRIVATE -ffp-contract=off -fno-fast-math)
+    elseif(MSVC)
+        target_compile_options(nocturne_srgb_tables PRIVATE /fp:precise)
+    endif()
+    add_test(NAME srgb_tables COMMAND nocturne_srgb_tables)
     add_executable(nocturne_canvas tests/canvas.c)
     target_link_libraries(nocturne_canvas PRIVATE Nocturne::nocturne)
     add_test(NAME canvas COMMAND nocturne_canvas)
     add_executable(nocturne_presentation tests/presentation.c)
     target_link_libraries(nocturne_presentation PRIVATE Nocturne::nocturne)
     add_test(NAME presentation COMMAND nocturne_presentation)
+    add_executable(nocturne_present_diff tests/present_diff.c)
+    target_link_libraries(nocturne_present_diff PRIVATE Nocturne::nocturne)
+    add_test(NAME present_diff COMMAND nocturne_present_diff)
+    # A benchmark, not a gate: run it by hand.
+    add_executable(nocturne_present_bench tests/bench/present_bench.c)
+    target_link_libraries(nocturne_present_bench PRIVATE Nocturne::nocturne)
     add_executable(nocturne_component_lifecycle tests/component_lifecycle.c)
     target_link_libraries(nocturne_component_lifecycle PRIVATE Nocturne::nocturne)
     if(Threads_FOUND AND CMAKE_USE_PTHREADS_INIT)
@@ -498,6 +514,9 @@ if(BUILD_TESTING)
     add_executable(nocturne_expression tests/consumer/expression.c)
     target_link_libraries(nocturne_expression PRIVATE Nocturne::nocturne)
     add_test(NAME expression COMMAND nocturne_expression)
+    add_executable(nocturne_scene_motion tests/consumer/scene_motion.c)
+    target_link_libraries(nocturne_scene_motion PRIVATE Nocturne::nocturne)
+    add_test(NAME scene_motion COMMAND nocturne_scene_motion)
     add_executable(nocturne_scene tests/consumer/scene.c)
     target_link_libraries(nocturne_scene PRIVATE Nocturne::nocturne)
     add_test(NAME scene COMMAND nocturne_scene)

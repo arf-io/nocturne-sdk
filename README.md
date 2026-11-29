@@ -22,6 +22,30 @@ Fleet Review uses the same renderer to show which agents changed the same file. 
 
 ![Fleet Review handing off a shared path and opening its Git diff](docs/gallery/switchyard-fleet-review.webp)
 
+## See it running
+
+**[arf-io.github.io/nocturne-sdk](https://arf-io.github.io/nocturne-sdk/)** runs the
+SDK in your browser, compiled to WebAssembly. The pages are not recordings:
+they host the same C programs that run in a terminal.
+
+- The [Gallery](https://arf-io.github.io/nocturne-sdk/gallery/) is a hall of
+  running exhibits ([apps/gallery](apps/gallery), [apps/exhibits](apps/exhibits/README.md)).
+  Each exhibit is a scene document and a feed; Signal Desk's feed is written
+  in C, Rust, Go, Python and TypeScript, and [apps/players](apps/players) plays
+  the exhibits from C, Go, Rust and Python.
+- The [Studio](https://arf-io.github.io/nocturne-sdk/studio/) composes a
+  screen by hand, keys its values on a timeline and exports the scene
+  document and a C program ([apps/studio](apps/studio)).
+- [site/](site/README.md) builds the pages. In a terminal, the same programs
+  are `nocturne-gallery`, `nocturne-studio` and `nocturne-front`:
+
+```sh
+cmake -S . -B build -DNOCTURNE_BUILD_POSIX_HOST=ON && cmake --build build -j
+cmake --install build --prefix "$PWD/install"
+cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install" && cmake --build build-apps -j
+./build-apps/gallery/nocturne-gallery
+```
+
 ## Runnable examples
 
 [![The Nocturne Gallery running the SDK in a browser](docs/gallery/gallery.png)](docs/gallery/gallery.png)

@@ -355,9 +355,9 @@ static uint8_t blend_channel(uint8_t dest, uint8_t src, uint8_t dest_alpha, uint
         }
         return (uint8_t)round(byte);
     }
-    const double base = nt_srgb_decode(dest / 255.0);
-    const double top = nt_srgb_decode(src / 255.0);
-    return (uint8_t)round(255.0 * nt_srgb_encode(base + (top - base) * weight));
+    const double base = nt_srgb_decode_byte(dest);
+    const double top = nt_srgb_decode_byte(src);
+    return nt_srgb_encode_byte(base + (top - base) * weight);
 }
 
 static NtRgba source_over(NtRgba destination, NtRgba source, PaintSpan paint)

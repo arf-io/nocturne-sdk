@@ -68,6 +68,39 @@ each element whose resolved fields changed. A field declared with a
 only kind of change. Otherwise the op's apply updates the node, through the
 component's setter or by mounting again.
 
+### Motion as data
+
+Two more leaves move numbers with the scene clock, so a document animates
+without a callback and plays the same in every binding:
+
+```json
+{"track": {"keys": [{"atUs": 0, "value": 4, "easing": "ease-out"},
+                    {"atUs": 600000, "value": 30}],
+           "repeat": "once", "startUs": 0}}
+{"wave": {"shape": "sine", "periodUs": 4000000, "min": 0.2, "max": 0.8, "phase": 0, "startUs": 0}}
+```
+
+- **`track`** is a keyframe track: 1 to 64 keys in strictly ascending
+  `atUs` (absent is zero). A key's `easing` shapes the segment that starts
+  at it (the easing names of every other field: `linear`, `ease-in`,
+  `ease-out`, `ease-in-out`, `smooth`, `smoother`, `sine`, `step-start`,
+  `step-end`, `cubic-in-out`, `bounce-out`). Before the first key the track
+  holds its value. `repeat` is `once` (hold the last value), `loop` or
+  `ping-pong`. `startUs` is the scene time the keys count from, so a
+  command sent at scene time T with `startUs: T` starts a motion now.
+- **`wave`** oscillates between `min` (default 0) and `max` (default 1)
+  with period `periodUs`: `sine` (starting at `min`), `triangle`, `saw`
+  (rising) or `square`. `phase` is in turns.
+
+Both yield numbers, so they compose with the numeric operators
+(`{"round": {"track": ...}}` for an integer field, `{"add": [...]}` to
+offset one motion by another) and can drive any field at any depth: a
+progress value, a box `padding.left` (position), a plot sample, an OKLCH
+channel of a color. Unknown members, an empty or unordered key list and a
+zero period are refused when the command is validated. Snapshots carry the
+expressions, so restored scenes keep moving
+(`tests/consumer/scene_motion.c`).
+
 Data and art are kept apart. Glyph ramps, patterns, border sets, marks,
 colors, averaging rules and chart options are fields. Formulas are
 callbacks that the application registers by name with

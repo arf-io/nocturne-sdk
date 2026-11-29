@@ -128,6 +128,10 @@ static NtResult contrast_cell(const Stage *s, const NtCellSamples *samples, bool
 static NtResult encode_cells(const Stage *s, NtFrame *frame)
 {
     const uint32_t columns = s->width / 2, rows = s->height / 4;
+    const bool contrast = s->field && s->field->contrast;
+    bool remembered = false;
+    NtRgba remembered_color = {0};
+    NtSampledCell remembered_cell = {0};
     for (uint32_t y = 0; y < rows; ++y) for (uint32_t x = 0; x < columns; ++x) {
         const NtCellPoint at = {(int32_t)x, (int32_t)y};
         NtSampledCell cell = {0};
@@ -137,15 +141,30 @@ static NtResult encode_cells(const Stage *s, NtFrame *frame)
             if (s->scene && !s->fields) result = nt_canvas_cell(s->scene, at, s->encode, &cell);
             else {
                 NtCellSamples samples;
+                bool uniform = true;
                 for (unsigned k = 0; k < 8; ++k) {
                     const size_t index = (size_t)(y * 4 + k / 2) * s->width + x * 2 + k % 2;
                     samples.pixels[k] = (NtCanvasPixel){.color = s->base[index]};
                     samples.background[k] = s->base[index];
+                    uniform = uniform && !memcmp(&s->base[index], &samples.background[0], sizeof(NtRgba));
                 }
-                bool done = false;
-                result = contrast_cell(s, &samples, &done, &cell);
-                if (result == NT_RESULT_OK && !done)
-                    result = nt_cell_sample_with(&samples, (NtSampleOptions){.mode = s->sampling, .average = s->average}, &cell);
+                /* A cell of one color (a sky's whole background, most of a field)
+                 * reduces as the previous such cell did: the reduction reads the
+                 * samples alone. A contrast callback sees every cell itself. */
+                const bool reuse = uniform && remembered && !contrast &&
+                                   !memcmp(&remembered_color, &samples.background[0], sizeof(NtRgba));
+                if (reuse) cell = remembered_cell;
+                else {
+                    bool done = false;
+                    result = contrast_cell(s, &samples, &done, &cell);
+                    if (result == NT_RESULT_OK && !done)
+                        result = nt_cell_sample_with(&samples, (NtSampleOptions){.mode = s->sampling, .average = s->average}, &cell);
+                    if (result == NT_RESULT_OK && uniform && !contrast) {
+                        remembered = true;
+                        remembered_color = samples.background[0];
+                        remembered_cell = cell;
+                    }
+                }
             }
         }
         if (result == NT_RESULT_OK)

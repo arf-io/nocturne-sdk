@@ -1483,6 +1483,43 @@ is returned immediately and may leave partial transport output.
 Interactive calls start with a reset and repaint, so a later call can
 recover the display after transport returns.
 
+### Differential presentation
+
+`nt_ansi_diff_create` returns a presenter that remembers what it last
+wrote. `nt_ansi_diff_present` resolves each cell exactly as
+`nt_ansi_present` does, with the same matte flattening, indexed reduction
+and glyph fallbacks, and writes only the cells whose bytes or colors
+changed. Both presenters share one per-cell resolver, so a terminal that
+only ever received differential output shows the same cells as a full
+present of the same frame. The differ keeps the presented grid: the glyph
+bytes, foreground and background codes, and columns of each cell. It
+writes the changed cells as runs. A run starts with an absolute cursor
+position, or a shorter CUF or CR LF move. When rewriting an unchanged gap
+in the same colors takes fewer bytes than the move, it rewrites the gap
+instead. Foreground and background are set only when they change, and
+each is set separately. A change in either half of a wide glyph rewrites
+the whole glyph. Any change in a column's layout rewrites every slot that
+covers it, so the terminal never keeps an orphaned half.
+
+The whole frame goes to the write callback in one call. With
+`synchronized`, the call is bracketed by DEC 2026 (`ESC[?2026h` …
+`ESC[?2026l`). A frame with no changes writes nothing and still
+succeeds. Attributes stay set between frames. The differ never clears
+the display. The first present rewrites every cell in place, after an
+attribute reset. So does the first present after
+`nt_ansi_diff_invalidate`, after a frame size change, and after a change
+of capabilities, matte or palette entries. The frame is drawn from the
+terminal origin; content outside the frame rectangle is left as it is.
+Invalidate after a resize you did not present, after another writer drew
+on the terminal, and after re-entering the alternate screen. Any failure,
+from allocation or from the callback, leaves the statistics unchanged.
+The differ then treats the terminal as unknown, so the next present
+repaints in full. Noninteractive presenters receive `nt_ansi_present`'s
+plain rows in one call. `nt_ansi_diff_stats` reports frames, bytes,
+changed cells and runs since creation, plus the bytes and changed cells
+of the latest present. The `nocturne_present_bench` executable compares
+the two presenters on an animated 240×70 frame.
+
 The installed example renders authored Unicode with span colors into a
 retained offscreen frame, clips that frame in two positions, and layers a
 braille drawing below it. The presentation gate builds from a relocated
@@ -2489,7 +2526,8 @@ return `UNSUPPORTED_CAPABILITY` before ownership changes.
 Open uses raw input and temporarily sets `O_NONBLOCK` on the output open-file
 description. Aliases of that description share the flag. The application
 supplies its terminal capabilities, including independent motion and input
-settings. Pointer reporting enables button tracking with SGR coordinates.
+settings. Pointer reporting enables button tracking with SGR coordinates;
+hover tuning replaces it with any-motion tracking.
 Bracketed paste and focus reports use their respective terminal modes.
 Alternate screen and cursor hiding are opt-in. For each requested mode, the
 application starts from its normal terminal setting. The keyboard protocol
@@ -2537,6 +2575,27 @@ mount, invalidate and change focus between steps. Publishing a dirty tree
 and presenting the resulting frame occur in the same step.
 Output writes are synchronous and may wait up to the configured timeout per
 blocked write. If output fails, some bytes may already have reached the tty.
+
+The host presents through a differential presenter, as described in the
+frame sink section. Each frame is one write of the cells that changed,
+bracketed by synchronized output (DEC 2026). A kernel resize makes the
+next frame rewrite every cell in place. `nt_posix_host_tune` changes the
+presentation while the host is open, including from its callbacks, and
+the change applies to the next frame. A zero `NtPosixHostTuning` is the
+default. `NT_POSIX_PRESENT_FULL` restores the cleared full repaint of
+`nt_ansi_present`, still in one write. `unsynchronized` drops the DEC 2026
+brackets. `hover` writes `ESC[?1002l ESC[?1003h` to report pointer motion
+with no button held. Clearing it writes the reverse. The decoder turns
+those reports (SGR button code 35) into `NT_EVENT_POINTER_MOVE` with no
+buttons pressed, and dispatch updates `nt_tree_hover`. Hover needs pointer
+capabilities. Close disables any-motion tracking in place of button
+tracking. Every tune call makes the next frame a full in-place repaint, so
+call it after anything else drew on the terminal. A failed tracking-mode
+write returns `TRANSPORT_FAILED` and keeps the previous tuning, and close
+then disables both tracking modes. If a frame write fails partway through a
+synchronized frame, close first ends synchronized output.
+`nt_posix_host_present_stats` reports the presenter totals in either mode,
+until destroy.
 
 `NtPosixStep` reports the latest committed size, whether the step published a
 new size and presented it, and how many decoded events completed tree dispatch.

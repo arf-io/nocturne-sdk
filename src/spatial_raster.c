@@ -62,6 +62,7 @@ NT_DECLARE_ALIGNMENT(NtSpatialScreenBounds);
 NT_DECLARE_ALIGNMENT(TriangleInk);
 NT_DECLARE_ALIGNMENT(Layer);
 NT_DECLARE_ALIGNMENT(uint32_t);
+NT_DECLARE_ALIGNMENT(NtVec3);
 
 static size_t sample_count(NtCellSize size)
 {
@@ -163,9 +164,36 @@ static NtResult validate_scene(const NtSpatialRasterOptions *options, const NtSp
     return NT_RESULT_OK;
 }
 
+/* A triangle clear of every clip plane is its own clipped polygon, so its
+ * bounds are those of its three projected vertices and need no exact clip.
+ * Bounds only select candidates: bins, and the reject before the exact ray
+ * test, which alone decides a sample. So a box that contains the exact one
+ * changes no result, and this one is widened by far more than rounding can
+ * move a coordinate. Anything near a plane takes the exact path. */
+static bool clear_bounds(const NtSpatialProjection *projection, const NtVec3 view[3],
+                         NtSpatialScreenBounds *out)
+{
+    const double margin = 1e-9, widen = 1e-12;
+    NtSpatialScreen low = {.x=1,.y=1}, high = {.x=-1,.y=-1};
+    for (unsigned i = 0; i < 3; ++i) {
+        const double depth = -view[i].z;
+        if (!(depth > projection->near_depth*(1+margin)) || !(depth < projection->far_depth*(1-margin))) return false;
+        const double scale = projection->kind == NT_SPATIAL_PERSPECTIVE ? depth : 1;
+        const double width = projection->half_width*scale, height = projection->half_height*scale;
+        if (!isfinite(width) || !isfinite(height) ||
+            !(fabs(view[i].x) < width*(1-margin)) || !(fabs(view[i].y) < height*(1-margin))) return false;
+        const double x = view[i].x/width, y = view[i].y/height;
+        low.x = fmin(low.x,x); low.y = fmin(low.y,y);
+        high.x = fmax(high.x,x); high.y = fmax(high.y,y);
+    }
+    *out = (NtSpatialScreenBounds){{.x=low.x-widen,.y=low.y-widen},{.x=high.x+widen,.y=high.y+widen},false};
+    return true;
+}
+
 static NtResult face_bounds(const NtSpatialProjection *projection, const NtVec3 view[3],
                               NtSpatialScreenBounds *out)
 {
+    if (clear_bounds(projection,view,out)) return NT_RESULT_OK;
     for (NtSpatialPlane plane = NT_SPATIAL_NEAR; plane <= NT_SPATIAL_TOP; ++plane) {
         bool outside = true;
         for (unsigned i = 0; i < 3 && outside; ++i) {
@@ -220,12 +248,56 @@ static NtVec3 face_normal(const NtVec3 view[3])
     return unit((NtVec3){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x});
 }
 
-static NtResult prepare_scene(const NtSpatialRasterOptions *options, const NtSpatialMeshInstance *instances,
-                                size_t count, RasterScene *scene)
+/* A vertex shared by several faces is carried into view space once. The
+ * memo is filled as faces ask, so a vertex no face uses is never visited,
+ * as before; without memory for it every corner is transformed directly. */
+typedef struct ViewMemo { NtVec3 *view; uint8_t *known; size_t count; } ViewMemo;
+
+static NtResult corner_view(const NtSpatialRasterOptions *options, const NtSpatialMeshInstance *draw,
+                              ViewMemo *memo, uint32_t vertex, NtVec3 *out)
+{
+    if (memo->view && memo->known[vertex]) { *out = memo->view[vertex]; return NT_RESULT_OK; }
+    const NtResult status = view_position(options,draw->transform,draw->mesh->vertices[vertex].position,out);
+    if (status == NT_RESULT_OK && memo->view) { memo->view[vertex] = *out; memo->known[vertex] = 1; }
+    return status;
+}
+
+static NtResult prepare_instance(const NtSpatialRasterOptions *options, const NtSpatialMeshInstance *draw,
+                                   ViewMemo *memo, RasterScene *scene, size_t *at);
+
+static NtResult prepare_scene(const NtAllocator *allocator, const NtSpatialRasterOptions *options,
+                                const NtSpatialMeshInstance *instances, size_t count, RasterScene *scene)
 {
     size_t index = 0;
-    for (size_t i = 0; i < count; ++i) {
-        const NtSpatialMeshInstance *draw = &instances[i];
+    NtResult status = NT_RESULT_OK;
+    for (size_t i = 0; i < count && status == NT_RESULT_OK; ++i) {
+        const NtSpatialMesh *mesh = instances[i].mesh;
+        ViewMemo memo = {0};
+        if (mesh->vertex_count && mesh->vertex_count <= SIZE_MAX/sizeof(NtVec3)) {
+            memo.count = mesh->vertex_count;
+            memo.view = nt_allocate(allocator,memo.count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
+            memo.known = nt_allocate(allocator,memo.count,1);
+            if (memo.view && memo.known) memset(memo.known,0,memo.count);
+            else {
+                nt_release(allocator,memo.view,memo.count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
+                nt_release(allocator,memo.known,memo.count,1);
+                memo.view = NULL; memo.known = NULL;
+            }
+        }
+        status = prepare_instance(options,&instances[i],&memo,scene,&index);
+        if (memo.view) {
+            nt_release(allocator,memo.view,memo.count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
+            nt_release(allocator,memo.known,memo.count,1);
+        }
+    }
+    return status;
+}
+
+static NtResult prepare_instance(const NtSpatialRasterOptions *options, const NtSpatialMeshInstance *draw,
+                                   ViewMemo *memo, RasterScene *scene, size_t *at)
+{
+    size_t index = *at;
+    {
         const NtSpatialMesh *mesh = draw->mesh;
         for (size_t f = 0; f < mesh->face_count; ++f, ++index) {
             const NtSpatialFace *face = &mesh->faces[f];
@@ -238,7 +310,7 @@ static NtResult prepare_scene(const NtSpatialRasterOptions *options, const NtSpa
             ink->face = mesh->face_colors ? mesh->face_colors[f] : (NtRgba){255,255,255,255};
             for (unsigned j = 0; j < 3; ++j) {
                 const NtSpatialVertex *vertex = &mesh->vertices[face->indices[j]];
-                const NtResult status = view_position(options,draw->transform,vertex->position,&triangle->view[j]);
+                const NtResult status = corner_view(options,draw,memo,face->indices[j],&triangle->view[j]);
                 if (status != NT_RESULT_OK) return status;
                 ink->uv[j] = vertex->uv;
                 ink->colors[j] = mesh->vertex_colors ? mesh->vertex_colors[face->indices[j]] :
@@ -249,6 +321,7 @@ static NtResult prepare_scene(const NtSpatialRasterOptions *options, const NtSpa
             if (status != NT_RESULT_OK) return status;
         }
     }
+    *at = index;
     return NT_RESULT_OK;
 }
 
@@ -759,7 +832,7 @@ NtResult nt_spatial_rasterize(const NtAllocator *allocator, const NtSpatialRaste
     if (status == NT_RESULT_OK) {
         status = nt_spatial_begin_projection(&options->projection,&saved);
         if (status == NT_RESULT_OK) {
-            status = prepare_scene(options,instances,count,&scene);
+            status = prepare_scene(&resolved,options,instances,count,&scene);
             if (status == NT_RESULT_OK) status = bin_scene(&resolved,&scene,size);
             if (status == NT_RESULT_OK) status = prepare_light(options,&build);
             if (status == NT_RESULT_OK) status = render(&build,&scene);

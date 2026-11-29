@@ -17,6 +17,9 @@ import time
 
 ENABLE = b"\x1b[?1049h\x1b[?25l\x1b[?1004h\x1b[?2004h\x1b[?1002h\x1b[?1006h"
 DISABLE = b"\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l"
+# Any-motion tracking takes the place of button tracking in the restore order.
+HOVER_DISABLE = b"\x1b[0m\x1b[?1006l\x1b[?1003l\x1b[?2004l\x1b[?1004l\x1b[?25h\x1b[?1049l"
+SYNC_BEGIN, SYNC_END = b"\x1b[?2026h", b"\x1b[?2026l"
 PRESS = b"\x1b[<0;2;2M"
 
 
@@ -98,6 +101,18 @@ class Terminal:
         assert os.write(self.master, data) == len(data)
         assert select.select([self.slave], [], [], 2)[0], f"TTY did not make input {data!r} readable"
 
+    def mark(self):
+        self.drain_display()
+        return len(self.display)
+
+    def output_since(self, mark):
+        self.drain_display()
+        return bytes(self.display[mark:])
+
+    def tune(self, present_mode=0, unsynchronized=0, any_motion=0, **expected):
+        os.write(self.commands, f"t {present_mode} {unsynchronized} {any_motion}\n".encode())
+        return self.expect(**({"result": 0} | expected))
+
     def step(self, now, data=b"", **expected):
         if data:
             self.send_input(data)
@@ -114,12 +129,12 @@ class Terminal:
             assert report[field] == value, (field, value, report)
         return report
 
-    def finish(self, restore=None, controlling=False):
+    def finish(self, restore=None, controlling=False, disable=DISABLE):
         if restore is None:
             restore = self.master is not None
         if restore:
             self.drain_display()
-            assert self.display.endswith(DISABLE), self.display[-100:]
+            assert self.display.endswith(disable), self.display[-100:]
             # Darwin sets PENDIN on return to canonical mode. A byte-count
             # query lets the line discipline reprocess its queue without consuming it.
             fcntl.ioctl(self.slave, termios.FIONREAD, struct.pack("i", 0))
@@ -134,13 +149,15 @@ class Terminal:
         assert not self.control, self.control
 
     def initialize(self):
-        self.step(10, events=0, resized=1, presented=1, columns=10, rows=4, updates=1, resize_events=1)
+        # The first frame writes every cell: 10 x 4.
+        self.step(10, events=0, resized=1, presented=1, columns=10, rows=4, updates=1, resize_events=1,
+                  frames=1, last_cells=40)
 
 
 def normal(executable):
     with Terminal(executable) as tty:
         tty.initialize()
-        tty.step(11, b"\xc3", events=0, presented=0, keys=0)
+        tty.step(11, b"\xc3", events=0, presented=0, keys=0, frames=1)
         tty.step(12, b"\xa9", events=1, keys=1, last_key=0xe9, texts=1)
         tty.step(13, b"\x1b[200~a\0\xc3", events=0, pastes=0)
         tty.step(14, b"\xa9\n\x1b[201~", events=1, pastes=1)
@@ -157,18 +174,84 @@ def normal(executable):
         tty.step(64, keys=1, deadline=65)
         tty.step(65, keys=2, last_key=0x110000, deadline=0)
         tty.set_size(12, 6)
-        tty.step(66, resized=1, presented=1, columns=12, rows=6, resize_events=2, updates=1)
-        tty.step(100010, resized=0, presented=1, updates=2)
+        mark = tty.mark()
+        # A resize forgets the screen: every cell is rewritten in place, without clearing.
+        tty.step(66, resized=1, presented=1, columns=12, rows=6, resize_events=2, updates=1, last_cells=72)
+        resized = tty.output_since(mark)
+        assert resized.startswith(SYNC_BEGIN + b"\x1b[1H\x1b[0m") and resized.endswith(SYNC_END), resized
+        assert b"\x1b[2J" not in resized, resized
+        mark = tty.mark()
+        # The clocked repaint changes one glyph: one cell, addressed, in the colours it needs.
+        color = b"\x1b[38;2;125;220;80;48;2;15;10;8m"
+        tty.step(100010, resized=0, presented=1, updates=2, last_cells=1, last_bytes=52)
+        assert tty.output_since(mark) == SYNC_BEGIN + b"\x1b[1H" + color + b"B" + SYNC_END
         tty.step(100011, PRESS, downs=2, capture=1)
         os.write(tty.commands, b"q\n")
         tty.expect(result=0, capture=0, cancels=1, focus_losses=1)
         tty.finish()
         color = b"\x1b[38;2;125;220;80;48;2;15;10;8m"
         assert color + b"A" in tty.display
-        assert color + b"B" in tty.display
-        assert tty.display.count(b"\x1b[2J") == 3
+        assert tty.display.count(b"\x1b[2J") == 0
         print("PASS normal: fragmented UTF-8, paste, exact shortcut reservation, malformed input during capture, "
-              "drag and wheel, Escape deadline, ioctl resize, clocked repaint and reverse restoration")
+              "drag and wheel, Escape deadline, ioctl resize with in-place repaint, one-cell differential "
+              "repaint in a synchronized frame and reverse restoration")
+
+
+def full_presentation(executable):
+    with Terminal(executable) as tty:
+        tty.tune(1, 0, 0, frames=0)
+        mark = tty.mark()
+        tty.initialize()
+        first = tty.output_since(mark)
+        assert first.startswith(SYNC_BEGIN + b"\x1b[0m\x1b[2J\x1b[1;1H"), first
+        assert first.endswith(b"\x1b[0m" + SYNC_END) and first.count(b"\x1b[2J") == 1, first
+        tty.tune(1, 1, 0)
+        mark = tty.mark()
+        tty.step(100010, presented=1, updates=2, frames=2, last_cells=40)
+        second = tty.output_since(mark)
+        assert second.startswith(b"\x1b[0m\x1b[2J") and b"B" in second and b"\x1b[?2026" not in second, second
+        os.write(tty.commands, b"q\n")
+        tty.expect(result=0, frames=2)
+        tty.finish()
+        print("PASS full presentation: cleared repaint per frame in one write, synchronized or not on request")
+
+
+def tune_repaint(executable):
+    with Terminal(executable) as tty:
+        tty.initialize()
+        # Tuning forgets the screen, so the next frame rewrites every cell rather than one.
+        tty.tune(0, 0, 0)
+        mark = tty.mark()
+        tty.step(100010, presented=1, updates=2, frames=2, last_cells=40)
+        repaint = tty.output_since(mark)
+        assert repaint.startswith(SYNC_BEGIN + b"\x1b[1H\x1b[0m") and b"\x1b[2J" not in repaint, repaint
+        os.write(tty.commands, b"q\n")
+        tty.expect(result=0)
+        tty.finish()
+        print("PASS tune: the next frame after tuning is a full in-place repaint")
+
+
+def hover(executable):
+    with Terminal(executable) as tty:
+        tty.initialize()
+        mark = tty.mark()
+        tty.tune(0, 0, 1, hover=0, hovers=0)
+        assert tty.output_since(mark) == b"\x1b[?1002l\x1b[?1003h"
+        # Motion with no button held: SGR button code 35.
+        tty.step(11, b"\x1b[<35;3;2M", events=1, hovers=1, hover=1, hover_x=2, hover_y=1, moves=0, capture=0)
+        tty.step(12, b"\x1b[<35;4;3M", events=1, hovers=2, hover=1, hover_x=3, hover_y=2, capture=0)
+        mark = tty.mark()
+        tty.tune(0, 0, 0)
+        assert tty.output_since(mark) == b"\x1b[?1003l\x1b[?1002h"
+        mark = tty.mark()
+        tty.tune(0, 0, 1)
+        tty.tune(0, 0, 1)
+        assert tty.output_since(mark) == b"\x1b[?1002l\x1b[?1003h"
+        os.write(tty.commands, b"q\n")
+        tty.expect(result=0, hovers=2)
+        tty.finish(disable=HOVER_DISABLE)
+        print("PASS hover: any-motion tracking on request, button-less motion updates the tree's hover node, "
+              "toggling restores button tracking, close disables any-motion tracking in its place")
 
 
 def callback_failure(executable):
@@ -234,6 +317,9 @@ def hangup(executable):
 if __name__ == "__main__":
     executable = str(Path(sys.argv[1]).resolve())
     normal(executable)
+    full_presentation(executable)
+    tune_repaint(executable)
+    hover(executable)
     controlling_alias(executable, "input")
     controlling_alias(executable, "output")
     callback_failure(executable)

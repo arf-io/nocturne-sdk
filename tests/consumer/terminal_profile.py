@@ -15,13 +15,13 @@ import sys
 import tempfile
 import termios
 import time
+import unicodedata
 
 
 UNICODE = "café 界 ⠿ ▀|"
 ASCII = "caf? ?? ? ?|"
 BASIC_UNICODE = "café 界 ? ?|"
-ANSI = re.compile(rb"\x1b\[[?0-9;]*[HJhlm]")
-ROW = re.compile(rb"\x1b\[[0-9]+;1H")
+CSI = re.compile(r"\x1b\[(\??)([0-9;]*)([A-Za-z])")
 RGB = b"38;2;95;175;215"
 INDEX = b"38;5;74"
 
@@ -65,21 +65,69 @@ def check_rows(raw, expected, *, active=False):
     assert rows == ["Queue active" if active else "Queue ready", expected], rows
 
 
-def check_paint(raw, mode, glyphs, *, active=False):
+def replay(raw, columns=24, rows=3):
+    """The visible rows after a terminal of this size received raw: CUP, CUF, CR, LF, ED and modes."""
+    screen = [[" "] * columns for _ in range(rows)]
+    x = y = 0
+    text = raw.decode("utf-8")
+    i = 0
+    while i < len(text):
+        if text[i] == "\x1b":
+            match = CSI.match(text, i)
+            assert match, text[i:i + 16]
+            private, parameters, final = match.groups()
+            values = [int(value) if value else 0 for value in parameters.split(";")] if parameters else []
+            if private:
+                assert final in "hl", match.group()
+            elif final == "H":
+                y = max(values[0], 1) - 1 if values else 0
+                x = max(values[1], 1) - 1 if len(values) > 1 else 0
+            elif final == "C":
+                x += max(values[0], 1) if values else 1
+            elif final == "J":
+                assert values in ([], [0], [2]), match.group()
+                for row in range(rows):
+                    for column in range(columns):
+                        if values == [2] or row > y or (row == y and column >= x):
+                            screen[row][column] = " "
+            else:
+                assert final == "m", match.group()
+            i = match.end()
+            continue
+        character = text[i]
+        if character == "\r":
+            x = 0
+        elif character == "\n":
+            y += 1
+        elif unicodedata.combining(character):
+            screen[y][x - 1] += character
+        else:
+            screen[y][x] = character
+            if unicodedata.east_asian_width(character) in "WF":
+                screen[y][x + 1] = ""
+                x += 1
+            x += 1
+        i += 1
+    return "\n".join("".join(row) for row in screen).encode()
+
+
+def check_paint(raw, mode, glyphs, *, active=False, hosted=False):
     if mode == "plain":
         assert b"\x1b" not in raw, raw
         check_rows(raw, glyphs, active=active)
         return
-    assert b"\x1b[2J" in raw, raw
+    if hosted:
+        # The host presents differentially in a synchronized frame: no clear.
+        assert b"\x1b[2J" not in raw and b"\x1b[?2026h" in raw and b"\x1b[?2026l" in raw, raw
+    else:
+        assert b"\x1b[2J" in raw, raw
     if mode == "truecolor":
         assert RGB in raw and INDEX not in raw, raw
     elif mode == "indexed":
         assert INDEX in raw and RGB not in raw, raw
     else:
         assert b"38;" not in raw and b"48;" not in raw, raw
-    cleared = ANSI.sub(b"", ROW.sub(b"\n", raw))
-    assert b"\x1b" not in cleared, raw
-    check_rows(cleared, glyphs, active=active)
+    check_rows(replay(raw), glyphs, active=active)
 
 
 def capture_profiles(executable):
@@ -99,7 +147,7 @@ def capture_profiles(executable):
     for mode, env, report, glyphs, args, input_tty in cases:
         output, diagnostics = pty_capture(executable, env, *args, input_tty=input_tty)
         check_report(diagnostics, report)
-        check_paint(output, mode, glyphs, active=args == ("full",))
+        check_paint(output, mode, glyphs, active=args == ("full",), hosted=bool(report[2]))
         print(f"PASS PTY {mode} TERM={env['TERM']} arguments={args} input_tty={input_tty} {glyphs}")
 
     pipe = subprocess.run([executable], env=environment(color="truecolor"), stdin=subprocess.DEVNULL,

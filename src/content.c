@@ -106,7 +106,7 @@ static NtRgba bilinear(const NtImageView *image, NtImageSampling spec, double x,
         const uint8_t bytes[] = {color.red, color.green, color.blue};
         for (unsigned c = 0; c < 3; ++c) {
             if (bytes[c] > 10) toe &= ~(1u << c);
-            linear[c][k] = color.alpha * nt_srgb_decode(bytes[c] / 255.0);
+            linear[c][k] = color.alpha * nt_srgb_decode_byte(bytes[c]);
             encoded[c][k] = color.alpha * bytes[c];
         }
     }

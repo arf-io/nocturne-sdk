@@ -28,9 +28,12 @@ static const TerminalMode modes[] = {
     MODE("\x1b[?1004h", "\x1b[?1004l"),
     MODE("\x1b[?2004h", "\x1b[?2004l"),
     MODE("\x1b[?1002h", "\x1b[?1002l"),
+    MODE("\x1b[?1003h", "\x1b[?1003l"),
     MODE("\x1b[?1006h", "\x1b[?1006l"),
 };
 #define MODE_COUNT (sizeof(modes) / sizeof(modes[0]))
+/* Button tracking and any-motion tracking share one place in the order. */
+enum { MODE_BUTTONS = 4, MODE_MOTION = 5 };
 
 struct NtPosixHost {
     NtAllocator allocator;
@@ -40,6 +43,8 @@ struct NtPosixHost {
     NtPosixAfterResize after_resize;
     void *resize_context;
     NtAnsiPresenter presenter;
+    NtAnsiDiff *diff;
+    NtPosixHostTuning tuning;
     NtTimeUs time;
     NtCellSize size;
     struct termios prior_terminal;
@@ -48,7 +53,7 @@ struct NtPosixHost {
     unsigned enabled_modes;
     int prior_output_flags;
     bool open, busy, restoring, terminal_changed, flags_changed;
-    bool sized, presentation_started;
+    bool sized, presentation_started, bracket_open;
 };
 
 NT_DECLARE_ALIGNMENT(NtPosixHost);
@@ -104,6 +109,10 @@ static NtResult restore(NtPosixHost *host)
 {
     host->restoring = true;
     NtResult result = NT_RESULT_OK;
+    /* A frame write that failed part way can leave the terminal holding updates. */
+    if (host->bracket_open && write_terminal(host, BYTES("\x1b[?2026l")) != NT_RESULT_OK)
+        result = NT_RESULT_TRANSPORT_FAILED;
+    host->bracket_open = false;
     if (host->presentation_started && write_terminal(host, BYTES("\x1b[0m")) != NT_RESULT_OK)
         result = NT_RESULT_TRANSPORT_FAILED;
     for (size_t i = MODE_COUNT; i > 0; --i) {
@@ -158,7 +167,7 @@ static NtResult start_terminal(NtPosixHost *host)
     if (set_terminal(o->input_fd, &raw) < 0) return NT_RESULT_TRANSPORT_FAILED;
 
     const bool enable[MODE_COUNT] = {o->alternate_screen, o->hide_cursor, o->report_focus,
-                                    o->capabilities.bracketed_paste, o->capabilities.pointer,
+                                    o->capabilities.bracketed_paste, o->capabilities.pointer, false,
                                     o->capabilities.pointer};
     for (size_t i = 0; i < MODE_COUNT; ++i) {
         if (!enable[i]) continue;
@@ -309,6 +318,7 @@ NtResult nt_posix_host_open(NtTree *tree, NtTimeUs now, const NtAllocator *provi
     host->presenter = (NtAnsiPresenter){.capabilities = options->capabilities, .matte = options->matte, .palette = options->palette,
                                        .write = write_terminal, .write_context = host};
     result = nt_input_create(provided, options->input, &host->decoder);
+    if (result == NT_RESULT_OK) result = nt_ansi_diff_create(provided, &host->diff);
     if (result == NT_RESULT_OK) {
         received_signal = 0;
         owner = host;
@@ -317,6 +327,7 @@ NtResult nt_posix_host_open(NtTree *tree, NtTimeUs now, const NtAllocator *provi
             result = NT_RESULT_TRANSPORT_FAILED;
     }
     if (result != NT_RESULT_OK) {
+        nt_ansi_diff_destroy(host->diff);
         nt_input_destroy(host->decoder);
         nt_release(&allocator, host, sizeof(*host), NT_ALIGNMENT(NtPosixHost));
         return result;
@@ -355,6 +366,7 @@ void nt_posix_host_destroy(NtPosixHost *host)
     if (!host || host->busy) return;
     (void)nt_posix_host_close(host);
     nt_input_destroy(host->decoder);
+    nt_ansi_diff_destroy(host->diff);
     const NtAllocator allocator = host->allocator;
     nt_release(&allocator, host, sizeof(*host), NT_ALIGNMENT(NtPosixHost));
 }
@@ -382,6 +394,8 @@ static NtResult resize_terminal(NtPosixHost *host, NtPosixStep *step)
         return NT_RESULT_OK;
     NtResult result = nt_tree_publish(host->tree, size);
     if (result != NT_RESULT_OK) return result;
+    /* The terminal may have reflowed or cleared what it showed. */
+    nt_ansi_diff_invalidate(host->diff);
     host->sized = true;
     host->size = step->size = size;
     step->resized = true;
@@ -463,7 +477,12 @@ static NtResult drive(NtPosixHost *host, const NtDispatchPolicy *policy, NtPosix
     }
     if (!dirty && !step->resized) return NT_RESULT_OK;
     host->presentation_started = true;
-    result = nt_ansi_present(&host->presenter, nt_tree_frame(host->tree), host->time);
+    const bool synchronized = !host->tuning.unsynchronized;
+    host->bracket_open = synchronized;
+    result = host->tuning.present == NT_POSIX_PRESENT_FULL
+        ? nt_ansi_diff_present_full(host->diff, &host->presenter, nt_tree_frame(host->tree), synchronized)
+        : nt_ansi_diff_present(host->diff, &host->presenter, nt_tree_frame(host->tree), synchronized);
+    if (result == NT_RESULT_OK) host->bracket_open = false;
     step->presented = result == NT_RESULT_OK;
     return result;
 }
@@ -492,4 +511,37 @@ NtResult nt_posix_host_step(NtPosixHost *host, NtTimeUs now, const NtDispatchPol
 bool nt_posix_host_input_deadline(const NtPosixHost *host, NtTimeUs *out)
 {
     return host && host->open && nt_input_deadline(host->decoder, out);
+}
+
+NtResult nt_posix_host_tune(NtPosixHost *host, const NtPosixHostTuning *tuning)
+{
+    if (!host || !tuning ||
+        (tuning->present != NT_POSIX_PRESENT_DIFFERENTIAL && tuning->present != NT_POSIX_PRESENT_FULL))
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (!host->open) return NT_RESULT_WRONG_PHASE;
+    nt_ansi_diff_invalidate(host->diff);
+    if (host->options.capabilities.pointer && tuning->hover != host->tuning.hover) {
+        const size_t from = tuning->hover ? MODE_BUTTONS : MODE_MOTION;
+        const size_t to = tuning->hover ? MODE_MOTION : MODE_BUTTONS;
+        /* Record both before writing, so a partial write still gets both disabled on close. */
+        host->enabled_modes |= 1u << to;
+        NtResult result = write_terminal(host, modes[from].disable);
+        if (result == NT_RESULT_OK) {
+            host->enabled_modes &= ~(1u << from);
+            result = write_terminal(host, modes[to].enable);
+        }
+        if (result != NT_RESULT_OK) {
+            host->enabled_modes |= 1u << from | 1u << to;
+            return result;
+        }
+    }
+    host->tuning = *tuning;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_posix_host_present_stats(const NtPosixHost *host, NtAnsiDiffStats *out)
+{
+    if (!host || !out) return NT_RESULT_INVALID_ARGUMENT;
+    *out = nt_ansi_diff_stats(host->diff);
+    return NT_RESULT_OK;
 }

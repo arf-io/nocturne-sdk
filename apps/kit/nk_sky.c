@@ -1,0 +1,202 @@
+/* The living sky: the SDK's backdrop engine under a slowly drifting camera.
+ *
+ * Two layers, both the SDK's own: a field (an aurora in the colours of the
+ * story, sampled at half-cell height) and a lattice starfield projected in
+ * three dimensions, so stars at different depths slide past each other when
+ * the camera turns. The application only supplies the formulas. */
+#include "nk_sky.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { HUES = 48, LEVELS = 32, GRID_W = 64, GRID_H = 24, HUE_STEPS = 4096 };
+
+struct NkSky {
+    NtTree *tree;
+    NtNodeId node;
+    NtBackdropLayer layers[3];
+    NtBackdropOptions options;
+    NtStarHash far_hash, near_hash;
+    NkSpring yaw, pitch;
+    double heading;
+    NtRgba lut[HUES][LEVELS];
+    NtRgba lut_ink;
+    int lut_story;
+    float level[GRID_H + 1][GRID_W + 1], hue[GRID_H + 1][GRID_W + 1];
+    double energy;
+    NkSpring energy_spring;
+    NtTimeUs now;
+};
+
+static void build_lut(NkSky *sky)
+{
+    const NkStory *story = nk_now();
+    for (int h = 0; h < HUES; ++h) {
+        const NtRgba tint = nk_ramp(story, (double)h / HUES);
+        for (int l = 0; l < LEVELS; ++l)
+            sky->lut[h][l] = nk_mix(story->ink, tint, 0.62 * (double)l / (LEVELS - 1));
+    }
+    sky->lut_ink = story->ink;
+}
+
+static NtResult field_scalar(void *user, const NtBackdropView *view, NtBackdropSample sample, double *out)
+{
+    const NkSky *sky = user;
+    const double w = view->size.columns ? (double)view->size.columns : 1.0;
+    const double h = view->size.rows ? (double)view->size.rows : 1.0;
+    double gx = (sample.x + sample.width * 0.5) / w * GRID_W, gy = (sample.y + sample.height * 0.5) / h * GRID_H;
+    if (gx < 0) gx = 0;
+    if (gy < 0) gy = 0;
+    if (gx > GRID_W - 0.001) gx = GRID_W - 0.001;
+    if (gy > GRID_H - 0.001) gy = GRID_H - 0.001;
+    const int ix = (int)gx, iy = (int)gy;
+    const double fx = gx - ix, fy = gy - iy;
+#define BILERP(grid) ((grid[iy][ix] * (1 - fx) + grid[iy][ix + 1] * fx) * (1 - fy) + \
+                      (grid[iy + 1][ix] * (1 - fx) + grid[iy + 1][ix + 1] * fx) * fy)
+    const double level = BILERP(sky->level), hue = BILERP(sky->hue);
+#undef BILERP
+    /* One number carries both: the whole part is the hue band, the fraction the level. */
+    *out = floor(nk_clamp(hue, 0.0, 0.9999) * HUE_STEPS) + nk_clamp(level, 0.0, 0.999);
+    return NT_RESULT_OK;
+}
+
+static NtResult field_color(void *user, const NtBackdropView *view, double scalar, NtRgba *out)
+{
+    const NkSky *sky = user;
+    (void)view;
+    const double hue = fmod(floor(scalar), HUE_STEPS) / HUE_STEPS * HUES;
+    const int h0 = (int)hue % HUES, h1 = (h0 + 1) % HUES;
+    const double hf = hue - floor(hue);
+    const double level = (scalar - floor(scalar)) * (LEVELS - 1);
+    const int l0 = (int)level, l1 = l0 + 1 < LEVELS ? l0 + 1 : l0;
+    const double lf = level - l0;
+    double rgb[3];
+    for (int k = 0; k < 3; ++k) {
+        const uint8_t *a = &sky->lut[h0][l0].red, *b = &sky->lut[h1][l0].red;
+        const uint8_t *c = &sky->lut[h0][l1].red, *d = &sky->lut[h1][l1].red;
+        const double low = a[k] + (b[k] - a[k]) * hf, high = c[k] + (d[k] - c[k]) * hf;
+        rgb[k] = low + (high - low) * lf;
+    }
+    *out = (NtRgba){(uint8_t)(rgb[0] + 0.5), (uint8_t)(rgb[1] + 0.5), (uint8_t)(rgb[2] + 0.5), 255};
+    return NT_RESULT_OK;
+}
+
+static NtResult star_look(void *user, const NtBackdropView *view, const NtStar *star, double distance, double depth,
+                          NtStarLook *out)
+{
+    const NkSky *sky = user;
+    (void)depth;
+    const NkStory *story = nk_now();
+    const double t = (double)view->time / 1e6;
+    const double twinkle = 0.72 + 0.28 * sin(t * (0.6 + star->phase * 1.7) + star->phase * 40.0);
+    const double near = 1.0 - nk_clamp(distance / 90.0, 0.0, 1.0);
+    const double alpha = nk_clamp((0.25 + 0.75 * star->luminance * star->luminance) * (0.3 + 0.7 * near) * twinkle, 0.0, 1.0);
+    const NtRgba tint = nk_mix(story->bright, nk_ramp(story, star->hue), 0.55);
+    memset(out, 0, sizeof *out);
+    out->color = tint;
+    out->mark_count = 1;
+    out->marks[0] = (NtStarMark){0, 0, alpha * (0.55 + 0.45 * sky->energy), 0, true, NT_STAR_MARK_ALWAYS};
+    if (star->luminance > 0.93 && near > 0.45) {
+        /* A few bright ones get a glyph instead of a dot. */
+        out->marks[0].dot = false;
+        out->marks[0].scalar = star->luminance > 0.975 ? 0x22c6 : 0x00b7;
+        out->marks[0].alpha = nk_clamp(alpha * 1.3, 0.0, 1.0);
+    }
+    return NT_RESULT_OK;
+}
+
+static NtResult star_at(void *user, const NtBackdropView *view, int32_t cx, int32_t cy, int32_t cz, uint32_t index,
+                        NtStar *out)
+{
+    NkSky *sky = user;
+    const NtResult result = nt_star_hash(&sky->far_hash, view, cx, cy, cz, index, out);
+    const double size = sky->layers[1].stars.cell_size;
+    out->position = (NtVec3){(cx + out->position.x) * size, (cy + out->position.y) * size, (cz + out->position.z) * size};
+    return result;
+}
+
+static void refresh_grid(NkSky *sky, double t)
+{
+    for (int y = 0; y <= GRID_H; ++y)
+        for (int x = 0; x <= GRID_W; ++x) {
+            const double u = (double)x / GRID_W, v = (double)y / GRID_H;
+            /* Curtains: stretched along x, flowing slowly, brighter in a band that wanders. */
+            const double flow = nk_noise(u * 2.2 + sky->heading * 0.01, v * 1.1, t * 0.05);
+            const double curtain = nk_noise(u * 5.0 + flow * 1.6 + t * 0.03, v * 1.8 - t * 0.02, t * 0.09);
+            const double band = exp(-pow((v - (0.34 + 0.22 * (flow - 0.5))) * 2.6, 2.0));
+            const double vignette = 1.0 - 0.55 * pow(fabs(u - 0.5) * 2.0, 2.4);
+            double level = (0.10 + 0.90 * curtain * curtain) * (0.25 + 0.75 * band) * vignette;
+            level *= 0.55 + 0.45 * sky->energy;
+            sky->level[y][x] = (float)nk_clamp(level, 0.0, 1.0);
+            sky->hue[y][x] = (float)(fmod(0.08 + flow * 0.55 + u * 0.18 + t * 0.004, 1.0));
+        }
+}
+
+NkSky *nk_sky_mount(NtTree *tree, NtNodeId parent, NtNodeId *out)
+{
+    NkSky *sky = calloc(1, sizeof *sky);
+    if (!sky) return NULL;
+    sky->tree = tree;
+    sky->far_hash.seed = 2030;
+    sky->near_hash.seed = 77;
+    sky->energy = 1.0;
+    sky->lut_story = -1;
+    nk_spring_set(&sky->yaw, 0.0, 0.9, 0);
+    nk_spring_set(&sky->pitch, 0.0, 0.9, 0);
+    nk_spring_set(&sky->energy_spring, 1.0, 0.5, 0);
+    build_lut(sky);
+    refresh_grid(sky, 0.0);
+
+    sky->layers[0].kind = NT_BACKDROP_LAYER_FIELD;
+    sky->layers[0].field = (NtBackdropField){.scalar = field_scalar, .color = field_color, .user = sky,
+                                             .grid = NT_BACKDROP_HALF};
+    sky->layers[1].kind = NT_BACKDROP_LAYER_STARS;
+    sky->layers[1].stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 22, .radius = 95, .per_cell = 2,
+                                         .output = NT_STARS_GLYPHS, .star = star_at, .look = star_look, .user = sky};
+    sky->options.layers = sky->layers;
+    sky->options.count = 2;
+    sky->options.view.background = nk_now()->ink;
+    sky->options.view.fov_degrees = 70;
+    sky->options.view.near_depth = 0.2;
+    sky->options.view.far_depth = 400;
+    sky->options.repaint_us = 33333;
+    if (nt_backdrop_mount(tree, parent, (NtMountOptions){true, false, false}, &sky->options, &sky->node) != NT_RESULT_OK) {
+        free(sky);
+        return NULL;
+    }
+    if (out) *out = sky->node;
+    return sky;
+}
+
+void nk_sky_free(NkSky *sky) { free(sky); }
+
+void nk_sky_turn(NkSky *sky, double yaw_degrees, double pitch_degrees, NtTimeUs now)
+{
+    nk_spring_to(&sky->yaw, yaw_degrees, now);
+    nk_spring_to(&sky->pitch, pitch_degrees, now);
+}
+
+void nk_sky_energy(NkSky *sky, double energy, NtTimeUs now) { nk_spring_to(&sky->energy_spring, energy, now); }
+
+void nk_sky_update(NkSky *sky, NtTimeUs now)
+{
+    const double t = (double)now / 1e6;
+    sky->now = now;
+    sky->energy = nk_spring_at(&sky->energy_spring, now);
+    const NkStory *story = nk_now();
+    if (memcmp(&sky->lut_ink, &story->ink, sizeof story->ink) || sky->lut_story != nk_story_index()) {
+        build_lut(sky);
+        sky->lut_story = nk_story_index();
+    }
+    refresh_grid(sky, nk_app_reduced() ? 0.0 : t);
+    sky->heading = nk_spring_at(&sky->yaw, now);
+    NtBackdropView *view = &sky->options.view;
+    view->background = story->ink;
+    const double drift = nk_app_reduced() ? 0.0 : t;
+    view->camera.position = (NtVec3){sin(drift * 0.021) * 6.0, cos(drift * 0.017) * 2.0, drift * 0.35};
+    view->camera.yaw = sky->heading + sin(drift * 0.05) * 1.5;
+    view->camera.pitch = nk_spring_at(&sky->pitch, now) + cos(drift * 0.04) * 1.0;
+    view->camera.roll = sin(drift * 0.03) * 1.2;
+    (void)nt_backdrop_set(sky->tree, sky->node, &sky->options);
+}

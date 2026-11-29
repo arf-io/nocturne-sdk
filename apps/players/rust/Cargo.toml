@@ -1,0 +1,18 @@
+[package]
+name = "nocturne-play-rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+description = "Plays one Nocturne Gallery exhibit: the Rust player"
+publish = false
+
+[[bin]]
+name = "nocturne-play-rust"
+path = "src/main.rs"
+
+[dependencies]
+nocturne = { version = "2", path = "../../../bindings/rust", features = ["graph", "spatial", "simulation", "posix-host"] }
+
+[profile.release]
+debug = false

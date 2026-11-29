@@ -76,6 +76,25 @@ NtResult nt_posix_host_step(NtPosixHost *host, NtTimeUs now, const NtDispatchPol
                             NtPosixStep *out);
 bool nt_posix_host_input_deadline(const NtPosixHost *host, NtTimeUs *out);
 
+typedef enum NtPosixPresentMode { NT_POSIX_PRESENT_DIFFERENTIAL, NT_POSIX_PRESENT_FULL } NtPosixPresentMode;
+typedef struct NtPosixHostTuning {
+    NtPosixPresentMode present;  /* zero: differential */
+    bool unsynchronized;         /* zero: bracket each frame with synchronized output (DEC 2026) */
+    bool hover;                  /* report pointer motion with no button held (DEC 1003 instead of 1002) */
+} NtPosixHostTuning;
+/* An open host behaves as a zero tuning: each frame is one write of the
+ * cells that changed, bracketed by DEC 2026, and pointer reporting needs a
+ * held button. Full presentation clears and repaints every frame, also in
+ * one write. Hover applies when capabilities.pointer is set.
+ * May be called any time while open; mode changes are written to the terminal and restored on close.
+ * Each call also makes the next frame a full repaint: call it after
+ * anything else drew on the terminal. A failed mode write returns
+ * TRANSPORT_FAILED and keeps the previous tuning; close then disables both
+ * tracking modes. Calls on a closed host return WRONG_PHASE. */
+NtResult nt_posix_host_tune(NtPosixHost *host, const NtPosixHostTuning *tuning);
+/* Presentation totals since open, in either mode. Readable until destroy. */
+NtResult nt_posix_host_present_stats(const NtPosixHost *host, NtAnsiDiffStats *out);
+
 /* Cancel the current interaction and restore terminal settings. Close is
  * idempotent. Destroy also closes and releases storage. */
 NtResult nt_posix_host_close(NtPosixHost *host);

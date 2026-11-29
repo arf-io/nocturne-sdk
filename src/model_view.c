@@ -17,6 +17,14 @@ typedef struct ModelView {
     NtRgba *edge_colors;           /* Their vertex colors, when the mesh has them. */
     size_t edge_points;
     NtSpatialRaster *raster;       /* The last painted frame, kept for hits. */
+    /* What that frame was drawn from, when nothing outside the options
+     * could have changed it. A paint that would draw the same again (a
+     * still camera under a tree that repaints for other reasons) reuses it. */
+    bool keyed;
+    NtCellSize key_samples;
+    NtSpatialCamera key_camera;
+    NtSpatialProjection key_projection;
+    NtOwnerToken key_owner;
 } ModelView;
 
 NT_DECLARE_ALIGNMENT(ModelView);
@@ -95,6 +103,7 @@ static NtResult prepare(ModelView *view, const NtModelViewOptions *options, Mode
 {
     ModelView next = *view;
     next.options = *options;
+    next.keyed = false;
     next.edges = NULL;
     next.edge_colors = NULL;
     next.edge_points = 0;
@@ -210,24 +219,50 @@ static NtResult frame_view(const ModelView *view, NtCellSize samples, NtTimeUs n
     return NT_RESULT_OK;
 }
 
+static bool same_vec(NtVec3 a, NtVec3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+static bool same_view(const ModelView *view, NtCellSize samples, const NtSpatialCamera *camera,
+                      const NtSpatialProjection *projection, NtOwnerToken owner)
+{
+    const NtSpatialCamera *c = &view->key_camera;
+    const NtSpatialProjection *p = &view->key_projection;
+    return view->key_samples.columns == samples.columns && view->key_samples.rows == samples.rows &&
+        view->key_owner == owner && same_vec(c->position,camera->position) && same_vec(c->right,camera->right) &&
+        same_vec(c->up,camera->up) && same_vec(c->backward,camera->backward) && c->tolerance == camera->tolerance &&
+        p->kind == projection->kind && p->half_width == projection->half_width && p->half_height == projection->half_height &&
+        p->near_depth == projection->near_depth && p->far_depth == projection->far_depth;
+}
+
 static NtResult paint(const void *value, NtPaintContext *context, NtCellSize assigned)
 {
     /* The view is never defined const; paint refreshes its hit cache. */
     ModelView *view = (ModelView *)(uintptr_t)value;
     const NtModelViewOptions *options = &view->options;
-    nt_spatial_raster_destroy(view->raster);
+    NtSpatialRaster *kept = view->keyed ? view->raster : NULL;
+    if (!kept) nt_spatial_raster_destroy(view->raster);
     view->raster = NULL;
-    if (!assigned.columns || !assigned.rows) return NT_RESULT_OK;
-    if (assigned.columns > UINT32_MAX/2 || assigned.rows > UINT32_MAX/4) return NT_RESULT_OUT_OF_RANGE;
+    view->keyed = false;
+    NtResult status = NT_RESULT_OK;
+    if (!assigned.columns || !assigned.rows) { nt_spatial_raster_destroy(kept); return NT_RESULT_OK; }
+    if (assigned.columns > UINT32_MAX/2 || assigned.rows > UINT32_MAX/4) { nt_spatial_raster_destroy(kept); return NT_RESULT_OUT_OF_RANGE; }
     const NtCellSize samples = {assigned.columns*2,assigned.rows*4};
     NtSpatialCamera camera;
     NtSpatialRasterOptions raster = {
         .camera = &camera, .samples = samples, .background = options->background,
         .light = options->light, .layers = options->layers, .composite = options->composite,
         .shade = options->shade, .shade_user = options->shade_user};
-    NtResult status = frame_view(view,samples,nt_paint_time(context),nt_paint_motion(context),
-                                 &camera,&raster.projection);
-    if (status != NT_RESULT_OK) return status;
+    status = frame_view(view,samples,nt_paint_time(context),nt_paint_motion(context),
+                        &camera,&raster.projection);
+    if (status != NT_RESULT_OK) { nt_spatial_raster_destroy(kept); return status; }
+    /* A callback, a texture or caller-owned line and point sets can change
+     * without the options changing, so those frames are always drawn. */
+    const bool stable = !options->shade && !options->texture && !options->line_count && !options->point_count;
+    if (kept && stable && same_view(view,samples,&camera,&raster.projection,context->owner)) {
+        view->raster = kept;
+        view->keyed = true;
+        return nt_spatial_raster_paint_with(view->raster,context,(NtCellPoint){0,0},options->sample);
+    }
+    nt_spatial_raster_destroy(kept);
     const NtSpatialTransform transform = pose(options);
     const NtRgba tint = options->tint.alpha ? options->tint : (NtRgba){255,255,255,255};
     const NtRgba wire = options->wire.alpha ? options->wire : tint;
@@ -280,6 +315,13 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
     if (status == NT_RESULT_OK)
         status = nt_spatial_rasterize(view->allocator.allocate ? &view->allocator : NULL,&raster,&instance,
                                       faces ? 1 : 0,&view->raster);
+    if (status == NT_RESULT_OK && stable) {
+        view->keyed = true;
+        view->key_samples = samples;
+        view->key_camera = camera;
+        view->key_projection = raster.projection;
+        view->key_owner = context->owner;
+    }
     if (status == NT_RESULT_OK)
         status = nt_spatial_raster_paint_with(view->raster,context,(NtCellPoint){0,0},options->sample);
     nt_release(&view->allocator,positions,mesh->vertex_count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));

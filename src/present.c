@@ -3,11 +3,10 @@
 #include <nocturne/blend.h>
 #include <nocturne/text.h>
 
+#include "allocator.h"
 #include "grapheme_internal.h"
 #include "present_internal.h"
 
-#include <inttypes.h>
-#include <stdio.h>
 #include <string.h>
 
 NtResult nt_frame_present(const NtFrameSink *sink, const NtFrame *frame, NtTimeUs now)
@@ -37,11 +36,6 @@ NtResult nt_xterm256_palette(NtRgba *colors, size_t count)
         colors[i] = (NtRgba){value, value, value, 255};
     }
     return NT_RESULT_OK;
-}
-
-static NtResult out(const NtAnsiPresenter *presenter, NtByteView bytes)
-{
-    return presenter->write(presenter->write_context, bytes);
 }
 
 static bool glyph_supported(NtByteView glyph, uint8_t columns, NtTerminalCapabilities caps)
@@ -74,6 +68,51 @@ static bool glyph_supported(NtByteView glyph, uint8_t columns, NtTerminalCapabil
            nt_grapheme_separates(glyph, LITERAL(" "));
 }
 
+uint8_t nt_ansi_glyph_class(NtTerminalCapabilities caps, NtByteView glyph, uint8_t columns)
+{
+    if (!glyph.count) return 0;
+    /* Printable ASCII measures as one column of text under every policy and
+     * separates from a space on both sides. */
+    if (glyph.count == 1 && (unsigned char)glyph.data[0] >= 0x20 && (unsigned char)glyph.data[0] < 0x7f)
+        return columns == 1 ? NT_ANSI_GLYPH_SUPPORTED : 0;
+    char based[3 + NT_ANSI_BASED_LIMIT];
+    uint8_t glyph_class = 0;
+    NtGlyphMetrics metrics;
+    /* A lone combining mark goes out on a dotted circle, or it would attach
+     * to the cell before it. */
+    if (glyph.count <= NT_ANSI_BASED_LIMIT &&
+        nt_glyph_measure(glyph, caps.width, &metrics) == NT_RESULT_OK &&
+        metrics.presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK) {
+        glyph_class |= NT_ANSI_GLYPH_BASED;
+        glyph = nt_ansi_glyph_candidate(glyph_class, glyph, based);
+    }
+    if (glyph_supported(glyph, columns, caps)) glyph_class |= NT_ANSI_GLYPH_SUPPORTED;
+    return glyph_class;
+}
+
+NtByteView nt_ansi_glyph_candidate(uint8_t glyph_class, NtByteView glyph, char *based)
+{
+    if (!(glyph_class & NT_ANSI_GLYPH_BASED)) return glyph;
+    memcpy(based, "\xe2\x97\x8c", 3);
+    memcpy(based + 3, glyph.data, glyph.count);
+    return (NtByteView){based, glyph.count + 3};
+}
+
+NtAnsiGlyphKind nt_ansi_glyph_kind(uint8_t glyph_class, size_t glyph_bytes, uint8_t foreground_alpha,
+                                   NtByteView previous, NtByteView candidate)
+{
+    if (!glyph_bytes || !foreground_alpha) return NT_ANSI_SPACE;
+    return (glyph_class & NT_ANSI_GLYPH_SUPPORTED) && nt_grapheme_separates(previous, candidate)
+        ? NT_ANSI_GLYPH : NT_ANSI_FALLBACK;
+}
+
+NtByteView nt_ansi_glyph_bytes(NtAnsiGlyphKind kind, NtByteView candidate, uint8_t columns)
+{
+    if (kind == NT_ANSI_GLYPH) return candidate;
+    if (kind == NT_ANSI_SPACE) return columns == 2 ? LITERAL("  ") : LITERAL(" ");
+    return columns == 2 ? LITERAL("??") : LITERAL("?");
+}
+
 static NtRgba flatten(NtRgba below, NtRgba above)
 {
     NtRgba color = below;
@@ -81,127 +120,205 @@ static NtRgba flatten(NtRgba below, NtRgba above)
     return color;
 }
 
-typedef struct AnsiStyle {
-    uint32_t foreground, background;
-    bool active;
-} AnsiStyle;
-
 static uint32_t rgb_code(NtRgba color)
 {
     return (uint32_t)color.red << 16 | (uint32_t)color.green << 8 | color.blue;
 }
 
-static NtResult emit_style(const NtAnsiPresenter *presenter, NtCellStyle style, AnsiStyle *previous)
+NtResult nt_ansi_cell_colors(const NtAnsiPresenter *presenter, NtCellStyle style,
+                             uint32_t *foreground, uint32_t *background)
 {
-    if (presenter->capabilities.color == NT_COLOR_MONO) return NT_RESULT_OK;
     NtRgba matte = presenter->matte;
     matte.alpha = 255;
     const NtRgba bg = flatten(matte, style.background);
     const NtRgba fg = flatten(bg, style.foreground);
-    uint32_t fg_code = rgb_code(fg), bg_code = rgb_code(bg);
-    char sequence[48];
-    int count;
-    if (presenter->capabilities.color == NT_COLOR_INDEXED) {
-        size_t near_fg, near_bg;
-        NtResult result = nt_palette_nearest(presenter->palette, nt_color_from_rgba(fg),
-                                             NT_GAMUT_CLIP, &near_fg);
-        if (result != NT_RESULT_OK) return result;
-        result = nt_palette_nearest(presenter->palette, nt_color_from_rgba(bg),
-                                    NT_GAMUT_CLIP, &near_bg);
-        if (result != NT_RESULT_OK) return result;
-        fg_code = (uint32_t)near_fg;
-        bg_code = (uint32_t)near_bg;
-        count = snprintf(sequence, sizeof(sequence), "\x1b[38;5;%u;48;5;%um",
-                         (unsigned)fg_code, (unsigned)bg_code);
-    } else {
-        count = snprintf(sequence, sizeof(sequence), "\x1b[38;2;%u;%u;%u;48;2;%u;%u;%um",
-                         (unsigned)fg.red,(unsigned)fg.green,(unsigned)fg.blue,
-                         (unsigned)bg.red,(unsigned)bg.green,(unsigned)bg.blue);
+    if (presenter->capabilities.color != NT_COLOR_INDEXED) {
+        *foreground = rgb_code(fg);
+        *background = rgb_code(bg);
+        return NT_RESULT_OK;
     }
+    size_t near_fg, near_bg;
+    NtResult result = nt_palette_nearest(presenter->palette, nt_color_from_rgba(fg), NT_GAMUT_CLIP, &near_fg);
+    if (result != NT_RESULT_OK) return result;
+    result = nt_palette_nearest(presenter->palette, nt_color_from_rgba(bg), NT_GAMUT_CLIP, &near_bg);
+    if (result != NT_RESULT_OK) return result;
+    *foreground = (uint32_t)near_fg;
+    *background = (uint32_t)near_bg;
+    return NT_RESULT_OK;
+}
+
+char *nt_ansi_put_decimal(char *at, uint32_t value)
+{
+    char digits[10];
+    int count = 0;
+    do digits[count++] = (char)('0' + value % 10); while (value /= 10);
+    while (count) *at++ = digits[--count];
+    return at;
+}
+
+char *nt_ansi_put_color(char *at, NtColorMode mode, bool foreground, uint32_t code)
+{
+    *at++ = foreground ? '3' : '4';
+    *at++ = '8';
+    *at++ = ';';
+    if (mode == NT_COLOR_INDEXED) {
+        *at++ = '5';
+        *at++ = ';';
+        return nt_ansi_put_decimal(at, code);
+    }
+    *at++ = '2';
+    *at++ = ';';
+    at = nt_ansi_put_decimal(at, code >> 16 & 0xff);
+    *at++ = ';';
+    at = nt_ansi_put_decimal(at, code >> 8 & 0xff);
+    *at++ = ';';
+    return nt_ansi_put_decimal(at, code & 0xff);
+}
+
+char *nt_ansi_buffer_reserve(NtAnsiBuffer *buffer, size_t extra)
+{
+    if (extra > SIZE_MAX - buffer->count) return NULL;
+    const size_t needed = buffer->count + extra;
+    if (needed > buffer->capacity) {
+        size_t capacity = buffer->capacity ? buffer->capacity : 4096;
+        while (capacity < needed) capacity = capacity > SIZE_MAX / 2 ? needed : capacity * 2;
+        char *data = nt_allocate(&buffer->allocator, capacity, 1);
+        if (!data) return NULL;
+        if (buffer->count) memcpy(data, buffer->data, buffer->count);
+        nt_release(&buffer->allocator, buffer->data, buffer->capacity, 1);
+        buffer->data = data;
+        buffer->capacity = capacity;
+    }
+    return buffer->data + buffer->count;
+}
+
+NtResult nt_ansi_buffer_append(NtAnsiBuffer *buffer, NtByteView bytes)
+{
+    if (!bytes.count) return NT_RESULT_OK;
+    char *at = nt_ansi_buffer_reserve(buffer, bytes.count);
+    if (!at) return NT_RESULT_ALLOCATION_FAILED;
+    memcpy(at, bytes.data, bytes.count);
+    buffer->count += bytes.count;
+    return NT_RESULT_OK;
+}
+
+void nt_ansi_buffer_release(NtAnsiBuffer *buffer)
+{
+    nt_release(&buffer->allocator, buffer->data, buffer->capacity, 1);
+    buffer->data = NULL;
+    buffer->count = buffer->capacity = 0;
+}
+
+/* Full presentation writes through the presenter per slice, or into a buffer. */
+typedef struct AnsiOutput {
+    const NtAnsiPresenter *presenter;
+    NtAnsiBuffer *buffer;
+} AnsiOutput;
+
+static NtResult out(const AnsiOutput *output, NtByteView bytes)
+{
+    if (output->buffer) return nt_ansi_buffer_append(output->buffer, bytes);
+    return output->presenter->write(output->presenter->write_context, bytes);
+}
+
+typedef struct AnsiStyle {
+    uint32_t foreground, background;
+    bool active;
+} AnsiStyle;
+
+static NtResult emit_style(const AnsiOutput *output, NtCellStyle style, AnsiStyle *previous)
+{
+    const NtColorMode mode = output->presenter->capabilities.color;
+    if (mode == NT_COLOR_MONO) return NT_RESULT_OK;
+    uint32_t fg_code, bg_code;
+    const NtResult result = nt_ansi_cell_colors(output->presenter, style, &fg_code, &bg_code);
+    if (result != NT_RESULT_OK) return result;
     if (previous->active && previous->foreground == fg_code && previous->background == bg_code)
         return NT_RESULT_OK;
-    if (count < 0 || (size_t)count >= sizeof(sequence)) return NT_RESULT_OUT_OF_RANGE;
-    const NtResult result = out(presenter, (NtByteView){sequence, (size_t)count});
-    if (result == NT_RESULT_OK) *previous = (AnsiStyle){fg_code, bg_code, true};
-    return result;
+    char sequence[48] = "\x1b[";
+    char *end = nt_ansi_put_color(sequence + 2, mode, true, fg_code);
+    *end++ = ';';
+    end = nt_ansi_put_color(end, mode, false, bg_code);
+    *end++ = 'm';
+    const NtResult written = out(output, (NtByteView){sequence, (size_t)(end - sequence)});
+    if (written == NT_RESULT_OK) *previous = (AnsiStyle){fg_code, bg_code, true};
+    return written;
 }
 
-static NtResult emit_row_position(const NtAnsiPresenter *presenter, uint32_t row)
+static NtResult emit_row_position(const AnsiOutput *output, uint32_t row)
 {
-    char position[24];
-    const int count = snprintf(position, sizeof(position), "\x1b[%" PRIu32 ";1H", row + 1);
-    if (count < 0 || (size_t)count >= sizeof(position)) return NT_RESULT_OUT_OF_RANGE;
-    return out(presenter, (NtByteView){position, (size_t)count});
+    char position[24] = "\x1b[";
+    char *end = nt_ansi_put_decimal(position + 2, row + 1);
+    memcpy(end, ";1H", 3);
+    return out(output, (NtByteView){position, (size_t)(end + 3 - position)});
 }
 
-static NtResult present_frame(const NtAnsiPresenter *presenter, const NtFrame *frame, NtByteView clear)
+static NtResult present_frame(const NtAnsiPresenter *presenter, const NtFrame *frame, NtByteView clear,
+                              NtAnsiBuffer *buffer)
 {
     if (!frame || !presenter || !presenter->write ||
         !nt_ansi_capabilities_valid(presenter->capabilities, presenter->palette))
         return NT_RESULT_INVALID_ARGUMENT;
+    const AnsiOutput output = {presenter, buffer};
     NtResult result;
     const bool interactive = presenter->capabilities.interactive;
     if (interactive) {
-        result = out(presenter, clear);
+        result = out(&output, clear);
         if (result != NT_RESULT_OK) return result;
     }
     const NtCellSize size = nt_frame_size(frame);
     AnsiStyle previous = {0};
+    /* The cell to the left can be the based form of a mark, so keep two. */
+    char based[2][3 + NT_ANSI_BASED_LIMIT];
     for (uint32_t y = 0; size.columns && y < size.rows; ++y) {
         if (interactive) {
-            result = emit_row_position(presenter, y);
+            result = emit_row_position(&output, y);
             if (result != NT_RESULT_OK) return result;
         }
         NtByteView previous_glyph = {0};
+        unsigned spare = 0;
         for (uint32_t x = 0; x < size.columns;) {
             NtCellView cell;
             result = nt_frame_cell(frame, (NtCellPoint){(int32_t)x,(int32_t)y}, &cell);
             if (result != NT_RESULT_OK) return result;
             const uint8_t columns = cell.glyph_columns ? cell.glyph_columns : 1;
             if (interactive) {
-                result = emit_style(presenter, cell.style, &previous);
+                result = emit_style(&output, cell.style, &previous);
                 if (result != NT_RESULT_OK) return result;
             }
-            NtByteView bytes;
-            /* A lone combining mark goes out on a dotted circle, or it
-             * would attach to the cell before it. */
-            char based[3 + 32];
-            NtGlyphMetrics metrics;
-            if (cell.glyph.count && cell.glyph.count <= sizeof based - 3 &&
-                nt_glyph_measure(cell.glyph, presenter->capabilities.width, &metrics) == NT_RESULT_OK &&
-                metrics.presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK) {
-                memcpy(based, "\xe2\x97\x8c", 3);
-                memcpy(based + 3, cell.glyph.data, cell.glyph.count);
-                cell.glyph = (NtByteView){based, cell.glyph.count + 3};
-            }
-            if (!cell.glyph.count || !cell.style.foreground.alpha)
-                bytes = columns == 2 ? LITERAL("  ") : LITERAL(" ");
-            else if (glyph_supported(cell.glyph, columns, presenter->capabilities) &&
-                     nt_grapheme_separates(previous_glyph, cell.glyph))
-                bytes = cell.glyph;
-            else
-                bytes = columns == 2 ? LITERAL("??") : LITERAL("?");
-            result = out(presenter, bytes);
+            const uint8_t glyph_class = nt_ansi_glyph_class(presenter->capabilities, cell.glyph, columns);
+            const NtByteView candidate = nt_ansi_glyph_candidate(glyph_class, cell.glyph, based[spare]);
+            const NtAnsiGlyphKind kind = nt_ansi_glyph_kind(glyph_class, cell.glyph.count,
+                                                            cell.style.foreground.alpha, previous_glyph, candidate);
+            const NtByteView bytes = nt_ansi_glyph_bytes(kind, candidate, columns);
+            result = out(&output, bytes);
             if (result != NT_RESULT_OK) return result;
             previous_glyph = bytes;
+            if (bytes.data == based[spare]) spare ^= 1u;
             x += columns;
         }
         if (!interactive) {
-            result = out(presenter, LITERAL("\n"));
+            result = out(&output, LITERAL("\n"));
             if (result != NT_RESULT_OK) return result;
         }
     }
-    return interactive ? out(presenter, LITERAL("\x1b[0m")) : NT_RESULT_OK;
+    return interactive ? out(&output, LITERAL("\x1b[0m")) : NT_RESULT_OK;
+}
+
+NtResult nt_ansi_encode_full(const NtAnsiPresenter *presenter, const NtFrame *frame, NtByteView clear,
+                             NtAnsiBuffer *buffer)
+{
+    return present_frame(presenter, frame, clear, buffer);
 }
 
 NtResult nt_ansi_present(void *context, const NtFrame *frame, NtTimeUs now)
 {
     (void)now;
-    return present_frame(context, frame, LITERAL("\x1b[0m\x1b[2J"));
+    return present_frame(context, frame, LITERAL("\x1b[0m\x1b[2J"), NULL);
 }
 
 NtResult nt_ansi_present_in_place(const NtAnsiPresenter *presenter, const NtFrame *frame)
 {
     /* Conhost's ED 2 can advance the viewport and add its contents to the scrollback. */
-    return present_frame(presenter, frame, LITERAL("\x1b[0m\x1b[H\x1b[J"));
+    return present_frame(presenter, frame, LITERAL("\x1b[0m\x1b[H\x1b[J"), NULL);
 }

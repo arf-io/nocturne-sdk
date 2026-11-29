@@ -23,8 +23,41 @@ static void product(NtScaledSum *sum, double a, double b)
     nt_scaled_add_product(sum, term(a), term(b));
 }
 
+/* A sum of products, correctly rounded, when ordinary arithmetic can prove
+ * it. The products are split exactly (fma), added as a double-double, and
+ * the result is kept only if the whole interval the true sum can lie in
+ * rounds to the same double; a sum near a rounding boundary, or one with
+ * very large or very small products, is left to the exact sum. So this
+ * returns exactly what evaluate() would, or nothing. */
+static bool quick_products(const double a[], const double b[], unsigned count, double *out)
+{
+    double high = 0, low = 0, magnitude = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const double p = a[i]*b[i];
+        if (!(fabs(p) < 1e300) || (fabs(p) < 1e-250 && a[i] != 0 && b[i] != 0)) return false;
+        const double exact = fma(a[i],b[i],-p);
+        const double s = high+p, part = s-high, error = (high-(s-part))+(p-part);
+        high = s;
+        low += error+exact;
+        magnitude += fabs(p);
+    }
+    const double sum = high+low, part = sum-high, rest = (high-(sum-part))+(low-part);
+    /* Far above what the additions into low can have lost, and above the
+     * rounding of the two test additions below. */
+    const double doubt = 2*(0x1p-90*magnitude)+0x1p-49*fabs(rest);
+    if (!(fabs(sum) > 1e-250) || !(doubt > 0)) return false;
+    if (sum+(rest+doubt) != sum || sum+(rest-doubt) != sum) return false;
+    *out = sum;
+    return true;
+}
+
 static double dot(NtVec3 a, NtVec3 b, double bias)
 {
+    {
+        const double first[] = {a.x,a.y,a.z,bias}, second[] = {b.x,b.y,b.z,1};
+        double quick;
+        if (quick_products(first,second,4,&quick)) return quick;
+    }
     NtScaledSum sum = {0};
     product(&sum, a.x, b.x);
     product(&sum, a.y, b.y);
@@ -420,6 +453,12 @@ NtResult nt_spatial_camera_fly(const NtSpatialCamera *camera, NtVec3 local_trans
 
 static double view_coordinate(NtVec3 axis, NtVec3 point, NtVec3 position)
 {
+    {
+        const double first[] = {axis.x,axis.y,axis.z,axis.x,axis.y,axis.z};
+        const double second[] = {point.x,point.y,point.z,-position.x,-position.y,-position.z};
+        double quick;
+        if (quick_products(first,second,6,&quick)) return quick;
+    }
     NtScaledSum sum = {0};
     product(&sum, axis.x, point.x);
     product(&sum, axis.y, point.y);

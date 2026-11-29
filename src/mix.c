@@ -27,7 +27,7 @@ static uint8_t permille(uint8_t from, uint8_t to, int32_t p)
 
 static uint8_t linear(uint8_t from, uint8_t to, double alpha)
 {
-    const double x = nt_srgb_decode(from / 255.0), y = nt_srgb_decode(to / 255.0);
+    const double x = nt_srgb_decode_byte(from), y = nt_srgb_decode_byte(to);
     const double v = nt_srgb_encode(x + (y - x) * alpha) * 255.0 + .5;
     return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
 }

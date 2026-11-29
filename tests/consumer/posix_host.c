@@ -22,7 +22,8 @@ typedef struct App {
     NtPosixHost *host;
     NtNodeId node;
     unsigned updates, resize_events, keys, texts, pastes, reserved, input_callbacks, reserved_callbacks;
-    unsigned downs, moves, ups, wheels, cancels, focus_losses;
+    unsigned downs, moves, hovers, ups, wheels, cancels, focus_losses;
+    int hover_x, hover_y;
     uint32_t last_key;
     char marker;
     bool fail_after_input;
@@ -112,6 +113,15 @@ static NtResult event(void *value, NtEventContext *context, const NtEvent *input
             break;
         }
         case NT_EVENT_POINTER_MOVE:
+            if (!input->data.pointer.pressed) {
+                /* Hover: motion with no button held, reported under any-motion tracking. */
+                CHECK(!input->data.pointer.button && nt_tree_capture(app->tree, input->data.pointer.id).tree == NULL);
+                CHECK(nt_tree_hover(app->tree).tree == app->tree);
+                app->hover_x = input->data.pointer.position.x;
+                app->hover_y = input->data.pointer.position.y;
+                ++app->hovers;
+                break;
+            }
             CHECK(input->data.pointer.position.x == 99 && input->data.pointer.position.y == 49);
             CHECK(nt_tree_capture(app->tree, input->data.pointer.id).tree == app->tree);
             ++app->moves;
@@ -174,17 +184,24 @@ static void report(App *app, NtPosixHost *host, NtResult result, NtPosixStep ste
 {
     NtTimeUs deadline = 0;
     (void)nt_posix_host_input_deadline(host, &deadline);
+    NtAnsiDiffStats stats;
+    CHECK(nt_posix_host_present_stats(host, &stats) == NT_RESULT_OK);
+    const NtNodeId hover = nt_tree_hover(app->tree);
     fprintf(stderr, "{\"result\":%d,\"events\":%zu,\"resized\":%d,\"presented\":%d,"
             "\"signal\":%d,\"cleanup\":%d,\"columns\":%u,\"rows\":%u,\"deadline\":%" PRIu64 ","
             "\"keys\":%u,\"last_key\":%" PRIu32 ",\"texts\":%u,\"pastes\":%u,\"reserved\":%u,"
             "\"downs\":%u,\"moves\":%u,\"ups\":%u,\"wheels\":%u,\"cancels\":%u,\"focus_losses\":%u,"
             "\"updates\":%u,\"resize_events\":%u,\"capture\":%d,"
-            "\"input_callbacks\":%u,\"reserved_callbacks\":%u}\n",
+            "\"input_callbacks\":%u,\"reserved_callbacks\":%u,\"frames\":%" PRIu64 ","
+            "\"last_bytes\":%zu,\"last_cells\":%zu,\"hovers\":%u,\"hover\":%d,\"hover_x\":%d,\"hover_y\":%d}\n",
             result, step.input_events, step.resized, step.presented, step.signal_number, step.cleanup_result,
             step.size.columns, step.size.rows, deadline, app->keys, app->last_key,
             app->texts, app->pastes, app->reserved, app->downs, app->moves, app->ups,
             app->wheels, app->cancels, app->focus_losses, app->updates, app->resize_events,
-            nt_tree_capture(app->tree, 0).tree == app->tree, app->input_callbacks, app->reserved_callbacks);
+            nt_tree_capture(app->tree, 0).tree == app->tree, app->input_callbacks, app->reserved_callbacks,
+            stats.frames, stats.last_bytes, stats.last_cells_changed, app->hovers,
+            hover.tree == app->tree && hover.slot == app->node.slot && hover.generation == app->node.generation,
+            app->hover_x, app->hover_y);
 }
 
 int main(int argc, char **argv)
@@ -249,6 +266,15 @@ int main(int argc, char **argv)
     }
     NtPosixHost *second = NULL;
     CHECK(nt_posix_host_open(app.tree, 1, NULL, &options, &second) == NT_RESULT_WRONG_PHASE && !second);
+    NtPosixHostTuning tuning = {0};
+    CHECK(nt_posix_host_tune(NULL, &tuning) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_posix_host_tune(host, NULL) == NT_RESULT_INVALID_ARGUMENT);
+    tuning.present = (NtPosixPresentMode)7;
+    CHECK(nt_posix_host_tune(host, &tuning) == NT_RESULT_INVALID_ARGUMENT);
+    NtAnsiDiffStats stats;
+    CHECK(nt_posix_host_present_stats(NULL, &stats) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_posix_host_present_stats(host, NULL) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_posix_host_present_stats(host, &stats) == NT_RESULT_OK && stats.frames == 0);
     NtPosixStep sentinel = {.input_events = 17};
     CHECK(nt_posix_host_step(host, 0, NULL, &sentinel) == NT_RESULT_OUT_OF_RANGE);
     CHECK(sentinel.input_events == 17);
@@ -270,6 +296,15 @@ int main(int argc, char **argv)
             report(&app, host, result, (NtPosixStep){0});
             break;
         }
+        if (line[0] == 't') {
+            /* t PRESENT UNSYNCHRONIZED HOVER */
+            int present, unsynchronized, hover;
+            CHECK(sscanf(line, "t %d %d %d", &present, &unsynchronized, &hover) == 3);
+            const NtPosixHostTuning tune = {.present = (NtPosixPresentMode)present,
+                                            .unsynchronized = unsynchronized != 0, .hover = hover != 0};
+            report(&app, host, nt_posix_host_tune(host, &tune), (NtPosixStep){0});
+            continue;
+        }
         NtTimeUs now;
         CHECK(sscanf(line, "s %" SCNu64, &now) == 1);
         NtPosixStep step;
@@ -281,6 +316,8 @@ int main(int argc, char **argv)
     CHECK(sentinel.input_events == 17);
     CHECK(nt_posix_host_close(host) == NT_RESULT_OK);
     CHECK(nt_posix_host_set_after_resize(host, NULL, NULL) == NT_RESULT_WRONG_PHASE);
+    CHECK(nt_posix_host_tune(host, &(NtPosixHostTuning){0}) == NT_RESULT_WRONG_PHASE);
+    CHECK(nt_posix_host_present_stats(host, &stats) == NT_RESULT_OK);
     CHECK((fcntl(options.output_fd, F_GETFL) & O_NONBLOCK) == (output_flags & O_NONBLOCK));
     CHECK(raise(SIGTERM) == 0 && original_calls == 1);
     /* Keep the controlling tty active while the driver checks restoration. */

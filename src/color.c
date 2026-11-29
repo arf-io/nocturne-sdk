@@ -271,6 +271,39 @@ NtResult nt_color_to_rgba(NtColor source, NtGamutPolicy gamut, NtRgba *out)
     return NT_RESULT_OK;
 }
 
+static const double srgb_decoded[256] = {
+#include "srgb_decode_bytes.inc"
+};
+
+/* Entry b - 1: the linear light near which the encoded channel reaches byte b. */
+static const double srgb_thresholds[255] = {
+#include "srgb_encode_thresholds.inc"
+};
+
+double nt_srgb_decode_byte(uint8_t byte)
+{
+    return srgb_decoded[byte];
+}
+
+uint8_t nt_srgb_encode_byte(double linear)
+{
+    /* Encoding is monotonic, so the byte is the count of thresholds at or
+     * below the input. The tables and the formula each carry an error far
+     * below the guard; inside it the formula decides. */
+    static const double guard = 1e-11;
+    if (!(linear > guard)) return (uint8_t)round(255.0 * nt_srgb_encode(linear));
+    if (linear >= 1.0) return 255;
+    unsigned low = 0, high = 255;
+    while (low < high) {
+        const unsigned middle = (low + high) / 2;
+        if (linear >= srgb_thresholds[middle]) low = middle + 1;
+        else high = middle;
+    }
+    if ((low < 255 && srgb_thresholds[low] - linear <= guard) || (low > 0 && linear - srgb_thresholds[low - 1] <= guard))
+        return (uint8_t)round(255.0 * nt_srgb_encode(linear));
+    return (uint8_t)low;
+}
+
 static const double srgb_linear[256] = {
 #include "srgb_linear.inc"
 #include "nt_math.h"
@@ -354,8 +387,8 @@ NtResult nt_rgba_rotate_hue(NtRgba color, double degrees, NtColorSpace space, Nt
         status = nt_color_to_rgba(hsl, gamut, &result);
         if (status != NT_RESULT_OK) return status;
     } else {
-        const Components lab = linear_to_lab((Components){nt_srgb_decode(color.red / 255.0),
-            nt_srgb_decode(color.green / 255.0), nt_srgb_decode(color.blue / 255.0)});
+        const Components lab = linear_to_lab((Components){nt_srgb_decode_byte(color.red),
+            nt_srgb_decode_byte(color.green), nt_srgb_decode_byte(color.blue)});
         const double angle = turn * radians_per_degree, c = nt_cos(angle), s = nt_sin(angle);
         const NtColor rotated = {.space = NT_COLOR_OKLAB, .channel = {lab.x, lab.y * c - lab.z * s, lab.y * s + lab.z * c, 0.0}, .alpha = 1.0};
         const NtResult status = nt_color_to_rgba_quantized(rotated, gamut, quantize, &result);
