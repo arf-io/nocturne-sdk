@@ -145,7 +145,7 @@ static NtResult transform_of(NtSceneArg o, NtSpatialTransform *out)
     return NT_RESULT_OK;
 }
 static const NtSceneField light_fields[] = { VEC3("direction", "Travel direction; zero leaves colors unlit."),
-                                             NUM("ambient", NULL), BOOL("viewSpace", NULL) };
+                                             FLD("ambient", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Light every face gets, 0 to 1."), BOOL("viewSpace", NULL) };
 static NtSpatialLight light_of(NtSceneArg o)
 {
     return (NtSpatialLight){.direction = vec3_of(nt_scene_member(o, "direction")), .ambient = num(o, "ambient"), .view_space = flag(o, "viewSpace")};
@@ -343,8 +343,14 @@ static const NtSceneField model_fields[] = {
     CHOICE("draw", "faces wire faces-and-wire points", NULL),
     BOOL("customCamera", NULL), BOOL("orthographic", NULL),
     OBJ("camera", camera_fields, NULL), OBJ("projection", projection_fields, NULL),
-    NUM("azimuth", NULL), NUM("elevation", NULL), NUM("distance", NULL), NUM("fieldOfView", NULL), NUM("turnPerSecond", NULL),
-    INT("frameUs", 0, US, NULL), OBJ("light", light_fields, NULL), NUM("pointRadius", NULL), OBJ("sample", sample_fields, NULL),
+    NUM("azimuth", "Turn about the vertical axis, in radians."),
+    FLD("elevation", NT_SCENE_NUMBER, B, -1.5707963267948966, 1.5707963267948966, NULL, NULL,
+        "Height of the eye above the horizon, in radians, -pi/2 to pi/2."),
+    FLD("distance", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Eye distance from the mesh centre, in mesh units; zero fits the mesh in view."),
+    FLD("fieldOfView", NT_SCENE_NUMBER, B, 0, 2.99, NULL, NULL, "Field of view across the narrower side, in radians, below 3; zero selects 0.7."),
+    NUM("turnPerSecond", "Azimuth added per second, in radians."),
+    INT("frameUs", 0, US, NULL), OBJ("light", light_fields, NULL),
+    FLD("pointRadius", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Radius of points, in samples."), OBJ("sample", sample_fields, NULL),
     LST("lines", lines_fields, 0, 4096, NULL), LST("points", points_fields, 0, 4096, NULL),
     CBK("pointsFormula", "spatial-points", 0, "Point sets from a formula at the scene time."),
     INT("layers", 0, 16, NULL), OBJ("composite", composite_fields, NULL),

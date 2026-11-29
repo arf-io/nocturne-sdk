@@ -21,7 +21,28 @@ const MOD = {SHIFT: 1, ALT: 2, CONTROL: 4, SUPER: 8};
 
 // Files the application reads and writes, by absolute path.
 export class Files {
-    constructor() { this.files = new Map(); this.dirs = new Set(['/']); this.onwrite = null; }
+    constructor() { this.files = new Map(); this.dirs = new Set(['/']); this.onwrite = null; this.keep = null; }
+    // Keep the files under a directory in the browser's storage, so they are
+    // there next time (the Studio's library). Storage that is full or
+    // refused only loses the keeping, never the write.
+    persist(directory) {
+        const prefix = 'nocturne-file:';
+        const dir = Files.norm(directory);
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                if (!key?.startsWith(prefix + dir + '/')) continue;
+                const path = key.slice(prefix.length);
+                this.set(path, localStorage.getItem(key));
+                for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
+            }
+        } catch (error) { console.warn('the library could not be read from this browser', error); }
+        this.keep = (path, data) => {
+            if (!path.startsWith(dir + '/')) return;
+            try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
+            catch (error) { console.warn('the library could not be kept in this browser', error); }
+        };
+    }
     static norm(path) {
         const out = [];
         for (const part of path.split('/')) {
@@ -149,6 +170,7 @@ function wasi(state) {
             if (file.writing) {
                 const data = file.data.slice(0, file.length);
                 state.files.files.set(file.path, data);
+                state.files.keep?.(file.path, data);
                 state.files.onwrite?.(file.path, data);
             }
             return E.SUCCESS;

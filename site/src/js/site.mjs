@@ -24,10 +24,17 @@ async function start(el) {
         if (el.dataset.hashExhibit !== undefined && location.hash.length > 1)
             args = [...args, '--exhibit', decodeURIComponent(location.hash.slice(1)).replace(/[^a-z0-9_]/g, ''), '--inside'];
         const files = new Files();
+        // The Studio's library lives in this browser.
+        if (el.dataset.app === 'studio') files.persist('/library');
         const app = await App.start(wasm(el.dataset.app), {
             args, files,
             log: (fd, line) => console.debug(`[${el.dataset.app}] ${line}`),
-            open: href => { window.location.href = new URL(href, root).href; },
+            // Another site opens beside this one, so nothing in the application is lost.
+            open: href => {
+                const url = new URL(href, root);
+                if (url.origin !== location.origin) window.open(url.href, '_blank', 'noopener');
+                else window.location.href = url.href;
+            },
         });
         const stage = new Stage(canvas, app, {
             cell: number(el, 'cell', 9),
@@ -82,16 +89,19 @@ function tray(el, files) {
 const KEYS = {escape: 0x110000, enter: 0x110001, tab: 0x110002, backspace: 0x110003, home: 0x110006, end: 0x110007,
               up: 0x11000a, down: 0x11000b, left: 0x11000c, right: 0x11000d, space: 32};
 const DEMOS = {
-    // The Studio at 170 x 50: place a title and a progress bar, key the
-    // bar's value at the start, move the playhead, change the value, play
-    // it, then show the code. The cells are those of that layout.
+    // The Studio at 170 x 50: place a title and a progress bar from the
+    // shelf (each lands at the centre), move the bar under the title, make
+    // the timeline 4 s, key the bar's value at the start, move the playhead
+    // to 3 s and type 96, play it, then show the code. The cells are those
+    // of that layout; apps/studio/test/demo.script runs the same steps.
     studio: [
         ['wait', 1400], ['key', 'space'], ['key', 'home'],
-        ['click', 8, 8], ['wait', 400], ['click', 45, 13], ['wait', 900],
-        ['click', 8, 23], ['wait', 400], ['click', 45, 19], ['wait', 1000],
-        ['click', 135, 15], ['wait', 600], ['key', 'k'], ['wait', 700],
+        ['click', 8, 9], ['wait', 400], ['click', 8, 33], ['wait', 400],
+        ['drag', 78, 22, 78, 26, 500], ['wait', 900],
+        ['click', 53, 43], ['wait', 100], ['click', 53, 43], ['text', '4'], ['key', 'enter'], ['wait', 600],
+        ['click', 140, 15], ['wait', 600], ['key', 'k'], ['wait', 700],
         ['click', 105, 44], ['wait', 700],
-        ['click', 135, 15], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
+        ['click', 140, 15], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
         ['key', 'home'], ['key', 'space'], ['wait', 7000],
         ['key', 'c'], ['wait', 5000], ['key', 'c'], ['wait', 1500],
     ],

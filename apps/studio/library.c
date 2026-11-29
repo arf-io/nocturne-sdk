@@ -1,0 +1,510 @@
+/* The library: every screen saved, with its history.
+ *
+ * Screens are saved as <library>/<name>.nocturne.json, listed in
+ * <library>/index.json. In a terminal the library is a Git repository: the
+ * Studio initialises it on the first save and commits every save, running
+ * the git program directly (no shell), always with -C <library> and only
+ * once <library>/.git exists, so it never commits into a repository the
+ * library happens to sit inside. It never adds a remote and never pushes by
+ * itself; Push is offered when the person has added one. Without git the
+ * files are still saved, and the status line says there is no history.
+ *
+ * In a page there is no Git: the library is /library in the page's files,
+ * which the page keeps in the browser's storage.
+ *
+ * The first save of a screen asks whether it may be shown in the public
+ * Gallery; the answer is kept in the screen. With a yes, Share writes a
+ * submission under <library>/shared/<name>/ (terminal) or opens a new-issue
+ * page to attach the downloaded files to (page). Nothing is sent by the
+ * Studio. */
+#include "studio.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+
+#ifndef NK_WEB_PAGE
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+#endif
+
+static char library[600];
+
+void library_set(const char *directory)
+{
+    if (directory && directory[0]) { snprintf(library, sizeof library, "%s", directory); return; }
+#ifdef NK_WEB_PAGE
+    snprintf(library, sizeof library, "/library");
+#else
+    const char *env = getenv("NOCTURNE_STUDIO_LIBRARY");
+    const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    if (env && env[0]) snprintf(library, sizeof library, "%s", env);
+    else if (data && data[0]) snprintf(library, sizeof library, "%s/nocturne/studio/screens", data);
+    else snprintf(library, sizeof library, "%s/.local/share/nocturne/studio/screens", home ? home : ".");
+#endif
+}
+
+const char *library_path(void)
+{
+    if (!library[0]) library_set(NULL);
+    return library;
+}
+
+static bool make_directories(const char *path)
+{
+    char partial[700];
+    snprintf(partial, sizeof partial, "%s", path);
+    for (char *p = partial + 1; *p; ++p)
+        if (*p == '/') {
+            *p = 0;
+            if (mkdir(partial, 0777) && errno != EEXIST) return false;
+            *p = '/';
+        }
+    return !mkdir(partial, 0777) || errno == EEXIST;
+}
+
+#ifndef NK_WEB_PAGE
+static bool exists(const char *path)
+{
+    struct stat info;
+    return stat(path, &info) == 0;
+}
+#endif
+
+/* Write a file whole: beside it first, then renamed over it, so a reader
+ * (or a crash) never sees half of it. The page's files have no rename, and
+ * are written whole anyway. */
+static bool write_whole(const char *path, const char *text)
+{
+#ifdef NK_WEB_PAGE
+    FILE *file = fopen(path, "w");
+    if (!file) return false;
+    const bool ok = fputs(text, file) >= 0;
+    return fclose(file) == 0 && ok;
+#else
+    char temporary[760];
+    snprintf(temporary, sizeof temporary, "%s.saving", path);
+    FILE *file = fopen(temporary, "w");
+    if (!file) return false;
+    bool ok = fputs(text, file) >= 0;
+    ok = fflush(file) == 0 && ok;
+    ok = fsync(fileno(file)) == 0 && ok;
+    ok = fclose(file) == 0 && ok;
+    if (ok) ok = rename(temporary, path) == 0;
+    if (!ok) remove(temporary);
+    return ok;
+#endif
+}
+
+static char *read_whole(const char *path)
+{
+    FILE *file = fopen(path, "r");
+    if (!file) return NULL;
+    SjBuffer text = {0};
+    char chunk[4096];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof chunk, file)) > 0) sj_put(&text, chunk, n);
+    fclose(file);
+    return sj_take(&text);
+}
+
+static void slug_of(const char *name, char *out, size_t capacity)
+{
+    size_t n = 0;
+    for (const char *p = name; *p && n + 1 < capacity; ++p) {
+        const char c = *p;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[n++] = c;
+        else if (c >= 'A' && c <= 'Z') out[n++] = (char)(c - 'A' + 'a');
+        else if (n && out[n - 1] != '-') out[n++] = '-';
+    }
+    while (n && out[n - 1] == '-') --n;
+    if (!n) snprintf(out, capacity, "screen");
+    else out[n] = 0;
+}
+
+static void now_text(char *out, size_t capacity, const char *format)
+{
+    const time_t t = time(NULL);
+    const struct tm *local = localtime(&t);
+    if (!local || !strftime(out, capacity, format, local)) snprintf(out, capacity, "?");
+}
+
+/* ---- git ------------------------------------------------------------- */
+
+#ifndef NK_WEB_PAGE
+/* Run git with these arguments in the library. The exit status, or -1 when
+ * git could not be started; what it printed goes to out. */
+static int git(char *out, size_t capacity, const char *const *args)
+{
+    const char *argv[32];
+    int n = 0;
+    argv[n++] = "git";
+    argv[n++] = "-C";
+    argv[n++] = library_path();
+    for (int i = 0; args[i] && n < 31; ++i) argv[n++] = args[i];
+    argv[n] = NULL;
+    int pipe_fds[2];
+    if (out && capacity) out[0] = 0;
+    if (pipe(pipe_fds)) return -1;
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], 1);
+    posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], 2);
+    posix_spawn_file_actions_addclose(&actions, pipe_fds[0]);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    pid_t pid;
+    const int spawned = posix_spawnp(&pid, "git", &actions, NULL, (char *const *)argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(pipe_fds[1]);
+    size_t used = 0;
+    char chunk[1024];
+    ssize_t got;
+    while ((got = read(pipe_fds[0], chunk, sizeof chunk)) > 0)
+        if (out && used + 1 < capacity) {
+            const size_t take = (size_t)got < capacity - 1 - used ? (size_t)got : capacity - 1 - used;
+            memcpy(out + used, chunk, take);
+            used += take;
+            out[used] = 0;
+        }
+    close(pipe_fds[0]);
+    if (spawned) return -1;
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) return -1;
+    if (!WIFEXITED(status)) return -1;
+    return WEXITSTATUS(status) == 127 ? -1 : WEXITSTATUS(status);
+}
+
+static bool repository(void)
+{
+    char path[700];
+    snprintf(path, sizeof path, "%s/.git", library_path());
+    return exists(path);
+}
+
+/* Commit the named files. The person's own name and address from their Git
+ * configuration; a fallback when they have none. Not signed: a library
+ * commit happens on every save. */
+static int commit(const char *message, const char *const *files, char *out, size_t capacity)
+{
+    char name[200] = "";
+    const char *ask_name[] = {"config", "user.name", NULL};
+    git(name, sizeof name, ask_name);
+    const char *add[16] = {"add", "--"};
+    int n = 2;
+    for (int i = 0; files[i] && n < 15; ++i) add[n++] = files[i];
+    add[n] = NULL;
+    int status = git(out, capacity, add);
+    if (status) return status;
+    const char *with_name[] = {"-c", "commit.gpgsign=false", "commit", "-q", "-m", message, NULL};
+    const char *without_name[] = {"-c", "commit.gpgsign=false", "-c", "user.name=Nocturne Studio", "-c", "user.email=studio@localhost",
+                                  "commit", "-q", "-m", message, NULL};
+    status = git(out, capacity, name[0] ? with_name : without_name);
+    /* Nothing changed since the last save: not a failure. */
+    if (status == 1 && (strstr(out, "nothing to commit") || strstr(out, "nothing added"))) return 0;
+    return status;
+}
+#endif
+
+/* ---- the index ------------------------------------------------------- */
+
+/* index.json: [{"file", "name", "saved"}], newest first. */
+static void index_update(const char *file, const char *name, const char *saved)
+{
+    char path[700];
+    snprintf(path, sizeof path, "%s/index.json", library_path());
+    char *index = read_whole(path);
+    SjBuffer out = {0};
+    sj_puts(&out, "[\n {\"file\":");
+    sj_put_string(&out, file);
+    sj_puts(&out, ",\"name\":");
+    sj_put_string(&out, name);
+    sj_puts(&out, ",\"saved\":");
+    sj_put_string(&out, saved);
+    sj_puts(&out, "}");
+    for (int i = 0; index && i < 512; ++i) {
+        char at[16], other[200];
+        snprintf(at, sizeof at, "%d", i);
+        char *entry = sj_get(index, at);
+        if (!entry) break;
+        char *text = sj_get(entry, "file");
+        const bool same = text && sj_string(text, other, sizeof other) && !strcmp(other, file);
+        free(text);
+        if (!same) { sj_puts(&out, ",\n "); sj_puts(&out, entry); }
+        free(entry);
+    }
+    sj_puts(&out, "\n]\n");
+    free(index);
+    char *text = sj_take(&out);
+    if (text) write_whole(path, text);
+    free(text);
+}
+
+int library_list(LibraryEntry *entries, int capacity)
+{
+    char path[700];
+    snprintf(path, sizeof path, "%s/index.json", library_path());
+    char *index = read_whole(path);
+    int n = 0;
+    for (int i = 0; index && n < capacity; ++i) {
+        char at[16];
+        snprintf(at, sizeof at, "%d", i);
+        char *entry = sj_get(index, at);
+        if (!entry) break;
+        LibraryEntry *e = &entries[n];
+        memset(e, 0, sizeof *e);
+        char *text = sj_get(entry, "file");
+        if (text) sj_string(text, e->file, sizeof e->file);
+        free(text);
+        text = sj_get(entry, "name");
+        if (text) sj_string(text, e->name, sizeof e->name);
+        free(text);
+        text = sj_get(entry, "saved");
+        if (text) sj_string(text, e->saved, sizeof e->saved);
+        free(text);
+        free(entry);
+#ifndef NK_WEB_PAGE
+        if (repository()) {
+            /* The last commit that touched it: its date and message. */
+            char line[300];
+            const char *log[] = {"log", "-1", "--format=%cd %s", "--date=format:%Y-%m-%d %H:%M", "--", e->file, NULL};
+            if (!git(line, sizeof line, log) && line[0]) {
+                line[strcspn(line, "\n")] = 0;
+                snprintf(e->saved, sizeof e->saved, "%.16s", line);
+                snprintf(e->message, sizeof e->message, "%s", strlen(line) > 17 ? line + 17 : "");
+            }
+        }
+#endif
+        if (e->file[0]) ++n;
+    }
+    free(index);
+    return n;
+}
+
+int library_history(const char *file, LibraryVersion *versions, int capacity)
+{
+#ifdef NK_WEB_PAGE
+    (void)file; (void)versions; (void)capacity;
+    return -1;
+#else
+    if (!repository()) return 0;
+    static char text[16384];
+    const char *log[] = {"log", "-40", "--format=%h|%cd|%s", "--date=format:%Y-%m-%d %H:%M", "--", file, NULL};
+    if (git(text, sizeof text, log)) return 0;
+    int n = 0;
+    for (char *line = strtok(text, "\n"); line && n < capacity; line = strtok(NULL, "\n")) {
+        char *a = strchr(line, '|'), *b = a ? strchr(a + 1, '|') : NULL;
+        if (!a || !b) continue;
+        *a = *b = 0;
+        snprintf(versions[n].hash, sizeof versions[n].hash, "%s", line);
+        snprintf(versions[n].date, sizeof versions[n].date, "%s", a + 1);
+        snprintf(versions[n].message, sizeof versions[n].message, "%s", b + 1);
+        ++n;
+    }
+    return n;
+#endif
+}
+
+bool library_has_remote(void)
+{
+#ifdef NK_WEB_PAGE
+    return false;
+#else
+    if (!repository()) return false;
+    char out[200];
+    const char *remote[] = {"remote", NULL};
+    return !git(out, sizeof out, remote) && out[0];
+#endif
+}
+
+/* ---- saving and opening ---------------------------------------------- */
+
+bool library_save(Studio *studio)
+{
+    char slug[64], file[100], path[800], saved[32];
+    slug_of(studio->project.name, slug, sizeof slug);
+    snprintf(file, sizeof file, "%s.nocturne.json", slug);
+    if (!make_directories(library_path())) { studio_status(studio, true, "Could not create the library at %s", library_path()); return false; }
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    char *text = project_save(&studio->project);
+    char *pretty = text ? sj_pretty(text, 1) : NULL;
+    const bool ok = pretty && write_whole(path, pretty);
+    free(text);
+    free(pretty);
+    if (!ok) { studio_status(studio, true, "Could not write %s", path); return false; }
+    now_text(saved, sizeof saved, "%Y-%m-%d %H:%M");
+    index_update(file, studio->project.name, saved);
+    snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
+    studio->unsaved = false;
+#ifdef NK_WEB_PAGE
+    studio_status(studio, false, "Saved %s to the library in this browser. It is also in the downloads.", studio->project.name);
+#else
+    char out[2048], message[200];
+    const bool first = !repository();
+    if (first) {
+        const char *init[] = {"init", "-q", NULL};
+        const int status = git(out, sizeof out, init);
+        if (status < 0) {
+            studio_status(studio, true, "Git is not installed, so the library keeps no history. Saved %s", path);
+            return true;
+        }
+        if (status) { studio_status(studio, true, "Saved %s; git init failed: %.120s", path, out); return true; }
+    }
+    snprintf(message, sizeof message, "%s %s", studio->library_message[0] ? studio->library_message : "Save", studio->project.name);
+    studio->library_message[0] = 0;
+    const char *files[] = {file, "index.json", NULL};
+    const int status = commit(message, files, out, sizeof out);
+    if (status < 0) studio_status(studio, true, "Git is not installed, so the library keeps no history. Saved %s", path);
+    else if (status) studio_status(studio, true, "Saved %s; the commit failed: %.120s", path, out);
+    else studio_status(studio, false, "Saved %s to the library%s (%s).", studio->project.name, first ? ", a new Git repository" : "", library_path());
+#endif
+    /* The first save of a screen asks about the Gallery. */
+    if (!studio->project.share[0] && !studio->share_asked) {
+        studio->share_asked = true;
+        studio->want_question = true;
+    }
+    return true;
+}
+
+bool library_open(Studio *studio, const char *file)
+{
+    char path[800];
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    if (!studio_open(studio, path)) return false;
+    snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
+    studio->file_given = false;
+    studio->share_asked = studio->project.share[0] != 0;
+    studio_status(studio, false, "Opened %s from the library.", studio->project.name);
+    return true;
+}
+
+bool library_restore(Studio *studio, const char *file, const char *hash)
+{
+#ifdef NK_WEB_PAGE
+    (void)file; (void)hash;
+    studio_status(studio, true, "Earlier versions need Git, which a page does not have.");
+    return false;
+#else
+    char spec[160];
+    snprintf(spec, sizeof spec, "%s:%s", hash, file);
+    static char text[1 << 20];
+    const char *show[] = {"show", spec, NULL};
+    if (git(text, sizeof text, show)) { studio_status(studio, true, "Could not read %s at %s", file, hash); return false; }
+    char path[800];
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    if (!write_whole(path, text)) { studio_status(studio, true, "Could not write %s", path); return false; }
+    /* The Gallery answer is about the screen, not a version of it: it stays. */
+    char share[8], share_date[16];
+    snprintf(share, sizeof share, "%s", studio->project.share);
+    snprintf(share_date, sizeof share_date, "%s", studio->project.share_date);
+    if (!library_open(studio, file)) return false;
+    if (share[0]) {
+        snprintf(studio->project.share, sizeof studio->project.share, "%s", share);
+        snprintf(studio->project.share_date, sizeof studio->project.share_date, "%s", share_date);
+        studio->share_asked = true;
+    }
+    /* The restore is itself a save, so the history keeps both. */
+    snprintf(studio->library_message, sizeof studio->library_message, "Restore %s to", hash);
+    library_save(studio);
+    studio_status(studio, false, "%s is back as it was at %s; the restore is in the history.", studio->project.name, hash);
+    return true;
+#endif
+}
+
+void library_push(Studio *studio)
+{
+#ifdef NK_WEB_PAGE
+    studio_status(studio, true, "A page has no Git to push.");
+#else
+    if (!library_has_remote()) { studio_status(studio, true, "The library has no remote. Add one with git remote add, then push from here."); return; }
+    /* The current branch to the first remote the person added, with it as the upstream. */
+    char out[1024], remote[200] = "";
+    const char *remotes[] = {"remote", NULL};
+    git(remote, sizeof remote, remotes);
+    remote[strcspn(remote, "\n")] = 0;
+    const char *push[] = {"push", "-q", "--set-upstream", remote, "HEAD", NULL};
+    const int status = git(out, sizeof out, push);
+    if (status) studio_status(studio, true, "Push failed: %.140s", out);
+    else studio_status(studio, false, "Pushed the library to %s.", remote);
+#endif
+}
+
+void library_answer(Studio *studio, const char *answer)
+{
+    if (!strcmp(answer, "later")) {
+        studio_status(studio, false, "The Studio will ask again on a later save.");
+        return;
+    }
+    snprintf(studio->project.share, sizeof studio->project.share, "%s", answer);
+    now_text(studio->project.share_date, sizeof studio->project.share_date, "%Y-%m-%d");
+    snprintf(studio->library_message, sizeof studio->library_message, "%s", !strcmp(answer, "yes") ? "Allow the Gallery to show" : "Keep out of the Gallery");
+    library_save(studio);
+#ifdef NK_WEB_PAGE
+    /* A page has nowhere to keep a submission: a yes opens the issue to attach it to. */
+    if (!strcmp(answer, "yes")) { library_share(studio); return; }
+#endif
+    if (!strcmp(answer, "yes")) studio_status(studio, false, "Recorded: it may be shown. Share it from the Library (Ctrl+L, then S).");
+    else studio_status(studio, false, "Recorded: it stays out of the Gallery.");
+}
+
+void library_share(Studio *studio)
+{
+    if (strcmp(studio->project.share, "yes")) {
+        studio_status(studio, true, "%s is not marked for the Gallery. Save it and answer yes to share it.", studio->project.name);
+        return;
+    }
+    char slug[64];
+    slug_of(studio->project.name, slug, sizeof slug);
+#ifdef NK_WEB_PAGE
+    /* The page sends nothing: it opens a new issue to attach the download to. */
+    char url[700];
+    snprintf(url, sizeof url, "https://github.com/arf-io/nocturne-sdk/issues/new?title=Gallery%%20submission%%3A%%20%s&body="
+                              "Attach%%20%s.nocturne.json%%20from%%20the%%20downloads%%20below%%20the%%20Studio.%%20"
+                              "I%%20agree%%20that%%20this%%20screen%%20may%%20be%%20shown%%20in%%20the%%20public%%20Gallery%%20(answered%%20%s).",
+             slug, slug, studio->project.share_date);
+    nk_app_open(url);
+    studio_status(studio, false, "A new issue opens in another tab. Attach %s.nocturne.json from the downloads.", slug);
+#else
+    char directory[800], path[900], author[200] = "", when[32];
+    snprintf(directory, sizeof directory, "%s/shared/%s", library_path(), slug);
+    if (!make_directories(directory)) { studio_status(studio, true, "Could not create %s", directory); return; }
+    const char *ask_name[] = {"config", "user.name", NULL};
+    if (git(author, sizeof author, ask_name) || !author[0]) snprintf(author, sizeof author, "unnamed");
+    author[strcspn(author, "\n")] = 0;
+    now_text(when, sizeof when, "%Y-%m-%d");
+    char *document = project_document(&studio->project), *saved = project_save(&studio->project);
+    char *pretty_document = document ? sj_pretty(document, 2) : NULL, *pretty_saved = saved ? sj_pretty(saved, 1) : NULL;
+    SjBuffer note = {0};
+    sj_printf(&note, "# %s\n\nA screen made in Nocturne Studio, offered for the public Gallery.\n\n"
+                     "- Author: %s\n- Consent to show it: %s (answered in the Studio)\n- Prepared: %s\n\n"
+                     "| File | What |\n|---|---|\n| `scene.json` | The scene document. |\n| `project.json` | The Studio project. |\n"
+                     "| `preview.cells` | A frame of it (render with tools/render/cells2png.py). |\n\n"
+                     "To send it, open a new issue at https://github.com/arf-io/nocturne-sdk/issues/new and attach this directory as a zip.\n",
+              studio->project.name, author, studio->project.share_date, when);
+    char *readme = sj_take(&note);
+    bool ok = pretty_document && pretty_saved && readme;
+    snprintf(path, sizeof path, "%s/scene.json", directory);
+    ok = ok && write_whole(path, pretty_document);
+    snprintf(path, sizeof path, "%s/project.json", directory);
+    ok = ok && write_whole(path, pretty_saved);
+    snprintf(path, sizeof path, "%s/README.md", directory);
+    ok = ok && write_whole(path, readme);
+    snprintf(path, sizeof path, "%s/preview.cells", directory);
+    if (ok && studio->frame) ok = nk_dump_frame(studio->frame, nk_now()->ink, path);
+    free(document); free(saved); free(pretty_document); free(pretty_saved); free(readme);
+    if (!ok) { studio_status(studio, true, "Could not write the submission in %s", directory); return; }
+    if (repository()) {
+        char out[1024], message[200], shared[200];
+        snprintf(message, sizeof message, "Prepare %s for the Gallery", studio->project.name);
+        snprintf(shared, sizeof shared, "shared/%s", slug);
+        const char *files[] = {shared, NULL};
+        commit(message, files, out, sizeof out);
+    }
+    studio_status(studio, false, "The submission is in %s. Send it by opening an issue at github.com/arf-io/nocturne-sdk and attaching it.", directory);
+#endif
+}

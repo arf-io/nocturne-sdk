@@ -1,0 +1,42 @@
+# size 170x50
+# The editors on a choice list, no JSON typed anywhere: open the entries
+# list, add a row, remove the first, move one up; pick the kind from a
+# filtered list; then in All options set "selected" by typing 2 and turn
+# "enabled" off.
+wait 200
+key /
+text Choice list
+key enter
+wait 200
+click 135 16
+wait 200
+click 157 16
+wait 200
+click 165 17
+wait 200
+click 160 18
+wait 200
+click 150 15
+wait 200
+text sel
+key enter
+wait 300
+dump editors-desk.cells
+key o
+wait 300
+key tab
+key tab
+key tab
+key tab
+wait 200
+key down
+text 2
+key enter
+key down
+key down
+key enter
+wait 300
+dump editors-sheet.cells
+key escape
+wait 300
+key s ctrl

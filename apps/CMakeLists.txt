@@ -74,6 +74,12 @@ function(nocturne_embed target symbol file)
     target_sources(${target} PRIVATE "${generated}")
 endfunction()
 
+# Scripted sessions against the terminal build: ctest --test-dir build-apps
+if(NOT NK_WEB_PAGE)
+    enable_testing()
+    find_package(Python3 COMPONENTS Interpreter)
+endif()
+
 add_subdirectory(gallery)
 add_subdirectory(studio)
 add_subdirectory(front)

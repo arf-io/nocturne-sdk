@@ -161,7 +161,7 @@ uint32_t nk_hash(uint32_t x);
  * registers a rectangle per target while painting and asks which one a
  * pointer event landed on. */
 typedef struct NkHit { int x, y, w, h; int id, data; } NkHit;
-typedef struct NkHits { NkHit items[256]; int count; } NkHits;
+typedef struct NkHits { NkHit items[1024]; int count; } NkHits;
 void nk_hits_clear(NkHits *hits);
 void nk_hits_add(NkHits *hits, const NkInk *ink, int x, int y, int w, int h, int id, int data);
 /* The topmost (last added) region containing the point, or NULL. */

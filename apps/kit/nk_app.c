@@ -115,11 +115,28 @@ static void send(Headless *h, const NtEvent *event, const char *text)
     (void)nt_tree_dispatch(h->options->tree, event, view, &policy, &result);
 }
 
-static void pointer(Headless *h, NtEventKind kind, int x, int y, uint32_t button, uint32_t pressed)
+static void pointer_with(Headless *h, NtEventKind kind, int x, int y, uint32_t button, uint32_t pressed, uint32_t modifiers)
 {
     NtEvent event = {.kind = kind, .at = h->now};
-    event.data.pointer = (NtPointerInput){.id = 1, .position = {x, y}, .button = button, .pressed = pressed, .has_position = true};
+    event.data.pointer = (NtPointerInput){.id = 1, .position = {x, y}, .button = button, .pressed = pressed, .has_position = true,
+                                          .modifiers = modifiers};
     send(h, &event, NULL);
+}
+
+static void pointer(Headless *h, NtEventKind kind, int x, int y, uint32_t button, uint32_t pressed)
+{
+    pointer_with(h, kind, x, y, button, pressed, 0);
+}
+
+/* Modifier words after a step's numbers: ctrl, shift, alt; "right" uses the secondary button. */
+static uint32_t modifier_words(const char *rest, uint32_t *button)
+{
+    uint32_t modifiers = 0;
+    if (strstr(rest, "ctrl")) modifiers |= NT_MOD_CONTROL;
+    if (strstr(rest, "shift")) modifiers |= NT_MOD_SHIFT;
+    if (strstr(rest, "alt")) modifiers |= NT_MOD_ALT;
+    if (button) *button = strstr(rest, "right") ? NT_BUTTON_SECONDARY : NT_BUTTON_PRIMARY;
+    return modifiers;
 }
 
 static uint32_t named_key(const char *name)
@@ -140,8 +157,9 @@ static uint32_t named_key(const char *name)
 }
 
 /* One step per line:
- *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | move X Y | down X Y | up X Y | click X Y
- *   drag X0 Y0 X1 Y1 [MS] | wheel X Y DY | size C R | dump PATH | # comment */
+ *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | move X Y | down X Y | up X Y
+ *   click X Y [ctrl] [shift] [alt] [right] | drag X0 Y0 X1 Y1 [MS] [ctrl] [shift] [alt] [right]
+ *   wheel X Y DY [ctrl] [shift] [alt] | size C R | dump PATH | # comment */
 static bool run_script(Headless *h, const char *path)
 {
     FILE *file = fopen(path, "r");
@@ -190,26 +208,30 @@ static bool run_script(Headless *h, const char *path)
         else if (!strcmp(word, "up") && sscanf(rest, "%d %d", &a, &b) == 2)
             pointer(h, NT_EVENT_POINTER_UP, a, b, NT_BUTTON_PRIMARY, 0);
         else if (!strcmp(word, "click") && sscanf(rest, "%d %d", &a, &b) == 2) {
-            pointer(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0);
-            pointer(h, NT_EVENT_POINTER_DOWN, a, b, NT_BUTTON_PRIMARY, NT_BUTTON_PRIMARY);
+            uint32_t button;
+            const uint32_t modifiers = modifier_words(rest, &button);
+            pointer_with(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0, modifiers);
+            pointer_with(h, NT_EVENT_POINTER_DOWN, a, b, button, button, modifiers);
             ok = headless_run(h, 0.05);
-            pointer(h, NT_EVENT_POINTER_UP, a, b, NT_BUTTON_PRIMARY, 0);
+            pointer_with(h, NT_EVENT_POINTER_UP, a, b, button, 0, modifiers);
             ok = ok && headless_run(h, 0.05);
         } else if (!strcmp(word, "drag") && sscanf(rest, "%d %d %d %d %d", &a, &b, &c, &d, &ms) >= 4) {
+            uint32_t button;
+            const uint32_t modifiers = modifier_words(rest, &button);
             if (ms <= 0) ms = 400;
-            pointer(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0);
-            pointer(h, NT_EVENT_POINTER_DOWN, a, b, NT_BUTTON_PRIMARY, NT_BUTTON_PRIMARY);
+            pointer_with(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0, modifiers);
+            pointer_with(h, NT_EVENT_POINTER_DOWN, a, b, button, button, modifiers);
             const int steps = ms / 33 > 1 ? ms / 33 : 2;
             for (int i = 1; i <= steps && ok; ++i) {
                 const double t = nk_smooth((double)i / (double)steps);
-                pointer(h, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, NT_BUTTON_PRIMARY);
+                pointer_with(h, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, button, modifiers);
                 ok = headless_run(h, 0.033);
             }
-            pointer(h, NT_EVENT_POINTER_UP, c, d, NT_BUTTON_PRIMARY, 0);
+            pointer_with(h, NT_EVENT_POINTER_UP, c, d, button, 0, modifiers);
             ok = ok && headless_run(h, 0.05);
         } else if (!strcmp(word, "wheel") && sscanf(rest, "%d %d %d", &a, &b, &c) == 3) {
             NtEvent event = {.kind = NT_EVENT_WHEEL, .at = h->now};
-            event.data.wheel = (NtWheelInput){{a, b}, 0, c, 0};
+            event.data.wheel = (NtWheelInput){{a, b}, 0, c, modifier_words(rest, NULL)};
             send(h, &event, NULL);
             ok = headless_run(h, 0.03);
         } else if (!strcmp(word, "size") && sscanf(rest, "%d %d", &a, &b) == 2) {

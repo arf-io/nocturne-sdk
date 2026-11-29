@@ -1,5 +1,29 @@
-add_executable(nocturne-studio main.c studio.c stage.c desk.c timeline.c codegen.c project.c vocab.c sj.c)
+add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c)
 target_link_libraries(nocturne-studio PRIVATE nocturne_kit Nocturne::graph Nocturne::simulation)
 nocturne_app_program(nocturne-studio)
+if(NK_WEB_PAGE)
+    target_compile_definitions(nocturne-studio PRIVATE NK_WEB_PAGE)
+endif()
 # The one-header runtime that C exports carry with them.
 nocturne_embed(nocturne-studio embedded_nocturne_app_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_app.h)
+nocturne_embed(nocturne-studio embedded_nocturne_stock_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_stock.h)
+nocturne_embed(nocturne-studio embedded_nocturne_feed_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_feed.h)
+nocturne_embed(nocturne-studio embedded_starters_json ${CMAKE_CURRENT_SOURCE_DIR}/starters.json)
+nocturne_embed(nocturne-studio embedded_samples_json ${CMAKE_CURRENT_SOURCE_DIR}/samples.json)
+target_include_directories(nocturne-studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../players/c)
+
+# Each test is test/NAME.script run in a fresh directory (HOME and
+# XDG_DATA_HOME inside it), then checked by test/run.py.
+if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
+    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin)
+    foreach(test ${studio_tests})
+        add_test(NAME studio_${test}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
+    endforeach()
+    # The six samples, exported, built against the installed SDK and run without a terminal.
+    add_test(NAME studio_samples
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test samples --prefix "${CMAKE_PREFIX_PATH}")
+    set_tests_properties(studio_samples PROPERTIES TIMEOUT 900)
+endif()

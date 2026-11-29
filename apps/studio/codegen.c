@@ -11,17 +11,29 @@
 const char *const language_labels[LANG_COUNT] = {"C", "Rust", "Go", "Python", "TypeScript", "JSON"};
 
 extern const char embedded_nocturne_app_h[];
+extern const char embedded_nocturne_stock_h[];
+extern const char embedded_nocturne_feed_h[];
 
+/* Whether any piece, or any part of one, is one of these ops. */
 static bool uses(const Project *project, const char *const *ops)
 {
-    for (int i = 0; i < project->count; ++i)
-        for (const char *const *op = ops; *op; ++op)
-            if (!strcmp(project->pieces[i].op, *op)) return true;
+    for (int i = 0; i < project->count; ++i) {
+        const Piece *piece = &project->pieces[i];
+        for (const char *const *op = ops; *op; ++op) {
+            if (!strcmp(piece->op, *op)) return true;
+            for (int k = 0; k < piece->part_count; ++k) {
+                char *name = sj_get(piece->parts[k], "op"), text[32] = "";
+                if (name) sj_string(name, text, sizeof text);
+                free(name);
+                if (!strcmp(text, *op)) return true;
+            }
+        }
+    }
     return false;
 }
 
 static const char *const graph_ops[] = {"graph", NULL};
-static const char *const spatial_ops[] = {"model-view", "backdrop", "graph-scene", "layer-view", NULL};
+static const char *const spatial_ops[] = {"model-view", "backdrop", "graph-scene", "layer-view", "mesh", "image", NULL};
 static const char *const simulation_ops[] = {"simulation-view", NULL};
 
 static bool uses_spatial(const Project *project)
@@ -52,6 +64,8 @@ static void c_literal(SjBuffer *out, const char *json)
     bool string = false, escaped = false;
     for (const char *p = json; *p; ++p) {
         const char c = *p;
+        /* Line breaks in JSON are only ever whitespace between values. */
+        if (c == '\n' || c == '\r') continue;
         if (c == '"') sj_puts(out, "\\\"");
         else if (c == '\\') sj_puts(out, "\\\\");
         else if ((unsigned char)c >= 0x80) sj_printf(out, "\\x%02x\"\"", (unsigned char)c);
@@ -80,25 +94,33 @@ static char *generate_c(const Project *project)
     if (uses(project, graph_ops)) sj_puts(&out, "#define NOCTURNE_APP_GRAPH\n");
     if (uses_spatial(project)) sj_puts(&out, "#define NOCTURNE_APP_SPATIAL\n");
     if (uses(project, simulation_ops)) sj_puts(&out, "#define NOCTURNE_APP_SIMULATION\n");
-    sj_puts(&out, "#define NOCTURNE_APP_IMPLEMENTATION\n#include \"nocturne_app.h\"\n\n#include <stdio.h>\n#include <string.h>\n\n");
+    sj_puts(&out, "#define NOCTURNE_APP_IMPLEMENTATION\n#include \"nocturne_app.h\"\n#define NOCTURNE_FEED_IMPLEMENTATION\n#include \"nocturne_feed.h\"\n\n"
+                  "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
     sj_puts(&out, "/* Every piece is two commands: a slot that places it and the element itself. */\nstatic const char scene[] =\n");
     c_literal(&out, steps);
     sj_puts(&out, ";\n\n");
+    /* The live data: what each source writes, read by nocturne_feed.h. */
+    char *feeds = project_feeds(project);
+    sj_puts(&out, "/* The live data the screen shows: each entry names the element and option it\n"
+                  " * writes and where the values come from (see nocturne_feed.h). Replace a\n"
+                  " * source with your own data by sending commands from feed() instead. */\nstatic const char feeds[] =\n");
+    c_literal(&out, feeds ? feeds : "[]");
+    free(feeds);
+    sj_puts(&out, ";\n\n");
     sj_puts(&out, "/* Called before every frame with the scene's time in microseconds. A command\n"
                   " * for an existing id merges into that element, so send only what changed. */\n"
-                  "static void feed(NtScene *stage, NtTimeUs now, void *user)\n{\n    (void)stage; (void)now; (void)user;\n");
-    for (int i = 0; i < project->count; ++i) {
-        const Piece *piece = &project->pieces[i];
-        const char *field = !strcmp(piece->op, "label") ? "\\\"text\\\":\\\"...\\\"" :
-                            !strcmp(piece->op, "progress") || !strcmp(piece->op, "digits") ? "\\\"value\\\":42" :
-                            !strcmp(piece->op, "plot") ? "\\\"data\\\":[{\\\"x\\\":0,\\\"y\\\":1}]" : NULL;
-        if (!field) continue;
-        sj_printf(&out, "    /* const char update[] = \"{\\\"op\\\":\\\"%s\\\",\\\"id\\\":\\\"%s\\\",%s}\";\n"
-                        "     * nt_scene_command(stage, (NtByteView){update, strlen(update)}); */\n", piece->op, piece->id, field);
-        break;
-    }
-    sj_printf(&out, "}\n\nint main(void)\n{\n    return nocturne_app_run(\"%s\", scene, %d, %d, feed, NULL);\n}\n",
-              project->name, project->columns, project->rows);
+                  "static void feed(NtScene *stage, NtTimeUs now, void *user)\n{\n    (void)user;\n"
+                  "    static NocturneFeeds *live;\n"
+                  "    if (!live) live = nocturne_feeds_create(feeds);\n"
+                  "    if (nocturne_feeds_run(live, stage, now) != NT_RESULT_OK && getenv(\"NOCTURNE_APP_CHECK\")) {\n"
+                  "        fprintf(stderr, \"live data refused: %s\\n\", nocturne_feeds_error(live));\n"
+                  "        exit(1);\n"
+                  "    }\n}\n");
+    char title[160];
+    snprintf(title, sizeof title, "%s", project->name);
+    for (char *p = title; *p; ++p) if (*p == '"' || *p == '\\') *p = '\'';
+    sj_printf(&out, "\nint main(void)\n{\n    return nocturne_app_run(\"%s\", scene, %d, %d, feed, NULL);\n}\n",
+              title, project->columns, project->rows);
     free(steps);
     return sj_take(&out);
 }
@@ -168,8 +190,8 @@ bool codegen_export(const Project *project, const char *directory, char *message
     SjBuffer readme = {0};
     sj_printf(&readme, "# %s\n\nMade in Nocturne Studio.\n\n| File | What |\n|---|---|\n"
                        "| `project.json` | The Studio project: reopen it with `nocturne-studio project.json`. |\n"
-                       "| `scene.json` | The compiled scene document. Every Nocturne binding plays it. |\n"
-                       "| `c/` | A C application: `main.c`, the one-header runtime `nocturne_app.h` and a CMake file. |\n\n"
+                       "| `scene.json` | The compiled scene document. A player that registers the formulas in `c/nocturne_stock.h` plays it; the live data runs only in the C program. |\n"
+                       "| `c/` | A C application: `main.c`, the one-header runtime `nocturne_app.h`, the stock formulas `nocturne_stock.h` and a CMake file. |\n\n"
                        "## Build the C application\n\n```sh\ncmake -S c -B c/build -DCMAKE_PREFIX_PATH=/path/to/nocturne-install\n"
                        "cmake --build c/build\n./c/build/%s\n```\n\nCtrl+Q leaves. `feed()` in `c/main.c` runs before every frame: send scene\n"
                        "commands from it to show live data.\n\n## Play the document elsewhere\n\n```sh\nnocturne-play ...            # see apps/players for the Rust, Go, Python, TypeScript and browser players\n```\n",
@@ -179,7 +201,9 @@ bool codegen_export(const Project *project, const char *directory, char *message
                     write_file(directory, "project.json", saved) && write_file(directory, "scene.json", document) &&
                     write_file(directory, "README.md", readme_text) && write_file(c_directory, "main.c", source) &&
                     write_file(c_directory, "CMakeLists.txt", cmake) &&
-                    write_file(c_directory, "nocturne_app.h", embedded_nocturne_app_h);
+                    write_file(c_directory, "nocturne_app.h", embedded_nocturne_app_h) &&
+                    write_file(c_directory, "nocturne_stock.h", embedded_nocturne_stock_h) &&
+                    write_file(c_directory, "nocturne_feed.h", embedded_nocturne_feed_h);
     free(saved); free(document); free(source); free(cmake); free(readme_text);
     snprintf(message, capacity, ok ? "exported to %s" : "could not write to %s", directory);
     return ok;

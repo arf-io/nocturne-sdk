@@ -155,11 +155,11 @@ ${stage('gallery', 'data-keys="focus" data-wheel="focus" data-min-columns="132" 
 <section id="studio" aria-labelledby="studio-h">
 <p class="eyebrow"><b>03</b> The Studio</p>
 <h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
-<p class="lede">The Studio composes a screen by hand. Pick a material from the shelf and click the stage to place it; drag to move, pull a handle to resize. Every number on the desk can be keyed on the timeline, and the code sheet shows the scene as you change it.</p>
+<p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
 <p class="lede">It saves a project and exports the scene document and a C program that plays it. Exports for Rust, Go, Python and TypeScript are not written yet. Below, the Studio is demonstrating itself; click it and it is yours.</p>
 <div class="live wide">
 ${stage('studio', 'data-keys="focus" data-wheel="focus" data-tab data-columns="170" data-rows="50" data-demo="studio"', 'The Nocturne Studio: a shelf of materials, a stage, a desk of values and a timeline.', 'Opening the Studio')}
-<p class="caption"><span>click a material, then the stage &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
+<p class="caption"><span>click a material to place it &nbsp; <kbd>o</kbd> all options &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
 </div>
 <a class="more" href="studio/">Open the Studio in the whole window</a>
 </section>
@@ -250,9 +250,9 @@ const APPS = {
         title: 'Nocturne Studio', where: 'Studio',
         description: 'The Nocturne Studio: compose a terminal screen by hand, key its values on a timeline and export the program, in your browser.',
         label: 'The Nocturne Studio: a shelf of materials, a stage to place them on, a desk of values and a timeline. Press question mark for help.',
-        attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-min-columns="150" data-min-rows="46"',
+        attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-min-columns="80" data-min-rows="24"',
         poster: 'Opening the Studio',
-        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Pick a material from the shelf and click the stage to place it. Save writes the project and Export writes the scene document and a C program; both arrive as downloads at the bottom right of this page.</p>',
+        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export writes the scene document and a C program; exports arrive as downloads at the bottom right of this page. Open <strong>samples</strong> for six complete screens.</p>',
     },
 };
 

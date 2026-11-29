@@ -11,7 +11,15 @@
  *
  * The document is drawn at its designed size, centred in the terminal.
  * Keys, text, paste, the pointer and the wheel go to the scene. Ctrl+Q
- * and Ctrl+C leave. Link Nocturne::posix_host; define NOCTURNE_APP_GRAPH,
+ * and Ctrl+C leave. The stock formulas in nocturne_stock.h (next to this
+ * header) are registered before the document loads.
+ *
+ * NOCTURNE_APP_CHECK=SECONDS in the environment runs the program without a
+ * terminal instead: the feed and the clock for that long at 30 frames a
+ * second, with keys and pointer presses sent to the scene along the way,
+ * and exits 0, or 1 with the scene's error if any command or frame failed.
+ *
+ * Link Nocturne::posix_host; define NOCTURNE_APP_GRAPH,
  * NOCTURNE_APP_SPATIAL or NOCTURNE_APP_SIMULATION (and link the library)
  * when the document uses those vocabularies. */
 #ifndef NOCTURNE_APP_H
@@ -29,6 +37,9 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 
 #ifdef NOCTURNE_APP_IMPLEMENTATION
 
+#define NOCTURNE_STOCK_IMPLEMENTATION
+#include "nocturne_stock.h"
+
 #include <nocturne/panel_transform.h>
 #include <nocturne/posix_host.h>
 #ifdef NOCTURNE_APP_GRAPH
@@ -43,6 +54,7 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -105,6 +117,12 @@ static NtResult nocturne_app_event(void *state, NtEventContext *context, const N
     NtDispatchResult result;
     const NtDispatchPolicy policy = {.traverse_focus = true};
     (void)nt_scene_dispatch(app->scene, &copy, (NtByteView){0}, &policy, &result);
+    /* A press focuses what it lands on, when that takes focus (a prompt, an editor). */
+    if (event->kind == NT_EVENT_POINTER_DOWN) {
+        NtNodeId hit;
+        if (nt_tree_hit(nt_scene_tree(app->scene), copy.data.pointer.position, &hit) == NT_RESULT_OK && hit.tree)
+            (void)nt_tree_set_focus(nt_scene_tree(app->scene), hit);
+    }
     /* The tree delivers a key's text only when the key was not consumed, so a
      * key that types a character is left for its text to follow. */
     const uint32_t chord = NT_MOD_ALT | NT_MOD_CONTROL | NT_MOD_SUPER | NT_MOD_HYPER | NT_MOD_META;
@@ -120,6 +138,44 @@ static NtTimeUs nocturne_app_clock(void)
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (NtTimeUs)now.tv_sec * 1000000 + (NtTimeUs)now.tv_nsec / 1000;
+}
+
+/* The program without a terminal: time, the feed and input, checked. */
+static int nocturne_app_check(NocturneApp *app, const char *title, double seconds, NocturneFeed feed, void *user)
+{
+    static const uint32_t keys[] = {NT_KEY_TAB, NT_KEY_DOWN, NT_KEY_DOWN, NT_KEY_ENTER, NT_KEY_UP, 'a', NT_KEY_TAB, NT_KEY_ENTER, NT_KEY_ESCAPE};
+    const NtDispatchPolicy policy = {.traverse_focus = true};
+    const int frames = (int)(seconds * 30.0);
+    for (int frame = 0; frame <= frames; ++frame) {
+        const NtTimeUs now = (NtTimeUs)frame * 1000000 / 30;
+        if (feed) feed(app->scene, now, user);
+        if (nt_scene_advance(app->scene, now, NT_MOTION_FULL) != NT_RESULT_OK ||
+            nt_scene_render(app->scene, app->design, &app->frame) != NT_RESULT_OK) {
+            fprintf(stderr, "%s: at %.2f s: %s\n", title, (double)now / 1e6, nt_scene_error(app->scene));
+            return 1;
+        }
+        if (frame % 10 == 5) {
+            const int k = frame / 10 % (int)(sizeof keys / sizeof keys[0]);
+            NtEvent event = {.kind = NT_EVENT_KEY, .at = now};
+            event.data.key = (NtKeyInput){keys[k], 0, NT_KEY_PRESS};
+            const char text[2] = {(char)keys[k], 0};
+            NtDispatchResult result;
+            (void)nt_scene_dispatch(app->scene, &event, keys[k] < 0x80 ? (NtByteView){text, 1} : (NtByteView){0}, &policy, &result);
+        } else if (frame % 30 == 20) {
+            /* A press and release somewhere new each second. */
+            const NtCellPoint at = {(int32_t)((uint32_t)(frame * 7) % (app->design.columns ? app->design.columns : 1)),
+                                    (int32_t)((uint32_t)(frame * 3) % (app->design.rows ? app->design.rows : 1))};
+            NtEvent event = {.kind = NT_EVENT_POINTER_DOWN, .at = now};
+            event.data.pointer = (NtPointerInput){1, at, NT_BUTTON_PRIMARY, NT_BUTTON_PRIMARY, true, 0};
+            NtDispatchResult result;
+            (void)nt_scene_dispatch(app->scene, &event, (NtByteView){0}, &policy, &result);
+            event.kind = NT_EVENT_POINTER_UP;
+            event.data.pointer.pressed = 0;
+            (void)nt_scene_dispatch(app->scene, &event, (NtByteView){0}, &policy, &result);
+        }
+    }
+    printf("%s: %.1f s, %d frames, no command or frame refused\n", title, seconds, frames + 1);
+    return 0;
 }
 
 int nocturne_app_run(const char *title, const char *steps, unsigned columns, unsigned rows, NocturneFeed feed, void *user)
@@ -142,8 +198,16 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 #ifdef NOCTURNE_APP_SIMULATION
     nt_scene_register_simulation(app.scene);
 #endif
+    if (nocturne_stock_register(app.scene) != NT_RESULT_OK) {
+        fprintf(stderr, "%s: the stock formulas did not register\n", title);
+        goto done;
+    }
     if (nt_scene_command(app.scene, (NtByteView){steps, strlen(steps)}) != NT_RESULT_OK) {
         fprintf(stderr, "%s: %s\n", title, nt_scene_error(app.scene));
+        goto done;
+    }
+    if (getenv("NOCTURNE_APP_CHECK")) {
+        status = nocturne_app_check(&app, title, atof(getenv("NOCTURNE_APP_CHECK")), feed, user);
         goto done;
     }
     NtPosixTerminalReport terminal;

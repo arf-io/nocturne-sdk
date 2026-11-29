@@ -1,5 +1,6 @@
 /* What the Studio knows about the SDK: read from the scene registry's own
- * help document, so a new op or field shows up without a change here. */
+ * help document (nt_scene_help), so a new op or field shows up without a
+ * change here. */
 #ifndef NOCTURNE_STUDIO_VOCAB_H
 #define NOCTURNE_STUDIO_VOCAB_H
 
@@ -7,44 +8,61 @@
 
 typedef enum FieldKind {
     FIELD_NUMBER, FIELD_INTEGER, FIELD_BOOLEAN, FIELD_STRING, FIELD_CHOICE, FIELD_COLOR, FIELD_GLYPH,
-    FIELD_OBJECT, FIELD_OTHER
+    FIELD_OBJECT, FIELD_TUPLE, FIELD_RESOURCE, FIELD_CALLBACK, FIELD_ELEMENT, FIELD_PATH,
+    FIELD_JSON, FIELD_COMMAND, FIELD_MAP, FIELD_OTHER
 } FieldKind;
 
 typedef struct Field {
-    char name[40], help[128];
+    char name[40], help[200];
+    char type[16];              /* the help document's type name */
     FieldKind kind;
-    bool list, bounded;
+    bool list, bounded, required;
     double minimum, maximum;
-    char choices[20][28];
+    /* choice: its names; resource: the ops it may name; callback: its kind. */
+    char **choices;
     int choice_count;
+    char fallback[64];          /* the default the SDK applies when absent, as JSON; "" when none */
+    int min_items, max_items;   /* lists */
+    /* object: its members; tuple: its positions, in order. */
     struct Field *fields;
     int field_count;
 } Field;
 
 typedef struct Op {
-    char name[32], help[160];
-    bool element;
+    char name[32], help[200];
+    bool element, resource;
     Field *fields;
     int field_count;
 } Op;
+
+typedef struct Callback { char name[48], kind[32], signature[48], help[160]; } Callback;
 
 bool vocab_load(NtScene *scene);
 void vocab_free(void);
 const Op *vocab_op(const char *name);
 int vocab_count(void);
 const Op *vocab_at(int index);
-/* The field at a dotted path under an op, or NULL. */
+/* The fields every element op accepts besides its own (role, enabled,
+ * focusable, hitTestable, paintHook, material), without id and parent,
+ * which the Studio manages. */
+const Field *vocab_common(int *count);
+int vocab_callback_count(void);
+const Callback *vocab_callback_at(int index);
+/* The field at a dotted path under an op, or NULL. List indexes and tuple
+ * positions are digits; the common fields are found too. */
 const Field *vocab_field(const Op *op, const char *path);
 
-/* What the shelf offers: an op with a look worth starting from. Colours in
- * `fields` and `commands` are written as story tokens ($ink, $deep, $raised,
- * $line, $faint, $dim, $text, $bright, $a..$e, $good, $warn, $bad) and
- * resolved when the piece is placed. `$id` in commands and fields is the
- * new piece's id, for the resources a piece brings with it. */
+/* What the shelf offers (starters.json): an op with a look worth starting
+ * from. Colours in `fields` and `commands` are written as story tokens
+ * ($ink, $deep, $raised, $line, $faint, $dim, $text, $bright, $a..$e,
+ * $good, $warn, $bad) and resolved when the piece is placed. `$id` is the
+ * new piece's id, for the parts a piece brings with it, and "$control" is
+ * the look every control starts with. */
 typedef struct Starter {
     const char *group, *label, *op, *mark, *hint;
     int w, h;
-    const char *fields, *commands;
+    const char *fields;     /* the element's fields */
+    const char *commands;   /* its parts: a JSON array of commands, or NULL */
 } Starter;
 
 int starter_count(void);

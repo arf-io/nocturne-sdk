@@ -5,6 +5,11 @@
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
 
+#define NOCTURNE_STOCK_IMPLEMENTATION
+#include "nocturne_stock.h"
+#define NOCTURNE_FEED_IMPLEMENTATION
+#include "nocturne_feed.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +33,8 @@ static NtScene *new_scene(void)
     nt_scene_register_graph(scene);
     nt_scene_register_spatial(scene);
     nt_scene_register_simulation(scene);
+    /* The named formulas an exported program registers too (nocturne_stock.h). */
+    nocturne_stock_register(scene);
     return scene;
 }
 
@@ -51,6 +58,12 @@ void stage_rebuild(Studio *studio)
     }
     if (studio->scene) nt_scene_destroy(studio->scene);
     studio->scene = scene;
+    /* The live data starts over with the scene. */
+    nocturne_feeds_destroy(studio->feeds);
+    char *feeds = project_feeds(&studio->project);
+    studio->feeds = feeds ? nocturne_feeds_create(feeds) : NULL;
+    free(feeds);
+    studio->feeds_failed = false;
     studio->frame = NULL;
     studio->scene_seconds = studio->playhead;
     studio->scene_error[0] = 0;
@@ -79,6 +92,7 @@ bool stage_try(Studio *studio, void (*apply)(Studio *studio, void *context), voi
         return false;
     }
     project_clear(&before);
+    timeline_settle(studio);
     history_push(&studio->history, &studio->project);
     studio->unsaved = true;
     studio->code_stale = true;
@@ -102,6 +116,10 @@ void stage_update(Studio *studio, NtTimeUs now)
     if (studio->playhead + 1e-9 < studio->scene_seconds) studio->rebuild = true;
     if (studio->rebuild || !studio->scene) stage_rebuild(studio);
     if (!studio->scene) return;
+    if (studio->feeds && nocturne_feeds_run(studio->feeds, studio->scene, (NtTimeUs)(studio->playhead * 1e6)) != NT_RESULT_OK && !studio->feeds_failed) {
+        studio->feeds_failed = true;
+        studio_status(studio, true, "live data was refused: %s", nocturne_feeds_error(studio->feeds));
+    }
     if (nt_scene_advance(studio->scene, (NtTimeUs)(studio->playhead * 1e6), nk_app_reduced() ? NT_MOTION_REDUCED : NT_MOTION_FULL) == NT_RESULT_OK)
         studio->scene_seconds = studio->playhead;
     const NtCellSize size = {(uint32_t)studio->project.columns, (uint32_t)studio->project.rows};
