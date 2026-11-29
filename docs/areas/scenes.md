@@ -1,0 +1,81 @@
+# Declarative scenes
+
+A scene builds and changes a whole component tree from JSON commands. It
+owns the tree, a store of typed values, expressions, conditions,
+triggers, schedules, delivered events and a table of elements; every
+element is a node of a stock or registered component. One document plays
+the same from C, Rust, Go, Python and TypeScript, and a running scene can
+be snapshotted and restored in another process. The full reference is
+[Scene documents](../SCENE.md).
+
+## Headers and functions
+
+| Header | What it gives you |
+|---|---|
+| [`<nocturne/scene.h>`](../../include/nocturne/scene.h) | `nt_scene_create`, `nt_scene_command` (one object or an array, as one transaction), `nt_scene_advance`, `nt_scene_render`, `nt_scene_dispatch`, `nt_scene_info`, `nt_scene_help`, `nt_scene_snapshot`, `nt_scene_restore`; `nt_scene_register_stock` and `nt_scene_register` for your own ops |
+| [`<nocturne/scene_spatial.h>`](../../include/nocturne/scene_spatial.h), [`<nocturne/scene_graph.h>`](../../include/nocturne/scene_graph.h), [`<nocturne/scene_simulation.h>`](../../include/nocturne/scene_simulation.h) | Model views, 3D graphs, backdrops and layer views; the graph view; the simulation view |
+| [`<nocturne/json.h>`](../../include/nocturne/json.h) | A strict, bounded JSON reader and writer with exact number conversion, used on its own or by the scene |
+| [`<nocturne/expression.h>`](../../include/nocturne/expression.h) | `NtStore`, the numeric and data expression languages, and Schmitt-trigger conditions |
+
+## Options
+
+- **Elements.** One op per stock component, with fields that mirror its
+  options record. A later command with the same `id` updates the node
+  through its setter, keeping focus and pressed state.
+- **Values.** `define`, `set`, `bind`, `trigger`, `schedule`, `batch`,
+  `emit-intent` and their removals. Any element field may be an
+  expression.
+- **Resources.** Art, fonts, palettes, paints, materials, frames, meshes and
+  images, with dependencies; a resource in use cannot be removed.
+- **Callbacks.** Formulas stay in C: a host registers named callbacks with
+  per-use parameters, and a document refers to them by name.
+- **Advance.** All or nothing by default; `NtSceneOptions.advance_chunk_steps`
+  commits the advance in chunks.
+
+## The example
+
+`examples/scene-json` is a runner that plays a document and renders or
+dumps it. One source is built five times, once per family of example
+formulas it links: `scene_json`, `scene_json_window`, `scene_json_sky`,
+`scene_json_weather` and `scene_json_float`.
+
+```sh
+cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake --build build-scene
+./build-scene/scene_json examples/scene-json/widgets/donut-active.json
+./build-scene/scene_json examples/scene-json/scenes/status-modes.json --time 900 --dump-style lead --dump status.tsv
+./build-scene/scene_json_sky examples/scene-json/scenes/sky-flight.json --time 6000
+```
+
+[`widgets/`](../../examples/scene-json/widgets) holds 36 widget documents,
+[`scenes/`](../../examples/scene-json/scenes) 22 documents that each
+describe one of the C examples, and [`resume/`](../../examples/scene-json/resume)
+a snapshot and resume across processes:
+
+```sh
+./build-scene/scene_json examples/scene-json/resume/part1.json --time 150 --snapshot snap.json
+./build-scene/scene_json examples/scene-json/resume/part2.json --restore snap.json --time 500 --dump resumed.tsv
+./build-scene/scene_json examples/scene-json/resume/full.json --time 500 --dump straight.tsv
+cmp resumed.tsv straight.tsv && echo identical
+```
+
+## Tests
+
+| Test | What it checks |
+|---|---|
+| `json` ([`tests/consumer/json.c`](../../tests/consumer/json.c)) | Rejected documents and bytes, exact decimal conversion, number formatting |
+| `expression` ([`tests/consumer/expression.c`](../../tests/consumer/expression.c)) | The value store, expressions, conditions and payload paths |
+| `scene` ([`tests/consumer/scene.c`](../../tests/consumer/scene.c)) | Rollback of failed commands, hostile JSON, op overrides, snapshots restored into a fresh scene |
+| `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | Setters, tuples, resources, reset, chunked advance, pointer states, editor snapshots and keys, host intents, callback instances, focus rollback, reading authored fields |
+| `scene_motion`, `scene_mix_choices` | Keyframe tracks and waves moving element fields on the scene clock; every mix and flatten name rendered and checked against the rule it names |
+| `scene_vocabulary` ([`tests/consumer/scene_vocabulary.c`](../../tests/consumer/scene_vocabulary.c)) | Every public mount function has an op, and help lists every op and field |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The 36 widget documents against `widget_sheet` and the 22 scene documents against their C examples, cell by cell |
+
+`check_documents.py --build` configures and builds the examples and
+runners it needs against `install/`; without it they are expected in
+`build-*` directories. Its last run here: 22 of 22 scene documents
+identical, and 34 of 36 widget documents identical. The two progress
+documents still mount the `progress` op while `widget_sheet` draws progress
+as a one-bar plot; the script reports them as known differences.
+`write_documents.py` writes the scene documents that carry generated data
+(meshes, fonts, textures) from the examples' own data.

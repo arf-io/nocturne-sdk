@@ -1,0 +1,251 @@
+#include "nk.h"
+
+#include <math.h>
+#include <string.h>
+
+/* ---- stories --------------------------------------------------------- */
+
+static const NkStory stories[NK_STORY_COUNT] = {
+    {"Velvet Circuitry", "smart dark",
+     NK_RGB(0x0c0d16), NK_RGB(0x11121d), NK_RGB(0x191a2a), NK_RGB(0x2a2b42),
+     NK_RGB(0x3c3e5a), NK_RGB(0x6d6f90), NK_RGB(0xb7b8d2), NK_RGB(0xeeedf8),
+     NK_RGB(0x647795), NK_RGB(0xaf88bb), NK_RGB(0x69a9a5), NK_RGB(0xb89477), NK_RGB(0x7f73ad),
+     NK_RGB(0x7fd1a6), NK_RGB(0xe2b46a), NK_RGB(0xe07a86)},
+    {"Tidal Glass", "sea at night",
+     NK_RGB(0x061118), NK_RGB(0x0a1921), NK_RGB(0x0f232e), NK_RGB(0x1b3845),
+     NK_RGB(0x2d505e), NK_RGB(0x5a8491), NK_RGB(0xa7cbd2), NK_RGB(0xe6f6f5),
+     NK_RGB(0x3a7d9c), NK_RGB(0x59b8b0), NK_RGB(0x8fd6c2), NK_RGB(0xd9c08a), NK_RGB(0x4d6fa3),
+     NK_RGB(0x86d6ae), NK_RGB(0xe4bd76), NK_RGB(0xe58492)},
+    {"Copper Causeway", "ember and slate",
+     NK_RGB(0x110c0a), NK_RGB(0x19120f), NK_RGB(0x231914), NK_RGB(0x3a2a21),
+     NK_RGB(0x574132), NK_RGB(0x92725b), NK_RGB(0xd6baa4), NK_RGB(0xf7ece2),
+     NK_RGB(0xb5653a), NK_RGB(0xd99a5b), NK_RGB(0xe7c88f), NK_RGB(0x7fa39a), NK_RGB(0x8d5a6b),
+     NK_RGB(0x8ccf9c), NK_RGB(0xe9c06c), NK_RGB(0xe7796c)},
+    {"Pearl Cascade", "moon on water",
+     NK_RGB(0x0d0e11), NK_RGB(0x131519), NK_RGB(0x1b1e24), NK_RGB(0x2f333b),
+     NK_RGB(0x464b56), NK_RGB(0x7b8290), NK_RGB(0xc3c8d2), NK_RGB(0xf4f5f8),
+     NK_RGB(0x9aa7c7), NK_RGB(0xd7b9c9), NK_RGB(0xbfd8d2), NK_RGB(0xe3d3b0), NK_RGB(0xa99fc9),
+     NK_RGB(0x8fd3b3), NK_RGB(0xe6c383), NK_RGB(0xe38c9a)},
+};
+
+static struct {
+    int from, to;
+    NtTimeUs start;
+    bool fading;
+    NkStory blend;
+    bool ready;
+} live;
+
+const NkStory *nk_story(int index)
+{
+    if (index < 0) index = 0;
+    return &stories[index % NK_STORY_COUNT];
+}
+
+static void blend_story(double t)
+{
+    const NkStory *a = &stories[live.from], *b = &stories[live.to];
+    NkStory *o = &live.blend;
+    o->name = t < 0.5 ? a->name : b->name;
+    o->subtitle = t < 0.5 ? a->subtitle : b->subtitle;
+#define MIX(field) o->field = nk_mix(a->field, b->field, t)
+    MIX(ink); MIX(deep); MIX(raised); MIX(line); MIX(faint); MIX(dim); MIX(text); MIX(bright);
+    MIX(a); MIX(b); MIX(c); MIX(d); MIX(e); MIX(good); MIX(warn); MIX(bad);
+#undef MIX
+}
+
+const NkStory *nk_now(void)
+{
+    if (!live.ready) { live.blend = stories[0]; live.ready = true; }
+    return &live.blend;
+}
+
+int nk_story_index(void) { return live.to; }
+
+void nk_story_set(int index, NtTimeUs now)
+{
+    index = ((index % NK_STORY_COUNT) + NK_STORY_COUNT) % NK_STORY_COUNT;
+    if (!live.ready) { live.blend = stories[index]; live.from = live.to = index; live.ready = true; return; }
+    if (index == live.to) return;
+    live.from = live.to;
+    live.to = index;
+    live.start = now;
+    live.fading = true;
+}
+
+void nk_story_tick(NtTimeUs now)
+{
+    if (!live.ready) (void)nk_now();
+    if (!live.fading) return;
+    double t = (double)(now - live.start) / 900000.0;
+    if (t >= 1.0) { t = 1.0; live.fading = false; live.from = live.to; }
+    blend_story(nk_smooth(t));
+}
+
+/* ---- OKLab ----------------------------------------------------------- */
+
+static float decode_lut[256];
+static bool lut_ready;
+
+static void prepare(void)
+{
+    for (int i = 0; i < 256; ++i) {
+        const float c = (float)i / 255.0f;
+        decode_lut[i] = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+    }
+    lut_ready = true;
+}
+
+static uint8_t encode(float v)
+{
+    if (v <= 0.0f) return 0;
+    if (v >= 1.0f) return 255;
+    const float c = v <= 0.0031308f ? v * 12.92f : 1.055f * powf(v, 1.0f / 2.4f) - 0.055f;
+    return (uint8_t)(c * 255.0f + 0.5f);
+}
+
+static void to_lab(NtRgba color, float lab[3])
+{
+    if (!lut_ready) prepare();
+    const float r = decode_lut[color.red], g = decode_lut[color.green], b = decode_lut[color.blue];
+    const float l = cbrtf(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
+    const float m = cbrtf(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
+    const float s = cbrtf(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+    lab[0] = 0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s;
+    lab[1] = 1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s;
+    lab[2] = 0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s;
+}
+
+static NtRgba from_lab(const float lab[3], uint8_t alpha)
+{
+    const float l_ = lab[0] + 0.3963377774f * lab[1] + 0.2158037573f * lab[2];
+    const float m_ = lab[0] - 0.1055613458f * lab[1] - 0.0638541728f * lab[2];
+    const float s_ = lab[0] - 0.0894841775f * lab[1] - 1.2914855480f * lab[2];
+    const float l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+    return (NtRgba){
+        encode(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s),
+        encode(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s),
+        encode(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s),
+        alpha};
+}
+
+NtRgba nk_mix(NtRgba from, NtRgba to, double t)
+{
+    if (t <= 0.0) return from;
+    if (t >= 1.0) return to;
+    float a[3], b[3], o[3];
+    to_lab(from, a);
+    to_lab(to, b);
+    const float f = (float)t;
+    for (int i = 0; i < 3; ++i) o[i] = a[i] + (b[i] - a[i]) * f;
+    return from_lab(o, (uint8_t)((double)from.alpha + ((double)to.alpha - (double)from.alpha) * t + 0.5));
+}
+
+NtRgba nk_oklch(double lightness, double chroma, double hue_degrees)
+{
+    const double h = hue_degrees * 3.14159265358979323846 / 180.0;
+    const float lab[3] = {(float)lightness, (float)(chroma * cos(h)), (float)(chroma * sin(h))};
+    return from_lab(lab, 255);
+}
+
+NtRgba nk_shift(NtRgba color, double lightness_delta)
+{
+    float lab[3];
+    to_lab(color, lab);
+    lab[0] += (float)lightness_delta;
+    if (lab[0] < 0.0f) lab[0] = 0.0f;
+    if (lab[0] > 1.0f) lab[0] = 1.0f;
+    return from_lab(lab, color.alpha);
+}
+
+NtRgba nk_alpha(NtRgba color, double alpha)
+{
+    alpha = nk_clamp(alpha, 0.0, 1.0);
+    color.alpha = (uint8_t)((double)color.alpha * alpha + 0.5);
+    return color;
+}
+
+NtRgba nk_ramp(const NkStory *story, double t)
+{
+    const NtRgba stops[5] = {story->a, story->b, story->c, story->d, story->e};
+    t -= floor(t);
+    const double scaled = t * 5.0;
+    const int i = (int)scaled % 5;
+    return nk_mix(stops[i], stops[(i + 1) % 5], scaled - floor(scaled));
+}
+
+NtRgba nk_over(NtRgba below, NtRgba above)
+{
+    if (above.alpha == 255) return above;
+    if (above.alpha == 0) return below;
+    const int a = above.alpha;
+    return (NtRgba){
+        (uint8_t)((below.red * (255 - a) + above.red * a + 127) / 255),
+        (uint8_t)((below.green * (255 - a) + above.green * a + 127) / 255),
+        (uint8_t)((below.blue * (255 - a) + above.blue * a + 127) / 255),
+        (uint8_t)(below.alpha + (255 - below.alpha) * a / 255)};
+}
+
+/* ---- small math ------------------------------------------------------ */
+
+double nk_clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+double nk_smooth(double t) { t = nk_clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+uint32_t nk_hash(uint32_t x)
+{
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x;
+}
+
+static double lattice(int x, int y, int z)
+{
+    return (double)(nk_hash((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 0xffff) / 65535.0;
+}
+
+double nk_noise(double x, double y, double t)
+{
+    const double fx = floor(x), fy = floor(y), ft = floor(t);
+    const int ix = (int)fx, iy = (int)fy, it = (int)ft;
+    const double ux = nk_smooth(x - fx), uy = nk_smooth(y - fy), ut = nk_smooth(t - ft);
+    double plane[2];
+    for (int k = 0; k < 2; ++k) {
+        const double a = lattice(ix, iy, it + k), b = lattice(ix + 1, iy, it + k);
+        const double c = lattice(ix, iy + 1, it + k), d = lattice(ix + 1, iy + 1, it + k);
+        plane[k] = a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+    return plane[0] + (plane[1] - plane[0]) * ut;
+}
+
+/* ---- springs --------------------------------------------------------- */
+
+void nk_spring_set(NkSpring *spring, double value, double response_seconds, NtTimeUs now)
+{
+    spring->response = response_seconds > 0.0 ? response_seconds : 0.12;
+    const NtSpringTuning tuning = {(uint64_t)(spring->response * 1e6), 0.0005, 0.005};
+    spring->live = nt_spring_init(&spring->spring, tuning, value, 0.0, value, now) == NT_OK;
+}
+
+void nk_spring_to(NkSpring *spring, double target, NtTimeUs now)
+{
+    if (!spring->live) { nk_spring_set(spring, target, spring->response, now); return; }
+    if (spring->spring.target == target) return;
+    if (now < spring->spring.start_us) now = spring->spring.start_us;
+    if (nt_spring_retarget(&spring->spring, now, target, NT_RETARGET_KEEP_VELOCITY) != NT_OK)
+        nk_spring_set(spring, target, spring->response, now);
+}
+
+double nk_spring_at(const NkSpring *spring, NtTimeUs now)
+{
+    if (!spring->live) return 0.0;
+    NtSpringSample sample;
+    if (nt_spring_sample(&spring->spring, now, nk_app_reduced(), &sample) != NT_OK) return spring->spring.target;
+    return sample.value;
+}
+
+bool nk_spring_moving(const NkSpring *spring, NtTimeUs now)
+{
+    if (!spring->live) return false;
+    NtSpringSample sample;
+    if (nt_spring_sample(&spring->spring, now, nk_app_reduced(), &sample) != NT_OK) return false;
+    return sample.phase != NT_FINISHED;
+}

@@ -1,0 +1,277 @@
+//! Rust access to the installed Nocturne component SDK.
+
+#[allow(
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    unpredictable_function_pointer_comparisons
+)]
+pub mod raw {
+    //! C declarations generated from the selected installed SDK headers.
+    include!(concat!(env!("OUT_DIR"), "/raw.rs"));
+
+    /// The installed header's `NT_ABI_VERSION`, which `UINT32_C` hides from bindgen.
+    #[allow(clippy::unnecessary_cast)]
+    pub const NT_ABI_VERSION: u32 = NT_RUST_HEADER_ABI_VERSION as u32;
+}
+
+mod assets;
+#[cfg(feature = "spatial")]
+mod camera;
+mod canvas;
+mod cell_layer;
+mod color;
+mod component;
+mod controls;
+mod deposit;
+mod frame;
+#[cfg(feature = "spatial")]
+mod graph_spatial;
+mod hook;
+mod input;
+mod layout;
+pub mod math;
+mod paint;
+mod particle;
+mod plot;
+mod presentation;
+mod prompt;
+mod scene;
+mod scene_function;
+mod shade;
+#[cfg(feature = "simulation")]
+mod simulation;
+#[cfg(feature = "simulation")]
+mod simulation_draw;
+mod skin;
+#[cfg(feature = "spatial")]
+mod spatial;
+mod text;
+mod text_effect;
+mod tree;
+
+pub use assets::{
+    art_cell_valid, cp437_scalar, nearest_palette_index, parse_hex_color, xterm_color,
+    AnsiArtOptions, ArtCell, CellArt, FontMetrics, Material, NamedPalette, OutlineFont,
+    OutlineTextOptions, PaletteSet, TdfFontInfo, TdfFontSet, TdfKind, TdfTextOptions,
+};
+#[cfg(feature = "spatial")]
+pub use camera::{
+    render_field, wrap_degrees, BackdropRawView, BackdropSample, BackdropView, CameraAxis,
+    CameraLimits, CameraPose, CameraRig, CameraRigInput, FieldColorFn, FieldLayer, FieldScalarFn,
+    FieldThresholdFn, FlightOrbit, FlightPlan, FlightStep,
+};
+pub use canvas::{
+    parse_sampling_mode, sample_cell, sample_cell_rule, BlendFn, Canvas, CanvasFragment,
+    CanvasPixel, CanvasRender, CellSamples, CompositeOptions, DepthRule, FragmentBlend, Ink,
+    SampleOptions, SampledCell,
+};
+pub use cell_layer::{CellCompositeOptions, CellLayer, LayerCell, PlacementFn};
+pub use color::Color;
+pub use component::{
+    CallbackCause, CallbackFailure, CallbackPanic, CallbackPhase, CellStyle, Component,
+    Constraints, Event, Layout, Measure, MountOptions, Paint,
+};
+pub use controls::{
+    ChoiceEntry, ChoiceOptions, ChoiceState, ControlEvent, CursorOptions, LabelStyle,
+    PanelBackground, PanelOptions, ProgressOptions, RuleOptions, ScrollBarOptions, WaitOptions,
+};
+pub use deposit::{
+    deposit_fade, Deposit, DepositOutcome, DepositRules, DepositShape, DepositTile, Deposits,
+    Expired, ExpiredFn,
+};
+pub use frame::{
+    Cell, Frame, FrameColor, FrameMut, OffscreenFrame, Surface, SurfaceBlend, SurfaceFill,
+    SurfaceGlyph, SurfaceMask, SurfaceTap,
+};
+#[cfg(feature = "spatial")]
+pub use graph_spatial::{
+    graph_scene_card_size, graph_spatial_layout, GraphSpatialEdge, GraphSpatialLayout,
+    GraphSpatialNode, GraphSpatialPlacement, GraphSpatialSummary, PlaceFn,
+};
+pub use hook::{BlendCell, FillCell, GlyphCell, PaintHook, PaintHookMembers};
+pub use input::{DispatchError, DispatchPolicy, Input};
+pub use layout::{BoxInsets, BoxItem, BoxLayout};
+pub use math::{AngleUnit, Math, MathSource};
+pub use paint::{
+    track_constant, track_sample, Channels, GradientStop, PaintBoundary, PaintContent, PaintField,
+    PaintHandle, PaintSample, PaintTrack, SamplerFn,
+};
+pub use particle::{
+    LayerPaint, ParticleClock, ParticleContext, ParticleEmitter, ParticlePrimitive,
+    ParticleProgram, ParticleSample, ParticleSink, ParticleState, ParticleTrail, Stepping,
+};
+pub use plot::{
+    DigitsCell, DigitsCellFace, DigitsCellFn, DigitsInkFn, DigitsOptions, DigitsSegment, PlotDatum,
+    PlotInkAt, PlotInkFn, PlotOptions, PlotTurnFn, SamplePaint,
+};
+pub use presentation::{
+    EventIntent, ModalLayer, StatusAction, StatusAreaOptions, StatusInkFn, StatusMessage,
+    StatusRecord, Tint, WindowChrome, WindowControl,
+};
+pub use prompt::{
+    stock_editor_keys, CaretState, CaretStyleFn, Editor, InputEffect, PromptInkFn,
+    PromptLabelStyle, PromptOptions,
+};
+pub use raw::NtRgba as Rgba;
+pub use raw::NtVec3 as Vec3;
+pub use raw::{NtAnimationSample as AnimationSample, NtTween as Tween};
+pub use raw::{NtCellPoint as Point, NtCellRect as Rect, NtCellSize as Size};
+pub use scene::{
+    Factory, FactoryShape, Instance, MakeFn, RawNodeId, Scene, SceneApplyFn, SceneArg, SceneArgs,
+    SceneCallback, SceneCallbackKind, SceneContext, SceneDispatch, SceneError, SceneField, SceneOp,
+    SceneOptions,
+};
+pub use scene_function::{FunctionKind, SceneFunction};
+pub use shade::{
+    flatten_glyph, mix_rgba, mix_rules_valid, GlyphInk, MixRules, MixRulesHandle, SampleFn,
+    ShadeCell, ShadeFn, ShadeSample, SubcellLayout, SubcellPaint, ThresholdFn,
+};
+#[cfg(feature = "simulation")]
+pub use simulation::{
+    SimBody, SimCamera, SimEmitter, SimFloor, SimFlow, SimParticle, SimRate, SimSink, SimSurface,
+    SimThickness, SimTriangle, SimulationRef, SimulationScene, SimulationView,
+};
+#[cfg(feature = "simulation")]
+pub use simulation_draw::{
+    angular_wave_sample, AngularWave, FloatSphere, FloatSphereOptions, FoamCell, FoamOptions,
+    Point2, SurfaceResponse, SurfaceResponseOptions, SurfaceResponseShade, WaterSurfacePoint,
+    WaveSample,
+};
+pub use skin::{
+    BorderGlyphs, ControlMarks, ControlStyle, Glyph, GlyphPattern, GlyphRamp, Mark, PATTERN_STEPS,
+    RAMP_STEPS,
+};
+#[cfg(feature = "spatial")]
+pub use spatial::{
+    rasterize, FragmentShadeFn, Lines, MeshData, MeshInstance, ModelView, Points, RasterOptions,
+    ScopedFragmentShade, SpatialCamera, SpatialCellHit, SpatialFace, SpatialFragment, SpatialLight,
+    SpatialMesh, SpatialProjection, SpatialRaster, SpatialRasterSample, SpatialTransform,
+    SpatialVertex, Texture,
+};
+pub use text::{Cluster, Text};
+pub use text_effect::{
+    pose_motion, pose_noise, PoseFn, ScheduleFn, TextEffectSample, TextEffectView, TextMotion,
+    TextPose, TextSlot,
+};
+pub use tree::{CallError, Dispatch, Geometry, Intent, Node, Tree};
+
+use std::ffi::CStr;
+use std::fmt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeError {
+    code: u32,
+}
+
+impl NativeError {
+    pub fn from_code(code: u32) -> Option<Self> {
+        (code != 0).then_some(Self { code })
+    }
+    pub fn code(self) -> u32 {
+        self.code
+    }
+
+    pub fn name(self) -> Option<&'static str> {
+        let code = i32::try_from(self.code).ok()?;
+        let name = unsafe { raw::nt_result_name(code) };
+        if name.is_null() {
+            None
+        } else {
+            unsafe { CStr::from_ptr(name) }.to_str().ok()
+        }
+    }
+}
+
+impl fmt::Display for NativeError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.name() {
+            Some(name) => write!(out, "{name} ({})", self.code),
+            None => write!(out, "unknown Nocturne result {}", self.code),
+        }
+    }
+}
+
+impl std::error::Error for NativeError {}
+
+pub(crate) fn status(code: raw::NtResult) -> Result<(), NativeError> {
+    if code == raw::NT_RESULT_OK {
+        Ok(())
+    } else {
+        Err(native_error(code))
+    }
+}
+
+// Native C enum signedness follows the selected toolchain.
+#[allow(clippy::unnecessary_cast)]
+pub(crate) fn native_error(code: raw::NtResult) -> NativeError {
+    debug_assert_ne!(code, raw::NT_RESULT_OK);
+    NativeError { code: code as u32 }
+}
+
+pub(crate) fn ensure_abi() -> Result<(), NativeError> {
+    if abi_version() == ABI_VERSION {
+        Ok(())
+    } else {
+        status(raw::NT_RESULT_UNSUPPORTED_CAPABILITY)
+    }
+}
+
+pub const ABI_VERSION: u32 = raw::NT_ABI_VERSION;
+
+pub fn abi_version() -> u32 {
+    unsafe { raw::nt_abi_version() }
+}
+
+pub fn unicode_version() -> &'static str {
+    unsafe { CStr::from_ptr(raw::nt_unicode_version()) }
+        .to_str()
+        .expect("Nocturne's Unicode version is ASCII")
+}
+
+/// Sample a scalar tween at caller-owned local time in microseconds.
+///
+/// Configure easing and repeat with the corresponding `raw::NT_*` constants.
+/// The sample owns its value, progress, iteration, phase and direction.
+pub fn sample_tween(tween: &Tween, elapsed_us: u64) -> Result<AnimationSample, NativeError> {
+    ensure_abi()?;
+    let mut sample = std::mem::MaybeUninit::uninit();
+    status(unsafe { raw::nt_tween_sample(tween, elapsed_us, sample.as_mut_ptr()) })?;
+    Ok(unsafe { sample.assume_init() })
+}
+
+/// Read a counted native view as UTF-8; an unusable view reads as empty.
+///
+/// # Safety
+/// A nonzero view must point at `count` readable bytes for `'a`.
+pub(crate) unsafe fn view_str<'a>(view: raw::NtByteView) -> &'a str {
+    if view.count == 0 || view.data.is_null() {
+        return "";
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(view.data.cast(), view.count) })
+        .unwrap_or("")
+}
+
+pub(crate) fn bytes(text: &str) -> raw::NtByteView {
+    raw::NtByteView {
+        data: text.as_ptr().cast(),
+        count: text.len(),
+    }
+}
+
+impl Rgba {
+    /// Straight RGBA in byte order.
+    pub const fn new(red: u8, green: u8, blue: u8, alpha: u8) -> Self {
+        Self {
+            red,
+            green,
+            blue,
+            alpha,
+        }
+    }
+
+    /// An opaque color.
+    pub const fn opaque(red: u8, green: u8, blue: u8) -> Self {
+        Self::new(red, green, blue, 255)
+    }
+}

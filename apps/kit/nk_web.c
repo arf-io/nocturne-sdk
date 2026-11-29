@@ -1,0 +1,173 @@
+/* The kit's run loop for a web page: the same applications, compiled for
+ * wasm32-wasi, with the page as the host.
+ *
+ * nk_app_run keeps the application's options and parks: it calls the page's
+ * "park" import, which unwinds to the page and leaves main's frame (and
+ * everything the application built in it) in place. From then on the page
+ * calls nw_frame once per animation frame and reads the cells, and sends
+ * input through nw_key, nw_text, nw_pointer and nw_wheel. Nothing else in
+ * an application knows which host is running it. */
+#include "nk.h"
+
+#include <nocturne/text.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NW_EXPORT(name) __attribute__((export_name(#name)))
+#define NW_IMPORT(name) __attribute__((import_module("nocturne"), import_name(#name)))
+
+NW_IMPORT(park) void nw_host_park(void);
+NW_IMPORT(open) void nw_host_open(const char *url, size_t length);
+
+static struct {
+    NkAppOptions options;
+    bool running, quit, reduced;
+    NtTimeUs now;
+    uint32_t *cells;
+    size_t capacity;
+    NtCellSize size;
+    const char *text;
+    size_t length;
+} web;
+
+void nk_app_quit(void) { web.quit = true; }
+bool nk_app_reduced(void) { return web.reduced; }
+bool nk_app_headless(void) { return false; }
+void nk_app_open(const char *url) { nw_host_open(url, strlen(url)); }
+bool nk_dump_frame(const NtFrame *frame, NtRgba matte, const char *path)
+{
+    (void)frame; (void)matte; (void)path;
+    return false;
+}
+
+int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
+{
+    for (int i = 1; i < *argc; ++i)
+        if (!strcmp(argv[i], "--reduced")) web.reduced = true;
+    web.options = *options;
+    web.running = true;
+    nw_host_park();
+    return 0;
+}
+
+NW_EXPORT(nw_alloc) void *nw_alloc(size_t size) { return malloc(size ? size : 1); }
+NW_EXPORT(nw_free) void nw_free(void *pointer) { free(pointer); }
+NW_EXPORT(nw_running) int nw_running(void) { return web.running && !web.quit; }
+NW_EXPORT(nw_reduced) void nw_reduced(int reduced) { web.reduced = reduced != 0; }
+
+static uint32_t rgb(NtRgba c) { return (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue; }
+
+static size_t scalar_bytes(unsigned char lead)
+{
+    return lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+}
+
+/* One frame at now (microseconds, as a double so the page needs no 64-bit
+ * integers) and size. The cells are four words each: the first scalar, the
+ * foreground and the background as 0xRRGGBB flattened over the matte, and
+ * flags: bit 0 the cell holds a glyph, bit 1 it is not the glyph's lead
+ * column, bit 2 the glyph is more than one scalar (nw_glyph has its text),
+ * bits 8..15 the glyph's columns. */
+NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
+{
+    if (!web.running) return NT_RESULT_WRONG_PHASE;
+    if (columns < 8) columns = 8;
+    if (rows < 4) rows = 4;
+    web.now = (NtTimeUs)(now_us < 0 ? 0 : now_us);
+    web.size = (NtCellSize){columns, rows};
+    if (web.options.frame) web.options.frame(web.options.user, web.now, web.size);
+    NtResult r = nt_tree_tick(web.options.tree, web.now, web.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL);
+    if (r != NT_RESULT_OK) return (int)r;
+    if ((r = nt_tree_publish(web.options.tree, web.size)) != NT_RESULT_OK) return (int)r;
+    const NtFrame *frame = nt_tree_frame(web.options.tree);
+    const size_t need = (size_t)columns * rows * 4;
+    if (need > web.capacity) {
+        uint32_t *grown = realloc(web.cells, need * sizeof *grown);
+        if (!grown) return NT_RESULT_ALLOCATION_FAILED;
+        web.cells = grown;
+        web.capacity = need;
+    }
+    NtRgba matte = web.options.matte;
+    matte.alpha = 255;
+    uint32_t *c = web.cells;
+    for (int32_t y = 0; y < (int32_t)rows; ++y)
+        for (int32_t x = 0; x < (int32_t)columns; ++x, c += 4) {
+            NtCellView cell;
+            c[0] = 32; c[1] = c[2] = rgb(matte); c[3] = 0;
+            if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) continue;
+            NtCellBackground background = {0};
+            (void)nt_frame_background(frame, (NtCellPoint){x, y}, &background);
+            const NtRgba bg = nk_over(matte, background.color);
+            const bool glyph = cell.glyph.count > 0 && cell.style.foreground.alpha > 0;
+            uint32_t scalar = 32;
+            if (glyph) {
+                size_t offset = 0;
+                (void)nt_utf8_decode(cell.glyph, &offset, &scalar);
+            }
+            c[0] = scalar;
+            c[1] = rgb(nk_over(bg, cell.style.foreground));
+            c[2] = rgb(bg);
+            c[3] = (glyph ? 1u : 0u) | (cell.lead.x != x ? 2u : 0u) |
+                   (glyph && cell.glyph.count > scalar_bytes(*(const unsigned char *)cell.glyph.data) ? 4u : 0u) |
+                   ((uint32_t)cell.glyph_columns << 8);
+        }
+    return 0;
+}
+
+NW_EXPORT(nw_cells) const uint32_t *nw_cells(void) { return web.cells; }
+
+NW_EXPORT(nw_glyph) const char *nw_glyph(int32_t x, int32_t y)
+{
+    NtCellView cell;
+    web.text = "";
+    web.length = 0;
+    if (!web.running || nt_frame_cell(nt_tree_frame(web.options.tree), (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) return web.text;
+    web.text = cell.glyph.data;
+    web.length = cell.glyph.count;
+    return web.text;
+}
+
+NW_EXPORT(nw_length) size_t nw_length(void) { return web.length; }
+
+static int dispatch(const NtEvent *event, NtByteView text)
+{
+    if (!web.running) return NT_RESULT_WRONG_PHASE;
+    NtDispatchResult result;
+    const NtDispatchPolicy policy = {.traverse_focus = false};
+    return (int)nt_tree_dispatch(web.options.tree, event, text, &policy, &result);
+}
+
+/* A key and, for a key that types, the text it types. */
+NW_EXPORT(nw_key) int nw_key(uint32_t key, uint32_t modifiers, uint32_t state, const char *text, size_t length)
+{
+    if (state > NT_KEY_RELEASE) return NT_RESULT_INVALID_ARGUMENT;
+    const NtEvent event = {NT_EVENT_KEY, web.now, {.key = {key, modifiers, (NtKeyState)state}}};
+    return dispatch(&event, (NtByteView){text, length});
+}
+
+NW_EXPORT(nw_text) int nw_text(const char *text, size_t length, int paste)
+{
+    const NtEvent event = {paste ? NT_EVENT_PASTE : NT_EVENT_TEXT, web.now, {.text = {text, length}}};
+    return dispatch(&event, (NtByteView){0});
+}
+
+/* kind: 0 move, 1 down, 2 up, 3 cancel. */
+NW_EXPORT(nw_pointer) int nw_pointer(int kind, int32_t x, int32_t y, uint32_t button, uint32_t pressed, uint32_t modifiers)
+{
+    static const NtEventKind kinds[] = {NT_EVENT_POINTER_MOVE, NT_EVENT_POINTER_DOWN, NT_EVENT_POINTER_UP};
+    NtEvent event = {NT_EVENT_POINTER_CANCEL, web.now, {.pointer_cancel = {1, NT_CANCEL_HOST}}};
+    if (kind < 0 || kind > 3) return NT_RESULT_INVALID_ARGUMENT;
+    if (kind < 3) {
+        event.kind = kinds[kind];
+        event.data.pointer = (NtPointerInput){1, {x, y}, button, pressed, true, modifiers};
+    }
+    return dispatch(&event, (NtByteView){0});
+}
+
+NW_EXPORT(nw_wheel) int nw_wheel(int32_t x, int32_t y, int32_t dx, int32_t dy, uint32_t modifiers)
+{
+    const NtEvent event = {NT_EVENT_WHEEL, web.now, {.wheel = {{x, y}, dx, dy, modifiers}}};
+    return dispatch(&event, (NtByteView){0});
+}

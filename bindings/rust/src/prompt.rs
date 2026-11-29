@@ -1,0 +1,245 @@
+//! The prompt: a mounted, styled view of an editor with a caret, labels,
+//! per-cluster ink and "typing weather" input effects, and the owned editor
+//! it draws.
+
+use crate::component::{callback, CallbackFailures, CallbackPhase};
+use crate::tree::Kept;
+use crate::{
+    bytes, ensure_abi, native_error, raw, status, view_str, CallError, MountOptions, NativeError,
+    Node, Rgba, Tree,
+};
+use std::ffi::c_void;
+use std::ptr::{self, NonNull};
+use std::rc::Rc;
+
+pub use raw::{
+    NtCaretState as CaretState, NtInputEffect as InputEffect, NtPromptLabel as PromptLabelStyle,
+};
+
+struct EditorInner(NonNull<raw::NtEditor>);
+
+impl Drop for EditorInner {
+    fn drop(&mut self) {
+        unsafe { raw::nt_editor_destroy(self.0.as_ptr()) };
+    }
+}
+
+/// An owned Unicode editor. Clones share it, which is how a mounted prompt
+/// keeps the editor it draws alive.
+#[derive(Clone)]
+pub struct Editor(Rc<EditorInner>);
+
+impl Editor {
+    /// An editor holding `initial`; `lines` is `raw::NT_EDITOR_MULTILINE` or
+    /// `NT_EDITOR_SINGLE_LINE`.
+    pub fn new(initial: &str, lines: raw::NtEditorLineMode) -> Result<Self, NativeError> {
+        ensure_abi()?;
+        let options = raw::NtEditorOptions {
+            lines,
+            read_only: false,
+        };
+        let mut handle = ptr::null_mut();
+        status(unsafe {
+            raw::nt_editor_create(ptr::null(), bytes(initial), &options, &mut handle)
+        })?;
+        Ok(Self(Rc::new(EditorInner(
+            NonNull::new(handle).expect("successful editor creation returned no handle"),
+        ))))
+    }
+
+    pub(crate) fn raw(&self) -> *mut raw::NtEditor {
+        self.0 .0.as_ptr()
+    }
+
+    /// The document.
+    pub fn text(&self) -> String {
+        let text = unsafe { raw::nt_editor_text(self.raw()) };
+        unsafe { view_str(raw::nt_text_bytes(text)) }.to_owned()
+    }
+
+    /// Replace the selection with `text`.
+    pub fn insert(&self, text: &str) -> Result<(), NativeError> {
+        status(unsafe { raw::nt_editor_replace_selection(self.raw(), bytes(text)) })
+    }
+
+    /// Delete the selection or the cluster before (`backward`) or after the caret.
+    pub fn delete(&self, backward: bool) -> Result<(), NativeError> {
+        status(unsafe { raw::nt_editor_delete(self.raw(), backward) })
+    }
+
+    pub fn move_caret(&self, movement: raw::NtEditorMove, extend: bool) -> Result<(), NativeError> {
+        status(unsafe { raw::nt_editor_move(self.raw(), movement, extend) })
+    }
+}
+
+/// The conventional editor key map: arrows, Home and End, Control+Home and
+/// Control+End, Shift to extend, Backspace and Delete, Enter, undo and redo
+/// and the history keys. It is static and immutable.
+pub fn stock_editor_keys() -> &'static raw::NtEditorKeyMap {
+    unsafe { &*raw::nt_editor_stock_keys() }
+}
+
+/// The caret style hook: it can change any member of the state the caret is
+/// about to draw with.
+pub type CaretStyleFn = dyn FnMut(&mut CaretState) -> Result<(), NativeError>;
+/// Per-cluster ink of the document text: the cluster index and the time, with
+/// the color to replace.
+pub type PromptInkFn = dyn FnMut(usize, u64, Rgba) -> Result<Rgba, NativeError>;
+
+/// A prompt. The native pointer members of `options` (editor, key map, modal
+/// editor, callbacks and label text) are set from the typed members.
+pub struct PromptOptions<'a> {
+    pub options: raw::NtPromptOptions,
+    pub editor: Editor,
+    /// One run of text at a fixed place: a title, a status line, a mark.
+    pub labels: Vec<(raw::NtPromptLabel, &'a str)>,
+    pub caret_style: Option<Box<CaretStyleFn>>,
+    pub ink: Option<Box<PromptInkFn>>,
+    /// Bind the conventional key map ([`stock_editor_keys`]); without it the
+    /// prompt enables no key commands.
+    pub stock_keys: bool,
+}
+
+impl PromptOptions<'_> {
+    /// Under `raw::NT_PROMPT_SCALAR`, store a lone combining mark alone in its
+    /// cell instead of on the stock dotted circle (`options.bare_marks`).
+    pub fn bare_marks(mut self, bare: bool) -> Self {
+        self.options.bare_marks = bare;
+        self
+    }
+
+    /// Stock text and caret colors, one marquee row, no chrome.
+    pub fn new(editor: Editor) -> Self {
+        Self {
+            options: unsafe { raw::nt_prompt_options_default() },
+            editor,
+            labels: Vec::new(),
+            caret_style: None,
+            ink: None,
+            stock_keys: false,
+        }
+    }
+}
+
+struct State {
+    _editor: Editor,
+    caret: Option<Box<CaretStyleFn>>,
+    ink: Option<Box<PromptInkFn>>,
+    failures: CallbackFailures,
+}
+
+unsafe extern "C" fn caret_trampoline(
+    user: *mut c_void,
+    state_out: *mut raw::NtCaretState,
+) -> raw::NtResult {
+    let state = unsafe { &mut *user.cast::<State>() };
+    let failures = state.failures.clone();
+    callback(&failures, CallbackPhase::Hook, || {
+        if let Some(style) = state.caret.as_mut() {
+            style(unsafe { &mut *state_out })?;
+        }
+        Ok(())
+    })
+}
+
+unsafe extern "C" fn ink_trampoline(
+    user: *mut c_void,
+    cluster: usize,
+    now: raw::NtTimeUs,
+    color: *mut raw::NtRgba,
+) -> raw::NtResult {
+    let state = unsafe { &mut *user.cast::<State>() };
+    let failures = state.failures.clone();
+    callback(&failures, CallbackPhase::Ink, || {
+        if let Some(ink) = state.ink.as_mut() {
+            unsafe { *color = ink(cluster, now, *color)? };
+        }
+        Ok(())
+    })
+}
+
+impl PromptOptions<'_> {
+    fn build(
+        self,
+        failures: CallbackFailures,
+    ) -> Result<(raw::NtPromptOptions, Box<State>), NativeError> {
+        if self.labels.len() > raw::NT_PROMPT_MAX_LABELS as usize {
+            return Err(native_error(raw::NT_RESULT_OUT_OF_RANGE));
+        }
+        let mut state = Box::new(State {
+            _editor: self.editor.clone(),
+            caret: self.caret_style,
+            ink: self.ink,
+            failures,
+        });
+        let user: *mut c_void = ptr::from_mut(&mut *state).cast();
+        let mut native = self.options;
+        native.editor = self.editor.raw();
+        native.keys = if self.stock_keys {
+            stock_editor_keys()
+        } else {
+            ptr::null()
+        };
+        native.modal = ptr::null_mut();
+        native.label_count = self.labels.len();
+        for (slot, (label, text)) in native.labels.iter_mut().zip(&self.labels) {
+            *slot = *label;
+            slot.text = bytes(text);
+        }
+        native.caret.style = state.caret.is_some().then_some(caret_trampoline as _);
+        native.caret.user = user;
+        native.ink = state.ink.is_some().then_some(ink_trampoline as _);
+        native.ink_user = user;
+        Ok((native, state))
+    }
+}
+
+impl Tree {
+    /// Mount a prompt over an editor. The mount keeps the editor alive and
+    /// copies the label strings.
+    pub fn mount_prompt(
+        &mut self,
+        parent: Option<&Node>,
+        mount: MountOptions,
+        options: PromptOptions<'_>,
+    ) -> Result<Node, CallError> {
+        let (native, state) = options.build(self.failures())?;
+        let node = self.mount_with(parent, |tree, parent, out| unsafe {
+            raw::nt_prompt_mount(tree, parent, mount, &native, out)
+        })?;
+        self.keep(&node, Kept::Ink, state);
+        Ok(node)
+    }
+
+    pub fn set_prompt(&mut self, node: &Node, options: PromptOptions<'_>) -> Result<(), CallError> {
+        let (native, state) = options.build(self.failures())?;
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_prompt_set(tree, id, &native)
+        })?;
+        self.keep(node, Kept::Ink, state);
+        Ok(())
+    }
+
+    /// Replace the whole document and put the caret at a byte offset, as an
+    /// accepted draft: the clusters between the common prefix and suffix of
+    /// the old and new text are reported as drafted.
+    pub fn draft_prompt(&mut self, node: &Node, text: &str, caret: usize) -> Result<(), CallError> {
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_prompt_draft(tree, id, bytes(text), caret)
+        })
+    }
+
+    /// Move the queued input effect records out, oldest first.
+    pub fn take_input_effects(&mut self, node: &Node) -> Result<Vec<InputEffect>, CallError> {
+        let mut count = 0;
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_prompt_input_effects(tree, id, ptr::null_mut(), 0, &mut count)
+        })?;
+        let mut out = vec![InputEffect::default(); count];
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_prompt_input_effects(tree, id, out.as_mut_ptr(), count, &mut count)
+        })?;
+        out.truncate(count);
+        Ok(out)
+    }
+}

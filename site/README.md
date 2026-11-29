@@ -1,0 +1,48 @@
+# The Nocturne site
+
+The project's web pages, built into `dist-site/` as static files.
+
+```sh
+node site/build.mjs                     # everything
+python3 -m http.server -d dist-site     # then open http://localhost:8000/
+```
+
+The first run needs [zig](https://ziglang.org) for the WebAssembly builds
+(`tools/wasi/toolchain.cmake`), CMake and Node 22 or newer. Later runs can
+name only the steps that changed: `sdk`, `apps`, `catalogue`, `pages`.
+
+## What is on it
+
+| Address | What it is | Where it comes from |
+|---|---|---|
+| `/` | The front: a wordmark and running exhibits, then the page | `apps/front` as WebAssembly, `site/pages.mjs` |
+| `/gallery/` | The Gallery, in the whole window | `apps/gallery` as WebAssembly |
+| `/studio/` | The Studio, in the whole window | `apps/studio` as WebAssembly |
+| `/docs/…` | The documentation | the repository's Markdown, listed in `DOCS` in `site/pages.mjs` |
+| `/catalogue/`, `/workshop/` | Every catalogue entry live; the scene composer | `tools/gallery/build.mjs pages` |
+
+Nothing on the site is a recording of the SDK except the two Switchyard
+clips. The front, the Gallery and the Studio are the C programs under
+`apps/`, compiled for wasm32-wasi with `apps/kit/nk_web.c` as their run
+loop, and `site/src/js/host.mjs` is the page's half: a small WASI host, the
+frame loop, and the browser's input turned into SDK events. A program that
+writes a file (the Studio saving or exporting) hands the page a download.
+
+## Parts
+
+- `build.mjs`: the build. `pages.mjs`: what each page says and the shell
+  they share. `markdown.mjs`: the Markdown renderer for the documentation
+  (no packages). `highlight.mjs`: colour for code.
+- `src/js/host.mjs`: one application on one canvas. `src/js/site.mjs`:
+  starts the stages as they near the viewport, the code tabs, the Studio's
+  demonstration. `src/site.css`: the colours are the app kit's Velvet
+  Circuitry story.
+- `test/markdown.test.mjs`: `node --test site/test/`.
+  `test/shots.mjs`: screenshots of every page in headless Chrome, and a
+  failure if a page logs an error.
+
+## Publishing
+
+`dist-site/` uses only relative addresses, so it can be served from any
+path. For GitHub Pages, publish its contents as the `gh-pages` branch (it
+carries a `.nojekyll`), and set Pages to serve that branch.

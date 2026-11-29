@@ -1,0 +1,67 @@
+# Simulation view
+
+The simulation view is one stock component that holds a whole surface
+simulation as data: a mesh of surfaces, flows, volumes, sinks, sprays,
+floating bodies, weather emitters with colliders and endings, a floor, a
+deposit store and a camera. It steps at a fixed rate on the tree's clock
+and draws through a layer raster. It can be redefined while it runs,
+keeping state by id, and its whole running state can be captured and
+restored. In a scene document it is the `simulation-view` element.
+
+![The channel and foam scenes of surface-flow-float at 3 s](../gallery/areas/simulation-view.png)
+
+## Headers and functions
+
+| Header | What it gives you |
+|---|---|
+| [`<nocturne/simulation_view.h>`](../../include/nocturne/simulation_view.h) | The data records (`NtSimulationOptions`, `NtSimSurface`, `NtSimFlow`, `NtSimSink`, `NtSimBody`, `NtSimEmitter`, `NtSimFloor`, `NtSimCamera`); `nt_simulation_create`, `_set`, `_set_at`, `_advance`, `_draw`, `_capture`, `_restore`; queries for surfaces, bodies, flows, sinks, particles and deposits; stock painters (`nt_simulation_paint_particle`, `_deposit`, `_tile`, `_body`, `_floor`); the node: `nt_simulation_view_mount`, `_set`, `_set_at`, `_get` |
+| [`<nocturne/deposit.h>`](../../include/nocturne/deposit.h) | `NtDeposits`, the one deposit store the view and stepped emitters share |
+| [`<nocturne/scene_simulation.h>`](../../include/nocturne/scene_simulation.h) | `nt_scene_register_simulation`: the `simulation-view` element, with snapshot save and load |
+
+## Options
+
+- **Steps.** 120 steps a second by default; the view advances to the
+  tree's time, whole or in pieces, with the same result.
+- **Redefinition.** `nt_simulation_set` replaces the definition and keeps
+  every element whose id is unchanged; `nt_simulation_set_at` schedules the
+  change for a later time.
+- **Formulas.** Painters, the particle program, the wave trigonometry and
+  the random source are callbacks; in a scene they are named callbacks
+  (`camera-math`, `particle-random`, `simulation-painters`,
+  `simulation-emitter`).
+- **Captures.** `nt_simulation_capture` writes the running state;
+  `nt_simulation_restore` refuses a capture that is corrupt or from another
+  definition and leaves the view unchanged.
+
+## The example and a resume across processes
+
+[`examples/surface-flow-float`](../../examples/surface-flow-float/README.md)
+describes every scene as an `NtSimulationOptions` record. `--element`
+writes the scene as a `simulation-view` element instead of drawing it:
+
+```sh
+./build-float/surface_flow_float channel --element channel.json
+```
+
+`examples/scene-json/resume/simulation-full.json` redefines the surface
+scene at 2 s, removing emitters while their deposits stay. A run stopped
+at 2.5 s and resumed in a new process gives the same frame at 4 s as a run
+that went straight there:
+
+```sh
+R=./build-scene/scene_json_float D=examples/scene-json/resume
+$R $D/simulation-full.json --time 2500 --snapshot snap.json      # 137,078 bytes
+echo '{"size":[160,52],"steps":[]}' > empty.json
+$R empty.json --restore snap.json --time 4000 --dump resumed.tsv --info resumed.json
+$R $D/simulation-full.json --time 4000 --dump straight.tsv --info straight.json
+cmp resumed.tsv straight.tsv && cmp resumed.json straight.json && echo identical
+```
+
+## Tests
+
+| Test | What it checks |
+|---|---|
+| `simulation_view` ([`tests/consumer/simulation_view.c`](../../tests/consumer/simulation_view.c)) | Two views in one tree drawing as they do alone; one advance equal to many; redefinition keeping state by id and timed redefinition landing at its time; captures restoring exactly and refusing corrupt ones; programs and hooks; history that cannot be rewritten; a full particle pool |
+| `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | A scene transaction that fails after realizing a simulation view leaves the frame and snapshot byte-identical |
+| `deposits`, `particle_tiles`, `particle_program` | The deposit store: caps, tiles, slots, retention, the expiry hook, captures |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The seven `surface-*.json` documents render the same cells as `surface_flow_float` at 0.5, 1.5 and 3 s |

@@ -1,0 +1,281 @@
+/* The catalog text op: a run of a named text transition, drawn by a stock text
+ * effect view with the text-transitions example's formulas (transitions.c:
+ * the canonical and source phase models and source paint) and the
+ * material slot's ink. Each run is the
+ * element "old.text-<id>.view" in the shell's text layer (under widgets,
+ * which draw after text), covering the screen so a glyph may
+ * travel anywhere on it. */
+#include "screen.h"
+
+#include "../../../examples/text-transitions/transitions.h"
+#include "../../../examples/camera-sky/source/window_palette_source.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *const effects =
+    "text/direct-ink text/ink-dissolve text/glyph-rain text/cipher-resolve text/station-board text/ribbon-left text/ribbon-right "
+    "text/travelling-line text/satellite-type text/star-map-type text/prism-stitch text/gravity-loom text/scanline-type "
+    "text/elastic-type text/keystep text/curtain-type text/glyph-fall text/ash-type text/instant-ink text/velvet-dissolve "
+    "text/skyfall-type text/static-resolve text/departure-board text/weft-left text/weft-right text/rising-ink text/falling-ink "
+    "text/ticker-type text/iris-type text/constellation-type text/prism-weave text/ink-tide text/comet-stitch text/orbital-type "
+    "text/folded-type text/zipper-type";
+
+/* ---- the run's callback: transitions.c with the material slot's ink ---- */
+
+typedef struct TextRun { Run run; CatalogMaterial material; } TextRun;
+
+static NtResult material_ink(void *user, const Run *q, int index, int64_t now_us, int trail, double hue, NtRgba *color, double *alpha)
+{
+    const CatalogMaterial *m = user;
+    const double n = m->scope ? index : 0;
+    uint32_t rgb;
+    if (q->phase_model == TT_SOURCE_PAINT && m->space == 0 && !m->gradient_count) {
+        /* text_transition.c sourceTextGlyph: the slot's OKLCH tracks through the source wheel. */
+        const double l = screen_track(&m->channel[0], now_us, n), chroma = screen_track(&m->channel[1], now_us, n);
+        const double h = (trail ? 0 : screen_track(&m->channel[2], now_us, n)) + m->hue_step * n + hue;
+        if (nrWindowPaletteSourceTextInk(l, chroma < 0 ? 0 : chroma > .4 ? .4 : chroma, h, &rgb)) return NT_RESULT_INVALID_ARGUMENT;
+        const double a = screen_track(&m->alpha, now_us, n);
+        *alpha = a < 0 ? 0 : a > 1 ? 1 : a;
+    } else {
+        const NtResult r = screen_material_paint_slot(m, now_us, index, &rgb, alpha);
+        if (r) return r;
+    }
+    *color = tt_hue_shift((NtRgba){(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255},
+                          q->phase_model == TT_SOURCE_PAINT && m->space == 0 && !m->gradient_count ? 0 : hue);
+    return NT_RESULT_OK;
+}
+
+static NtResult fill_run(void *instance, void *record)
+{
+    NtTextEffect *effect = record;
+    effect->transform = tt_transform;
+    effect->schedule_hook = tt_schedule;
+    effect->context = instance;
+    return NT_RESULT_OK;
+}
+
+static NtResult make_run(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
+{
+    (void)user;
+    if (!params) return NT_RESULT_INVALID_ARGUMENT;
+    const uint32_t run = nt_json_field(params, at, "run");
+    char name[64] = "";
+    const uint32_t effect = run == NT_JSON_NONE ? NT_JSON_NONE : nt_json_field(params, run, "effect");
+    if (effect != NT_JSON_NONE) nt_json_string(params, effect, name, sizeof name, NULL);
+    const Identity *identity = tt_find_identity(name);
+    if (!identity) return NT_RESULT_INVALID_ARGUMENT;
+    TextRun *t = calloc(1, sizeof *t);
+    if (!t) return NT_RESULT_ALLOCATION_FAILED;
+    Run *q = &t->run;
+    const uint32_t seed = nt_json_field(params, run, "seed");
+    tt_defaults(q, identity, (uint32_t)(seed != NT_JSON_NONE ? nt_json_token(params, seed)->number : 2030));
+    const NtByteView text = nt_scene_text(nt_scene_get(element, "text"));
+    if (text.count >= sizeof q->text) { free(t); return NT_RESULT_OUT_OF_RANGE; }
+    memcpy(q->text, text.data, text.count);
+    q->text[text.count] = 0;
+    const NtSceneArg layout = nt_scene_get(element, "layout"), position = nt_scene_get(element, "position");
+    q->width = (int)nt_scene_integer(nt_scene_member(nt_scene_member(layout, "columns"), "max"));
+    q->x = (int)nt_scene_integer(nt_scene_member(position, "x"));
+    q->y = (int)nt_scene_integer(nt_scene_member(position, "y"));
+    static char value[MAX_TEXT * 4 + 1];
+    for (uint32_t key = nt_json_first(params, run); key != NT_JSON_NONE; key = nt_json_after(params, run, key)) {
+        char k[64];
+        nt_json_string(params, key, k, sizeof k, NULL);
+        if (!strcmp(k, "effect") || !strcmp(k, "seed")) continue;
+        const NtJsonToken *v = nt_json_token(params, key + 1);
+        if (v->type == NT_JSON_STRING) nt_json_string(params, key + 1, value, sizeof value, NULL);
+        else if (v->type == NT_JSON_NUMBER) snprintf(value, sizeof value, "%.17g", v->number);
+        else if (v->type == NT_JSON_TRUE || v->type == NT_JSON_FALSE) snprintf(value, sizeof value, "%s", v->type == NT_JSON_TRUE ? "true" : "false");
+        else { free(t); return NT_RESULT_INVALID_ARGUMENT; }
+        if (!tt_set_param(q, k, value)) { free(t); return NT_RESULT_INVALID_ARGUMENT; }
+    }
+    const uint32_t material = nt_json_field(params, at, "material");
+    if (material != NT_JSON_NONE && screen_material_read(params, material, &t->material) && t->material.used) {
+        q->ink_fn = material_ink;
+        q->ink_user = &t->material;
+    }
+    const uint32_t ink = tt_palette[q->material >= 0 && q->material < 4 ? q->material : 0];
+    q->ink = (NtRgba){(uint8_t)(ink >> 16), (uint8_t)(ink >> 8), (uint8_t)ink, 255};
+    tt_prepare(q);
+    *instance = t;
+    return NT_RESULT_OK;
+}
+
+static void release_run(void *user, void *instance) { (void)user; free(instance); }
+
+/* ---- the catalog op ---- */
+
+/* The run keys the record carries to the callback, as the catalog command names them. */
+static const char *const run_keys[] = {"effect", "phase", "phaseModel", "local", "durationMs", "staggerMs", "jitterMs", "batchSize",
+                                       "distance", "scatter", "variation", "wind", "overshoot", "cycles", "scrambleHz", "hueSpread",
+                                       "seed", "alphabet", "easing", "delayMs", "reverseOrder", "randomOrder", "trailLength"};
+
+static int phase_model_of(const NtJson *record)
+{
+    char model[16];
+    if (!catalog_text(record, "phaseModel", model, sizeof model, NULL)) return TT_CANONICAL;
+    return !strcmp(model, "source") ? TT_SOURCE : !strcmp(model, "reverse-show") ? TT_REVERSE_SHOW : TT_SOURCE_PAINT;
+}
+
+static NtResult text_emit(NtSceneContext *c, const char *id)
+{
+    const NtJson *r = catalog_record(c, id);
+    if (!r) return NT_RESULT_OK;
+    const CatalogSize size = catalog_size(c);
+    char effect[64], phase[8];
+    catalog_text(r, "effect", effect, sizeof effect, "text/ink-dissolve");
+    catalog_text(r, "phase", phase, sizeof phase, "show");
+    const Identity *identity = tt_find_identity(effect);
+    const int model = phase_model_of(r), paint = model == TT_SOURCE_PAINT;
+    const int material = (int)catalog_number(r, "material", paint ? 15 : 2);
+    CatalogMaterial m;
+    screen_material_of(c, material, &m);
+    if (!m.used && !paint) screen_material_of(c, 0, &m);
+    if (m.used && m.blend && !paint)
+        return nt_scene_context_fail(c, "material", "a text material with a blend mode is not drawn by the catalog vocabulary so far");
+    const double seed = catalog_number(r, "seed", catalog_number(catalog_record(c, "old.shell"), "seed", 2030));
+    const int trails = (int)catalog_number(r, "trailLength", identity && identity->profile ? 2 : 0);
+    const uint32_t text_at = nt_json_field(r, 0, "text");
+    CatalogText t = {0};
+    catalog_put(&t, "{\"op\":\"text-effect\",\"id\":\"%s.view\",\"parent\":\"shell.text\",\"text\":", id);
+    if (text_at != NT_JSON_NONE) {
+        const NtByteView span = nt_json_span(r, text_at);
+        catalog_put(&t, "%.*s", (int)span.count, span.data);
+    } else catalog_put(&t, "\"\"");
+    catalog_put(&t, ",\"layout\":{\"columns\":{\"min\":0,\"max\":%.0f,\"bounded\":true},\"wrap\":\"cluster\",\"tabStop\":8},"
+                    "\"position\":{\"x\":%.0f,\"y\":%.0f},\"preferred\":{\"columns\":%u,\"rows\":%u},\"startUs\":%.0f,",
+                catalog_number(r, "width", 100), catalog_number(r, "x", 8), catalog_number(r, "y", 12), size.columns, size.rows,
+                catalog_number(r, "old.atUs", 0));
+    catalog_put(&t, "\"effect\":{\"visibility\":\"%s\",\"seed\":%.0f,\"transformAll\":true,\"ink\":\"flatten\",\"rounding\":\"%s\",",
+                strcmp(phase, "hide") ? "reveal" : "hide", seed, paint ? "floor" : "half-up");
+    catalog_put(&t, "\"trails\":{\"count\":%d,\"decay\":1,\"mode\":\"%s\"},", paint && identity && !identity->profile ? 0 : trails,
+                paint ? "echo-rising" : "echo");
+    if (paint) catalog_put(&t, "\"mix\":{\"rounding\":\"weighted\",\"flatten\":\"half-blocks\"},");
+    catalog_put(&t, "\"formula\":{\"callback\":\"catalog-text\",\"params\":{\"run\":{");
+    int first = 1;
+    for (size_t k = 0; k < sizeof run_keys / sizeof *run_keys; k++) {
+        const uint32_t f = nt_json_field(r, 0, run_keys[k]);
+        if (f == NT_JSON_NONE && strcmp(run_keys[k], "seed") && strcmp(run_keys[k], "effect")) continue;
+        catalog_put(&t, "%s\"%s\":", first ? "" : ",", run_keys[k]);
+        first = 0;
+        if (!strcmp(run_keys[k], "seed")) catalog_put(&t, "%.0f", seed);
+        else if (!strcmp(run_keys[k], "effect")) catalog_put_string(&t, effect, strlen(effect));
+        else { const NtByteView span = nt_json_span(r, f); catalog_put(&t, "%.*s", (int)span.count, span.data); }
+    }
+    catalog_put(&t, ",\"material\":%d,\"screenWidth\":%u,\"screenHeight\":%u,\"startUs\":%.0f}", material, size.columns, size.rows,
+                catalog_number(r, "old.atUs", 0));
+    if (m.used) {
+        catalog_put(&t, ",\"material\":");
+        screen_material_put(&t, &m);
+    }
+    catalog_put(&t, "}}}}");
+    const NtResult result = catalog_run(c, &t);
+    catalog_text_free(&t);
+    return result;
+}
+
+/* A run reads its slot, or slot 0 for an unused one: every run is emitted again. */
+NtResult screen_text_material_changed(NtSceneContext *c, int id)
+{
+    (void)id;
+    NtResult r = NT_RESULT_OK;
+    for (size_t i = 0; !r && i < nt_scene_context_element_count(c); i++) {
+        const char *op = NULL, *element = nt_scene_context_element_at(c, i, &op);
+        if (!strcmp(op, "catalog.text")) r = text_emit(c, element);
+    }
+    return r;
+}
+
+static NtResult text_check(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtResult r = screen_integer_in(c, a, "id", 1, 65535);
+    if (r) return r;
+    if (!nt_scene_present(nt_scene_get(a, "id"))) return nt_scene_context_fail(c, "id", "Text id required");
+    char id[64];
+    catalog_record_id("text", nt_scene_number(nt_scene_get(a, "id")), id);
+    const NtJson *previous = catalog_record(c, id);
+    if (previous)
+        return nt_scene_context_fail(c, "id", "a second text command for a live run would retarget it; "
+                                              "retargeting is not supported by the catalog vocabulary so far");
+    size_t texts = 0;
+    for (size_t i = 0; i < nt_scene_context_element_count(c); i++) {
+        const char *op = NULL;
+        nt_scene_context_element_at(c, i, &op);
+        texts += !strcmp(op, "catalog.text");
+    }
+    if (texts >= 24) return nt_scene_context_fail(c, "id", "Component capacity reached");
+    const NtSceneArg effect = nt_scene_get(a, "effect");
+    int effect_index = 1;   /* text/ink-dissolve */
+    if (nt_scene_present(effect) && (r = screen_choice_in(c, a, "effect", effects, &effect_index)))
+        return nt_scene_context_fail(c, "effect", "Unknown text effect");
+    char name[64];
+    snprintf(name, sizeof name, "%.*s", (int)nt_scene_text(effect).count, nt_scene_text(effect).data);
+    const Identity *identity = tt_find_identity(nt_scene_present(effect) ? name : "text/ink-dissolve");
+    int model = 0;
+    if ((r = screen_choice_in(c, a, "phaseModel", "source reverse-show source-paint", &model))) return r;
+    const int supports = identity && !identity->profile && (identity->algorithm == 16 || identity->algorithm == 17);
+    if (nt_scene_present(nt_scene_get(a, "phaseModel")) && model != 2 && !supports)
+        return nt_scene_context_fail(c, "phaseModel", "Text phase model requires source paint or glyph-fall/ash source phase");
+    const NtSceneArg text = nt_scene_get(a, "text");
+    if (nt_scene_present(text)) {
+        uint32_t points[MAX_TEXT + 1];
+        const NtByteView v = nt_scene_text(text);
+        const int n = tt_decode(v.data, v.count, points, MAX_TEXT + 1);
+        if (n > MAX_TEXT) return nt_scene_context_fail(c, "text", "Text capacity");
+        for (int i = 0; i < n; i++)
+            if (points[i] < 32 && (points[i] < 9 || points[i] > 13)) return nt_scene_context_fail(c, "text", "Text capacity");
+    }
+    const NtSceneArg alphabet = nt_scene_get(a, "alphabet");
+    if (nt_scene_present(alphabet)) {
+        uint32_t points[257];
+        const NtByteView v = nt_scene_text(alphabet);
+        const int n = tt_decode(v.data, v.count, points, 257);
+        if (n < 1 || n > 256) return nt_scene_context_fail(c, "alphabet", "Alphabet capacity");
+    }
+    if ((r = screen_choice_in(c, a, "phase", "show hide", NULL))) return r;
+    if ((r = screen_integer_in(c, a, "x", -2147483648.0, 2147483647.0)) || (r = screen_integer_in(c, a, "y", -2147483648.0, 2147483647.0)) ||
+        (r = screen_integer_in(c, a, "width", 1, 2147483647.0)) || (r = screen_integer_in(c, a, "material", 0, 15)) ||
+        (r = screen_integer_in(c, a, "batchSize", 1, 128)) || (r = screen_integer_in(c, a, "seed", 0, 4294967295.0)) ||
+        (r = screen_duration_in(c, a, "durationMs", 60000000)) || (r = screen_duration_in(c, a, "staggerMs", 10000000)) ||
+        (r = screen_duration_in(c, a, "jitterMs", 10000000)) || (r = screen_number_in(c, a, "distance", 0, 100)) ||
+        (r = screen_number_in(c, a, "scatter", 0, 120)) || (r = screen_number_in(c, a, "variation", 0, 2)) ||
+        (r = screen_number_in(c, a, "wind", -100, 100)) || (r = screen_number_in(c, a, "overshoot", 0, 3)) ||
+        (r = screen_number_in(c, a, "cycles", 0, 50)) || (r = screen_number_in(c, a, "scrambleHz", 0, 120)) ||
+        (r = screen_number_in(c, a, "hueSpread", -360, 360)) ||
+        (r = screen_choice_in(c, a, "easing", "linear ease-in ease-out smooth smoother sine step cubic back bounce", NULL)) ||
+        (r = screen_duration_in(c, a, "delayMs", 60000000)) || (r = screen_integer_in(c, a, "trailLength", 0, 8)))
+        return r;
+    return NT_RESULT_OK;
+}
+
+static NtResult text_apply(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    char id[64];
+    catalog_record_id("text", nt_scene_number(nt_scene_get(a, "id")), id);
+    CatalogText t = {0};
+    catalog_put(&t, "{\"op\":\"catalog.text\",\"id\":\"%s\",\"old.atUs\":%lld}", id, (long long)nt_scene_context_time(c));
+    NtResult r = catalog_run(c, &t);
+    catalog_text_free(&t);
+    return r ? r : text_emit(c, id);
+}
+
+NtResult catalog_register_text(NtScene *scene)
+{
+    const NtSceneCallback run = {
+        .name = "catalog-text", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))fill_run,
+        .signature = "text-effect", .make = make_run, .release = release_run,
+        .help = "A catalog text run: params {run: catalog text keys, material: the catalog material slot} (text-transitions formulas)."};
+    NtResult r = nt_scene_register_callback(scene, &run);
+    const CatalogOp text = {
+        .name = "text",
+        .supported = "id text effect phase phaseModel local x y width durationMs staggerMs jitterMs batchSize distance scatter variation "
+                     "wind overshoot cycles scrambleHz hueSpread material seed alphabet easing delayMs reverseOrder randomOrder trailLength",
+        .drives = "text-effect (nt_text_effect_view_mount); catalog-text: text-transitions formulas, catalog material ink",
+        .check = text_check, .apply = text_apply};
+    return r ? r : catalog_implement(scene, &text);
+}

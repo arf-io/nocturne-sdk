@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nocturne SDK: Gallery and Workshop</title><link rel="stylesheet" href="gallery.css">
+<style>.section{margin:44px 0 0;font-size:1.25rem}.section a{font:600 .75rem var(--mono);margin-left:10px}.sheets{grid-template-columns:1fr 1fr}.sheets article p{font:.8rem var(--mono)}.launch{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}code{font-family:var(--mono)}</style></head>
+<body class="gallery"><main>
+<header><div><p class="eyebrow">NOCTURNE SDK</p><h1>Gallery and Workshop</h1></div></header>
+<p>Two single-file pages run the SDK compiled to WebAssembly: every cell they draw is the SDK's own output, and the module renders every catalogue entry byte for byte as the native runner does. Build them with <code>node tools/gallery/build.mjs native</code> and <code>node tools/gallery/build.mjs</code>; see <a href="../../gallery/README.md">gallery/README.md</a>.</p>
+<p class="launch"><a class="button accent" href="../../dist/Nocturne-Gallery.html">Open the Gallery</a> <a class="button" href="../../dist/Nocturne-Workshop.html">Open the Workshop</a> <a class="button" href="../../gallery/PROJECT.md">Project format</a></p>
+<div class="examples">
+<article class="wide"><h2>Gallery</h2><a href="gallery.png"><img src="gallery.png" width="3200" height="2000" alt="The Gallery: catalogue, the 3D graph scene rendered live, and parameter controls generated from the field tables"></a><p>A searchable catalogue of the 36 widget documents and 16 stream scenes, each played live with play, pause and scrub, parameter controls generated from the registry's field tables, the command JSON and a text mirror of the scene.</p></article>
+<article class="wide"><h2>Workshop</h2><a href="workshop.png"><img src="workshop.png" width="3200" height="2000" alt="The Workshop: component palette, a composed scene with a selected progress bar, and the generated inspector"></a><p>Place components from the registry's element ops, drag, resize, reorder, edit fields with undo and redo, import <code>nocturne.project.v1</code> projects, and export a C program (against the installed SDK) or TypeScript (against the module) that renders the same cells.</p></article>
+<article><a href="entry-model-view-knot.png"><img src="entry-model-view-knot.png" width="1824" height="1500" alt="Model view: torus knot, rendered live in the Gallery"></a><p>Model view: torus knot</p></article>
+<article><a href="entry-graph-3d.png"><img src="entry-graph-3d.png" width="1824" height="1204" alt="3D graph, rendered live in the Gallery"></a><p>3D graph</p></article>
+<article><a href="entry-surface-float.png"><img src="entry-surface-float.png" width="1824" height="1204" alt="Float simulation, rendered live in the Gallery"></a><p>Float simulation</p></article>
+<article><a href="entry-status-modes.png"><img src="entry-status-modes.png" width="1824" height="1116" alt="Status areas, rendered live in the Gallery"></a><p>Status areas</p></article>
+</div>
+<p>One page per area of the SDK, with pictures of each example program, is in <a href="../areas/README.md">the reference by area</a>.</p>
+</main></body></html>

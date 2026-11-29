@@ -1,0 +1,7 @@
+/build*/
+/install*/
+.DS_Store
+__pycache__/
+/dist/Nocturne-Gallery.html
+/dist/Nocturne-Workshop.html
+/dist-site/

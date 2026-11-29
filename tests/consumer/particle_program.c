@@ -1,0 +1,227 @@
+#include <nocturne/deposit.h>
+#include <nocturne/particle_effect.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#define CHECK(condition) do { if (!(condition)) { \
+    fprintf(stderr,"particle program consumer line %d: %s\n",__LINE__,#condition); \
+    exit(EXIT_FAILURE); \
+} } while (0)
+
+static NtRgba rgb(uint32_t v) { return (NtRgba){(uint8_t)(v >> 16),(uint8_t)(v >> 8),(uint8_t)v,255}; }
+static uint32_t packed(NtRgba c) { return ((uint32_t)c.red << 16)|((uint32_t)c.green << 8)|c.blue; }
+
+typedef struct Calls { int shared, painted[4]; uint64_t last_salt; } Calls;
+
+/* A visible random source: the draw is (id + salt) / 64. */
+static double counter(void *context, uint64_t seed, uint64_t id, uint64_t salt)
+{
+    Calls *calls = context;
+    calls->last_salt = salt;
+    (void)seed;
+    return (double)((id+salt)%64)/64;
+}
+
+static double broken(void *context, uint64_t seed, uint64_t id, uint64_t salt)
+{
+    (void)context; (void)seed; (void)id; (void)salt;
+    return 1.5;
+}
+
+/* Odd particles are dead; even ones sit on a row at x = id. */
+static NtResult evaluate(void *context, const NtParticleContext *at, NtParticleSample *sample, bool *alive)
+{
+    (void)context;
+    double draw;
+    const NtResult status = nt_particle_random(at,sample->id,5,&draw);
+    if (status != NT_RESULT_OK) return status;
+    *alive = sample->id%2 == 0;
+    sample->position = (NtPoint){(double)sample->id,draw*64-(double)sample->id-5};
+    sample->opacity = 1;
+    sample->tone = (double)sample->id;
+    sample->scalar = 'o';
+    return NT_RESULT_OK;
+}
+
+static NtResult emit_shared(void *context, const NtParticleContext *at, NtParticleSink *sink)
+{
+    Calls *calls = context;
+    ++calls->shared;
+    (void)at;
+    const NtParticlePrimitive line = {.kind=NT_PARTICLE_PRIMITIVE_SEGMENT,.pass=0,.from={0,1,0},.to={7.5,1,0},.opacity=1,.tone=1,.scalar=0};
+    return nt_particle_sink_add(sink,&line);
+}
+
+static NtResult paint(void *context, const NtParticleContext *at, uint32_t pass, NtCellLayer *layer,
+                      const NtParticleLayerPaint *options)
+{
+    Calls *calls = context;
+    (void)at;
+    ++calls->painted[pass];
+    NtRgba ink;
+    const NtResult status = nt_particle_layer_ink(options,NULL,2,&ink);
+    if (status != NT_RESULT_OK || pass != 1) return status;
+    return nt_cell_layer_tint(layer,(NtCellPoint){7,0},ink,1,false,options->rules);
+}
+
+/* Ordinal k is born at 10 ms * k, five in all. Each lives three steps and
+ * falls a third of a unit per step; odd ordinals die on their first step. */
+static bool birth(void *context, uint64_t ordinal, NtTimeUs *time_us)
+{
+    (void)context;
+    if (ordinal >= 5) return false;
+    *time_us = ordinal*10000;
+    return true;
+}
+
+static NtResult spawn(void *context, const NtParticleContext *at, NtParticleState *state)
+{
+    (void)context;
+    CHECK(at->step == state->born_step && state->life_steps == 1);
+    state->position[0] = (double)state->ordinal-.3;
+    state->velocity[1] = -100.0/3;
+    state->life_steps = 3;
+    return NT_RESULT_OK;
+}
+
+static NtResult integrate(void *context, const NtParticleContext *at, NtParticleState *state, bool *alive)
+{
+    int *calls = context;
+    ++*calls;
+    state->position[1] += state->velocity[1]/100;
+    *alive = state->ordinal%2 == 0;
+    state->settled = state->ordinal == 1;
+    if (state->settled) state->position[1] = .02;
+    (void)at;
+    return NT_RESULT_OK;
+}
+
+static void stepped(void)
+{
+    int calls = 0;
+    const NtParticleProgram program = {.context=&calls,.birth=birth,.spawn=spawn,.integrate=integrate};
+    NtParticleEmitterOptions options = nt_particle_emitter_options_default();
+    options.capacity = 2;
+    options.program = &program;
+    NtDeposits *store;
+    CHECK(nt_deposits_create(NULL,NULL,&store) == NT_RESULT_OK);
+    CHECK(nt_deposits_set_rules(store,0,&(NtDepositRules){.max_individual=1}) == NT_RESULT_OK);
+    options.stepping = (NtParticleStepping){.rate=100,.quantum=4,.limit=1000,.deposits=store};
+    NtParticleEmitter *emitter;
+    CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
+    NtParticleState states[4];
+    size_t count;
+    /* Step 1 (10 ms) bears ordinals 0 and 1; ordinal 1 dies when integrated. */
+    CHECK(nt_particle_emitter_advance(emitter,10999) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_states(emitter,states,4,&count) == NT_RESULT_OK && count == 1 && calls == 2);
+    CHECK(states[0].ordinal == 0 && states[0].slot == 0 && states[0].born_step == 1);
+    /* Quarter units, half away from zero: -0.3 -> -0.25, -100/3 -> -33.25, -0.3325 -> -0.25. */
+    CHECK(states[0].position[0] == -.25 && states[0].velocity[1] == -33.25 && states[0].position[1] == -.25);
+    /* Step 2 reuses the freed slot 1. */
+    CHECK(nt_particle_emitter_advance(emitter,20000) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_states(emitter,states,1,&count) == NT_RESULT_INSUFFICIENT_BUFFER && count == 2);
+    CHECK(nt_particle_emitter_states(emitter,states,4,&count) == NT_RESULT_OK && states[1].ordinal == 2 &&
+          states[1].slot == 1);
+    /* Steps 3 and 4 find both slots taken at birth time and reject ordinals
+     * 3 and 4; ordinal 0 expires at age three, after step 4's births. */
+    CHECK(nt_particle_emitter_advance(emitter,40000) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_states(emitter,states,4,&count) == NT_RESULT_OK && count == 1 &&
+          states[0].ordinal == 2 && states[0].born_step == 2);
+    CHECK(nt_particle_emitter_advance(emitter,0) == NT_RESULT_OK);
+    /* The analytic queries have no answer for a simulation. */
+    NtParticleSample sample;
+    bool alive;
+    NtDeadline deadline;
+    CHECK(nt_particle_emitter_sample(emitter,40000,NULL,0,&count) == NT_RESULT_WRONG_PHASE);
+    CHECK(nt_particle_emitter_particle(emitter,2,40000,&alive,&sample) == NT_RESULT_WRONG_PHASE);
+    CHECK(nt_particle_emitter_trail(emitter,2,40000,(NtParticleTrailOptions){.spacing_us=1000,.samples=2},NULL,0,&count) ==
+          NT_RESULT_WRONG_PHASE);
+    CHECK(nt_particle_emitter_deadline(emitter,40000,NT_MOTION_FULL,0,&deadline) == NT_RESULT_WRONG_PHASE);
+    NtParticleEffectOptions effect = {.view=nt_particle_view_options_default()};
+    effect.view.emitter = options;
+    NtParticleEmitter *refused = NULL;
+    CHECK(nt_particle_effect_emitter_create(NULL,&effect,&refused) == NT_RESULT_INVALID_ARGUMENT && !refused);
+    CHECK(nt_particle_emitter_advance(emitter,50000) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_states(emitter,NULL,0,&count) == NT_RESULT_OK && count == 0);
+    /* Ordinal 1 settled unquantized; ordinal 3 died without settling. */
+    size_t held, tiles;
+    bool used;
+    NtDeposit deposit;
+    CHECK(nt_deposits_count(store,0,&held,&tiles) == NT_RESULT_OK && held == 1 && tiles == 0);
+    CHECK(nt_deposits_get(store,0,&used,&deposit) == NT_RESULT_OK && used);
+    CHECK(deposit.particle.ordinal == 1 && deposit.particle.position[1] == .02 && deposit.particle.settled);
+    CHECK(deposit.position.y == .02 && deposit.id == 2 && deposit.at_us == 10000);
+    nt_particle_emitter_destroy(emitter);
+    nt_deposits_destroy(store);
+    options.stepping.rate = 0;
+    CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_advance(emitter,10) == NT_RESULT_WRONG_PHASE);
+    nt_particle_emitter_destroy(emitter);
+    options.stepping.rate = 120;
+    options.program = NULL;
+    CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_INVALID_ARGUMENT);
+}
+
+int main(void)
+{
+    stepped();
+    Calls calls = {0};
+    NtParticleProgram program = {.context=&calls,.evaluate=evaluate,.emit_shared=emit_shared,.paint=paint};
+    NtParticleEmitterOptions options = nt_particle_emitter_options_default();
+    options.period_us = 0;
+    options.births_per_tick = 6;
+    options.capacity = 6;
+    options.lifetime_min_us = options.lifetime_max_us = 1000;
+    options.random = (NtParticleRandom){.unit=counter,.context=&calls};
+    options.program = &program;
+    NtParticleEmitter *emitter;
+    CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
+
+    size_t count;
+    NtParticleSample samples[6];
+    CHECK(nt_particle_emitter_sample(emitter,10,NULL,0,&count) == NT_RESULT_OK && count == 3);
+    CHECK(nt_particle_emitter_sample(emitter,10,samples,6,&count) == NT_RESULT_OK);
+    CHECK(samples[0].id == 0 && samples[1].id == 2 && samples[2].id == 4 && samples[2].scalar == 'o');
+    CHECK(samples[1].position.y == 0 && calls.last_salt == 5);
+    bool alive;
+    NtParticleSample one;
+    CHECK(nt_particle_emitter_particle(emitter,3,10,&alive,&one) == NT_RESULT_OK && !alive);
+    CHECK(nt_particle_emitter_sample(emitter,1000,NULL,0,&count) == NT_RESULT_OK && count == 0);
+
+    NtCellLayer *layer;
+    CHECK(nt_cell_layer_create(NULL,(NtCellSize){8,3},&layer) == NT_RESULT_OK);
+    const NtRgba palette[3] = {rgb(0xff0000),rgb(0x00ff00),rgb(0x0000ff)};
+    NtParticleLayerPaint paint_options = nt_particle_layer_paint_default();
+    paint_options.palette = (NtPaletteView){.colors=palette,.count=3};
+    paint_options.origin_y = 1;
+    paint_options.passes = 2;
+    CHECK(nt_particle_emitter_paint(emitter,10,layer,&paint_options) == NT_RESULT_OK);
+    CHECK(calls.shared == 1 && calls.painted[0] == 1 && calls.painted[1] == 1);
+    NtLayerCell cell;
+    for (int32_t x = 0; x < 8; ++x) {
+        CHECK(nt_cell_layer_get(layer,(NtCellPoint){x,1},&cell) == NT_RESULT_OK);
+        const bool live = x%2 == 0 && x < 6;
+        CHECK(cell.scalar == (live ? 'o' : 32));
+        if (live) CHECK(packed(cell.foreground) == packed(palette[x%3]));
+        CHECK(nt_cell_layer_get(layer,(NtCellPoint){x,2},&cell) == NT_RESULT_OK);
+        CHECK(cell.scalar == 0x2809 && packed(cell.foreground) == 0x00ff00);
+    }
+    CHECK(nt_cell_layer_get(layer,(NtCellPoint){7,0},&cell) == NT_RESULT_OK && packed(cell.background) == 0x0000ff);
+
+    /* A projector culls; a limit refuses before painting. */
+    paint_options.primitive_limit = 2;
+    CHECK(nt_particle_emitter_paint(emitter,10,layer,&paint_options) == NT_RESULT_OUT_OF_RANGE);
+    paint_options.primitive_limit = 0;
+    paint_options.passes = 0;
+    CHECK(nt_particle_emitter_paint(emitter,10,layer,&paint_options) == NT_RESULT_INVALID_ARGUMENT);
+    nt_particle_emitter_destroy(emitter);
+
+    options.random = (NtParticleRandom){.unit=broken,.context=NULL};
+    CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
+    CHECK(nt_particle_emitter_sample(emitter,10,NULL,0,&count) == NT_RESULT_OUT_OF_RANGE);
+    nt_particle_emitter_destroy(emitter);
+    nt_cell_layer_destroy(layer);
+    puts("particle program consumer ok");
+    return 0;
+}

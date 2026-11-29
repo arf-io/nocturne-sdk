@@ -1,0 +1,52 @@
+# The exhibits, their runtime and the generated list, shared by the Gallery
+# and the reference player.
+add_library(nocturne_exhibits STATIC exhibit.c)
+target_include_directories(nocturne_exhibits PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(nocturne_exhibits PUBLIC nocturne_kit Nocturne::graph Nocturne::simulation)
+nocturne_app_target(nocturne_exhibits)
+
+add_executable(nocturne-gallery main.c hall.c)
+target_link_libraries(nocturne-gallery PRIVATE nocturne_exhibits)
+nocturne_app_program(nocturne-gallery)
+
+add_executable(nocturne-play ../players/c/main.c)
+target_link_libraries(nocturne-play PRIVATE nocturne_exhibits)
+nocturne_app_program(nocturne-play)
+
+# An exhibit is a directory under apps/exhibits: scene.json (the document),
+# feed.c (its ExhibitSpec and live data) and, optionally, the same feed in
+# other languages for the placard. apps/exhibits/ORDER lists what hangs, in
+# order. Adding an exhibit changes no file here.
+set(EXHIBITS ${CMAKE_CURRENT_SOURCE_DIR}/../exhibits)
+set(NOCTURNE_EXHIBIT_ORDER "${EXHIBITS}/ORDER" CACHE FILEPATH "The list of exhibits to hang")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NOCTURNE_EXHIBIT_ORDER}")
+file(STRINGS "${NOCTURNE_EXHIBIT_ORDER}" exhibit_ids REGEX "^[a-z][a-z0-9_]*$")
+set(feed_languages c:LANG_C rs:LANG_RUST go:LANG_GO py:LANG_PYTHON ts:LANG_TYPESCRIPT wasm.mjs:LANG_WASM)
+set(embed_header "/* Generated from apps/exhibits. */\n#include \"exhibit.h\"\n")
+set(list_source "#include \"exhibit_embed.h\"\n")
+set(list_items "")
+foreach(id IN LISTS exhibit_ids)
+    nocturne_embed(nocturne_exhibits doc_${id} ${EXHIBITS}/${id}/scene.json)
+    target_sources(nocturne_exhibits PRIVATE ${EXHIBITS}/${id}/feed.c)
+    string(APPEND embed_header "extern const char doc_${id}[];\n")
+    set(sources "")
+    foreach(pair IN LISTS feed_languages)
+        string(REPLACE ":" ";" pair "${pair}")
+        list(GET pair 0 extension)
+        list(GET pair 1 language)
+        if(EXISTS "${EXHIBITS}/${id}/feed.${extension}")
+            string(MAKE_C_IDENTIFIER "code_${id}_${extension}" symbol)
+            nocturne_embed(nocturne_exhibits ${symbol} ${EXHIBITS}/${id}/feed.${extension})
+            string(APPEND embed_header "extern const char ${symbol}[];\n")
+            string(APPEND sources "[${language}] = ${symbol}, ")
+        endif()
+    endforeach()
+    string(APPEND embed_header "#define EXHIBIT_SOURCES_${id} {${sources}}\nextern const ExhibitSpec exhibit_${id};\n")
+    string(APPEND list_items "&exhibit_${id}, ")
+endforeach()
+string(APPEND list_source "static const ExhibitSpec *const specs[] = {${list_items}};\n"
+    "size_t exhibit_count(void) { return sizeof specs / sizeof specs[0]; }\n"
+    "const ExhibitSpec *exhibit_spec(size_t index) { return index < exhibit_count() ? specs[index] : NULL; }\n")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_embed.h" "${embed_header}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_list.c" "${list_source}")
+target_sources(nocturne_exhibits PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_list.c")

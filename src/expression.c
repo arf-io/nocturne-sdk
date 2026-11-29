@@ -1,0 +1,1253 @@
+#include <nocturne/expression.h>
+
+#include "heap_internal.h"
+
+#include <stdio.h>
+
+/* ---- store ---- */
+
+typedef struct Slot {
+    bool used;
+    char path[NT_DATA_PATH_BYTES];
+    NtDataKind kind;
+    double number;
+    NtJson *json;
+} Slot;
+
+struct NtStore {
+    NtAllocator allocator;
+    Slot *slots;
+    uint32_t count, capacity;
+};
+
+static bool bounded(double x) { return x >= -NT_DATA_NUMBER_LIMIT && x <= NT_DATA_NUMBER_LIMIT; }
+
+NtResult nt_store_create(const NtAllocator *allocator, NtStore **out)
+{
+    NtAllocator a;
+    if (!out || !nt_allocator_get(allocator, &a)) return NT_RESULT_INVALID_ARGUMENT;
+    NtStore *s = (NtStore *)nt_heap_zalloc(&a, sizeof *s);
+    if (!s) return NT_RESULT_ALLOCATION_FAILED;
+    s->allocator = a;
+    *out = s;
+    return NT_RESULT_OK;
+}
+
+void nt_store_destroy(NtStore *store)
+{
+    if (!store) return;
+    for (uint32_t i = 0; i < store->count; i++) nt_json_destroy(store->slots[i].json);
+    NtAllocator a = store->allocator;
+    nt_heap_free(&a, store->slots);
+    nt_heap_free(&a, store);
+}
+
+static NtResult copy_json(const NtAllocator *a, const NtJson *json, uint32_t token, NtJson **out)
+{
+    return nt_json_parse(nt_allocator_arg(a), nt_json_span(json, token), NULL, out, NULL);
+}
+
+NtResult nt_store_clone(const NtStore *store, NtStore **out)
+{
+    if (!store || !out) return NT_RESULT_INVALID_ARGUMENT;
+    NtStore *s;
+    NtResult r = nt_store_create(nt_allocator_arg(&store->allocator), &s);
+    if (r) return r;
+    if (store->count) {
+        s->slots = (Slot *)nt_heap_zalloc(&s->allocator, store->count * sizeof *s->slots);
+        if (!s->slots) { nt_store_destroy(s); return NT_RESULT_ALLOCATION_FAILED; }
+        s->capacity = store->count;
+    }
+    for (uint32_t i = 0; i < store->count; i++) {
+        s->slots[i] = store->slots[i];
+        s->slots[i].json = NULL;
+        s->count = i + 1;
+        if (store->slots[i].json && (r = copy_json(&s->allocator, store->slots[i].json, 0, &s->slots[i].json))) {
+            nt_store_destroy(s);
+            return r;
+        }
+    }
+    *out = s;
+    return NT_RESULT_OK;
+}
+
+static int payload_depth(const NtJson *j, uint32_t at, int depth)
+{
+    const NtJsonToken *t = nt_json_token(j, at);
+    if (!t || depth > NT_DATA_PAYLOAD_DEPTH) return 0;
+    if (t->type == NT_JSON_ARRAY || t->type == NT_JSON_OBJECT)
+        for (uint32_t child = at + 1; child < t->next; child = nt_json_token(j, child)->next)
+            if (!payload_depth(j, child, depth + 1)) return 0;
+    return 1;
+}
+
+/* The payload contract: 1..4095 bytes, at most 128 tokens and 8 levels,
+ * and every string decodable within 4096 scalars. */
+static bool payload_valid(const NtJson *j, uint32_t at)
+{
+    const NtJsonToken *t = nt_json_token(j, at);
+    if (!t) return false;
+    const uint32_t length = t->end - t->start;
+    if (length < 1 || length > NT_DATA_PAYLOAD_BYTES || t->next - at > NT_DATA_PAYLOAD_TOKENS || !payload_depth(j, at, 1))
+        return false;
+    for (uint32_t i = at; i < t->next; i++) {
+        size_t count;
+        if (nt_json_token(j, i)->type == NT_JSON_STRING && (nt_json_scalars(j, i, NULL, 0, &count) == NT_RESULT_INVALID_ARGUMENT || count > 4096))
+            return false;
+    }
+    return true;
+}
+
+static bool path_valid(const char *path)
+{
+    if (!path || path[0] != '/') return false;
+    size_t n = 0;                  /* A bounded length; strnlen is not C99. */
+    while (n < NT_DATA_PATH_BYTES && path[n]) ++n;
+    return n < NT_DATA_PATH_BYTES;
+}
+
+static bool root_matches(NtDataKind kind, NtJsonType type)
+{
+    return kind == NT_DATA_JSON || (kind == NT_DATA_BOOLEAN && (type == NT_JSON_TRUE || type == NT_JSON_FALSE)) ||
+           (kind == NT_DATA_STRING && type == NT_JSON_STRING);
+}
+
+uint32_t nt_store_find(const NtStore *store, const char *path)
+{
+    if (!store || !path) return NT_JSON_NONE;
+    for (uint32_t i = 0; i < store->count; i++)
+        if (store->slots[i].used && !strcmp(store->slots[i].path, path)) return i;
+    return NT_JSON_NONE;
+}
+
+NtResult nt_store_define(NtStore *store, const char *path, NtDataKind kind, NtByteView literal, uint32_t *slot)
+{
+    if (!store || !path_valid(path) || kind > NT_DATA_JSON || (!literal.data && literal.count)) return NT_RESULT_INVALID_ARGUMENT;
+    if (nt_store_find(store, path) != NT_JSON_NONE) return NT_RESULT_INVALID_ARGUMENT;
+    NtJson *json = NULL;
+    double number = 0;
+    if (literal.count) {
+        NtResult r = nt_json_parse(nt_allocator_arg(&store->allocator), literal, NULL, &json, NULL);
+        if (r) return r;
+        const NtJsonToken *t = nt_json_token(json, 0);
+        if (kind == NT_DATA_NUMBER) {
+            const bool ok = t->type == NT_JSON_NUMBER && bounded(t->number);
+            number = t->number;
+            nt_json_destroy(json);
+            json = NULL;
+            if (!ok) return NT_RESULT_OUT_OF_RANGE;
+        } else if (!root_matches(kind, t->type) || !payload_valid(json, 0)) {
+            nt_json_destroy(json);
+            return NT_RESULT_INVALID_ARGUMENT;
+        }
+    } else if (kind != NT_DATA_NUMBER) return NT_RESULT_INVALID_ARGUMENT;
+    uint32_t index = store->count;
+    for (uint32_t i = 0; i < store->count; i++) if (!store->slots[i].used) { index = i; break; }
+    if (index == store->count && store->count == store->capacity) {
+        const uint32_t next = store->capacity ? store->capacity * 2 : 16;
+        Slot *grown = (Slot *)nt_heap_resize(&store->allocator, store->slots, next * sizeof *grown);
+        if (!grown) { nt_json_destroy(json); return NT_RESULT_ALLOCATION_FAILED; }
+        store->slots = grown;
+        store->capacity = next;
+    }
+    Slot *s = &store->slots[index];
+    memset(s, 0, sizeof *s);
+    s->used = true;
+    memcpy(s->path, path, strlen(path) + 1);
+    s->kind = kind;
+    s->number = number;
+    s->json = json;
+    if (index == store->count) store->count++;
+    if (slot) *slot = index;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_store_remove(NtStore *store, uint32_t slot)
+{
+    if (!store || slot >= store->count || !store->slots[slot].used) return NT_RESULT_INVALID_ARGUMENT;
+    nt_json_destroy(store->slots[slot].json);
+    memset(&store->slots[slot], 0, sizeof store->slots[slot]);
+    return NT_RESULT_OK;
+}
+
+uint32_t nt_store_slots(const NtStore *store) { return store ? store->count : 0; }
+bool nt_store_used(const NtStore *store, uint32_t slot) { return store && slot < store->count && store->slots[slot].used; }
+const char *nt_store_path(const NtStore *store, uint32_t slot)
+{
+    return nt_store_used(store, slot) ? store->slots[slot].path : NULL;
+}
+NtDataKind nt_store_kind(const NtStore *store, uint32_t slot)
+{
+    return nt_store_used(store, slot) ? store->slots[slot].kind : NT_DATA_NUMBER;
+}
+double nt_store_number(const NtStore *store, uint32_t slot)
+{
+    return nt_store_used(store, slot) ? store->slots[slot].number : 0;
+}
+const NtJson *nt_store_json(const NtStore *store, uint32_t slot)
+{
+    return nt_store_used(store, slot) ? store->slots[slot].json : NULL;
+}
+
+NtResult nt_store_set_number(NtStore *store, uint32_t slot, double value)
+{
+    if (!nt_store_used(store, slot) || store->slots[slot].kind != NT_DATA_NUMBER) return NT_RESULT_INVALID_ARGUMENT;
+    if (!bounded(value)) return NT_RESULT_OUT_OF_RANGE;
+    store->slots[slot].number = value;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_store_set_json(NtStore *store, uint32_t slot, const NtJson *json, uint32_t token)
+{
+    if (!nt_store_used(store, slot) || !nt_json_token(json, token)) return NT_RESULT_INVALID_ARGUMENT;
+    Slot *s = &store->slots[slot];
+    if (s->kind == NT_DATA_NUMBER || !root_matches(s->kind, nt_json_token(json, token)->type) || !payload_valid(json, token))
+        return NT_RESULT_INVALID_ARGUMENT;
+    NtJson *copy;
+    const NtResult r = copy_json(&store->allocator, json, token, &copy);
+    if (r) return r;
+    nt_json_destroy(s->json);
+    s->json = copy;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_store_write(const NtStore *store, uint32_t slot, NtJsonWriter *out)
+{
+    if (!nt_store_used(store, slot) || !out) return NT_RESULT_INVALID_ARGUMENT;
+    const Slot *s = &store->slots[slot];
+    return s->json ? nt_json_write_raw(out, nt_json_text(s->json)) : nt_json_write_number(out, s->number);
+}
+
+/* ---- payload paths ---- */
+
+bool nt_payload_path_valid(const char *path)
+{
+    if (!path) return false;
+    size_t length = 0;
+    while (length < 128 && path[length]) length++;
+    if (length == 128 || (length && path[0] != '/')) return false;
+    for (size_t i = 0; i < length; i++)
+        if (path[i] == '~') {
+            if (i + 1 >= length || (path[i + 1] != '0' && path[i + 1] != '1')) return false;
+            i++;
+        }
+    return true;
+}
+
+NtResult nt_payload_resolve(const NtJson *p, uint32_t root, const char *path, uint32_t *out)
+{
+    const NtJsonToken *top = nt_json_token(p, root);
+    if (!top || !out || !nt_payload_path_valid(path)) return NT_RESULT_INVALID_ARGUMENT;
+    uint32_t at = root;
+    size_t pos = 0;
+    while (path[pos]) {
+        char segment[128];
+        size_t length = 0;
+        pos++;
+        while (path[pos] && path[pos] != '/') {
+            char ch = path[pos++];
+            if (ch == '~') ch = path[pos++] == '0' ? '~' : '/';
+            segment[length++] = ch;
+        }
+        segment[length] = 0;
+        const NtJsonToken *t = nt_json_token(p, at);
+        uint32_t found = NT_JSON_NONE;
+        if (t->type == NT_JSON_OBJECT) {
+            for (uint32_t key = at + 1; key < t->next; key = nt_json_token(p, key + 1)->next) {
+                char name[128];
+                if (nt_json_string(p, key, name, sizeof name, NULL) == NT_RESULT_OK && !strcmp(segment, name)) {
+                    found = key + 1;
+                    break;
+                }
+            }
+        } else if (t->type == NT_JSON_ARRAY) {
+            if (!length || (length > 1 && segment[0] == '0')) return NT_RESULT_INVALID_ARGUMENT;
+            unsigned index = 0;
+            for (size_t k = 0; k < length; k++) {
+                if (segment[k] < '0' || segment[k] > '9') return NT_RESULT_INVALID_ARGUMENT;
+                index = index * 10u + (unsigned)(segment[k] - '0');
+                if (index >= 128) return NT_RESULT_INVALID_ARGUMENT;
+            }
+            uint32_t child = at + 1;
+            for (unsigned k = 0; k < index && child < t->next; k++) child = nt_json_token(p, child)->next;
+            if (child < t->next) found = child;
+        }
+        if (found == NT_JSON_NONE) return NT_RESULT_INVALID_ARGUMENT;
+        at = found;
+    }
+    *out = at;
+    return NT_RESULT_OK;
+}
+
+/* ---- formulas ---- */
+
+/* Node kinds. Numeric: 0 literal, 1 path, 2 intentField, 3..17 operators,
+ * 18 intentPath, 19 host. Data: 0 literal token, 1 path, 2 intentPath,
+ * 3 concat, 4 and, 5 or, 6 not, 7 equal, 8 if, 9 array, 10 object,
+ * 11 path with pointer, 12..15 comparisons, 20 host, and numeric nodes
+ * spliced at 100 + their numeric kind. */
+enum { K_NUMERIC_HOST = 19, K_DATA_HOST = 20, K_SPLICE = 100 };
+
+typedef struct Node {
+    int kind, ref;
+    double value;
+    uint8_t count;
+    uint8_t children[NT_EXPRESSION_CHILDREN];
+    char path[128];
+    uint64_t host;
+} Node;
+
+struct NtExpression {
+    NtAllocator allocator;
+    NtExpressionLanguage language;
+    NtJson *source;
+    int count;
+    bool intent, host;
+    Node nodes[NT_EXPRESSION_NODES];
+};
+
+typedef struct Compiler {
+    const NtStore *store;
+    const NtJson *j;
+    const NtExpressionHost *host;
+    NtExpression *f;
+} Compiler;
+
+typedef struct Unit { const char *name; int dimension; double scale, offset; } Unit;
+static const Unit units[] = {
+    {"seconds", 0, 1, 0}, {"milliseconds", 0, .001, 0}, {"microseconds", 0, .000001, 0},
+    {"nanoseconds", 0, .000000001, 0}, {"minutes", 0, 60, 0}, {"hours", 0, 3600, 0},
+    {"meters", 1, 1, 0}, {"centimeters", 1, .01, 0}, {"millimeters", 1, .001, 0}, {"kilometers", 1, 1000, 0},
+    {"degrees", 2, .017453292519943295, 0}, {"radians", 2, 1, 0},
+    {"celsius", 3, 1, 273.15}, {"fahrenheit", 3, 5.0 / 9.0, 255.37222222222222222}, {"kelvin", 3, 1, 0}
+};
+static int unit_index(const NtJson *j, uint32_t at)
+{
+    for (int i = 0; i < 15; i++) if (nt_json_string_equal(j, at, units[i].name)) return i;
+    return -1;
+}
+static bool unit_pair(int ref)
+{
+    const int from = ref / 16, to = ref % 16;
+    return ref >= 0 && from < 15 && to < 15 && units[from].dimension == units[to].dimension;
+}
+
+static const char *const numeric_names[15] = {"add", "subtract", "multiply", "divide", "min", "max", "negate", "abs",
+                                              "clamp", "floor", "ceil", "round", "lerp", "remap", "convert"};
+static const char *const data_names[12] = {"concat", "and", "or", "not", "equal", "if", "array", "object",
+                                           "lessThan", "lessOrEqual", "greaterThan", "greaterOrEqual"};
+
+static uint32_t field(const NtJson *j, uint32_t at, const char *name)
+{
+    return at == NT_JSON_NONE ? NT_JSON_NONE : nt_json_field(j, at, name);
+}
+
+/* The object has only members named in the space-separated list. */
+static bool allowed(const NtJson *j, uint32_t at, const char *names)
+{
+    const NtJsonToken *t = nt_json_token(j, at);
+    if (!t || t->type != NT_JSON_OBJECT) return false;
+    for (uint32_t k = at + 1; k < t->next; k = nt_json_token(j, k + 1)->next) {
+        char name[128];
+        if (nt_json_string(j, k, name, sizeof name, NULL)) return false;
+        const size_t n = strlen(name);
+        bool found = false;
+        for (const char *p = names; *p;) {
+            const char *q = p;
+            while (*q && *q != ' ') q++;
+            if ((size_t)(q - p) == n && !memcmp(p, name, n)) found = true;
+            p = *q ? q + 1 : q;
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+static int type_of(const NtJson *j, uint32_t at)
+{
+    const NtJsonToken *t = nt_json_token(j, at);
+    return t ? (int)t->type : 0;
+}
+
+static int find_number_slot(const NtStore *s, const char *path)
+{
+    const uint32_t slot = nt_store_find(s, path);
+    return slot == NT_JSON_NONE ? -1 : (int)slot;
+}
+
+static int claim_host(Compiler *c, uint32_t at, bool numeric_only, Node *n)
+{
+    if (!c->host || !c->host->compile || type_of(c->j, at) != NT_JSON_OBJECT) return 0;
+    bool claimed = false, numeric = false;
+    uint64_t reference = 0;
+    if (c->host->compile(c->host->context, c->j, at, &claimed, &numeric, &reference) != NT_RESULT_OK) return -1;
+    if (!claimed || (numeric_only && !numeric)) return 0;
+    n->host = reference;
+    n->ref = (int)at;
+    n->kind = numeric ? K_NUMERIC_HOST : K_DATA_HOST;
+    c->f->host = true;
+    return 1;
+}
+
+/* Numeric formula compiler into nodes[base..]; returns the node index or -1. */
+static int compile_numeric(Compiler *c, Node *nodes, int *count, uint32_t at, int depth, bool *intent)
+{
+    const NtJson *j = c->j;
+    if (at == NT_JSON_NONE || !nt_json_token(j, at) || depth > NT_EXPRESSION_DEPTH || *count >= NT_EXPRESSION_NODES) return -1;
+    const int index = (*count)++;
+    Node *n = &nodes[index];
+    memset(n, 0, sizeof *n);
+    n->ref = -1;
+    const NtJsonToken *t = nt_json_token(j, at);
+    if (t->type == NT_JSON_NUMBER) { n->value = t->number; return bounded(n->value) ? index : -1; }
+    if (t->type != NT_JSON_OBJECT) return -1;
+    uint32_t arg = field(j, at, "path");
+    if (arg != NT_JSON_NONE) {
+        char path[128];
+        if (!allowed(j, at, "path") || nt_json_string(j, arg, path, sizeof path, NULL)) return -1;
+        n->kind = 1;
+        n->ref = find_number_slot(c->store, path);
+        return n->ref >= 0 && nt_store_kind(c->store, (uint32_t)n->ref) == NT_DATA_NUMBER ? index : -1;
+    }
+    arg = field(j, at, "intentField");
+    if (arg != NT_JSON_NONE) {
+        static const char *const fields[] = {"value", "id", "messageId", "actionId", "messageSequence", "atUs"};
+        if (!allowed(j, at, "intentField")) return -1;
+        n->kind = 2;
+        for (int i = 0; i < 6; i++) if (nt_json_string_equal(j, arg, fields[i])) n->ref = i;
+        if (n->ref < 0) return -1;
+        *intent = true;
+        return index;
+    }
+    arg = field(j, at, "intentPath");
+    if (arg != NT_JSON_NONE) {
+        if (!allowed(j, at, "intentPath") || nt_json_string(j, arg, n->path, sizeof n->path, NULL) ||
+            !nt_payload_path_valid(n->path)) return -1;
+        n->kind = 18;
+        *intent = true;
+        return index;
+    }
+    int op = -1;
+    for (int k = 0; k < 15; k++) if (field(j, at, numeric_names[k]) != NT_JSON_NONE) { op = k; break; }
+    if (op < 0) return claim_host(c, at, true, n) == 1 ? index : -1;
+    if (!allowed(j, at, numeric_names[op])) return -1;
+    n->kind = op + 3;
+    arg = field(j, at, numeric_names[op]);
+    uint32_t children[NT_EXPRESSION_CHILDREN];
+    int count_children = 0;
+    if (op == 6 || op == 7 || (op >= 9 && op <= 11)) children[count_children++] = arg;
+    else if (op == 8) {
+        if (type_of(j, arg) != NT_JSON_OBJECT || !allowed(j, arg, "value min max")) return -1;
+        children[count_children++] = field(j, arg, "value");
+        children[count_children++] = field(j, arg, "min");
+        children[count_children++] = field(j, arg, "max");
+    } else if (op == 12 || op == 13) {
+        static const char *const keys3[] = {"from", "to", "amount"};
+        static const char *const keys5[] = {"value", "inMin", "inMax", "outMin", "outMax"};
+        if (type_of(j, arg) != NT_JSON_OBJECT || !allowed(j, arg, op == 12 ? "from to amount" : "value inMin inMax outMin outMax"))
+            return -1;
+        count_children = op == 12 ? 3 : 5;
+        for (int k = 0; k < count_children; k++) children[k] = field(j, arg, op == 12 ? keys3[k] : keys5[k]);
+    } else if (op == 14) {
+        if (type_of(j, arg) != NT_JSON_OBJECT || !allowed(j, arg, "value from to")) return -1;
+        const int from = unit_index(j, field(j, arg, "from")), to = unit_index(j, field(j, arg, "to"));
+        if (from < 0 || to < 0 || units[from].dimension != units[to].dimension) return -1;
+        n->ref = from * 16 + to;
+        children[count_children++] = field(j, arg, "value");
+    } else {
+        if (type_of(j, arg) != NT_JSON_ARRAY) return -1;
+        count_children = (int)nt_json_token(j, arg)->count;
+        if (count_children < 2 || count_children > 16 || ((op == 1 || op == 3) && count_children != 2)) return -1;
+        uint32_t child = arg + 1;
+        for (int k = 0; k < count_children; k++) { children[k] = child; child = nt_json_token(j, child)->next; }
+    }
+    n->count = (uint8_t)count_children;
+    for (int k = 0; k < count_children; k++) {
+        const int child = compile_numeric(c, nodes, count, children[k], depth + 1, intent);
+        if (child < 0) return -1;
+        nodes[index].children[k] = (uint8_t)child;
+    }
+    return index;
+}
+
+static int compile_data(Compiler *c, uint32_t at, int depth);
+
+static int numeric_children(Compiler *c, uint32_t at, int depth, int index)
+{
+    const NtJson *j = c->j;
+    int op = -1;
+    for (int k = 0; k < 15; k++) if (field(j, at, numeric_names[k]) != NT_JSON_NONE) { op = k; break; }
+    if (op < 0 || !allowed(j, at, numeric_names[op])) {
+        Node *n = &c->f->nodes[index];
+        return op < 0 && claim_host(c, at, false, n) == 1 ? index : -1;
+    }
+    Node *n = &c->f->nodes[index];
+    n->kind = 103 + op;
+    n->ref = -1;
+    const uint32_t arg = field(j, at, numeric_names[op]);
+    uint32_t children[NT_EXPRESSION_CHILDREN];
+    int count = 0;
+    if (op == 6 || op == 7 || (op >= 9 && op <= 11)) children[count++] = arg;
+    else if (op == 8 || op == 12 || op == 13 || op == 14) {
+        static const char *const clamp[] = {"value", "min", "max"}, *const lerp[] = {"from", "to", "amount"},
+                                 *const remap[] = {"value", "inMin", "inMax", "outMin", "outMax"};
+        if (type_of(j, arg) != NT_JSON_OBJECT) return -1;
+        if (op == 14) {
+            if (!allowed(j, arg, "value from to")) return -1;
+            const int from = unit_index(j, field(j, arg, "from")), to = unit_index(j, field(j, arg, "to"));
+            if (from < 0 || to < 0 || units[from].dimension != units[to].dimension) return -1;
+            n->ref = from * 16 + to;
+            children[count++] = field(j, arg, "value");
+        } else {
+            if (!allowed(j, arg, op == 8 ? "value min max" : op == 12 ? "from to amount" : "value inMin inMax outMin outMax"))
+                return -1;
+            count = op == 13 ? 5 : 3;
+            for (int k = 0; k < count; k++) children[k] = field(j, arg, op == 8 ? clamp[k] : op == 12 ? lerp[k] : remap[k]);
+        }
+    } else {
+        if (type_of(j, arg) != NT_JSON_ARRAY) return -1;
+        count = (int)nt_json_token(j, arg)->count;
+        if (count < 2 || count > 16 || ((op == 1 || op == 3) && count != 2)) return -1;
+        uint32_t child = arg + 1;
+        for (int k = 0; k < count; k++) { children[k] = child; child = nt_json_token(j, child)->next; }
+    }
+    n->count = (uint8_t)count;
+    for (int k = 0; k < count; k++) {
+        const int child = compile_data(c, children[k], depth + 1);
+        if (child < 0) return -1;
+        c->f->nodes[index].children[k] = (uint8_t)child;
+    }
+    return index;
+}
+
+static int compile_data(Compiler *c, uint32_t at, int depth)
+{
+    const NtJson *j = c->j;
+    NtExpression *f = c->f;
+    if (at == NT_JSON_NONE || !nt_json_token(j, at) || depth > NT_EXPRESSION_DEPTH || f->count >= NT_EXPRESSION_NODES) return -1;
+    const int index = f->count++;
+    Node *n = &f->nodes[index];
+    memset(n, 0, sizeof *n);
+    n->ref = -1;
+    const int type = type_of(j, at);
+    if (type != NT_JSON_OBJECT) {
+        if (type == NT_JSON_ARRAY) return -1;
+        n->ref = (int)at;
+        return index;
+    }
+    uint32_t arg = field(j, at, "literal");
+    if (arg != NT_JSON_NONE) {
+        if (!allowed(j, at, "literal")) return -1;
+        n->ref = (int)arg;
+        return index;
+    }
+    arg = field(j, at, "path");
+    if (arg != NT_JSON_NONE) {
+        char path[128];
+        if (!allowed(j, at, "path pointer") || nt_json_string(j, arg, path, sizeof path, NULL)) return -1;
+        n->kind = 1;
+        n->ref = find_number_slot(c->store, path);
+        const uint32_t pointer = field(j, at, "pointer");
+        if (pointer != NT_JSON_NONE) {
+            if (n->ref < 0 || nt_store_kind(c->store, (uint32_t)n->ref) == NT_DATA_NUMBER ||
+                nt_json_string(j, pointer, n->path, sizeof n->path, NULL) || !nt_payload_path_valid(n->path)) return -1;
+            n->kind = 11;
+        }
+        return n->ref >= 0 ? index : -1;
+    }
+    arg = field(j, at, "intentPath");
+    if (arg != NT_JSON_NONE) {
+        if (!allowed(j, at, "intentPath") || nt_json_string(j, arg, n->path, sizeof n->path, NULL) ||
+            !nt_payload_path_valid(n->path)) return -1;
+        n->kind = 2;
+        f->intent = true;
+        return index;
+    }
+    int op = -1;
+    for (int k = 0; k < 12; k++) if (field(j, at, data_names[k]) != NT_JSON_NONE) { op = k; break; }
+    if (op < 0) {
+        Node numeric[NT_EXPRESSION_NODES];
+        int count = 0;
+        bool intent = false;
+        if (compile_numeric(c, numeric, &count, at, 1, &intent) != 0) return numeric_children(c, at, depth, index);
+        if (index + count > NT_EXPRESSION_NODES) return -1;
+        for (int k = 0; k < count; k++) {
+            Node copy = numeric[k];
+            copy.kind += K_SPLICE;
+            for (int child = 0; child < copy.count; child++) copy.children[child] = (uint8_t)(copy.children[child] + index);
+            f->nodes[index + k] = copy;
+        }
+        f->count = index + count;
+        f->intent |= intent;
+        return index;
+    }
+    if (!allowed(j, at, data_names[op])) return -1;
+    n->kind = op >= 8 ? op + 4 : op + 3;
+    arg = field(j, at, data_names[op]);
+    uint32_t children[NT_EXPRESSION_CHILDREN];
+    int count = 0;
+    if (op == 7) {
+        if (type_of(j, arg) != NT_JSON_OBJECT || nt_json_token(j, arg)->count > 16) return -1;
+        n->ref = (int)arg;
+        count = (int)nt_json_token(j, arg)->count;
+        uint32_t key = arg + 1;
+        for (int k = 0; k < count; k++) { children[k] = key + 1; key = nt_json_token(j, key + 1)->next; }
+    } else if (op == 3) children[count++] = arg;
+    else if (op == 5) {
+        if (type_of(j, arg) != NT_JSON_OBJECT || !allowed(j, arg, "condition then else")) return -1;
+        children[count++] = field(j, arg, "condition");
+        children[count++] = field(j, arg, "then");
+        children[count++] = field(j, arg, "else");
+    } else {
+        if (type_of(j, arg) != NT_JSON_ARRAY) return -1;
+        count = (int)nt_json_token(j, arg)->count;
+        if (count < (op == 6 ? 0 : 2) || count > 16 || ((op == 4 || op >= 8) && count != 2)) return -1;
+        uint32_t child = arg + 1;
+        for (int k = 0; k < count; k++) { children[k] = child; child = nt_json_token(j, child)->next; }
+    }
+    n->count = (uint8_t)count;
+    for (int k = 0; k < count; k++) {
+        const int child = compile_data(c, children[k], depth + 1);
+        if (child < 0) return -1;
+        f->nodes[index].children[k] = (uint8_t)child;
+    }
+    return index;
+}
+
+NtResult nt_expression_compile(const NtAllocator *allocator, const NtStore *store, NtExpressionLanguage language,
+                               const NtJson *json, uint32_t token, const NtExpressionHost *host,
+                               NtExpression **out)
+{
+    NtAllocator a;
+    if (!store || !out || !nt_json_token(json, token) || language > NT_EXPRESSION_DATA || !nt_allocator_get(allocator, &a))
+        return NT_RESULT_INVALID_ARGUMENT;
+    if (language == NT_EXPRESSION_DATA && !payload_valid(json, token)) return NT_RESULT_INVALID_ARGUMENT;
+    NtExpression *f = (NtExpression *)nt_heap_zalloc(&a, sizeof *f);
+    if (!f) return NT_RESULT_ALLOCATION_FAILED;
+    f->allocator = a;
+    f->language = language;
+    NtResult r = copy_json(&a, json, token, &f->source);
+    if (r) { nt_heap_free(&a, f); return r; }
+    Compiler c = {store, f->source, host, f};
+    bool ok;
+    if (language == NT_EXPRESSION_NUMERIC) {
+        int count = 0;
+        bool intent = false;
+        ok = compile_numeric(&c, f->nodes, &count, 0, 1, &intent) == 0;
+        f->count = count;
+        f->intent = intent;
+    } else ok = compile_data(&c, 0, 1) == 0;
+    if (!ok) { nt_expression_destroy(f); return NT_RESULT_INVALID_ARGUMENT; }
+    *out = f;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_expression_clone(const NtExpression *expression, NtExpression **out)
+{
+    if (!expression || !out) return NT_RESULT_INVALID_ARGUMENT;
+    NtExpression *f = (NtExpression *)nt_heap_alloc(&expression->allocator, sizeof *f);
+    if (!f) return NT_RESULT_ALLOCATION_FAILED;
+    *f = *expression;
+    const NtResult r = copy_json(&f->allocator, expression->source, 0, &f->source);
+    if (r) { nt_heap_free(&f->allocator, f); return r; }
+    *out = f;
+    return NT_RESULT_OK;
+}
+
+void nt_expression_destroy(NtExpression *expression)
+{
+    if (!expression) return;
+    NtAllocator a = expression->allocator;
+    nt_json_destroy(expression->source);
+    nt_heap_free(&a, expression);
+}
+
+NtExpressionLanguage nt_expression_language(const NtExpression *e) { return e ? e->language : NT_EXPRESSION_NUMERIC; }
+size_t nt_expression_nodes(const NtExpression *e) { return e ? (size_t)e->count : 0; }
+bool nt_expression_uses_intent(const NtExpression *e) { return e && e->intent; }
+bool nt_expression_uses_host(const NtExpression *e) { return e && e->host; }
+NtByteView nt_expression_source(const NtExpression *e) { return e ? nt_json_text(e->source) : (NtByteView){0}; }
+
+bool nt_expression_uses_slot(const NtExpression *e, uint32_t slot)
+{
+    if (!e) return false;
+    for (int i = 0; i < e->count; i++) {
+        const int k = e->nodes[i].kind;
+        const bool path = e->language == NT_EXPRESSION_NUMERIC ? k == 1 : (k == 1 || k == 11 || k == 101);
+        if (path && e->nodes[i].ref == (int)slot) return true;
+    }
+    return false;
+}
+
+/* Bounded operators shared by both languages. kind is the numeric kind. */
+static bool operation(int kind, int ref, const double *args, int count, double *out)
+{
+    if (kind < 3 || kind > 17 || count < 1 || count > 16) return false;
+    if ((kind == 9 || kind == 10 || (kind >= 12 && kind <= 14) || kind == 17) ? count != 1 :
+        (kind == 11 || kind == 15) ? count != 3 : kind == 16 ? count != 5 :
+        (kind == 4 || kind == 6) ? count != 2 : count < 2) return false;
+    for (int k = 0; k < count; k++) if (!bounded(args[k])) return false;
+    double x = 0;
+    if (kind == 9) x = -args[0];
+    else if (kind == 10) x = args[0] == 0 ? 0 : args[0] < 0 ? -args[0] : args[0];
+    else if (kind == 11) {
+        if (args[1] > args[2]) return false;
+        x = args[0] < args[1] ? args[1] : args[0] > args[2] ? args[2] : args[0];
+    } else if (kind >= 12 && kind <= 14) {
+        const double v = kind == 13 ? -args[0] : args[0];
+        const int64_t i = (int64_t)v;
+        const double fl = (double)i - (v < (double)i);
+        x = kind == 12 ? fl : kind == 13 ? -fl : fl;
+        if (kind == 14 && args[0] - fl >= .5) x += 1;
+    } else if (kind == 15) {
+        const double span = args[1] - args[0], scaled = span * args[2];
+        if (!bounded(span) || !bounded(scaled)) return false;
+        x = args[0] + scaled;
+    } else if (kind == 16) {
+        const double input = args[2] - args[1], output = args[4] - args[3], delta = args[0] - args[1];
+        if (input == 0 || !bounded(input) || !bounded(output) || !bounded(delta)) return false;
+        const double fraction = delta / input, scaled = fraction * output;
+        if (!bounded(fraction) || !bounded(scaled)) return false;
+        x = args[3] + scaled;
+    } else if (kind == 17) {
+        if (!unit_pair(ref)) return false;
+        const Unit *from = &units[ref / 16], *to = &units[ref % 16];
+        const double scaled = args[0] * from->scale, canonical = scaled + from->offset, delta = canonical - to->offset;
+        if (!bounded(scaled) || !bounded(canonical) || !bounded(delta)) return false;
+        x = delta / to->scale;
+    } else {
+        x = args[0];
+        for (int k = 1; k < count; k++) {
+            switch (kind) {
+            case 3: x += args[k]; break;
+            case 4: x -= args[k]; break;
+            case 5: x *= args[k]; break;
+            case 6: if (args[k] == 0) return false; x /= args[k]; break;
+            case 7: if (args[k] < x) x = args[k]; break;
+            case 8: if (args[k] > x) x = args[k]; break;
+            default: return false;
+            }
+            if (!bounded(x)) return false;
+        }
+    }
+    if (!bounded(x)) return false;
+    *out = x;
+    return true;
+}
+
+static bool intent_field(const NtExpressionIntent *q, int ref, double *x)
+{
+    if (!q) return false;
+    switch (ref) {
+    case 0: *x = q->value; return true;
+    case 1: *x = (double)q->id; return true;
+    case 2: *x = q->message_id; return true;
+    case 3: *x = q->action_id; return true;
+    case 4: *x = (double)q->message_sequence; return true;
+    case 5: *x = (double)q->at_us; return true;
+    }
+    return false;
+}
+
+static bool payload_number(const NtExpressionIntent *q, const char *path, double *x)
+{
+    uint32_t at;
+    if (!q || !q->payload || nt_payload_resolve(q->payload, 0, path, &at)) return false;
+    const NtJsonToken *t = nt_json_token(q->payload, at);
+    if (t->type != NT_JSON_NUMBER || !bounded(t->number)) return false;
+    *x = t->number;
+    return true;
+}
+
+typedef struct Eval {
+    const NtExpression *f;
+    const NtStore *values;
+    const NtExpressionIntent *intent;
+    const NtExpressionHost *host;
+    NtJson *arena[NT_EXPRESSION_NODES + 1];
+    int arena_count;
+    NtJsonWriter *scratch;
+} Eval;
+
+static bool host_value(Eval *e, const Node *n, NtJson **out)
+{
+    if (!e->host || !e->host->evaluate || e->arena_count > NT_EXPRESSION_NODES) return false;
+    nt_json_writer_reset(e->scratch);
+    if (e->host->evaluate(e->host->context, e->f->source, (uint32_t)n->ref, n->host, e->scratch) ||
+        nt_json_writer_status(e->scratch)) return false;
+    const NtJsonLimits limits = {.bytes = NT_DATA_PAYLOAD_BYTES, .tokens = NT_DATA_PAYLOAD_TOKENS, .depth = NT_DATA_PAYLOAD_DEPTH};
+    NtJson *json;
+    if (nt_json_parse(nt_allocator_arg(&e->f->allocator), nt_json_writer_view(e->scratch), &limits, &json, NULL)) return false;
+    e->arena[e->arena_count++] = json;
+    *out = json;
+    return true;
+}
+
+static bool numeric_eval(Eval *e, int at, double *out)
+{
+    const Node *n = &e->f->nodes[at];
+    double x = 0;
+    if (n->kind == 0) x = n->value;
+    else if (n->kind == 1) {
+        if (!nt_store_used(e->values, (uint32_t)n->ref) || nt_store_kind(e->values, (uint32_t)n->ref) != NT_DATA_NUMBER) return false;
+        x = nt_store_number(e->values, (uint32_t)n->ref);
+    } else if (n->kind == 2) { if (!intent_field(e->intent, n->ref, &x)) return false; }
+    else if (n->kind == 18) { if (!payload_number(e->intent, n->path, &x)) return false; }
+    else if (n->kind == K_NUMERIC_HOST) {
+        NtJson *json;
+        if (!host_value(e, n, &json) || nt_json_token(json, 0)->type != NT_JSON_NUMBER) return false;
+        x = nt_json_token(json, 0)->number;
+    } else {
+        double args[16];
+        for (int k = 0; k < n->count; k++) if (!numeric_eval(e, n->children[k], &args[k])) return false;
+        return operation(n->kind, n->ref, args, n->count, out);
+    }
+    if (!bounded(x)) return false;
+    *out = x;
+    return true;
+}
+
+typedef struct Result { int type; double number; const NtJson *source; uint32_t token; } Result;
+
+static bool token_result(const NtJson *source, uint32_t at, Result *out)
+{
+    const NtJsonToken *t = nt_json_token(source, at);
+    if (!t) return false;
+    *out = (Result){(int)t->type, t->number, source, at};
+    return true;
+}
+
+static bool equal(Result a, Result b)
+{
+    if (a.type != b.type) return false;
+    if (a.type == NT_JSON_NUMBER) return a.number == b.number;
+    if (a.type == NT_JSON_TRUE || a.type == NT_JSON_FALSE || a.type == NT_JSON_NULL) return true;
+    if (!a.source || !b.source) return false;
+    return nt_json_equal(a.source, a.token, b.source, b.token);
+}
+
+static NtResult write_result(NtJsonWriter *w, Result v)
+{
+    if (v.source) return nt_json_write_raw(w, nt_json_span(v.source, v.token));
+    if (v.type == NT_JSON_NUMBER) return nt_json_write_number(w, v.number);
+    if (v.type == NT_JSON_TRUE || v.type == NT_JSON_FALSE) return nt_json_write_bool(w, v.type == NT_JSON_TRUE);
+    if (v.type == NT_JSON_NULL) return nt_json_write_null(w);
+    return NT_RESULT_INVALID_ARGUMENT;
+}
+
+typedef struct Text { char data[NT_DATA_PAYLOAD_BYTES + 1]; size_t length; bool ok; } Text;
+
+static void append(Text *t, const char *bytes, size_t n)
+{
+    if (!t->ok || n > NT_DATA_PAYLOAD_BYTES - t->length) { t->ok = false; return; }
+    memcpy(t->data + t->length, bytes, n);
+    t->length += n;
+}
+
+static void append_result(Text *t, Result v)
+{
+    if (v.source) {
+        const NtByteView span = nt_json_span(v.source, v.token);
+        append(t, span.data, span.count);
+    } else if (v.type == NT_JSON_NUMBER) {
+        char number[1100];
+        size_t n;
+        if (nt_json_number_format(v.number, number, sizeof number, &n)) t->ok = false;
+        else append(t, number, n);
+    } else if (v.type == NT_JSON_TRUE) append(t, "true", 4);
+    else if (v.type == NT_JSON_FALSE) append(t, "false", 5);
+    else if (v.type == NT_JSON_NULL) append(t, "null", 4);
+    else t->ok = false;
+}
+
+static bool built(Eval *e, const Text *text, Result *out)
+{
+    if (!text->ok || e->arena_count > NT_EXPRESSION_NODES) return false;
+    const NtJsonLimits limits = {.bytes = NT_DATA_PAYLOAD_BYTES, .tokens = NT_DATA_PAYLOAD_TOKENS, .depth = NT_DATA_PAYLOAD_DEPTH};
+    NtJson *json;
+    if (nt_json_parse(nt_allocator_arg(&e->f->allocator), (NtByteView){text->data, text->length}, &limits, &json, NULL)) return false;
+    e->arena[e->arena_count++] = json;
+    return token_result(json, 0, out);
+}
+
+static bool truth(Result v, int *out)
+{
+    if (v.type != NT_JSON_TRUE && v.type != NT_JSON_FALSE) return false;
+    *out = v.type == NT_JSON_TRUE;
+    return true;
+}
+
+static bool data_eval(Eval *e, int at, Result *out)
+{
+    const NtExpression *f = e->f;
+    if (at < 0 || at >= f->count) return false;
+    const Node *n = &f->nodes[at];
+    if (n->kind == 0) return token_result(f->source, (uint32_t)n->ref, out);
+    if (n->kind == 1) {
+        if (!nt_store_used(e->values, (uint32_t)n->ref)) return false;
+        const NtJson *typed = nt_store_json(e->values, (uint32_t)n->ref);
+        if (typed) return token_result(typed, 0, out);
+        *out = (Result){NT_JSON_NUMBER, nt_store_number(e->values, (uint32_t)n->ref), NULL, 0};
+        return true;
+    }
+    if (n->kind == 11) {
+        const NtJson *typed = nt_store_json(e->values, (uint32_t)n->ref);
+        uint32_t selected;
+        return typed && !nt_payload_resolve(typed, 0, n->path, &selected) && token_result(typed, selected, out);
+    }
+    if (n->kind == 2) {
+        uint32_t selected;
+        return e->intent && e->intent->payload && !nt_payload_resolve(e->intent->payload, 0, n->path, &selected) &&
+               token_result(e->intent->payload, selected, out);
+    }
+    if (n->kind == K_DATA_HOST) {
+        NtJson *json;
+        return host_value(e, n, &json) && token_result(json, 0, out);
+    }
+    if (n->kind >= K_SPLICE && n->kind <= K_SPLICE + 2) {
+        double number = n->value;
+        if (n->kind == K_SPLICE + 1) {
+            if (!nt_store_used(e->values, (uint32_t)n->ref) || nt_store_kind(e->values, (uint32_t)n->ref) != NT_DATA_NUMBER) return false;
+            number = nt_store_number(e->values, (uint32_t)n->ref);
+        }
+        if (n->kind == K_SPLICE + 2 && !intent_field(e->intent, n->ref, &number)) return false;
+        if (!bounded(number)) return false;
+        *out = (Result){NT_JSON_NUMBER, number, NULL, 0};
+        return true;
+    }
+    if (n->kind == K_SPLICE + 18) {
+        uint32_t selected;
+        if (!e->intent || !e->intent->payload || nt_payload_resolve(e->intent->payload, 0, n->path, &selected) ||
+            !token_result(e->intent->payload, selected, out)) return false;
+        return out->type == NT_JSON_NUMBER && bounded(out->number);
+    }
+    if (n->kind == K_SPLICE + K_NUMERIC_HOST) {
+        NtJson *json;
+        if (!host_value(e, n, &json) || !token_result(json, 0, out)) return false;
+        return out->type == NT_JSON_NUMBER && bounded(out->number);
+    }
+    Result args[16];
+    if (n->kind == 8) {
+        int condition;
+        if (!data_eval(e, n->children[0], &args[0]) || !truth(args[0], &condition)) return false;
+        return data_eval(e, n->children[condition ? 1 : 2], out);
+    }
+    for (int k = 0; k < n->count; k++) if (!data_eval(e, n->children[k], &args[k])) return false;
+    if (n->kind == 9 || n->kind == 10) {
+        const bool object = n->kind == 10;
+        Text text = {{0}, 0, true};
+        append(&text, object ? "{" : "[", 1);
+        uint32_t key = object ? (uint32_t)n->ref + 1 : 0;
+        for (int k = 0; k < n->count; k++) {
+            if (k) append(&text, ",", 1);
+            if (object) {
+                const NtByteView name = nt_json_span(f->source, key);
+                append(&text, name.data, name.count);
+                append(&text, ":", 1);
+                key = nt_json_token(f->source, key + 1)->next;
+            }
+            append_result(&text, args[k]);
+        }
+        append(&text, object ? "}" : "]", 1);
+        return built(e, &text, out);
+    }
+    if (n->kind >= K_SPLICE + 3 && n->kind <= K_SPLICE + 17) {
+        double numbers[16], result;
+        for (int k = 0; k < n->count; k++) {
+            if (args[k].type != NT_JSON_NUMBER) return false;
+            numbers[k] = args[k].number;
+        }
+        if (!operation(n->kind - K_SPLICE, n->ref, numbers, n->count, &result)) return false;
+        *out = (Result){NT_JSON_NUMBER, result, NULL, 0};
+        return true;
+    }
+    if (n->kind == 3) {
+        Text text = {{0}, 0, true};
+        append(&text, "\"", 1);
+        for (int k = 0; k < n->count; k++) {
+            if (args[k].type != NT_JSON_STRING || !args[k].source) return false;
+            const NtByteView span = nt_json_span(args[k].source, args[k].token);
+            if (text.length + (span.count - 2) + 1 > NT_DATA_PAYLOAD_BYTES) return false;
+            append(&text, span.data + 1, span.count - 2);
+        }
+        append(&text, "\"", 1);
+        return built(e, &text, out);
+    }
+    int value = 0;
+    if (n->kind >= 12 && n->kind <= 15) {
+        if (args[0].type != NT_JSON_NUMBER || args[1].type != NT_JSON_NUMBER) return false;
+        const double a = args[0].number, b = args[1].number;
+        value = n->kind == 12 ? a < b : n->kind == 13 ? a <= b : n->kind == 14 ? a > b : a >= b;
+    } else if (n->kind == 7) value = equal(args[0], args[1]);
+    else if (n->kind == 6) { if (!truth(args[0], &value)) return false; value = !value; }
+    else if (n->kind == 4 || n->kind == 5) {
+        value = n->kind == 4;
+        for (int k = 0; k < n->count; k++) {
+            int next;
+            if (!truth(args[k], &next)) return false;
+            value = n->kind == 4 ? (value && next) : (value || next);
+        }
+    } else return false;
+    *out = (Result){value ? NT_JSON_TRUE : NT_JSON_FALSE, 0, NULL, 0};
+    return true;
+}
+
+static void eval_finish(Eval *e)
+{
+    for (int i = 0; i < e->arena_count; i++) nt_json_destroy(e->arena[i]);
+    nt_json_writer_destroy(e->scratch);
+}
+
+NtResult nt_expression_evaluate(const NtExpression *expression, const NtStore *values,
+                                const NtExpressionIntent *intent, const NtExpressionHost *host,
+                                NtJsonWriter *out)
+{
+    if (!expression || !values || !out || expression->count < 1) return NT_RESULT_INVALID_ARGUMENT;
+    Eval e = {expression, values, intent, host, {0}, 0, NULL};
+    NtResult r = nt_json_writer_create(nt_allocator_arg(&expression->allocator), 0, &e.scratch);
+    if (r) return r;
+    if (expression->language == NT_EXPRESSION_NUMERIC) {
+        double x;
+        r = numeric_eval(&e, 0, &x) ? nt_json_write_number(out, x) : NT_RESULT_OUT_OF_RANGE;
+    } else {
+        Result result;
+        if (!data_eval(&e, 0, &result)) r = NT_RESULT_OUT_OF_RANGE;
+        else if (result.source && nt_json_span(result.source, result.token).count > NT_DATA_PAYLOAD_BYTES) r = NT_RESULT_OUT_OF_RANGE;
+        else r = write_result(out, result);
+    }
+    eval_finish(&e);
+    return r;
+}
+
+NtResult nt_expression_number(const NtExpression *expression, const NtStore *values,
+                              const NtExpressionIntent *intent, const NtExpressionHost *host, double *out)
+{
+    if (!expression || !values || !out || expression->count < 1) return NT_RESULT_INVALID_ARGUMENT;
+    Eval e = {expression, values, intent, host, {0}, 0, NULL};
+    NtResult r = nt_json_writer_create(nt_allocator_arg(&expression->allocator), 0, &e.scratch);
+    if (r) return r;
+    double x = 0;
+    bool ok;
+    if (expression->language == NT_EXPRESSION_NUMERIC) ok = numeric_eval(&e, 0, &x);
+    else {
+        Result result;
+        ok = data_eval(&e, 0, &result) && result.type == NT_JSON_NUMBER && bounded(result.number);
+        x = result.number;
+    }
+    eval_finish(&e);
+    if (!ok) return NT_RESULT_OUT_OF_RANGE;
+    *out = x;
+    return NT_RESULT_OK;
+}
+
+/* ---- conditions ---- */
+
+typedef struct CNode {
+    int kind;              /* 0 path leaf, 1 all, 2 any, 3 not, 4 intentValue leaf. */
+    int source, comparison, children, end;
+    double low, high, hysteresis;
+    bool last;
+} CNode;
+
+struct NtCondition {
+    NtAllocator allocator;
+    int count;
+    CNode nodes[NT_CONDITION_NODES];
+};
+
+static bool number_at(const NtJson *j, uint32_t at, const char *name, double *out, bool required)
+{
+    const uint32_t n = field(j, at, name);
+    if (n == NT_JSON_NONE) return !required;
+    const NtJsonToken *t = nt_json_token(j, n);
+    if (t->type != NT_JSON_NUMBER) return false;
+    *out = t->number;
+    return *out >= -1000000 && *out <= 1000000;
+}
+
+static bool parse_condition(const NtStore *s, const NtJson *j, uint32_t at, NtCondition *t, int depth)
+{
+    if (depth > NT_CONDITION_DEPTH || t->count >= NT_CONDITION_NODES || type_of(j, at) != NT_JSON_OBJECT) return false;
+    const int index = t->count++;
+    CNode *c = &t->nodes[index];
+    memset(c, 0, sizeof *c);
+    c->source = -1;
+    static const char *const names[] = {"all", "any", "not"};
+    int found = -1;
+    uint32_t arg = NT_JSON_NONE;
+    for (int k = 0; k < 3; k++)
+        if (field(j, at, names[k]) != NT_JSON_NONE) {
+            if (found >= 0) return false;
+            found = k;
+            arg = field(j, at, names[k]);
+        }
+    if (found >= 0) {
+        if (!allowed(j, at, names[found])) return false;
+        c->kind = found + 1;
+        if (found == 2) {
+            c->children = 1;
+            if (!parse_condition(s, j, arg, t, depth + 1)) return false;
+        } else {
+            if (type_of(j, arg) != NT_JSON_ARRAY || nt_json_token(j, arg)->count < 1 || nt_json_token(j, arg)->count > NT_CONDITION_NODES)
+                return false;
+            t->nodes[index].children = (int)nt_json_token(j, arg)->count;
+            uint32_t child = arg + 1;
+            for (int k = 0; k < t->nodes[index].children; k++) {
+                if (!parse_condition(s, j, child, t, depth + 1)) return false;
+                child = nt_json_token(j, child)->next;
+            }
+        }
+        c = &t->nodes[index];
+    } else {
+        const uint32_t intent_value = field(j, at, "intentValue");
+        const uint32_t object = intent_value != NT_JSON_NONE ? intent_value : at;
+        if (intent_value != NT_JSON_NONE) {
+            if (!allowed(j, at, "intentValue") || type_of(j, intent_value) != NT_JSON_OBJECT ||
+                !allowed(j, object, "comparison value min max hysteresis")) return false;
+            c->kind = 4;
+        } else {
+            if (!allowed(j, at, "path comparison value min max hysteresis")) return false;
+            char path[128];
+            const uint32_t p = field(j, at, "path");
+            if (p == NT_JSON_NONE || nt_json_string(j, p, path, sizeof path, NULL)) return false;
+            const uint32_t slot = nt_store_find(s, path);
+            if (slot == NT_JSON_NONE || nt_store_kind(s, slot) != NT_DATA_NUMBER) return false;
+            c->source = (int)slot;
+        }
+        const uint32_t q = field(j, object, "comparison");
+        if (q == NT_JSON_NONE) return false;
+        static const char *const cmp[] = {"above", "below", "equal", "not-equal", "at-least", "at-most", "between"};
+        c->comparison = -1;
+        for (int k = 0; k < 7; k++) if (nt_json_string_equal(j, q, cmp[k])) c->comparison = k;
+        if (c->comparison < 0) return false;
+        if (!number_at(j, object, "hysteresis", &c->hysteresis, false) || c->hysteresis < 0 ||
+            (intent_value != NT_JSON_NONE && c->hysteresis != 0)) return false;
+        if (c->comparison == 6) {
+            if (field(j, object, "value") != NT_JSON_NONE || !number_at(j, object, "min", &c->low, true) ||
+                !number_at(j, object, "max", &c->high, true) || c->low > c->high) return false;
+        } else {
+            if (field(j, object, "min") != NT_JSON_NONE || field(j, object, "max") != NT_JSON_NONE ||
+                !number_at(j, object, "value", &c->low, true)) return false;
+            c->high = c->low;
+        }
+        if ((c->comparison == 2 || c->comparison == 3) && c->hysteresis != 0) return false;
+    }
+    c->end = t->count;
+    return true;
+}
+
+NtResult nt_condition_compile(const NtAllocator *allocator, const NtStore *store, const NtJson *json,
+                              uint32_t token, NtCondition **out)
+{
+    NtAllocator a;
+    if (!store || !out || !nt_json_token(json, token) || !nt_allocator_get(allocator, &a)) return NT_RESULT_INVALID_ARGUMENT;
+    NtCondition *c = (NtCondition *)nt_heap_zalloc(&a, sizeof *c);
+    if (!c) return NT_RESULT_ALLOCATION_FAILED;
+    c->allocator = a;
+    if (!parse_condition(store, json, token, c, 1)) { nt_heap_free(&a, c); return NT_RESULT_INVALID_ARGUMENT; }
+    *out = c;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_condition_scalar(const NtAllocator *allocator, const NtStore *store, uint32_t slot,
+                             NtComparison comparison, double value, double hysteresis, NtCondition **out)
+{
+    NtAllocator a;
+    if (!out || !nt_store_used(store, slot) || nt_store_kind(store, slot) != NT_DATA_NUMBER ||
+        comparison > NT_COMPARE_BETWEEN || !nt_allocator_get(allocator, &a)) return NT_RESULT_INVALID_ARGUMENT;
+    NtCondition *c = (NtCondition *)nt_heap_zalloc(&a, sizeof *c);
+    if (!c) return NT_RESULT_ALLOCATION_FAILED;
+    c->allocator = a;
+    c->count = 1;
+    c->nodes[0] = (CNode){0, (int)slot, (int)comparison, 0, 1, value, value, hysteresis, false};
+    *out = c;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_condition_clone(const NtCondition *condition, NtCondition **out)
+{
+    if (!condition || !out) return NT_RESULT_INVALID_ARGUMENT;
+    NtCondition *c = (NtCondition *)nt_heap_alloc(&condition->allocator, sizeof *c);
+    if (!c) return NT_RESULT_ALLOCATION_FAILED;
+    *c = *condition;
+    *out = c;
+    return NT_RESULT_OK;
+}
+
+void nt_condition_destroy(NtCondition *condition)
+{
+    if (!condition) return;
+    NtAllocator a = condition->allocator;
+    nt_heap_free(&a, condition);
+}
+
+size_t nt_condition_nodes(const NtCondition *c) { return c ? (size_t)c->count : 0; }
+
+bool nt_condition_uses_slot(const NtCondition *c, uint32_t slot)
+{
+    if (!c) return false;
+    for (int i = 0; i < c->count; i++) if (c->nodes[i].kind == 0 && c->nodes[i].source == (int)slot) return true;
+    return false;
+}
+
+bool nt_condition_uses_intent(const NtCondition *c)
+{
+    if (!c) return false;
+    for (int i = 0; i < c->count; i++) if (c->nodes[i].kind == 4) return true;
+    return false;
+}
+
+static bool leaf(CNode *c, double x)
+{
+    const double h = c->last ? c->hysteresis : 0;
+    switch (c->comparison) {
+    case 0: return x > c->low - h;
+    case 1: return x < c->low + h;
+    case 2: return x == c->low;
+    case 3: return x != c->low;
+    case 4: return x >= c->low - h;
+    case 5: return x <= c->low + h;
+    case 6: return x >= c->low - h && x <= c->high + h;
+    }
+    return false;
+}
+
+static bool evaluate_node(NtCondition *t, int index, const NtStore *values, const NtExpressionIntent *candidate)
+{
+    CNode *c = &t->nodes[index];
+    bool truth = false;
+    if (c->kind == 0) truth = leaf(c, nt_store_number(values, (uint32_t)c->source));
+    else if (c->kind == 4) truth = candidate ? leaf(c, candidate->value) : false;
+    else {
+        truth = c->kind == 1;
+        int child = index + 1;
+        for (int k = 0; k < c->children; k++) {
+            const bool v = evaluate_node(t, child, values, candidate);
+            if (c->kind == 1) truth = truth && v;
+            else if (c->kind == 2) truth = truth || v;
+            else truth = !v;
+            child = t->nodes[child].end;
+        }
+    }
+    c->last = truth;
+    return truth;
+}
+
+bool nt_condition_evaluate(NtCondition *condition, const NtStore *values, const NtExpressionIntent *candidate)
+{
+    return condition && values && condition->count && evaluate_node(condition, 0, values, candidate);
+}
+
+size_t nt_condition_state(const NtCondition *c, bool *truth, size_t capacity)
+{
+    if (!c) return 0;
+    for (int i = 0; i < c->count && (size_t)i < capacity; i++) truth[i] = c->nodes[i].last;
+    return (size_t)c->count;
+}
+
+NtResult nt_condition_restore(NtCondition *c, const bool *truth, size_t count)
+{
+    if (!c || (!truth && count) || count != (size_t)c->count) return NT_RESULT_INVALID_ARGUMENT;
+    for (size_t i = 0; i < count; i++) c->nodes[i].last = truth[i];
+    return NT_RESULT_OK;
+}

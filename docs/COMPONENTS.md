@@ -1,0 +1,105 @@
+# Nocturne component catalog
+
+Public headers, ownership and operations are recorded in the machine-readable
+[component contracts](component-contracts.json).
+Resolve each `contract` path from the source checkout root or from
+`share/nocturne` in the extracted SDK. Resolve `public_headers` from the
+corresponding `include` directory. The catalog describes all supported
+modules. Use `Nocturne_INSTALLED_COMPONENTS` or the archive's `BUILD-INFO.json`
+to discover the targets available for the selected profile and platform.
+[Installation and compatibility](COMPATIBILITY.md)
+
+| Component | Module | Status |
+| --- | --- | --- |
+| `animation-samplers` | `motion` | implemented |
+| `playback` | `motion` | implemented |
+| `typed-property-bindings` | `bindings-and-styles` | implemented |
+| `event-rules-and-typed-intents` | `bindings-and-styles` | implemented |
+| `scheduled-property-batches` | `bindings-and-styles` | implemented |
+| `versioned-property-snapshots` | `bindings-and-styles` | implemented |
+| `stylesheets` | `bindings-and-styles` | implemented |
+| `plot-geometry-and-charts` | `data-views` | implemented |
+| `fixed-point-digits` | `data-views` | implemented |
+| `graph-layout-and-view` | `graph` | implemented |
+| `window-workspace-and-content` | `data-views` | implemented |
+| `notification-and-status` | `data-views` | implemented |
+| `particle-emission-and-trails` | `visual-effects` | implemented |
+| `deposits` | `visual-effects` | implemented |
+| `particle-effect-recipes` | `visual-effects` | implemented |
+| `visual-branches` | `visual-effects` | implemented |
+| `optical-and-wave-fields` | `visual-effects` | implemented |
+| `retargetable-spring` | `motion` | implemented |
+| `track-modifiers` | `motion` | implemented |
+| `timeline` | `motion` | implemented |
+| `path-2d` | `motion` | implemented |
+| `spatial-vectors-and-transforms` | `spatial` | implemented |
+| `spatial-path` | `spatial` | implemented |
+| `spatial-camera` | `spatial` | implemented |
+| `spatial-projection` | `spatial` | implemented |
+| `spatial-picking` | `spatial` | implemented |
+| `spatial-mesh-and-model` | `spatial` | implemented |
+| `spatial-raster` | `spatial` | implemented |
+| `spatial-surface-pose` | `spatial` | implemented |
+| `spatial-swept-contact` | `spatial` | implemented |
+| `analytic-water-waves` | `simulation` | implemented |
+| `channel-flow` | `simulation` | implemented |
+| `volume-accounted-spray` | `simulation` | implemented |
+| `surface-water-foam-and-heat` | `simulation` | implemented |
+| `floating-hulls-and-buoyancy` | `simulation` | implemented |
+| `fluid-exchange-and-body-steps` | `simulation` | implemented |
+| `unicode-segmentation` | `text` | implemented |
+| `owned-text` | `text` | implemented |
+| `terminal-glyph-width` | `text` | implemented |
+| `unicode-text-analysis` | `text` | implemented |
+| `text-layout` | `text` | implemented |
+| `cell-frame` | `cells` | implemented |
+| `color-conversion` | `paint` | implemented |
+| `paint-sampling` | `paint` | implemented |
+| `offscreen-surfaces` | `paint` | implemented |
+| `panel-transforms` | `transitions` | implemented |
+| `panel-meshes` | `transitions` | implemented |
+| `cell-shades` | `paint` | implemented |
+| `modal-stack` | `data-views` | implemented |
+| `window-chrome` | `data-views` | implemented |
+| `color-compositing` | `paint` | implemented |
+| `subcell-canvas` | `paint` | implemented |
+| `styled-text-paint` | `paint` | implemented |
+| `animated-text` | `paint` | implemented |
+| `consumer-content` | `paint` | implemented |
+| `frame-sink` | `paint` | implemented |
+| `posix-terminal-host` | `terminal-host` | implemented |
+| `editor-buffer` | `controls` | implemented |
+| `editor-history-and-input` | `controls` | implemented |
+| `component-protocol` | `components` | implemented |
+| `box-layout` | `components` | implemented |
+| `viewport` | `components` | implemented |
+| `stock-widgets` | `components` | implemented |
+| `press-controls` | `controls` | implemented |
+| `choice-controls` | `controls` | implemented |
+| `indicators-and-scrollbar` | `controls` | implemented |
+| `editor-view` | `controls` | implemented |
+| `input-decoder` | `input` | implemented |
+| `event-router` | `input` | implemented |
+
+## ABI 2 public API reference
+
+Use this index for public API families without a component record. Header
+names below are relative to `include/nocturne`. The target column uses the
+exported CMake target that supplies each API.
+
+| Family | Public headers | CMake target | Guide or fixture |
+| --- | --- | --- | --- |
+| ABI version and base types | `abi.h`, `base.h` | `Nocturne::nocturne` | [ABI guide](ABI.md) and [ABI conformance](../tests/consumer/abi_conformance.c) |
+| Glyphs, borders, ramps and patterns | `skin.h` | `Nocturne::nocturne` | [Control reference](CONTROL-REFERENCE.md#change-how-a-stock-component-looks) and [skin fixture](../tests/consumer/skin.c) |
+| Math policies and seeded numeric helpers | `numeric.h` | `Nocturne::nocturne` | [Numeric fixture](../tests/consumer/numeric.c) |
+| Cell mixing, glyph coverage and layers | `mix.h`, `cell_layer.h` | `Nocturne::nocturne` | [Mix fixture](../tests/consumer/mix.c) and [cell layers](../tests/consumer/cell_layer.c) |
+| Mixed paint, materials and mounted paint views | `paint_mix.h`, `material.h`, `paint_view.h` | `Nocturne::nocturne` | [Mixed paint and views](../tests/consumer/paint_mix.c) and [material hooks](../tests/consumer/material.c) |
+| Cell art, palettes and font rendering | `cell_art.h`, `palette.h`, `tdf.h`, `outline_font.h` | `Nocturne::nocturne` | [Cell art](../tests/consumer/cell_art.c), [palettes](../tests/consumer/palette.c), [TheDraw fonts](../tests/consumer/tdf.c) and [outline fonts](../tests/consumer/outline_font.c) |
+| Prompt and modal editor | `prompt.h`, `modal_edit.h` | `Nocturne::nocturne` | [Prompt fixture](../tests/consumer/prompt.c) and [modal editing](../tests/consumer/modal_edit.c) |
+| JSON scene commands, values and rules | `json.h`, `expression.h`, `scene.h` | `Nocturne::nocturne` | [Scene guide](SCENE.md), [JSON fixture](../tests/consumer/json.c) and [expressions](../tests/consumer/expression.c) |
+| Graph scene vocabulary | `scene_graph.h` | `Nocturne::graph` | [Register vocabulary](SCENE.md#adding-vocabulary) and [graph scene fixture](../tests/consumer/scene_graph.c) |
+| Camera rigs, flight and backdrops | `camera_rig.h`, `backdrop.h` | `Nocturne::spatial` | [Camera rig fixture](../tests/consumer/camera_rig.c) and [mounted backdrops](../tests/consumer/backdrop_view.c) |
+| Spatial layers, models, graphs and ribbons | `layer_raster.h`, `layer_view.h`, `model_view.h`, `graph_spatial.h`, `spatial_ribbon.h` | `Nocturne::spatial` | [Raster layers](../tests/consumer/layer_raster.c), [model view](../tests/consumer/model_view.c), [spatial graph](../tests/consumer/graph_scene.c) and [ribbons](../tests/consumer/spatial_ribbon.c) |
+| Spatial scene vocabulary | `scene_spatial.h` | `Nocturne::spatial` | [Register vocabulary](SCENE.md#adding-vocabulary) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |
+| Mounted simulations and simulation scene vocabulary | `simulation_view.h`, `scene_simulation.h` | `Nocturne::simulation` | [Simulation view](../tests/consumer/simulation_view.c) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |
+| Win32 console host | `windows_host.h` | `Nocturne::windows_host` | [Windows host contract](WINDOWS-HOST.md) and [consumer fixture](../tests/consumer/windows_host.c) |

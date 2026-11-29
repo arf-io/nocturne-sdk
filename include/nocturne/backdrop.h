@@ -1,0 +1,239 @@
+#ifndef NOCTURNE_BACKDROP_H
+#define NOCTURNE_BACKDROP_H
+
+#include <nocturne/camera_rig.h>
+#include <nocturne/canvas.h>
+#include <nocturne/component.h>
+#include <nocturne/cell_layer.h>
+#include <nocturne/layer_raster.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- Backdrop ------------------------------------------------------------- */
+
+/* What one backdrop render sees. fov is horizontal, in degrees; the stock
+ * projection treats a cell as twice as tall as it is wide. previous is the
+ * camera a trail's exposure earlier, used for star trails. Zero values are
+ * stock: the frame's size, a 60 degree field of view and depths 0.1 to
+ * 1000; callbacks receive the resolved view. Dot starfields draw into an
+ * NtLayerRaster built from `raster` (its cells and sampling are the
+ * backdrop's; zero fields are the raster's stock values).
+ *
+ * With a `target`, the sample stage draws into the caller's raster
+ * instead: sample fields set each sample's background and dot starfields
+ * add fragments, for the caller to layer other geometry over and resolve.
+ * The target must have the view's cells. Cell-stage layers are refused,
+ * nothing is encoded and the frame may be NULL. A starfield without a tag
+ * of its own takes `star_tag`, or the stock tag when that has no owner.
+ * The target's rules govern: fragments merge as duplicates only under a
+ * nonzero owner, and its resolve replaces a field's sampling. */
+typedef struct NtBackdropView {
+    NtCellSize size;
+    NtTimeUs time;
+    NtRgba background;
+    NtCameraPose camera, previous;
+    bool has_previous;
+    double fov_degrees, near_depth, far_depth;
+    const NtMath *math;
+    const NtAllocator *allocator;   /* Scratch samples; NULL is the C heap. */
+    NtLayerRasterOptions raster;
+    NtLayerRaster *target;
+    NtLayerTag star_tag;
+} NtBackdropView;
+
+/* A point of a field layer: the top-left corner and extent of the sample,
+ * in cell units. */
+typedef struct NtBackdropSample {
+    double x, y, width, height;
+} NtBackdropSample;
+
+/* How a field reaches cells.
+ *   SAMPLES   2 x 4 samples per cell, reduced by `sampling` and `average`.
+ *   HALF      top and bottom halves as U+2580.
+ *   VERTICAL  left and right halves as U+258C.
+ *   CELL      one sample per cell as the background.
+ *   DITHER    a braille dot per sample where the fractional part of the
+ *             scalar exceeds threshold(x, y, dot); the foreground is the
+ *             cell-center color over field.background. */
+typedef enum NtBackdropGrid {
+    NT_BACKDROP_SAMPLES, NT_BACKDROP_HALF, NT_BACKDROP_VERTICAL, NT_BACKDROP_CELL, NT_BACKDROP_DITHER
+} NtBackdropGrid;
+
+/* A NULL scalar is zero everywhere; a NULL color is the view background. */
+typedef struct NtBackdropField {
+    NtResult (*scalar)(void *user, const NtBackdropView *view, NtBackdropSample sample, double *out);
+    NtResult (*color)(void *user, const NtBackdropView *view, double scalar, NtRgba *out);
+    /* DITHER only: the threshold in [0, 1) of dot (0..7, row-major) of a cell. */
+    NtResult (*threshold)(void *user, int32_t x, int32_t y, unsigned dot, double *out);
+    /* SAMPLES with braille or hybrid sampling: which samples of a cell no
+     * star covers are foreground (bit k is sample k, row-major). Zero keeps
+     * the sampler's fallback. NULL uses the sampler's own contrast rule. */
+    NtResult (*contrast)(void *user, const NtRgba pixels[8], unsigned *dots);
+    void *user;
+    NtBackdropGrid grid;
+    NtSamplingMode sampling;
+    NtSampleAverage average;
+    NtRgba background;          /* DITHER cell background. */
+} NtBackdropField;
+
+/* One star. Lattice layers ask for star `index` of a lattice cell; list
+ * layers ask for star `index` of `count`. `previous`, when has_previous,
+ * is where the star was trail_us earlier (a moving star); otherwise
+ * trails use the view's previous camera. */
+typedef struct NtStar {
+    NtVec3 position, previous;
+    bool has_previous;
+    double luminance, hue, phase;
+    uint32_t seed;
+} NtStar;
+
+/* When a mark of a glyph layer is drawn, relative to the star's trail. */
+typedef enum NtStarMarkWhen { NT_STAR_MARK_ALWAYS, NT_STAR_MARK_WITHOUT_TRAIL, NT_STAR_MARK_WITH_TRAIL } NtStarMarkWhen;
+
+/* One mark of a star at its projected position. Glyph layers write scalar
+ * into the cell at offset (dx, dy) cells, or with dot light the braille
+ * dot nearest the projected point (offset in cells); dot layers add a
+ * layer-raster fragment at offset (dx, dy) samples. Alpha is clamped to
+ * [0, 1]. */
+typedef struct NtStarMark {
+    int32_t dx, dy;
+    double alpha;
+    uint32_t scalar;
+    bool dot;
+    NtStarMarkWhen when;
+} NtStarMark;
+
+enum { NT_STAR_MARKS = 4 };
+typedef struct NtStarLook {
+    NtRgba color;
+    size_t mark_count;          /* Zero: no marks; the star is skipped. */
+    NtStarMark marks[NT_STAR_MARKS];
+    double trail_alpha;         /* Zero: no trail. */
+} NtStarLook;
+
+/* Where a world point lands: x and y in the layer's grid (cells for
+ * glyph layers, samples for dot layers), depth along the view. Return
+ * visible=false to cull. */
+typedef NtResult (*NtStarProject)(void *user, const NtBackdropView *view, const NtCameraPose *camera,
+                                  NtVec3 world, bool *visible, double *x, double *y, double *depth);
+
+typedef enum NtStarSource { NT_STARS_LATTICE, NT_STARS_LIST } NtStarSource;
+typedef enum NtStarCull {
+    NT_STARS_SPHERE,           /* Lattice cells whose box meets the sphere of radius. */
+    NT_STARS_CUBE              /* The cube of floor(radius / cell)+1 cells (at most max_extent). */
+} NtStarCull;
+typedef enum NtStarOutput { NT_STARS_GLYPHS, NT_STARS_DOTS } NtStarOutput;
+
+/* A starfield layer. A lattice fills space with per_cell stars (zero: one)
+ * in each cell of size cell_size (zero: 10) within radius (zero: 100) of
+ * the camera, visiting cells by z, then y, then x, ascending (z descending
+ * into -Z when mirror_z). A list layer has count stars. Each star is
+ * generated, projected, looked up, then drawn: glyph layers paint cells
+ * (nt_cell_layer_glyph, _dot, _line under `paint`) after any trail; dot
+ * layers add fragments tagged `tag` to the layer raster (a zero owner is
+ * the stock tag: owner layer index + 1, detail, priority 2, braille), each
+ * first passing `visible` when given, for example a depth test against a
+ * scene drawn beneath (see nt_backdrop_render_over). */
+typedef struct NtStarfield {
+    NtStarSource source;
+    double cell_size, radius;
+    unsigned per_cell, max_extent;
+    NtStarCull cull;
+    bool mirror_z;
+    size_t count;
+    NtStarOutput output;
+    double trail_limit;         /* Longest trail in cells (y counted twice); zero: no limit. */
+    /* NULL: nt_star_hash placed in its lattice cell, or uniformly in the
+     * cube of half-size radius around the camera for a list. */
+    NtResult (*star)(void *user, const NtBackdropView *view, int32_t cell_x, int32_t cell_y, int32_t cell_z,
+                     uint32_t index, NtStar *out);
+    /* NULL: one dim dot or middle-dot glyph fading out toward radius. */
+    NtResult (*look)(void *user, const NtBackdropView *view, const NtStar *star, double distance, double depth,
+                     NtStarLook *out);
+    NtStarProject project;      /* NULL: nt_backdrop_project, scaled to samples for dots. */
+    NtResult (*visible)(void *user, const NtBackdropView *view, NtCellPoint sample, double depth, bool *out);
+    void *user;
+    NtMixRules paint;
+    NtLayerTag tag;
+} NtStarfield;
+
+/* A cell layer: one optional glyph per cell from a callback, stamped with
+ * nt_cell_layer_glyph (a twinkling sky, a cell texture). */
+typedef struct NtBackdropCells {
+    NtResult (*cell)(void *user, const NtBackdropView *view, int32_t x, int32_t y, bool *visible,
+                     uint32_t *scalar, NtRgba *color, double *alpha);
+    void *user;
+    NtMixRules paint;
+} NtBackdropCells;
+
+/* The escape hatch: paint the resolved cells directly with <nocturne/cell_layer.h>. */
+typedef struct NtBackdropPaint {
+    NtResult (*paint)(void *user, const NtBackdropView *view, NtCellLayer *cells);
+    void *user;
+} NtBackdropPaint;
+
+typedef enum NtBackdropLayerKind {
+    NT_BACKDROP_LAYER_FIELD, NT_BACKDROP_LAYER_STARS, NT_BACKDROP_LAYER_CELLS, NT_BACKDROP_LAYER_PAINT
+} NtBackdropLayerKind;
+
+typedef struct NtBackdropLayer {
+    NtBackdropLayerKind kind;
+    NtBackdropField field;
+    NtStarfield stars;
+    NtBackdropCells cells;
+    NtBackdropPaint paint;
+} NtBackdropLayer;
+
+/* Render layers in order into a frame of view->size. Sample-stage layers
+ * (SAMPLES fields and dot starfields) build samples that start at
+ * view->background; they are encoded into cells before the first other
+ * layer, so sample-stage layers come first. A cell a dot starfield owns
+ * resolves through the layer raster; the rest use the field's sampling.
+ * Every callback failure stops the render. */
+NtResult nt_backdrop_render(const NtBackdropLayer *layers, size_t count, const NtBackdropView *view,
+                            NtFrame *frame);
+/* The same over a scene already drawn into a canvas of view->size cells:
+ * the scene's samples are the starting samples, a cell no star owns
+ * encodes exactly as nt_canvas_cell(scene, cell, encode) would, and a
+ * starfield's `visible` callback can test against the scene's depth plane. */
+NtResult nt_backdrop_render_over(const NtBackdropLayer *layers, size_t count, const NtBackdropView *view,
+                                 const NtCanvas *scene, NtCanvasRender encode, NtFrame *frame);
+
+/* The stock projection: perspective along the camera's forward with a
+ * horizontal field of view across view->size.columns, y halved for the
+ * cell aspect, depth in [near_depth, far_depth]. Output is in cells. */
+NtResult nt_backdrop_project(void *user, const NtBackdropView *view, const NtCameraPose *camera, NtVec3 world,
+                             bool *visible, double *x, double *y, double *depth);
+
+/* ---- A backdrop as a component -------------------------------------- */
+
+/* A leaf that renders the layers into its own cells at every paint, so a
+ * sky or scene field sits in a tree beneath other components. The view is
+ * copied; its size becomes the node's assigned size and its time the tree
+ * time of the paint (under reduced motion, the time the motion stopped).
+ * Every cell is written as rendered, glyph, foreground and background,
+ * over whatever lies beneath. A nonzero repaint_us repaints on that
+ * cadence under full motion. The layers, and everything their callbacks
+ * and arrays reference, are borrowed for the life of the mount. */
+typedef struct NtBackdropOptions {
+    const NtBackdropLayer *layers;
+    size_t count;
+    NtBackdropView view;
+    NtTimeUs repaint_us;
+} NtBackdropOptions;
+NtResult nt_backdrop_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount, const NtBackdropOptions *options,
+                           NtNodeId *out);
+NtResult nt_backdrop_set(NtTree *tree, NtNodeId node, const NtBackdropOptions *options);
+
+/* A stock lattice star: uniform position in the cell, luminance, hue and
+ * phase in [0, 1), all from an integer hash of seed and the cell. */
+typedef struct NtStarHash { uint32_t seed; } NtStarHash;
+NtResult nt_star_hash(void *user, const NtBackdropView *view, int32_t cell_x, int32_t cell_y, int32_t cell_z,
+                      uint32_t index, NtStar *out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,4825 @@
+{
+ "format": "nocturne-gallery-catalogue",
+ "version": 1,
+ "families": [
+  "Widgets",
+  "Text",
+  "Prompt",
+  "Assets",
+  "Spatial",
+  "Graph",
+  "Stage",
+  "Window",
+  "Camera",
+  "Weather",
+  "Simulation",
+  "Catalog screens",
+  "Catalog effects",
+  "Catalog projects"
+ ],
+ "entries": [
+  {
+   "id": "widget-text-default",
+   "title": "Text",
+   "family": "Widgets",
+   "description": "A label on a translucent fill. The default state.",
+   "document": "examples/scene-json/widgets/text-default.json",
+   "tags": [
+    "widget",
+    "text",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-text-active",
+   "title": "Text, active",
+   "family": "Widgets",
+   "description": "A label on a translucent fill. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/text-active.json",
+   "tags": [
+    "widget",
+    "text",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-box-default",
+   "title": "Box",
+   "family": "Widgets",
+   "description": "A bordered box: border style, padding and fill from options. The default state.",
+   "document": "examples/scene-json/widgets/box-default.json",
+   "tags": [
+    "widget",
+    "box",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-box-active",
+   "title": "Box, active",
+   "family": "Widgets",
+   "description": "A bordered box: border style, padding and fill from options. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/box-active.json",
+   "tags": [
+    "widget",
+    "box",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-rule-default",
+   "title": "Rule",
+   "family": "Widgets",
+   "description": "A horizontal rule inked by the rule-hue paint hook: an OKLCH hue travelling along the rule with time. The default state.",
+   "document": "examples/scene-json/widgets/rule-default.json",
+   "tags": [
+    "widget",
+    "rule",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-rule-active",
+   "title": "Rule, active",
+   "family": "Widgets",
+   "description": "A horizontal rule inked by the rule-hue paint hook: an OKLCH hue travelling along the rule with time. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/rule-active.json",
+   "tags": [
+    "widget",
+    "rule",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-button-default",
+   "title": "Button",
+   "family": "Widgets",
+   "description": "A pressable label with normal, focused and engaged styles. The default state.",
+   "document": "examples/scene-json/widgets/button-default.json",
+   "tags": [
+    "widget",
+    "button",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-button-active",
+   "title": "Button, active",
+   "family": "Widgets",
+   "description": "A pressable label with normal, focused and engaged styles. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/button-active.json",
+   "tags": [
+    "widget",
+    "button",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-item-default",
+   "title": "Item",
+   "family": "Widgets",
+   "description": "A selectable list item with its marks. The default state.",
+   "document": "examples/scene-json/widgets/item-default.json",
+   "tags": [
+    "widget",
+    "item",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-item-active",
+   "title": "Item, active",
+   "family": "Widgets",
+   "description": "A selectable list item with its marks. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/item-active.json",
+   "tags": [
+    "widget",
+    "item",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-cursor-default",
+   "title": "Cursor",
+   "family": "Widgets",
+   "description": "A pulsing caret cell. The default state.",
+   "document": "examples/scene-json/widgets/cursor-default.json",
+   "tags": [
+    "widget",
+    "cursor",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-cursor-active",
+   "title": "Cursor, active",
+   "family": "Widgets",
+   "description": "A pulsing caret cell. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/cursor-active.json",
+   "tags": [
+    "widget",
+    "cursor",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-progress-default",
+   "title": "Progress",
+   "family": "Widgets",
+   "description": "A progress bar driven by a scene value. The default state.",
+   "document": "examples/scene-json/widgets/progress-default.json",
+   "tags": [
+    "widget",
+    "progress",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-progress-active",
+   "title": "Progress, active",
+   "family": "Widgets",
+   "description": "A progress bar driven by a scene value. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/progress-active.json",
+   "tags": [
+    "widget",
+    "progress",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-bars-default",
+   "title": "Bars",
+   "family": "Widgets",
+   "description": "A bar chart plot from a data series. The default state.",
+   "document": "examples/scene-json/widgets/bars-default.json",
+   "tags": [
+    "widget",
+    "bars",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-bars-active",
+   "title": "Bars, active",
+   "family": "Widgets",
+   "description": "A bar chart plot from a data series. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/bars-active.json",
+   "tags": [
+    "widget",
+    "bars",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-pie-default",
+   "title": "Pie",
+   "family": "Widgets",
+   "description": "A pie chart plot with per-slice colours. The default state.",
+   "document": "examples/scene-json/widgets/pie-default.json",
+   "tags": [
+    "widget",
+    "pie",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-pie-active",
+   "title": "Pie, active",
+   "family": "Widgets",
+   "description": "A pie chart plot with per-slice colours. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/pie-active.json",
+   "tags": [
+    "widget",
+    "pie",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-donut-default",
+   "title": "Donut",
+   "family": "Widgets",
+   "description": "A donut chart plot. The default state.",
+   "document": "examples/scene-json/widgets/donut-default.json",
+   "tags": [
+    "widget",
+    "donut",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-donut-active",
+   "title": "Donut, active",
+   "family": "Widgets",
+   "description": "A donut chart plot. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/donut-active.json",
+   "tags": [
+    "widget",
+    "donut",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-scatter-default",
+   "title": "Scatter",
+   "family": "Widgets",
+   "description": "A scatter plot sampled into braille. The default state.",
+   "document": "examples/scene-json/widgets/scatter-default.json",
+   "tags": [
+    "widget",
+    "scatter",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-scatter-active",
+   "title": "Scatter, active",
+   "family": "Widgets",
+   "description": "A scatter plot sampled into braille. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/scatter-active.json",
+   "tags": [
+    "widget",
+    "scatter",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-line-default",
+   "title": "Line",
+   "family": "Widgets",
+   "description": "A line plot sampled into braille. The default state.",
+   "document": "examples/scene-json/widgets/line-default.json",
+   "tags": [
+    "widget",
+    "line",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-line-active",
+   "title": "Line, active",
+   "family": "Widgets",
+   "description": "A line plot sampled into braille. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/line-active.json",
+   "tags": [
+    "widget",
+    "line",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-digits-default",
+   "title": "Digits",
+   "family": "Widgets",
+   "description": "Seven-segment digits inked per segment and slot by the segment-hue callback. The default state.",
+   "document": "examples/scene-json/widgets/digits-default.json",
+   "tags": [
+    "widget",
+    "digits",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-digits-active",
+   "title": "Digits, active",
+   "family": "Widgets",
+   "description": "Seven-segment digits inked per segment and slot by the segment-hue callback. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/digits-active.json",
+   "tags": [
+    "widget",
+    "digits",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-edge-default",
+   "title": "Edge",
+   "family": "Widgets",
+   "description": "An edge: a connecting line drawn by the plot component. The default state.",
+   "document": "examples/scene-json/widgets/edge-default.json",
+   "tags": [
+    "widget",
+    "edge",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-edge-active",
+   "title": "Edge, active",
+   "family": "Widgets",
+   "description": "An edge: a connecting line drawn by the plot component. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/edge-active.json",
+   "tags": [
+    "widget",
+    "edge",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-checkbox-default",
+   "title": "Checkbox",
+   "family": "Widgets",
+   "description": "A checkbox with its on and off marks. The default state.",
+   "document": "examples/scene-json/widgets/checkbox-default.json",
+   "tags": [
+    "widget",
+    "checkbox",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-checkbox-active",
+   "title": "Checkbox, active",
+   "family": "Widgets",
+   "description": "A checkbox with its on and off marks. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/checkbox-active.json",
+   "tags": [
+    "widget",
+    "checkbox",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-radio-default",
+   "title": "Radio",
+   "family": "Widgets",
+   "description": "A radio choice with its marks. The default state.",
+   "document": "examples/scene-json/widgets/radio-default.json",
+   "tags": [
+    "widget",
+    "radio",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-radio-active",
+   "title": "Radio, active",
+   "family": "Widgets",
+   "description": "A radio choice with its marks. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/radio-active.json",
+   "tags": [
+    "widget",
+    "radio",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-select-default",
+   "title": "Select",
+   "family": "Widgets",
+   "description": "A choice control showing the selected option. The default state.",
+   "document": "examples/scene-json/widgets/select-default.json",
+   "tags": [
+    "widget",
+    "select",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-select-active",
+   "title": "Select, active",
+   "family": "Widgets",
+   "description": "A choice control showing the selected option. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/select-active.json",
+   "tags": [
+    "widget",
+    "select",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "widget-scrollbar-default",
+   "title": "Scrollbar",
+   "family": "Widgets",
+   "description": "A vertical scrollbar with thumb and track glyphs. The default state.",
+   "document": "examples/scene-json/widgets/scrollbar-default.json",
+   "tags": [
+    "widget",
+    "scrollbar",
+    "default"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "widget-scrollbar-active",
+   "title": "Scrollbar, active",
+   "family": "Widgets",
+   "description": "A vertical scrollbar with thumb and track glyphs. The active state: values switched in one transaction.",
+   "document": "examples/scene-json/widgets/scrollbar-active.json",
+   "tags": [
+    "widget",
+    "scrollbar",
+    "active"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3000000,
+    "defaultUs": 650000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     650,
+     1650
+    ]
+   }
+  },
+  {
+   "id": "scene-text-glyph-rain",
+   "title": "Text transition: glyph rain",
+   "family": "Text",
+   "description": "The text-transitions example's glyph-rain transition, driven by the text-transition callback.",
+   "document": "examples/scene-json/scenes/text-glyph-rain.json",
+   "tags": [
+    "scene",
+    "text"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2100000,
+    "defaultUs": 600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     600,
+     1100
+    ]
+   }
+  },
+  {
+   "id": "scene-model-view-knot",
+   "title": "Model view: torus knot",
+   "family": "Spatial",
+   "description": "An OBJ torus knot with per-vertex colour, lit and sampled into braille, turning 0.6 rad/s.",
+   "document": "examples/scene-json/scenes/model-view-knot.json",
+   "tags": [
+    "scene",
+    "spatial"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2800000,
+    "defaultUs": 900000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     900,
+     1800
+    ]
+   }
+  },
+  {
+   "id": "scene-prompt-typing",
+   "title": "Prompt with typing effects",
+   "family": "Prompt",
+   "description": "The compact marquee prompt typing on the scene clock: text and paste input with ember effects.",
+   "document": "examples/scene-json/scenes/prompt-typing.json",
+   "tags": [
+    "scene",
+    "prompt"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "lead",
+    "samplesMs": [
+     300,
+     900,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-status-modes",
+   "title": "Status areas",
+   "family": "Prompt",
+   "description": "Seven status areas, one message each in every mode: static, marquee, vertical, fade and pop.",
+   "document": "examples/scene-json/scenes/status-modes.json",
+   "tags": [
+    "scene",
+    "prompt"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "lead",
+    "samplesMs": [
+     300,
+     900,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-tdf-text",
+   "title": "TheDraw lettering",
+   "family": "Assets",
+   "description": "A TheDraw font rendering NOCTURNE as cell art.",
+   "document": "examples/scene-json/scenes/tdf-text.json",
+   "tags": [
+    "scene",
+    "assets"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2000000,
+    "defaultUs": 0,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     500,
+     1000
+    ]
+   }
+  },
+  {
+   "id": "scene-material-label",
+   "title": "Material on a label",
+   "family": "Assets",
+   "description": "An OKLCH hue material painted over a label as time passes.",
+   "document": "examples/scene-json/scenes/material-label.json",
+   "tags": [
+    "scene",
+    "assets"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3050000,
+    "defaultUs": 1250000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     350,
+     1250,
+     2050
+    ]
+   }
+  },
+  {
+   "id": "scene-graph-3d",
+   "title": "3D graph",
+   "family": "Graph",
+   "description": "A graph laid out and projected in 3D with the example's table trigonometry and card painters.",
+   "document": "examples/scene-json/scenes/graph-3d.json",
+   "tags": [
+    "scene",
+    "graph"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2200000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     400,
+     1200
+    ]
+   }
+  },
+  {
+   "id": "scene-graph-3d-source",
+   "title": "3D graph, source layout",
+   "family": "Graph",
+   "description": "The same graph with the source layout profile.",
+   "document": "examples/scene-json/scenes/graph-3d-source.json",
+   "tags": [
+    "scene",
+    "graph"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2200000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     400,
+     1200
+    ]
+   }
+  },
+  {
+   "id": "scene-stage-sheet",
+   "title": "Stage sheet",
+   "family": "Stage",
+   "description": "The stage-sheet example's components arranged on one sheet.",
+   "document": "examples/scene-json/scenes/stage-sheet.json",
+   "tags": [
+    "scene",
+    "stage"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2500000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "core",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     700,
+     1500
+    ]
+   }
+  },
+  {
+   "id": "scene-window-lamp-genie",
+   "title": "Window transition with glass",
+   "family": "Window",
+   "description": "A panel mesh entering with the lamp-genie transition over a glass panel.",
+   "document": "examples/scene-json/scenes/window-lamp-genie.json",
+   "tags": [
+    "scene",
+    "window"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1900000,
+    "defaultUs": 500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "window",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     250,
+     500,
+     900
+    ]
+   }
+  },
+  {
+   "id": "scene-sky-stars",
+   "title": "Backdrop with stars",
+   "family": "Camera",
+   "description": "A starfield backdrop layer from the camera-sky example.",
+   "document": "examples/scene-json/scenes/sky-stars.json",
+   "tags": [
+    "scene",
+    "camera"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3500000,
+    "defaultUs": 1000000,
+    "loop": true
+   },
+   "check": {
+    "runner": "sky",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     1000,
+     2500
+    ]
+   }
+  },
+  {
+   "id": "scene-sky-flight",
+   "title": "Camera flight",
+   "family": "Camera",
+   "description": "A banked camera flight through the starfield.",
+   "document": "examples/scene-json/scenes/sky-flight.json",
+   "tags": [
+    "scene",
+    "camera"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 13000000,
+    "defaultUs": 6000000,
+    "loop": true
+   },
+   "check": {
+    "runner": "sky",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     2000,
+     6000,
+     12000
+    ]
+   }
+  },
+  {
+   "id": "scene-weather-rain-threads",
+   "title": "Weather: rain threads",
+   "family": "Weather",
+   "description": "An analytic weather identity: rain threads drawn into a layer view.",
+   "document": "examples/scene-json/scenes/weather-rain-threads.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-weather-snowglobe",
+   "title": "Weather: snowglobe",
+   "family": "Weather",
+   "description": "A stepped weather identity: snow in a globe, simulated in steps.",
+   "document": "examples/scene-json/scenes/weather-snowglobe.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-field-silk-tide",
+   "title": "Surface field: silk tide",
+   "family": "Weather",
+   "description": "A surface field identity drawn by the weather catalogue painters.",
+   "document": "examples/scene-json/scenes/surface-field-silk-tide.json",
+   "tags": [
+    "scene",
+    "weather"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 3400000,
+    "defaultUs": 1200000,
+    "loop": true
+   },
+   "check": {
+    "runner": "weather",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     600,
+     1200,
+     2400
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-float",
+   "title": "Float simulation",
+   "family": "Simulation",
+   "description": "Floating bodies on a simulated surface with weather, at 120 steps a second.",
+   "document": "examples/scene-json/scenes/surface-float.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-surface",
+   "title": "Surface simulation",
+   "family": "Simulation",
+   "description": "A simulated surface with its status area, drawn by the stock simulation view from data alone.",
+   "document": "examples/scene-json/scenes/surface-surface.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-flow",
+   "title": "Flow simulation",
+   "family": "Simulation",
+   "description": "Surface flow transporting a tracer field, from data alone.",
+   "document": "examples/scene-json/scenes/surface-flow.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-waterfall",
+   "title": "Waterfall simulation",
+   "family": "Simulation",
+   "description": "A waterfall falling into a simulated pool, from data alone.",
+   "document": "examples/scene-json/scenes/surface-waterfall.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-channel",
+   "title": "Channel simulation",
+   "family": "Simulation",
+   "description": "Flow through a channel with a prompt over it, from data alone.",
+   "document": "examples/scene-json/scenes/surface-channel.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-thickness",
+   "title": "Thickness simulation",
+   "family": "Simulation",
+   "description": "A film whose thickness drives its colour, from data alone.",
+   "document": "examples/scene-json/scenes/surface-thickness.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "scene-surface-foam",
+   "title": "Foam simulation",
+   "family": "Simulation",
+   "description": "Foam deposited and carried on a simulated surface, from data alone.",
+   "document": "examples/scene-json/scenes/surface-foam.json",
+   "tags": [
+    "scene",
+    "simulation"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 4000000,
+    "defaultUs": 1500000,
+    "loop": true
+   },
+   "check": {
+    "runner": "float",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     500,
+     1500,
+     3000
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-area",
+   "title": "area (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `area` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-area.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-background",
+   "title": "background (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `background` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-background.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-camera",
+   "title": "camera (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `camera` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-camera.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-cell-art",
+   "title": "cell-art (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `cell-art` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-cell-art.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-copper-causeway",
+   "title": "copper-causeway (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `copper-causeway` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-copper-causeway.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-electrical",
+   "title": "electrical (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `electrical` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-electrical.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-emitter",
+   "title": "emitter (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `emitter` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-emitter.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-field",
+   "title": "field (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `field` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-field.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-flight",
+   "title": "flight (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `flight` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-flight.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-float",
+   "title": "float (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `float` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-float.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-floor",
+   "title": "floor (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `floor` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-floor.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-flow",
+   "title": "flow (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `flow` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-flow.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-graph",
+   "title": "graph (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `graph` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-graph.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-indicator",
+   "title": "indicator (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `indicator` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-indicator.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-material",
+   "title": "material (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `material` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-material.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-modal",
+   "title": "modal (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `modal` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-modal.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-model",
+   "title": "model (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `model` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-model.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-path",
+   "title": "path (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `path` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-path.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-pearl-cascade",
+   "title": "pearl-cascade (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `pearl-cascade` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-pearl-cascade.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-prompt",
+   "title": "prompt (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `prompt` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-prompt.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-reader",
+   "title": "reader (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `reader` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-reader.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-silt",
+   "title": "silt (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `silt` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-silt.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-stage",
+   "title": "stage (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `stage` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-stage.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-status",
+   "title": "status (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `status` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-status.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-surface",
+   "title": "surface (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `surface` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-surface.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-text",
+   "title": "text (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `text` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-text.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-tidal-glass",
+   "title": "tidal-glass (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `tidal-glass` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-tidal-glass.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-bars",
+   "title": "widget-bars (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-bars` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-bars.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-box",
+   "title": "widget-box (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-box` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-box.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-button",
+   "title": "widget-button (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-button` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-button.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-checkbox",
+   "title": "widget-checkbox (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-checkbox` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-checkbox.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-cursor",
+   "title": "widget-cursor (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-cursor` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-cursor.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-digits",
+   "title": "widget-digits (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-digits` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-digits.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-donut",
+   "title": "widget-donut (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-donut` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-donut.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-edge",
+   "title": "widget-edge (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-edge` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-edge.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-item",
+   "title": "widget-item (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-item` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-item.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-line",
+   "title": "widget-line (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-line` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-line.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-pie",
+   "title": "widget-pie (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-pie` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-pie.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-progress",
+   "title": "widget-progress (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-progress` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-progress.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-radio",
+   "title": "widget-radio (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-radio` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-radio.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-rule",
+   "title": "widget-rule (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-rule` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-rule.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-scatter",
+   "title": "widget-scatter (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-scatter` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-scatter.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-scrollbar",
+   "title": "widget-scrollbar (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-scrollbar` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-scrollbar.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-select",
+   "title": "widget-select (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-select` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-select.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-widget-text",
+   "title": "widget-text (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `widget-text` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-widget-text.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 650000,
+    "loop": false
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     0,
+     650
+    ]
+   }
+  },
+  {
+   "id": "catalog-atlas-window",
+   "title": "window (catalog commands)",
+   "family": "Catalog screens",
+   "description": "The `window` screen as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/atlas-window.json",
+   "tags": [
+    "catalog",
+    "atlas"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1200000,
+    "defaultUs": 1200000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-effects-surface-field-interference-tide",
+   "title": "surface-field/interference-tide (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`surface-field/interference-tide` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-interference-tide.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-surface-field-opal-fronts",
+   "title": "surface-field/opal-fronts (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`surface-field/opal-fronts` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-opal-fronts.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-surface-field-satin-rings",
+   "title": "surface-field/satin-rings (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`surface-field/satin-rings` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-satin-rings.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-surface-field-silk-tide",
+   "title": "surface-field/silk-tide (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`surface-field/silk-tide` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-surface-field-silk-tide.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "SurfaceField"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-text-ash-type",
+   "title": "text/ash-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ash-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ash-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-cipher-resolve",
+   "title": "text/cipher-resolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/cipher-resolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-cipher-resolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-comet-stitch",
+   "title": "text/comet-stitch (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/comet-stitch` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-comet-stitch.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-constellation-type",
+   "title": "text/constellation-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/constellation-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-constellation-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-curtain-type",
+   "title": "text/curtain-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/curtain-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-curtain-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-departure-board",
+   "title": "text/departure-board (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/departure-board` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-departure-board.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-direct-ink",
+   "title": "text/direct-ink (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/direct-ink` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-direct-ink.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-elastic-type",
+   "title": "text/elastic-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/elastic-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-elastic-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-falling-ink",
+   "title": "text/falling-ink (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/falling-ink` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-falling-ink.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-folded-type",
+   "title": "text/folded-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/folded-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-folded-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-glyph-fall",
+   "title": "text/glyph-fall (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/glyph-fall` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-glyph-fall.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-glyph-rain",
+   "title": "text/glyph-rain (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/glyph-rain` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-glyph-rain.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-gravity-loom",
+   "title": "text/gravity-loom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/gravity-loom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-gravity-loom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-ink-dissolve",
+   "title": "text/ink-dissolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ink-dissolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ink-dissolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-ink-tide",
+   "title": "text/ink-tide (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ink-tide` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ink-tide.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-instant-ink",
+   "title": "text/instant-ink (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/instant-ink` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-instant-ink.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-iris-type",
+   "title": "text/iris-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/iris-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-iris-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-keystep",
+   "title": "text/keystep (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/keystep` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-keystep.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-orbital-type",
+   "title": "text/orbital-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/orbital-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-orbital-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-prism-stitch",
+   "title": "text/prism-stitch (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/prism-stitch` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-prism-stitch.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-prism-weave",
+   "title": "text/prism-weave (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/prism-weave` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-prism-weave.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-ribbon-left",
+   "title": "text/ribbon-left (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ribbon-left` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ribbon-left.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-ribbon-right",
+   "title": "text/ribbon-right (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ribbon-right` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ribbon-right.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-rising-ink",
+   "title": "text/rising-ink (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/rising-ink` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-rising-ink.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-satellite-type",
+   "title": "text/satellite-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/satellite-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-satellite-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-scanline-type",
+   "title": "text/scanline-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/scanline-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-scanline-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-skyfall-type",
+   "title": "text/skyfall-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/skyfall-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-skyfall-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-star-map-type",
+   "title": "text/star-map-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/star-map-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-star-map-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-static-resolve",
+   "title": "text/static-resolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/static-resolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-static-resolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-station-board",
+   "title": "text/station-board (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/station-board` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-station-board.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-ticker-type",
+   "title": "text/ticker-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/ticker-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-ticker-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-travelling-line",
+   "title": "text/travelling-line (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/travelling-line` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-travelling-line.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-velvet-dissolve",
+   "title": "text/velvet-dissolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/velvet-dissolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-velvet-dissolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-weft-left",
+   "title": "text/weft-left (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/weft-left` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-weft-left.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-weft-right",
+   "title": "text/weft-right (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/weft-right` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-weft-right.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-text-zipper-type",
+   "title": "text/zipper-type (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`text/zipper-type` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-text-zipper-type.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "TextTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-weather-autumn-drift",
+   "title": "weather/autumn-drift (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/autumn-drift` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-autumn-drift.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-branchlight",
+   "title": "weather/branchlight (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/branchlight` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-branchlight.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-chrysanthemum",
+   "title": "weather/chrysanthemum (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/chrysanthemum` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-chrysanthemum.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-copper-cinders",
+   "title": "weather/copper-cinders (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/copper-cinders` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-copper-cinders.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-corona-flare",
+   "title": "weather/corona-flare (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/corona-flare` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-corona-flare.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-crystalline-drift",
+   "title": "weather/crystalline-drift (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/crystalline-drift` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-crystalline-drift.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-ejecta-shell",
+   "title": "weather/ejecta-shell (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/ejecta-shell` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-ejecta-shell.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-forked-voltage",
+   "title": "weather/forked-voltage (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/forked-voltage` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-forked-voltage.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-fractured-sun",
+   "title": "weather/fractured-sun (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/fractured-sun` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-fractured-sun.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-hearth-spray",
+   "title": "weather/hearth-spray (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/hearth-spray` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-hearth-spray.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-lantern-motes",
+   "title": "weather/lantern-motes (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/lantern-motes` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-lantern-motes.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-leaf-ribbon",
+   "title": "weather/leaf-ribbon (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/leaf-ribbon` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-leaf-ribbon.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-livewire",
+   "title": "weather/livewire (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/livewire` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-livewire.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-pearl-bloom",
+   "title": "weather/pearl-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/pearl-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pearl-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-pearl-flurry",
+   "title": "weather/pearl-flurry (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/pearl-flurry` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pearl-flurry.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-pinfire",
+   "title": "weather/pinfire (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/pinfire` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pinfire.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-pressure-shell",
+   "title": "weather/pressure-shell (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/pressure-shell` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-pressure-shell.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-rain-threads",
+   "title": "weather/rain-threads (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/rain-threads` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-rain-threads.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-silver-squall",
+   "title": "weather/silver-squall (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/silver-squall` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-silver-squall.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-slantfall",
+   "title": "weather/slantfall (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/slantfall` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-slantfall.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-snow-dust",
+   "title": "weather/snow-dust (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/snow-dust` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snow-dust.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-snowfall-volume",
+   "title": "weather/snowfall-volume (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/snowfall-volume` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snowfall-volume.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-snowglobe",
+   "title": "weather/snowglobe (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/snowglobe` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-snowglobe.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-solar-cinders",
+   "title": "weather/solar-cinders (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/solar-cinders` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-solar-cinders.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-starburst",
+   "title": "weather/starburst (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/starburst` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-starburst.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-storm-volume",
+   "title": "weather/storm-volume (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/storm-volume` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-storm-volume.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-thermal-cinders",
+   "title": "weather/thermal-cinders (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/thermal-cinders` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-thermal-cinders.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-weather-wire-rain",
+   "title": "weather/wire-rain (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`weather/wire-rain` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-weather-wire-rain.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "ParticleEmitter"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   },
+   "check": {
+    "runner": "catalog",
+    "dumpStyle": "raw",
+    "samplesMs": [
+     300,
+     900,
+     1600,
+     2600
+    ]
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-accordion-fold",
+   "title": "window-transition/accordion-fold (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/accordion-fold` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-accordion-fold.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-center-aperture",
+   "title": "window-transition/center-aperture (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/center-aperture` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-center-aperture.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-center-bloom",
+   "title": "window-transition/center-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/center-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-center-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-circle-bloom",
+   "title": "window-transition/circle-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/circle-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-circle-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-circular-iris",
+   "title": "window-transition/circular-iris (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/circular-iris` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-circular-iris.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-concertina",
+   "title": "window-transition/concertina (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/concertina` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-concertina.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-elastic-pop",
+   "title": "window-transition/elastic-pop (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/elastic-pop` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-elastic-pop.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-fragment-scatter",
+   "title": "window-transition/fragment-scatter (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/fragment-scatter` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-fragment-scatter.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-glass-dissolve",
+   "title": "window-transition/glass-dissolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/glass-dissolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-glass-dissolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-gravity-well",
+   "title": "window-transition/gravity-well (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/gravity-well` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-gravity-well.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-lamp-genie",
+   "title": "window-transition/lamp-genie (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/lamp-genie` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-lamp-genie.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-northeast-aperture",
+   "title": "window-transition/northeast-aperture (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/northeast-aperture` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northeast-aperture.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-northeast-bloom",
+   "title": "window-transition/northeast-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/northeast-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northeast-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-northwest-aperture",
+   "title": "window-transition/northwest-aperture (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/northwest-aperture` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northwest-aperture.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-northwest-bloom",
+   "title": "window-transition/northwest-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/northwest-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-northwest-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-orbital-bloom",
+   "title": "window-transition/orbital-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/orbital-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-orbital-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-origami",
+   "title": "window-transition/origami (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/origami` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-origami.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-petal-bloom",
+   "title": "window-transition/petal-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/petal-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-petal-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-pocket-bottom",
+   "title": "window-transition/pocket-bottom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/pocket-bottom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-bottom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-pocket-left",
+   "title": "window-transition/pocket-left (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/pocket-left` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-left.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-pocket-right",
+   "title": "window-transition/pocket-right (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/pocket-right` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-right.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-pocket-top",
+   "title": "window-transition/pocket-top (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/pocket-top` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-pocket-top.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-portal-fold",
+   "title": "window-transition/portal-fold (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/portal-fold` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-portal-fold.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-rail-bottom",
+   "title": "window-transition/rail-bottom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/rail-bottom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-bottom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-rail-left",
+   "title": "window-transition/rail-left (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/rail-left` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-left.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-rail-right",
+   "title": "window-transition/rail-right (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/rail-right` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-right.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-rail-top",
+   "title": "window-transition/rail-top (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/rail-top` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-rail-top.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-reel-down",
+   "title": "window-transition/reel-down (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/reel-down` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-reel-down.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-reel-up",
+   "title": "window-transition/reel-up (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/reel-up` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-reel-up.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-ribbon-genie",
+   "title": "window-transition/ribbon-genie (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/ribbon-genie` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-genie.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-ribbon-unfurl",
+   "title": "window-transition/ribbon-unfurl (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/ribbon-unfurl` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-unfurl.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-ribbon-unspool",
+   "title": "window-transition/ribbon-unspool (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/ribbon-unspool` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-ribbon-unspool.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-scroll-down",
+   "title": "window-transition/scroll-down (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/scroll-down` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-scroll-down.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-scroll-up",
+   "title": "window-transition/scroll-up (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/scroll-up` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-scroll-up.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-shard-burst",
+   "title": "window-transition/shard-burst (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/shard-burst` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-shard-burst.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-silk-dissolve",
+   "title": "window-transition/silk-dissolve (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/silk-dissolve` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-silk-dissolve.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-southeast-aperture",
+   "title": "window-transition/southeast-aperture (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/southeast-aperture` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southeast-aperture.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-southeast-bloom",
+   "title": "window-transition/southeast-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/southeast-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southeast-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-southwest-aperture",
+   "title": "window-transition/southwest-aperture (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/southwest-aperture` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southwest-aperture.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-southwest-bloom",
+   "title": "window-transition/southwest-bloom (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/southwest-bloom` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-southwest-bloom.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-spring-pop",
+   "title": "window-transition/spring-pop (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/spring-pop` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-spring-pop.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-venetian",
+   "title": "window-transition/venetian (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/venetian` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-venetian.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-effects-window-transition-vortex-fold",
+   "title": "window-transition/vortex-fold (catalog commands)",
+   "family": "Catalog effects",
+   "description": "`window-transition/vortex-fold` as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/effects-window-transition-vortex-fold.json",
+   "tags": [
+    "catalog",
+    "effects",
+    "WindowTransition"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2600000,
+    "defaultUs": 2600000,
+    "loop": true
+   }
+  },
+  {
+   "id": "catalog-projects-flight-deck",
+   "title": "flight-deck (catalog commands)",
+   "family": "Catalog projects",
+   "description": "The `flight-deck` project as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-flight-deck.json",
+   "tags": [
+    "catalog",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2000000,
+    "defaultUs": 2000000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-projects-signal-desk",
+   "title": "signal-desk (catalog commands)",
+   "family": "Catalog projects",
+   "description": "The `signal-desk` project as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-signal-desk.json",
+   "tags": [
+    "catalog",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 1850000,
+    "defaultUs": 1850000,
+    "loop": false
+   }
+  },
+  {
+   "id": "catalog-projects-tidal-console",
+   "title": "tidal-console (catalog commands)",
+   "family": "Catalog projects",
+   "description": "The `tidal-console` project as a catalog command sequence, played through the catalog vocabulary.",
+   "document": "catalog/scenes/projects-tidal-console.json",
+   "tags": [
+    "catalog",
+    "projects"
+   ],
+   "timeline": {
+    "startUs": 0,
+    "endUs": 2100000,
+    "defaultUs": 2100000,
+    "loop": false
+   }
+  }
+ ]
+}

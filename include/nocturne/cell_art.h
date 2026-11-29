@@ -1,0 +1,94 @@
+#ifndef NOCTURNE_CELL_ART_H
+#define NOCTURNE_CELL_ART_H
+
+#include <nocturne/component.h>
+#include <nocturne/mix.h>
+#include <nocturne/paint.h>
+#include <nocturne/surface.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Cell art: a rectangle of retained cells, each one Unicode scalar with
+ * its own ink and background. Scalar zero is a transparent cell that
+ * leaves whatever is beneath it. Any other scalar is 32 or above, at most
+ * U+10FFFF and not a surrogate. Art is drawn one scalar per cell. */
+typedef struct NtArtCell {
+    uint32_t scalar;
+    NtRgba foreground, background;
+} NtArtCell;
+
+/* Borrowed, row-major, size.columns * size.rows cells. */
+typedef struct NtCellArtView {
+    const NtArtCell *cells;
+    NtCellSize size;
+} NtCellArtView;
+
+typedef struct NtCellArt NtCellArt;
+
+/* An owned art grid of transparent cells. Each extent is at least one and
+ * the cell count is bounded by memory. Errors leave *out unchanged. */
+NtResult nt_cell_art_create(const NtAllocator *allocator, NtCellSize size, NtCellArt **out);
+void nt_cell_art_destroy(NtCellArt *art);
+/* Valid until the art is destroyed. */
+NtCellArtView nt_cell_art_view(const NtCellArt *art);
+NtResult nt_cell_art_set(NtCellArt *art, NtCellPoint at, NtArtCell cell);
+bool nt_art_cell_valid(NtArtCell cell);
+
+/* Decode ANSI art: UTF-8 text with SGR color (16 colors with bold
+ * brightening, xterm 256 and 24-bit, foreground and background), CR and
+ * LF. Other escape sequences and controls are discarded, and cursor
+ * movement is not interpreted. Rows are padded to the widest with
+ * transparent cells. Empty art is one transparent cell. Unstyled ink is
+ * 0xdddddd on black.
+ *
+ * Zero options are unbounded columns and rows and a budget of 8 Mi
+ * cells; the input itself is at most 8 MiB. Malformed UTF-8, an indexed
+ * color outside 0..255 or an RGB channel above 255 is INVALID_ARGUMENT.
+ * Exceeding a bound is OUT_OF_RANGE, and the cell budget is checked
+ * before the grid is allocated. Errors leave *out unchanged. */
+typedef struct NtAnsiArtOptions {
+    uint32_t max_columns, max_rows;
+    uint64_t max_cells;
+} NtAnsiArtOptions;
+NtResult nt_cell_art_decode_ansi(NtByteView utf8, const NtAnsiArtOptions *options,
+                                 const NtAllocator *allocator, NtCellArt **out);
+
+/* Cell-art command data: count is three words per
+ * cell, row-major, each [scalar, foreground RGB24, background RGB24]. */
+NtResult nt_cell_art_from_words(const uint32_t *words, size_t count, NtCellSize size,
+                                const NtAllocator *allocator, NtCellArt **out);
+
+/* opacity 1 replaces the cells beneath. At a lower opacity both the ink
+ * and the background of each art cell are mixed with the color the cell
+ * beneath flattens to, by the rules of <nocturne/mix.h>, and written
+ * opaque, so the art replaces the glyph beneath. Stock rules flatten by
+ * COVERAGE and mix by ROUND_NEAREST; LINEAR_LIGHT
+ * mixes in linear light. Over a cell with a transparent background the art
+ * is composited by the surface instead. The scalar is written as one cell;
+ * one the frame cannot hold as a single-cell glyph (a lone combining mark)
+ * is drawn as U+FFFD. */
+typedef struct NtCellArtOptions {
+    NtCellArtView art;
+    double opacity;
+    NtMixRules mix;
+} NtCellArtOptions;
+
+/* Draw with the art's upper-left at a view-local cell, clipped to the
+ * view. Art cells are validated before anything is written. */
+NtResult nt_surface_cell_art(const NtSurfaceView *view, NtCellPoint at,
+                             const NtCellArtOptions *options, NtOwnerToken owner);
+NtResult nt_paint_cell_art(NtPaintContext *paint, NtCellPoint at, const NtCellArtOptions *options);
+
+/* A stock leaf that measures to its art and draws it at its origin. The
+ * cells are copied. A paint hook's before and after run around it; its
+ * glyph callback sees every art glyph. */
+NtResult nt_cell_art_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
+                           const NtCellArtOptions *options, NtNodeId *out);
+NtResult nt_cell_art_update(NtTree *tree, NtNodeId node, const NtCellArtOptions *options);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
