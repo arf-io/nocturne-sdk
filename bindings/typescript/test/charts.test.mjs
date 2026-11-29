@@ -140,10 +140,10 @@ test("segment digits fill the box and take ink from a host callback on a cadence
     assert.equal(tree.nextUpdate, 100n);
     tree.publish({ columns: 8, rows: 3 });
     assert.equal(calls, 9);
-    row(tree, 0, ["⣤", "⠛", "⠛", "⣤", "", "⠛", "⠛", "⣤"]);
-    row(tree, 1, ["⠛", "", "", "⠛", "", "", "", "⠛"]);
-    row(tree, 2, ["⠛", "⣤", "⣤", "⠛", "", "", "", "⠛"]);
-    assert.deepEqual([fg(tree, 0, 0), fg(tree, 7, 2)], [red.slice(0, 3), blue.slice(0, 3)]);
+    row(tree, 0, ["⣤", "⠛", "⣤", "", "", "⠛", "⣤", ""]);
+    row(tree, 1, ["⠛", "", "⠛", "", "", "", "⠛", ""]);
+    row(tree, 2, ["⠛", "⣤", "⠛", "", "", "", "⠛", ""]);
+    assert.deepEqual([fg(tree, 0, 0), fg(tree, 6, 2)], [red.slice(0, 3), blue.slice(0, 3)]);
     tree.tick(100n);
     tree.publish({ columns: 8, rows: 3 });
     assert.deepEqual(fg(tree, 0, 0), [255, 200, 0]);

@@ -485,10 +485,11 @@ static void charts(void)
     CHECK(nt_tree_next_update(tree).scheduled && nt_tree_next_update(tree).at == 100);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,3}) == NT_RESULT_OK);
     CHECK(calls == 9);                             /* six segments of zero and three of seven */
-    row(tree,0,(const char *const[]){"⣤","⠛","⠛","⣤","","⠛","⠛","⣤"},8);
-    row(tree,1,(const char *const[]){"⠛","","","⠛","","","","⠛"},8);
-    row(tree,2,(const char *const[]){"⠛","⣤","⣤","⠛","","","","⠛"},8);
-    CHECK(same_rgb(cell(tree,0,0).style.foreground,255,0,0) && same_rgb(cell(tree,7,2).style.foreground,0,0,255));
+    /* Two digits of three cells, one clear cell between them. */
+    row(tree,0,(const char *const[]){"⣤","⠛","⣤","","","⠛","⣤",""},8);
+    row(tree,1,(const char *const[]){"⠛","","⠛","","","","⠛",""},8);
+    row(tree,2,(const char *const[]){"⠛","⣤","⠛","","","","⠛",""},8);
+    CHECK(same_rgb(cell(tree,0,0).style.foreground,255,0,0) && same_rgb(cell(tree,6,2).style.foreground,0,0,255));
     CHECK(nt_tree_tick(tree,100,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_tree_publish(tree,(NtCellSize){8,3}) == NT_RESULT_OK);
     CHECK(same_rgb(cell(tree,0,0).style.foreground,255,200,0));

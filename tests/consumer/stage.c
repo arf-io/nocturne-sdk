@@ -425,6 +425,36 @@ static void block_digits(void)
     puts("block digits: half-block segments, ink per segment, scale, text slots, copied text, limits");
 }
 
+/* The segments face gives ':' a whole slot, so its natural width counts it as a
+ * digit: five slots of four columns less the last gap, with 3-cell digits. */
+static void natural_segments(void)
+{
+    NtTree *tree;
+    CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
+    const NtNodeId stage = screen(tree,40,6);
+    const NtBoxLayout natural = {.kind=NT_BOX_LAYOUT_STACK};
+    NtNodeId holder, digits;
+    CHECK(nt_box_layout_mount(tree,stage,display,&natural,&holder) == NT_RESULT_OK);
+    const NtDigitsOptions options = {.foreground={250,250,250,255},.face=NT_DIGITS_SEGMENTS,.text={"12:34",5},
+                                     .sampling=NT_SAMPLE_BRAILLE,.stroke=1};
+    CHECK(nt_digits_mount(tree,holder,display,&options,&digits) == NT_RESULT_OK);
+    CHECK(nt_tree_publish(tree,(NtCellSize){40,6}) == NT_RESULT_OK);
+    NtNodeGeometry geometry;
+    CHECK(nt_tree_geometry(tree,digits,&geometry) == NT_RESULT_OK);
+    CHECK(geometry.bounds.size.columns == 19 && geometry.bounds.size.rows == 5);
+    unsigned runs = 0;
+    bool previous = false;
+    for (int32_t x = 0; x < 19; ++x) {
+        bool now = false;
+        for (int32_t y = 0; y < 5; ++y) now = now || cell(tree,x,y).style.foreground.alpha;
+        runs += now && !previous;
+        previous = now;
+    }
+    CHECK(runs == 5);
+    nt_tree_destroy(tree);
+    puts("segments digits: natural size counts ':' as a slot, five runs of ink");
+}
+
 static void backward_pattern(void)
 {
     NtTree *tree;
@@ -545,6 +575,7 @@ int main(void)
     placed_pie();
     block_digits();
     cell_face();
+    natural_segments();
     backward_pattern();
     wrapping_item();
     offset_layout();

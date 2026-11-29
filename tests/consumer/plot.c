@@ -266,6 +266,98 @@ static void digits(void)
     nt_tree_destroy(tree);
 }
 
+/* A cell carries ink if anything was written to it with a visible color. */
+static bool inked(const NtTree *tree, int32_t x, int32_t y)
+{
+    const NtCellView view = cell(tree,x,y);
+    return view.style.foreground.alpha || view.style.background.alpha;
+}
+
+/* The columns of a box with ink in them, counted as runs of neighbours. */
+static unsigned runs(const NtTree *tree, uint32_t columns, uint32_t rows, bool *column_inked)
+{
+    unsigned count = 0;
+    bool previous = false;
+    for (uint32_t x = 0; x < columns; ++x) {
+        bool now = false;
+        for (uint32_t y = 0; y < rows; ++y) now = now || inked(tree,(int32_t)x,(int32_t)y);
+        if (column_inked) column_inked[x] = now;
+        if (now && !previous) ++count;
+        previous = now;
+    }
+    return count;
+}
+
+static unsigned digit_runs(NtDigitsOptions spec, uint32_t columns, uint32_t rows)
+{
+    NtTree *tree;
+    NtNodeId node;
+    OK(nt_tree_create(NULL,&tree));
+    spec.foreground = green;
+    OK(nt_digits_mount(tree,(NtNodeId){0},enabled,&spec,&node));
+    OK(nt_tree_publish(tree,(NtCellSize){columns,rows}));
+    const unsigned count = runs(tree,columns,rows,NULL);
+    nt_tree_destroy(tree);
+    return count;
+}
+
+/* Neighbouring digits sit in their own slots with a clear cell between them,
+ * in every sampling mode, and ':' and '.' are drawn in every face. */
+static void digit_slots(void)
+{
+    const NtSamplingMode modes[] = {NT_SAMPLE_BRAILLE,NT_SAMPLE_CELL,NT_SAMPLE_HALF_BLOCK,NT_SAMPLE_HYBRID};
+    for (size_t i = 0; i < sizeof modes/sizeof *modes; ++i) {
+        for (uint32_t stroke = 1; stroke <= 2; ++stroke) {
+            NtDigitsOptions spec = {.value=806,.face=NT_DIGITS_SEGMENTS,.sampling=modes[i],.stroke=stroke};
+            CHECK(digit_runs(spec,34,5) == 3);
+            CHECK(digit_runs(spec,60,9) == 3);
+            spec.text = (NtByteView){"12:34",5};
+            CHECK(digit_runs(spec,40,5) == 5);
+            spec.text = (NtByteView){"3.14",4};
+            CHECK(digit_runs(spec,40,5) == 4);
+            spec.text = (NtByteView){"-42",3};
+            CHECK(digit_runs(spec,30,5) == 3);
+        }
+    }
+    /* Sizes where the digits only just fit: two cells each and a clear cell
+     * between them. Below that nothing is drawn, as it is for a slot under
+     * two cells. */
+    NtDigitsOptions tight = {.value=806,.face=NT_DIGITS_SEGMENTS,.sampling=NT_SAMPLE_BRAILLE,.stroke=1};
+    CHECK(digit_runs(tight,8,5) == 3);
+    CHECK(digit_runs(tight,7,5) == 0);
+    /* One digit still fills its box to the edge. */
+    NtDigitsOptions single = {.value=7,.face=NT_DIGITS_SEGMENTS,.sampling=NT_SAMPLE_BRAILLE,.stroke=1};
+    NtTree *tree;
+    NtNodeId node;
+    OK(nt_tree_create(NULL,&tree));
+    single.foreground = green;
+    OK(nt_digits_mount(tree,(NtNodeId){0},enabled,&single,&node));
+    OK(nt_tree_publish(tree,(NtCellSize){10,5}));
+    bool column[10];
+    CHECK(runs(tree,10,5,column) == 1 && column[0] && column[9]);
+    nt_tree_destroy(tree);
+
+    /* The strokes face: ':' is two cells in a column of its own, '.' one on the
+     * bottom row. */
+    NtDigitsOptions strokes = {.text={"1:.",3},.ascii=true,.foreground=green};
+    OK(nt_tree_create(NULL,&tree));
+    OK(nt_digits_mount(tree,(NtNodeId){0},enabled,&strokes,&node));
+    OK(nt_tree_publish(tree,(NtCellSize){12,5}));
+    CHECK(marked(tree,2,1) && !marked(tree,2,2) && marked(tree,2,3) && !marked(tree,0,2));
+    CHECK(marked(tree,4,1) && !marked(tree,4,2) && marked(tree,4,3) && !marked(tree,4,0) && !marked(tree,4,4));
+    CHECK(marked(tree,6,4) && !marked(tree,6,3) && !marked(tree,6,1));
+    nt_tree_destroy(tree);
+
+    /* The blocks face: ':' is two half blocks and '.' one, in the second column of a slot. */
+    NtDigitsOptions blocks = {.text={":.",2},.face=NT_DIGITS_BLOCKS,.foreground=green};
+    OK(nt_tree_create(NULL,&tree));
+    OK(nt_digits_mount(tree,(NtNodeId){0},enabled,&blocks,&node));
+    OK(nt_tree_publish(tree,(NtCellSize){10,5}));
+    CHECK(inked(tree,1,1) && inked(tree,1,3) && !inked(tree,1,0) && !inked(tree,1,2) && !inked(tree,1,4));
+    CHECK(inked(tree,6,4) && !inked(tree,6,3) && !inked(tree,6,1));
+    nt_tree_destroy(tree);
+}
+
 static void line_ink(void)
 {
     NtTree *tree;
@@ -300,5 +392,6 @@ int main(void)
     clipped_plot();
     line_ink();
     digits();
+    digit_slots();
     return EXIT_SUCCESS;
 }

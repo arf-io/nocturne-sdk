@@ -151,6 +151,9 @@ NtResult nt_plot_set(NtTree *tree, NtNodeId node, const NtPlotOptions *options);
 /* STROKES draws five-row, three-column characters, one glyph per cell.
  * SEGMENTS draws seven-segment characters on the 2 by 4 sample grid, in
  * equal slots that fill the assigned box, so the digits scale with it.
+ * Neighbouring digits are one whole cell apart (the last has no gap after
+ * it, a lone digit fills the box), so strokes never touch under any
+ * sampling. A digit narrower than two cells is not drawn.
  * BLOCKS draws seven segments in a four-column, five-row slot of whole
  * cells, one blank column apart: the top and middle strokes span the two
  * inner columns of rows 0 and 2 in a lower-half glyph, the bottom stroke
@@ -175,7 +178,7 @@ typedef struct NtDigitsCellFace {
 
 /* One lit segment: its character slot from the left, and its place in the
  * order top, upper right, lower right, bottom, lower left, upper left,
- * middle. A decimal point reports segment 7. */
+ * middle. A decimal point and a colon report segment 7. */
 typedef struct NtDigitsSegment {
     uint32_t slot, segment;
     NtTimeUs now;
@@ -216,14 +219,14 @@ typedef struct NtDigitsOptions {
 } NtDigitsOptions;
 
 /* Draw a signed fixed-point number, or the characters of text: one slot
- * per byte, with digits, '-' and (outside the blocks face) '.' drawn and
- * any other byte left as a blank slot (a cell face decides for itself), at
- * most 40 bytes. A cell face needs a callback and a nonempty slot, and a
- * callback that fails or names a segment past 7 for a glyph fails the
- * frame with CALLBACK_FAILED. The mount copies
- * the text. In the blocks face, glyph is the vertical stroke (empty selects
- * a full block). An invalid face, sampling mode, average or glyph fails
- * with INVALID_ARGUMENT, and longer text with OUT_OF_RANGE. */
+ * per byte, with digits, '-', '.' and ':' drawn and any other byte left as
+ * a blank slot (a cell face decides for itself), at most 40 bytes. A cell
+ * face needs a callback and a nonempty slot, and a callback that fails or
+ * names a segment past 7 for a glyph fails the frame with CALLBACK_FAILED.
+ * The mount copies the text. In the blocks face, glyph is the vertical
+ * stroke (empty selects a full block). An invalid face, sampling mode,
+ * average or glyph fails with INVALID_ARGUMENT, and longer text with
+ * OUT_OF_RANGE. */
 NtResult nt_digits_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
                          const NtDigitsOptions *options, NtNodeId *out);
 NtResult nt_digits_set(NtTree *tree, NtNodeId node, const NtDigitsOptions *options);

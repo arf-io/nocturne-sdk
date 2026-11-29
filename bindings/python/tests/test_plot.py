@@ -149,10 +149,10 @@ class DigitsTests(unittest.TestCase):
             self.assertEqual(tree.next_update, 100)
             frame = publish(tree, 8, 3)
             self.assertEqual(len(calls), 9)
-            self.assertEqual(glyphs(tree, 0, 8), ["⣤", "⠛", "⠛", "⣤", "", "⠛", "⠛", "⣤"])
-            self.assertEqual(glyphs(tree, 1, 8), ["⠛", "", "", "⠛", "", "", "", "⠛"])
-            self.assertEqual(glyphs(tree, 2, 8), ["⠛", "⣤", "⣤", "⠛", "", "", "", "⠛"])
-            self.assertEqual((frame.cell((0, 0)).foreground[:3], frame.cell((7, 2)).foreground[:3]),
+            self.assertEqual(glyphs(tree, 0, 8), ["⣤", "⠛", "⣤", "", "", "⠛", "⣤", ""])
+            self.assertEqual(glyphs(tree, 1, 8), ["⠛", "", "⠛", "", "", "", "⠛", ""])
+            self.assertEqual(glyphs(tree, 2, 8), ["⠛", "⣤", "⠛", "", "", "", "⠛", ""])
+            self.assertEqual((frame.cell((0, 0)).foreground[:3], frame.cell((6, 2)).foreground[:3]),
                              (RED[:3], BLUE[:3]))
             tree.tick(100)
             self.assertEqual(publish(tree, 8, 3).cell((0, 0)).foreground[:3], (255, 200, 0))

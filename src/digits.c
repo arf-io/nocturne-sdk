@@ -57,8 +57,12 @@ static DigitsText format(NtDigitsOptions options)
     const uint64_t slot = options.face == NT_DIGITS_CELLS ? options.cells.columns : 4;
     const uint64_t gap = options.face == NT_DIGITS_CELLS ? options.cells.gap : 1;
     uint64_t columns = 0;
-    for (size_t i = 0; i < format.count; ++i)
-        columns += cells ? slot + gap : format.characters[i] == '.' ? 2u : 4u;
+    for (size_t i = 0; i < format.count; ++i) {
+        /* The segments face gives every character a whole slot; strokes keep points one column wide. */
+        const char character = format.characters[i];
+        const bool narrow = character == '.' || (character == ':' && options.face == NT_DIGITS_STROKES);
+        columns += cells ? slot + gap : narrow ? 2u : 4u;
+    }
     columns = cells ? (columns >= gap ? columns - gap : 0) : columns - 1;
     format.columns = columns > UINT32_MAX ? UINT32_MAX : (uint32_t)columns;
     if (options.face != NT_DIGITS_SEGMENTS) {
@@ -101,6 +105,7 @@ static uint8_t segment_mask(char digit)
 static bool covered(char digit, int32_t x, int32_t y)
 {
     if (digit == '.') return x == 0 && y == 4;
+    if (digit == ':') return x == 0 && (y == 1 || y == 3);
     const uint8_t mask = segment_mask(digit);
     static const uint8_t row[5][3] = {
         {TOP,TOP,TOP}, {UPPER_LEFT,0,UPPER_RIGHT}, {MIDDLE,MIDDLE,MIDDLE},
@@ -122,19 +127,30 @@ static NtResult segment_ink(const Digits *state, NtPaintContext *paint, uint32_t
  * four by five slot. Per segment: column, row, length and glyph. */
 static const uint8_t block_strokes[7][4] = {{1,0,2,0},{3,1,1,2},{3,3,1,2},{1,4,2,1},{0,3,1,2},{0,1,1,2},{1,2,2,0}};
 
+static NtGlyph block_glyph(const NtDigitsOptions *options, uint8_t kind)
+{
+    const NtGlyph *glyph = kind == 0 ? &options->low_glyph : kind == 1 ? &options->high_glyph : &options->glyph;
+    return glyph->length ? *glyph : nt_glyph_text(kind == 0 ? "\xe2\x96\x84" : kind == 1 ? "\xe2\x96\x80" : "\xe2\x96\x88");
+}
+
 static NtResult block_cell(void *user, char character, uint32_t x, uint32_t y, NtDigitsCell *out)
 {
     const NtDigitsOptions *options = user;
     const uint8_t mask = segment_mask(character);
     *out = (NtDigitsCell){.glyph={.utf8={0},.length=0},.segment=0};
+    /* A point is an upper half on the baseline. A colon is an upper half over
+     * a lower half, in the rows of the two verticals. */
+    if (character == '.' || character == ':') {
+        if (x != 1) return NT_RESULT_OK;
+        const bool upper = character == '.' ? y == 4 : y == 1, lower = character == ':' && y == 3;
+        if (upper || lower) *out = (NtDigitsCell){.glyph=block_glyph(options,upper ? 1 : 0),.segment=7};
+        return NT_RESULT_OK;
+    }
     for (uint32_t segment = 0; segment < 7; ++segment) {
         const uint8_t *stroke = block_strokes[segment];
         if (!(mask & (1u << segment)) || y != stroke[1] || x < stroke[0] || x >= (uint32_t)stroke[0] + stroke[2])
             continue;
-        const NtGlyph *glyph = stroke[3] == 0 ? &options->low_glyph : stroke[3] == 1 ? &options->high_glyph :
-                                                                      &options->glyph;
-        out->glyph = glyph->length ? *glyph : nt_glyph_text(stroke[3] == 0 ? "\xe2\x96\x84" :
-                                                            stroke[3] == 1 ? "\xe2\x96\x80" : "\xe2\x96\x88");
+        out->glyph = block_glyph(options,stroke[3]);
         out->segment = segment;
     }
     return NT_RESULT_OK;
@@ -198,12 +214,15 @@ static NtResult segment_fill(const Digits *state, NtCanvas *canvas, NtPaintConte
 
 /* Seven segments per character slot, in samples. Horizontal strokes keep
  * the top, the middle and the bottom. Vertical strokes fill between them
- * on the left and right edges of the slot, one stroke short of the next. */
+ * on the left and right edges of the digit. Neighbouring digits are one
+ * whole cell apart, so their strokes never meet under any sampling; the
+ * last digit keeps no gap, and a single digit fills the box. */
 static NtResult paint_segments(const Digits *state, const DigitsText *text, NtPaintContext *paint, NtCellSize size)
 {
     const NtDigitsOptions *options = &state->options;
-    const uint32_t slot_cells = (uint32_t)(size.columns / text->count);
-    if (slot_cells < 2 || size.columns > INT32_MAX/2 || size.rows > INT32_MAX/4) return NT_RESULT_OK;
+    const uint64_t gap = text->count > 1 ? 1 : 0;
+    const uint64_t slot_cells = (size.columns + gap) / text->count, digit_cells = slot_cells > gap ? slot_cells - gap : 0;
+    if (digit_cells < 2 || size.columns > INT32_MAX/2 || size.rows > INT32_MAX/4) return NT_RESULT_OK;
     const NtAllocator *allocator = state->allocator.allocate ? &state->allocator : NULL;
     NtCanvas *canvas;
     NtResult result = nt_canvas_create(allocator,(NtCellSize){2*size.columns,4*size.rows},&canvas);
@@ -213,9 +232,18 @@ static NtResult paint_segments(const Digits *state, const DigitsText *text, NtPa
     for (size_t i = text->count; i && result == NT_RESULT_OK; --i) {
         const char digit = text->characters[i-1];
         const uint32_t slot = (uint32_t)(text->count - i);
-        const int64_t left = (int64_t)slot * slot_cells * 2, right = left + (int64_t)slot_cells * 2 - stroke;
+        const int64_t left = (int64_t)slot * (int64_t)slot_cells * 2, right = left + (int64_t)digit_cells * 2 - stroke;
         if (digit == '.') {
             result = segment_fill(state,canvas,paint,slot,7,left,height - stroke,stroke,stroke);
+            continue;
+        }
+        if (digit == ':') {
+            /* Centered in its slot, on a cell boundary unless the samples are single dots. */
+            int64_t x = left + ((int64_t)digit_cells * 2 - stroke) / 2;
+            if (options->sampling != NT_SAMPLE_BRAILLE) x -= x % 2;
+            result = segment_fill(state,canvas,paint,slot,7,x,height / 4 - stroke / 2,stroke,stroke);
+            if (result == NT_RESULT_OK)
+                result = segment_fill(state,canvas,paint,slot,7,x,3 * height / 4 - stroke / 2,stroke,stroke);
             continue;
         }
         const uint8_t mask = segment_mask(digit);
@@ -276,7 +304,7 @@ static NtResult paint_digits(const void *value, NtPaintContext *paint, NtCellSiz
     int64_t origin = 0;
     for (size_t i = text.count; i; --i) {
         const char digit = text.characters[i-1];
-        const int32_t width = digit == '.' ? 1 : 3;
+        const int32_t width = digit == '.' || digit == ':' ? 1 : 3;
         for (int64_t y = 0; y < 5 * scale && y < size.rows; ++y) {
             for (int64_t x = 0; x < width * scale && origin + x < size.columns; ++x) {
                 if (!covered(digit,(int32_t)(x / scale),(int32_t)(y / scale))) continue;

@@ -526,11 +526,11 @@ fn digits_take_their_segment_ink_from_a_closure() {
     assert_eq!(tree.next_update(), Some(100));
     publish(&mut tree, 8, 3);
     assert_eq!(calls.get(), 9, "six segments of zero and three of seven");
-    row(&tree, 0, &["⣤", "⠛", "⠛", "⣤", "", "⠛", "⠛", "⣤"]);
-    row(&tree, 1, &["⠛", "", "", "⠛", "", "", "", "⠛"]);
-    row(&tree, 2, &["⠛", "⣤", "⣤", "⠛", "", "", "", "⠛"]);
+    row(&tree, 0, &["⣤", "⠛", "⣤", "", "", "⠛", "⣤", ""]);
+    row(&tree, 1, &["⠛", "", "⠛", "", "", "", "⠛", ""]);
+    row(&tree, 2, &["⠛", "⣤", "⠛", "", "", "", "⠛", ""]);
     assert_eq!(style(&tree, 0, 0).foreground, red);
-    assert_eq!(style(&tree, 7, 2).foreground, blue);
+    assert_eq!(style(&tree, 6, 2).foreground, blue);
     tree.tick(100, raw::NT_MOTION_FULL).unwrap();
     publish(&mut tree, 8, 3);
     assert_eq!(style(&tree, 0, 0).foreground, Rgba::opaque(255, 200, 0));

@@ -150,10 +150,10 @@ func TestSegmentDigitsWithGoInk(t *testing.T) {
 	if calls != 9 {
 		t.Fatalf("ink calls = %d", calls)
 	}
-	expectRow(t, tree, 0, "⣤", "⠛", "⠛", "⣤", "", "⠛", "⠛", "⣤")
-	expectRow(t, tree, 1, "⠛", "", "", "⠛", "", "", "", "⠛")
-	expectRow(t, tree, 2, "⠛", "⣤", "⣤", "⠛", "", "", "", "⠛")
-	if publishedCell(t, tree, 0, 0).Style.Foreground != chartRed || publishedCell(t, tree, 7, 2).Style.Foreground != chartBlue {
+	expectRow(t, tree, 0, "⣤", "⠛", "⣤", "", "", "⠛", "⣤", "")
+	expectRow(t, tree, 1, "⠛", "", "⠛", "", "", "", "⠛", "")
+	expectRow(t, tree, 2, "⠛", "⣤", "⠛", "", "", "", "⠛", "")
+	if publishedCell(t, tree, 0, 0).Style.Foreground != chartRed || publishedCell(t, tree, 6, 2).Style.Foreground != chartBlue {
 		t.Fatal("segment inks by slot")
 	}
 	mustOK(t, tree.Tick(100, MotionFull))
