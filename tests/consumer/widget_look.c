@@ -184,6 +184,8 @@ static void scene(void)
     CHECK(compare(DIGITS("{\"callback\":\"segment-hue\",\"params\":{\"slotStep\":10,\"lightness\":0.6}}"), DIGITS("\"c-segments\"")) == 0);
     c_bar.toward = (NtRgba){255, 0, 0, 255}; c_bar.share = 1;
     CHECK(compare(BARS("{\"callback\":\"bar-ink\",\"params\":{\"toward\":16711680,\"share\":1}}"), BARS("\"c-bar\"")) == 0);
+    /* A colour param may be written as every scene colour is. */
+    CHECK(compare(BARS("{\"callback\":\"bar-ink\",\"params\":{\"toward\":\"#FF0000\",\"share\":1}}"), BARS("\"c-bar\"")) == 0);
     c_pulse.color = (NtRgba){255, 200, 0, 255}; c_pulse.period_us = 400000;
     CHECK(compare(PANEL("{\"callback\":\"pulse-fill\",\"params\":{\"color\":16762880,\"periodUs\":400000}}"), PANEL("\"c-pulse\"")) == 0);
 
@@ -195,6 +197,8 @@ static void scene(void)
         RULE("{\"callback\":\"rule-hue\",\"params\":{\"chroma\":\"wide\"}}"),
         DIGITS("{\"callback\":\"segment-hue\",\"params\":{\"stepUs\":0}}"),
         BARS("{\"callback\":\"bar-ink\",\"params\":{\"share\":1.5}}"),
+        BARS("{\"callback\":\"bar-ink\",\"params\":{\"ink\":\"#12345\"}}"),
+        BARS("{\"callback\":\"bar-ink\",\"params\":{\"ink\":\"teal\"}}"),
         PANEL("{\"callback\":\"pulse-fill\",\"params\":{\"base\":0.9,\"amplitude\":0.2}}"),
     };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i)

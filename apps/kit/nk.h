@@ -22,7 +22,8 @@ extern "C" {
 
 #define NK_RGB(hex) ((NtRgba){(uint8_t)((hex) >> 16), (uint8_t)((hex) >> 8), (uint8_t)(hex), 255})
 
-/* A colour story: the handful of colours a whole application is drawn in. */
+/* A colour story: the handful of colours a whole application is drawn in,
+ * one for each of the SDK's page palettes (<nocturne/page_palette.h>). */
 typedef struct NkStory {
     const char *name, *subtitle;
     NtRgba ink;       /* the night itself */
@@ -34,7 +35,8 @@ typedef struct NkStory {
     NtRgba good, warn, bad;
 } NkStory;
 
-enum { NK_STORY_VELVET, NK_STORY_TIDAL, NK_STORY_COPPER, NK_STORY_PEARL, NK_STORY_COUNT };
+enum { NK_STORY_VELVET, NK_STORY_TIDAL, NK_STORY_COPPER, NK_STORY_PEARL, NK_STORY_EMBER, NK_STORY_MOSS, NK_STORY_DUSK,
+       NK_STORY_FROST, NK_STORY_COUNT };
 const NkStory *nk_story(int index);
 /* The story in force, cross-faded in OKLab while it changes. */
 const NkStory *nk_now(void);

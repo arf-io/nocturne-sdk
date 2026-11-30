@@ -1,32 +1,30 @@
 #include "nk.h"
 
+#include <nocturne/page_palette.h>
+
 #include <math.h>
 #include <string.h>
 
 /* ---- stories --------------------------------------------------------- */
 
-static const NkStory stories[NK_STORY_COUNT] = {
-    {"Velvet Circuitry", "smart dark",
-     NK_RGB(0x0c0d16), NK_RGB(0x11121d), NK_RGB(0x191a2a), NK_RGB(0x2a2b42),
-     NK_RGB(0x3c3e5a), NK_RGB(0x6d6f90), NK_RGB(0xb7b8d2), NK_RGB(0xeeedf8),
-     NK_RGB(0x647795), NK_RGB(0xaf88bb), NK_RGB(0x69a9a5), NK_RGB(0xb89477), NK_RGB(0x7f73ad),
-     NK_RGB(0x7fd1a6), NK_RGB(0xe2b46a), NK_RGB(0xe07a86)},
-    {"Tidal Glass", "sea at night",
-     NK_RGB(0x061118), NK_RGB(0x0a1921), NK_RGB(0x0f232e), NK_RGB(0x1b3845),
-     NK_RGB(0x2d505e), NK_RGB(0x5a8491), NK_RGB(0xa7cbd2), NK_RGB(0xe6f6f5),
-     NK_RGB(0x3a7d9c), NK_RGB(0x59b8b0), NK_RGB(0x8fd6c2), NK_RGB(0xd9c08a), NK_RGB(0x4d6fa3),
-     NK_RGB(0x86d6ae), NK_RGB(0xe4bd76), NK_RGB(0xe58492)},
-    {"Copper Causeway", "ember and slate",
-     NK_RGB(0x110c0a), NK_RGB(0x19120f), NK_RGB(0x231914), NK_RGB(0x3a2a21),
-     NK_RGB(0x574132), NK_RGB(0x92725b), NK_RGB(0xd6baa4), NK_RGB(0xf7ece2),
-     NK_RGB(0xb5653a), NK_RGB(0xd99a5b), NK_RGB(0xe7c88f), NK_RGB(0x7fa39a), NK_RGB(0x8d5a6b),
-     NK_RGB(0x8ccf9c), NK_RGB(0xe9c06c), NK_RGB(0xe7796c)},
-    {"Pearl Cascade", "moon on water",
-     NK_RGB(0x0d0e11), NK_RGB(0x131519), NK_RGB(0x1b1e24), NK_RGB(0x2f333b),
-     NK_RGB(0x464b56), NK_RGB(0x7b8290), NK_RGB(0xc3c8d2), NK_RGB(0xf4f5f8),
-     NK_RGB(0x9aa7c7), NK_RGB(0xd7b9c9), NK_RGB(0xbfd8d2), NK_RGB(0xe3d3b0), NK_RGB(0xa99fc9),
-     NK_RGB(0x8fd3b3), NK_RGB(0xe6c383), NK_RGB(0xe38c9a)},
-};
+/* The stories are the SDK's page palettes (<nocturne/page_palette.h>), role for role. */
+static NkStory stories[NK_STORY_COUNT];
+static bool stories_ready;
+
+static void load_stories(void)
+{
+    if (stories_ready) return;
+    for (int i = 0; i < NK_STORY_COUNT; ++i) {
+        NtPagePalette p;
+        if (nt_page_palette_get((size_t)i, &p) != NT_RESULT_OK && nt_page_palette_get(0, &p) != NT_RESULT_OK) continue;
+        const NtRgba *r = p.roles;
+        stories[i] = (NkStory){p.title, p.subtitle, r[NT_PAGE_INK], r[NT_PAGE_DEEP], r[NT_PAGE_RAISED], r[NT_PAGE_LINE],
+                               r[NT_PAGE_FAINT], r[NT_PAGE_DIM], r[NT_PAGE_TEXT], r[NT_PAGE_BRIGHT],
+                               r[NT_PAGE_A], r[NT_PAGE_B], r[NT_PAGE_C], r[NT_PAGE_D], r[NT_PAGE_E],
+                               r[NT_PAGE_GOOD], r[NT_PAGE_WARN], r[NT_PAGE_BAD]};
+    }
+    stories_ready = true;
+}
 
 static struct {
     int from, to;
@@ -38,6 +36,7 @@ static struct {
 
 const NkStory *nk_story(int index)
 {
+    load_stories();
     if (index < 0) index = 0;
     return &stories[index % NK_STORY_COUNT];
 }
@@ -56,6 +55,7 @@ static void blend_story(double t)
 
 const NkStory *nk_now(void)
 {
+    load_stories();
     if (!live.ready) { live.blend = stories[0]; live.ready = true; }
     return &live.blend;
 }
@@ -64,6 +64,7 @@ int nk_story_index(void) { return live.to; }
 
 void nk_story_set(int index, NtTimeUs now)
 {
+    load_stories();
     index = ((index % NK_STORY_COUNT) + NK_STORY_COUNT) % NK_STORY_COUNT;
     if (!live.ready) { live.blend = stories[index]; live.from = live.to = index; live.ready = true; return; }
     if (index == live.to) return;

@@ -27,7 +27,9 @@ static const NtSkyInfo fields[] = {
     {"wave", "Two crossing waves rolling in opposite directions."},
     {"caustic", "Folded bright bands like light through water."},
     {"contours", "Rings around the top-left corner drifting outward."},
+    {"haze", "Clouds of deep colour with clear sky between them, turning through every hue."},
 };
+enum { HAZE = 6 };
 enum { FIELD_COUNT = sizeof fields / sizeof *fields };
 
 struct NtSky {
@@ -40,6 +42,11 @@ struct NtSky {
     NtTimeUs palette_time;
     bool palette_ready;
     uint32_t palette[256];
+    /* The haze: for each whole degree of hue, its colour at 33 levels,
+     * made on first use, and the background in OKLab. */
+    NtRgba ramp[360][33];
+    uint8_t ramp_ready[360];
+    float paper[3];
 };
 
 static NtRgba rgb(uint32_t v) { return (NtRgba){(uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v, 255}; }
@@ -120,7 +127,7 @@ NtResult nt_sky_init_(void *memory, const char *name, const NtSkyOptions *given)
     static const NtSkyOptions zero = {0};
     NtSkyOptions o = given ? *given : zero;
     const uint32_t set = o.set;
-    if ((set & ~0x7ffu) || (unsigned)o.stars > NT_SKY_SOURCE_STARS || (unsigned)o.sampling > NT_SAMPLE_HYBRID)
+    if ((set & ~0x3ffffu) || (unsigned)o.stars > NT_SKY_SOURCE_STARS || (unsigned)o.sampling > NT_SAMPLE_HYBRID)
         return NT_RESULT_INVALID_ARGUMENT;
     if (!(set & NT_SKY_SET_BACKGROUND)) o.background = rgb(0x111018);
     if (!(set & NT_SKY_SET_SAMPLING)) o.sampling = NT_SAMPLE_HYBRID;
@@ -133,16 +140,28 @@ NtResult nt_sky_init_(void *memory, const char *name, const NtSkyOptions *given)
     if (!(set & NT_SKY_SET_TRAIL)) o.trail_ms = 100;
     if (!(set & NT_SKY_SET_TEXT_LIGHTNESS)) o.text_lightness = .83;
     if (!(set & NT_SKY_SET_TEXT_CHROMA)) o.text_chroma = .1;
+    if (!(set & NT_SKY_SET_HAZE_DEPTH)) o.haze_depth = .6;
+    if (!(set & NT_SKY_SET_HAZE_TURN)) o.haze_turn_s = 90;
+    if (!(set & NT_SKY_SET_HAZE_SCALE)) o.haze_scale = 1;
+    if (!(set & NT_SKY_SET_HAZE_LIGHTNESS)) o.haze_lightness = .47;
+    if (!(set & NT_SKY_SET_HAZE_CHROMA)) o.haze_chroma = .19;
+    if (!(set & NT_SKY_SET_HAZE_HEADING)) o.haze_heading = 0;
+    if (!(set & NT_SKY_SET_HAZE_ENERGY)) o.haze_energy = 1;
     if (o.star_count > 1000000 || !within(o.star_far, 1, 100000) || o.density < 1 || o.density > 1024 ||
         !within(o.radius, 1, 100000) || !within(o.exposure, 0, 1e9) || !within(o.trail_ms, 0, 10000) ||
         !within(o.text_lightness, 0, 1) || !within(o.text_chroma, 0, .4) || o.viewport.columns > (1u << 20) ||
-        o.viewport.rows > (1u << 20))
+        o.viewport.rows > (1u << 20) || !within(o.haze_depth, 0, 1) || !within(o.haze_turn_s, 1, 86400) ||
+        !within(o.haze_scale, .05, 20) || !within(o.haze_lightness, 0, 1) || !within(o.haze_chroma, 0, .4) ||
+        !within(o.haze_heading, -3600, 3600) || !within(o.haze_energy, 0, 1))
         return NT_RESULT_OUT_OF_RANGE;
     NtSky *sky = memory;
     memset(sky, 0, sizeof *sky);
     sky->style = (int)index;
     sky->o = o;
     sky->background = (uint32_t)o.background.red << 16 | (uint32_t)o.background.green << 8 | o.background.blue;
+    NtColor paper;
+    r = nt_color_convert(nt_color_from_rgba(rgb(sky->background)), NT_COLOR_OKLAB, NT_GAMUT_CLIP, &paper);
+    for (int k = 0; k < 3; k++) sky->paper[k] = (float)paper.channel[k];
     if (o.stars == NT_SKY_SOURCE_STARS)
         for (int h = 0; h < 360 && !r; h++) r = nt_text_transition_wheel(o.text_lightness, o.text_chroma, h, &sky->wheel[h]);
     return r;
@@ -163,6 +182,24 @@ NtResult nt_sky_create(const NtAllocator *allocator, const char *name, const NtS
     return NT_RESULT_OK;
 }
 
+NtResult nt_sky_update(NtSky *sky, const NtSkyOptions *options)
+{
+    if (!sky) return NT_RESULT_INVALID_ARGUMENT;
+    NtSky next;
+    const NtResult r = nt_sky_init_(&next, fields[sky->style].name, options);
+    if (r) return r;
+    /* The haze's ramps depend only on its background, depth, lightness and chroma. */
+    if (next.background == sky->background && next.o.haze_depth == sky->o.haze_depth &&
+        next.o.haze_lightness == sky->o.haze_lightness && next.o.haze_chroma == sky->o.haze_chroma) {
+        memcpy(next.ramp, sky->ramp, sizeof next.ramp);
+        memcpy(next.ramp_ready, sky->ramp_ready, sizeof next.ramp_ready);
+    }
+    next.allocator = sky->allocator;
+    next.bytes = sky->bytes;
+    *sky = next;
+    return NT_RESULT_OK;
+}
+
 void nt_sky_destroy(NtSky *sky)
 {
     if (!sky || !sky->bytes) return;
@@ -178,6 +215,7 @@ NtResult nt_sky_layers(NtSky *sky, NtBackdropLayer layers[NT_SKY_LAYERS], size_t
     layers[0].field = (NtBackdropField){.scalar = nt_sky_field_scalar, .color = nt_sky_field_color, .contrast = nt_sky_field_contrast,
                                         .user = sky, .grid = NT_BACKDROP_SAMPLES, .sampling = sky->o.sampling,
                                         .average = NT_AVERAGE_SRGB};
+    if (sky->style == HAZE && !(sky->o.set & NT_SKY_SET_SAMPLING)) layers[0].field.grid = NT_BACKDROP_HALF;
     *count = 1;
     if (sky->o.stars == NT_SKY_STUDY_STARS) {
         layers[1].kind = NT_BACKDROP_LAYER_STARS;
@@ -201,10 +239,84 @@ NtResult nt_sky_layers(NtSky *sky, NtBackdropLayer layers[NT_SKY_LAYERS], size_t
 
 /* ---- the field ---- */
 
+static double smooth(double t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
+static double lattice(int32_t x, int32_t y, int32_t z)
+{
+    return (double)(nt_hash32((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 0xffffu) / 65535.0;
+}
+
+/* Value noise in [0, 1], smooth in x, y and z. */
+static double noise(double x, double y, double z)
+{
+    const double fx = floor(x), fy = floor(y), fz = floor(z);
+    const int32_t ix = (int32_t)fx, iy = (int32_t)fy, iz = (int32_t)fz;
+    const double ux = smooth(x - fx), uy = smooth(y - fy), uz = smooth(z - fz);
+    double plane[2];
+    for (int k = 0; k < 2; k++) {
+        const double a = lattice(ix, iy, iz + k), b = lattice(ix + 1, iy, iz + k);
+        const double c = lattice(ix, iy + 1, iz + k), d = lattice(ix + 1, iy + 1, iz + k);
+        plane[k] = a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+    return plane[0] + (plane[1] - plane[0]) * uz;
+}
+
+static double haze_scalar(const NtSky *e, const NtBackdropView *view, NtBackdropSample at)
+{
+    const double w = view->size.columns ? view->size.columns : 1, h = view->size.rows ? view->size.rows : 1;
+    const double u = (at.x + at.width * .5) / w, v = (at.y + at.height * .5) / h, t = view->time / 1e6, s = e->o.haze_scale;
+    const double flow = noise(u * 1.6 * s + e->o.haze_heading * .01, v * 1.2 * s, t * .04);
+    const double cloud = noise(u * 3.4 * s + flow * 1.4 + t * .02, v * 2.6 * s - t * .015, t * .07);
+    const double fine = noise(u * 7.0 * s - t * .03, v * 5.0 * s, t * .1);
+    const double level = clamp(smooth((.72 * cloud + .28 * fine - .3) / .42) * (.5 + .5 * e->o.haze_energy), 0, 1);
+    double hue = flow * .42 + u * .2 + v * .1 + t / e->o.haze_turn_s;
+    hue -= floor(hue);
+    return floor(clamp(hue, 0, .99999) * 3600) + level * .999;
+}
+
+/* The haze's colours at one whole degree of hue: its tint mixed in OKLab
+ * over the background by depth k / 32, k = 0..32. */
+static const NtRgba *haze_ramp(NtSky *e, int degree)
+{
+    if (!e->ramp_ready[degree]) {
+        const uint32_t c = oklch((int32_t)(e->o.haze_lightness * 1e6 + .5), (int32_t)(e->o.haze_chroma * 1e6 + .5), degree * 1000);
+        NtColor tint = {0};
+        if (nt_color_convert(nt_color_from_rgba(rgb(c)), NT_COLOR_OKLAB, NT_GAMUT_CLIP, &tint)) memset(&tint, 0, sizeof tint);
+        for (int k = 0; k <= 32; k++) {
+            NtColor lab = {.space = NT_COLOR_OKLAB, .alpha = 1};
+            const double amount = e->o.haze_depth * k / 32.0;
+            for (int i = 0; i < 3; i++) lab.channel[i] = e->paper[i] + (tint.channel[i] - e->paper[i]) * amount;
+            NtRgba out = rgb(e->background);
+            (void)nt_color_to_rgba(lab, NT_GAMUT_CLIP, &out);
+            out.alpha = 255;
+            e->ramp[degree][k] = out;
+        }
+        e->ramp_ready[degree] = 1;
+    }
+    return e->ramp[degree];
+}
+
+static NtRgba haze_color(NtSky *e, double p)
+{
+    const double whole = floor(p), tenths = clamp(whole, 0, 3599);
+    const double level = clamp((p - whole) / .999, 0, 1) * 32;
+    const int d0 = (int)(tenths / 10), d1 = (d0 + 1) % 360, l0 = (int)level, l1 = l0 < 32 ? l0 + 1 : 32;
+    const double f = tenths / 10 - d0, g = level - l0;
+    const NtRgba *a = haze_ramp(e, d0), *b = haze_ramp(e, d1);
+    const uint8_t *q[4] = {&a[l0].red, &b[l0].red, &a[l1].red, &b[l1].red};
+    uint8_t out[3];
+    for (int k = 0; k < 3; k++) {
+        const double low = q[0][k] + (q[1][k] - q[0][k]) * f, high = q[2][k] + (q[3][k] - q[2][k]) * f;
+        out[k] = (uint8_t)(low + (high - low) * g + .5);
+    }
+    return (NtRgba){out[0], out[1], out[2], 255};
+}
+
 NtResult nt_sky_field_scalar(void *user, const NtBackdropView *view, NtBackdropSample at, double *out)
 {
     const NtSky *e = user;
     if (!e || !view || !out) return NT_RESULT_INVALID_ARGUMENT;
+    if (e->style == HAZE) { *out = haze_scalar(e, view, at); return NT_RESULT_OK; }
     const double x = at.x * 2, y = at.y * 4, t = view->time / 1e6;
     double p = 0;
     switch (e->style) {
@@ -225,6 +337,7 @@ NtResult nt_sky_field_color(void *user, const NtBackdropView *view, double p, Nt
     NtSky *e = user;
     if (!e || !view || !out) return NT_RESULT_INVALID_ARGUMENT;
     if (!e->style) { *out = rgb(e->background); return NT_RESULT_OK; }
+    if (e->style == HAZE) { *out = haze_color(e, p); return NT_RESULT_OK; }
     if (!e->palette_ready || e->palette_time != view->time) {
         const double t = view->time / 1e6;
         for (int i = 0; i < 256; i++) {

@@ -110,7 +110,7 @@ stock effects: a `text-effect` names one of its 36 transitions with
 `panel-mesh` item names one of its 43 window transitions the same way, a
 `shade` names one of its 15 window backgrounds or draws its glass, a
 `backdrop` flies its warp starfield over a window background (in the
-workspace or observatory variant), a backdrop layer names one of its 6 sky
+workspace or observatory variant), a backdrop layer names one of its 7 sky
 fields with `field.sky` or one of its 2 sky starfields with `stars.sky`, and
 `skyOptions`, wherever backdrop layers are taken, a `backdrop` names one
 of its 12 stage backgrounds with `stage` and its members with

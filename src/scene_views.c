@@ -1850,8 +1850,24 @@ static bool look_number(const NtJson *params, uint32_t at, const char *name, dou
     return true;
 }
 
+/* A colour param: 0xRRGGBB as a number, or "#rrggbb" as every other scene colour is written. */
 static bool look_color(const NtJson *params, uint32_t at, const char *name, NtRgba *out)
 {
+    const uint32_t t = params ? nt_json_field(params, at, name) : NT_JSON_NONE;
+    if (t != NT_JSON_NONE && nt_json_token(params, t)->type == NT_JSON_STRING) {
+        char text[16];
+        size_t length = 0;
+        if (nt_json_string(params, t, text, sizeof text, &length) || length != 7 || text[0] != '#') return false;
+        uint32_t c = 0;
+        for (int k = 1; k < 7; ++k) {
+            const char d = text[k];
+            const int v = d >= '0' && d <= '9' ? d - '0' : d >= 'a' && d <= 'f' ? d - 'a' + 10 : d >= 'A' && d <= 'F' ? d - 'A' + 10 : -1;
+            if (v < 0) return false;
+            c = c << 4 | (uint32_t)v;
+        }
+        *out = (NtRgba){(uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c, 255};
+        return true;
+    }
     double v;
     if (!look_number(params, at, name, &v)) return true;
     if (!(v >= 0 && v <= 16777215) || v != (double)(uint32_t)v) return false;
@@ -1952,7 +1968,7 @@ static NtResult register_widget_looks(NtScene *scene)
                  "chroma (0.11), segmentStep (47), slotStep (90), stepUs (20000)."},
         {.name = "bar-ink", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))nt_bar_ink_color, .user = NULL,
          .signature = "plot-ink", .make = make_bar_ink, .release = look_release,
-         .help = "nt_bar_ink_color: a bar brightens with its level as drawn; params ink (0x71c2bc), toward (0xe3e1cb), share (0.3)."},
+         .help = "nt_bar_ink_color: a bar brightens with its level as drawn; params ink (0x71c2bc or \"#71c2bc\"), toward (0xe3e1cb), share (0.3)."},
         {.name = "pulse-fill", .kind = NT_SCENE_CALLBACK_PAINT_HOOK, .paint = nt_pulse_fill_hook(NULL), .make = make_pulse_fill,
          .release = look_release,
          .help = "nt_pulse_fill_paint: a fill breathing over the node; params color (0x71c2bc), base (0.2), amplitude (0.15), "

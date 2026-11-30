@@ -41,6 +41,14 @@ writes a file (the Studio saving or exporting) hands the page a download.
   `test/shots.mjs`: screenshots of every page in headless Chrome, and a
   failure if a page logs an error.
 
+## Addresses that change with the content
+
+The build asks for each program (`wasm/*.wasm`), each script and the
+stylesheet by a hash of its content (`?v=…`), so a browser that kept an
+earlier build fetches the new one and never runs one build's script
+against another build's program. The pages themselves keep their
+addresses.
+
 ## Publishing
 
 `dist-site/` uses only relative addresses, so it can be served from any

@@ -197,10 +197,48 @@ static void stock_stars(void)
     CHECK(reddish > 3 && bluish > 3);     /* each star is at its own phase */
     nt_frame_destroy(peaks);
 
+    /* Brighter glyphs for brighter stars: the light picks the glyph, so the
+     * stars drawn as '#' are brighter in the steady sky than those drawn '.'. */
+    layer.stars.style = (NtStarStyle){.glyph = '.', .glyphs = {'+', '*', '#'}};
+    view.time = 0;
+    NtFrame *ramp = render(&layer, 1, &view);
+    unsigned kinds[4] = {0};
+    double light[4] = {0};
+    for (int32_t y = 0; y < H; ++y) for (int32_t x = 0; x < W; ++x) {
+        const NtCellView c = at(ramp, x, y);
+        if (!drawn(c) || c.glyph.count != 1) continue;
+        const int k = c.glyph.data[0] == '.' ? 0 : c.glyph.data[0] == '+' ? 1 : c.glyph.data[0] == '*' ? 2 : c.glyph.data[0] == '#' ? 3 : -1;
+        CHECK(k >= 0);
+        if (k < 0) continue;
+        ++kinds[k];
+        light[k] += at(still0, x, y).style.foreground.red;
+    }
+    CHECK(kinds[0] > 5 && kinds[1] + kinds[2] + kinds[3] > 2);
+    for (int k = 1; k < 4; ++k)
+        if (kinds[k] && kinds[k - 1]) CHECK(light[k] / kinds[k] > light[k - 1] / kinds[k - 1]);
+    nt_frame_destroy(ramp);
+    /* Trails scaled by light: drifting stars streak less where they are far. */
+    layer.stars.drift = (NtStarDrift){.velocity = {6, -2, -14}, .trail_us = 900000};
+    layer.stars.style = (NtStarStyle){.trail_alpha = 1};
+    view.time = 2000000;
+    NtFrame *full = render(&layer, 1, &view);
+    layer.stars.style.trail_by_light = true;
+    NtFrame *lit = render(&layer, 1, &view);
+    double full_ink = 0, lit_ink = 0;
+    for (int32_t y = 0; y < H; ++y) for (int32_t x = 0; x < W; ++x) {
+        full_ink += at(full, x, y).style.foreground.red;
+        lit_ink += at(lit, x, y).style.foreground.red;
+    }
+    CHECK(lit_ink < full_ink);
+    layer.stars.drift = (NtStarDrift){0};
+    nt_frame_destroy(full);
+    nt_frame_destroy(lit);
+
     const NtBackdropLayer invalid[] = {
         {.kind = NT_BACKDROP_LAYER_STARS, .stars = {.style = {.alpha = 2}}},
         {.kind = NT_BACKDROP_LAYER_STARS, .stars = {.style = {.palette_count = 2}}},
         {.kind = NT_BACKDROP_LAYER_STARS, .stars = {.style = {.glyph = 7}}},
+        {.kind = NT_BACKDROP_LAYER_STARS, .stars = {.style = {.glyphs = {0, 7, 0}}}},
         {.kind = NT_BACKDROP_LAYER_STARS, .stars = {.style = {.twinkle = {.shape = NT_TWINKLE_SINE, .floor = 3}}}},
     };
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
@@ -211,7 +249,7 @@ static void stock_stars(void)
     }
     nt_frame_destroy(still0);
     nt_frame_destroy(still1);
-    puts("stock stars: still without a style; twinkle, palette, glyph, alpha and peak as data");
+    puts("stock stars: still without a style; twinkle, palette, glyph, brighter glyphs, alpha, peak and light-scaled trails as data");
 }
 
 /* A custom look: one bright hash mark per star. The style's twinkle scales it. */
@@ -543,6 +581,54 @@ static void documents(void)
     CHECK(asterisks > 10);
     nt_frame_destroy(a); nt_frame_destroy(b);
     nt_scene_destroy(scene);
+
+    /* Brighter glyphs and light-scaled trails as fields draw the component's frame. */
+    scene = scene_of(
+        "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,"
+        "\"perCell\":2,\"style\":{\"glyph\":\".\",\"glyphs\":\"+*#\",\"trailAlpha\":1,\"trailByLight\":true},"
+        "\"drift\":{\"velocity\":[6,-2,-14],\"trailUs\":900000}}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70}}");
+    b = scene_frame(scene, 2000000);
+    {
+        NtBackdropLayer layer = {.kind = NT_BACKDROP_LAYER_STARS};
+        layer.stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 12, .radius = 80, .per_cell = 2,
+                                    .style = {.glyph = '.', .glyphs = {'+', '*', '#'}, .trail_alpha = 1, .trail_by_light = true},
+                                    .drift = {.velocity = {6, -2, -14}, .trail_us = 900000}};
+        const NtBackdropView view = {.size = SIZE, .background = SKY, .fov_degrees = 70, .time = 2000000};
+        NtFrame *direct = render(&layer, 1, &view);
+        CHECK(same_frames(b, direct));
+        nt_frame_destroy(direct);
+    }
+    nt_frame_destroy(b);
+    nt_scene_destroy(scene);
+    OK(nt_scene_create(NULL, NULL, &scene));
+    OK(nt_scene_register_stock(scene));
+    OK(nt_scene_register_spatial(scene));
+    const char *four = "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"style\":{\"glyphs\":\"+*#@\"}}}]}";
+    CHECK(nt_scene_command(scene, (NtByteView){four, strlen(four)}) != NT_RESULT_OK);
+    nt_scene_destroy(scene);
+
+    /* hashSeed places the stock lattice stars of another seed in the same
+     * world: seed 0 is the stock sky exactly, another seed as many stars
+     * elsewhere. */
+    {
+        static const char *const seeded[3] = {
+            "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,\"perCell\":2}}],"
+            "\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70}}",
+            "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,\"perCell\":2,"
+            "\"hashSeed\":0}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70}}",
+            "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,\"perCell\":2,"
+            "\"hashSeed\":2030}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70}}"};
+        NtFrame *frames[3];
+        for (int k = 0; k < 3; ++k) {
+            NtScene *one = scene_of(seeded[k]);
+            frames[k] = scene_frame(one, 0);
+            nt_scene_destroy(one);
+        }
+        const unsigned stock = count_drawn(frames[0]), other = count_drawn(frames[2]);
+        CHECK(same_frames(frames[0], frames[1]) && !same_frames(frames[0], frames[2]));
+        CHECK(stock > 20 && other * 2 > stock && other < stock * 2);
+        for (int k = 0; k < 3; ++k) nt_frame_destroy(frames[k]);
+    }
 
     /* Out-of-range values are refused by name. */
     OK(nt_scene_create(NULL, NULL, &scene));

@@ -50,3 +50,15 @@ string(APPEND list_source "static const ExhibitSpec *const specs[] = {${list_ite
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_embed.h" "${embed_header}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_list.c" "${list_source}")
 target_sources(nocturne_exhibits PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_list.c")
+
+# Each exhibit's scripted session (test/NAME.script, checked by test/run.py),
+# and `hang`: every exhibit in ORDER opens at 72x22, 120x36 and 240x70 with
+# no command refused.
+if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
+    set(gallery_tests hang prompts oblique palettes palette_hall palette_swatches radio writing tidewatch)
+    foreach(test ${gallery_tests})
+        add_test(NAME gallery_${test}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --gallery $<TARGET_FILE:nocturne-gallery>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
+    endforeach()
+endif()

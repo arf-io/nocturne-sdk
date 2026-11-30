@@ -429,6 +429,13 @@ pub struct StarStyle {
     pub alpha: f64,
     pub trail_alpha: f64,
     pub twinkle: Twinkle,
+    /// Glyph layers: the glyphs of stars whose light reaches 0.45, 0.62 and
+    /// 0.8, in place of `glyph` (`None` keeps the glyph below it), so near
+    /// bright stars read as larger ones.
+    pub glyphs: [Option<char>; 3],
+    /// The trail's alpha is `trail_alpha` times the star's light, so near
+    /// stars streak and far ones barely do.
+    pub trail_by_light: bool,
 }
 
 /// A stock starfield with no closures: a lattice or a list of stars drawn as
@@ -582,6 +589,8 @@ impl BackdropOptions {
                             alpha: star.style.alpha,
                             trail_alpha: star.style.trail_alpha,
                             twinkle: star.style.twinkle,
+                            glyphs: star.style.glyphs.map(|glyph| glyph.map_or(0, u32::from)),
+                            trail_by_light: star.style.trail_by_light,
                         },
                         drift: star.drift,
                         ..Default::default()

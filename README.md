@@ -33,8 +33,22 @@ they host the same C programs that run in a terminal.
   Each exhibit is a scene document and a feed; Signal Desk's feed is written
   in C, Rust, Go, Python and TypeScript. [apps/players](apps/players) plays
   Signal Desk from C, Go, Rust and Python, and the four frame dumps are
-  identical byte for byte. The other three exhibits play in the C player
+  identical byte for byte. The other exhibits play in the C player
   today.
+- Exhibits in the Gallery, each a scene document of stock components and a
+  feed ([apps/exhibits](apps/exhibits)). In the hall, the digits 1 to 8
+  redraw every exhibit in one of the SDK's page palettes and 0 gives each its
+  own colours again.
+
+  | | |
+  |---|---|
+  | ![Prompt Materials](docs/gallery/prompts.png) | **Prompt Materials**: the sixteen stock prompt materials, each live and typeable, with the record each name stands for and the scene command that gives it. |
+  | ![Oblique Sky](docs/gallery/oblique.png) | **Oblique Sky**: stars in a clear volume streaming at a slant over the stock haze sky field, with live heading, slant, speed, streak, density, twinkle, haze depth, hue turn and camera roam. |
+  | ![Page Palettes](docs/gallery/palettes.png) | **Page Palettes**: the eight stock page palettes, role by role, with a small screen drawn in each. |
+  | ![Night Radio](docs/gallery/radio.png) | **Night Radio**: eight pieces a small sequencer writes as it plays; each has its own stage background and title transition. |
+  | ![Writing Room](docs/gallery/writing.png) | **Writing Room**: a draft in a stepping ink over a paper of aurora, set in type by one of ten stock text transitions. |
+  | ![Tidewatch](docs/gallery/tidewatch.png) | **Tidewatch**: this machine's processors, memory, load, network and disk, read twice a second; the arrow keys and the wheel inspect past readings. Where there is no machine to read, as on the web page, it shows made-up readings and says so. |
+
 - The [Studio](https://arf-io.github.io/nocturne-sdk/studio/) composes a
   screen by hand, keys its values on a timeline and exports the scene
   document and a C program ([apps/studio](apps/studio)).
@@ -78,7 +92,7 @@ plays them.
 | [text-transitions](examples/text-transitions/main.c) | The SDK's 36 stock text transitions, every parameter on the command line |
 | [window-catalog](examples/window-catalog/main.c) | The SDK's 43 stock window transitions in three scenes, its 15 window backgrounds, title-bar chrome and a modal layer |
 | [weather-catalog](examples/weather-catalog/main.c) | The SDK's 28 stock weathers and 4 surface fields in the catalogue study, with electrical-arc studies |
-| [camera-sky](examples/camera-sky/README.md) | Camera rigs, flight plans, and skies composed from the SDK's 6 sky fields, 2 starfields and 15 window backgrounds |
+| [camera-sky](examples/camera-sky/README.md) | Camera rigs, flight plans, and skies composed from the SDK's 7 sky fields, 2 starfields and 15 window backgrounds |
 | [prompt-catalog](examples/prompt-catalog/main.c) | Prompt presentations, caret styles, typing effects, status areas, vim-style editing and the SDK's 16 stock prompt materials |
 | [surface-flow-float](examples/surface-flow-float/README.md) | Floating bodies, waves, flow, foam and deposits, each scene one simulation view |
 | [graph-3d](examples/graph-3d/README.md) | A work graph laid out and drawn in 3D with cards, an inspector and stars |

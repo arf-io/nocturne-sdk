@@ -24,7 +24,9 @@ void nk_sky_stream(NkSky *sky, double yaw_degrees, double pitch_degrees, double 
  * (world units, at least 8; 22 when not set) with per_cell stars in each
  * (1 to 8; 2 when not set), out to 95 units from the camera. */
 void nk_sky_stars(NkSky *sky, double cell_size, uint32_t per_cell);
-/* A haze of deep colours behind the stars, in place of the aurora: depth
+/* A haze of deep colours behind the stars, in place of the aurora: the
+ * SDK's stock "haze" sky field (<nocturne/sky.h>), carried by the camera's
+ * heading and quieted with nk_sky_energy. depth
  * (0..1) is how much of the dark sky the thickest haze covers, thinning to
  * nothing between its clouds, and its colours go once round the hue wheel
  * every turn_seconds. The stars are in clear space in front of it. A zero

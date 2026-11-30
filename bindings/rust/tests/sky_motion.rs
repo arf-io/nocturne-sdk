@@ -448,6 +448,44 @@ mod sky {
     }
 
     #[test]
+    fn brighter_stars_take_their_own_glyphs_and_streak_by_their_light() {
+        let plain = render(&stars(lattice(StarStyle::default()), 0));
+        let graded = render(&stars(
+            lattice(StarStyle {
+                glyphs: [Some('+'), Some('x'), Some('#')],
+                ..Default::default()
+            }),
+            0,
+        ));
+        let (glyphs, _, drawn_cells) = compare(&plain, &graded);
+        assert!(glyphs > 0 && drawn_cells > 20);
+        let streaks = |trail_by_light| {
+            render(&stars(
+                StarLayer {
+                    cull: raw::NT_STARS_CUBE,
+                    drift: StarDrift {
+                        velocity: Vec3 {
+                            x: 0.,
+                            y: 0.,
+                            z: -30.,
+                        },
+                        trail_us: 200_000,
+                        ..Default::default()
+                    },
+                    ..lattice(StarStyle {
+                        trail_alpha: 0.6,
+                        trail_by_light,
+                        ..Default::default()
+                    })
+                },
+                2_000_000,
+            ))
+        };
+        let (glyphs, inks, _) = compare(&streaks(false), &streaks(true));
+        assert!(glyphs + inks > 0);
+    }
+
+    #[test]
     fn stars_drift_under_a_still_camera_and_wrap() {
         let layer = |drift: StarDrift, trail_alpha| StarLayer {
             cull: raw::NT_STARS_CUBE,

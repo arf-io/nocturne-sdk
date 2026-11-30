@@ -279,6 +279,22 @@ func TestBackdropViewFliesItsPlanAndEqualsARenderAtTheComputedPose(t *testing.T)
 	}
 }
 
+func TestBrighterStarsTakeTheirOwnGlyphsAndStreakByTheirLight(t *testing.T) {
+	plain := renderSky(t, starOptions(lattice(StarStyle{}), 0))
+	graded := renderSky(t, starOptions(lattice(StarStyle{Glyphs: [3]rune{'+', 'x', '#'}}), 0))
+	if glyphs, _, stars := compareShots(plain, graded); glyphs == 0 || stars <= 20 {
+		t.Fatalf("graded glyphs changed %d cells of %d", glyphs, stars)
+	}
+	streaks := func(byLight bool) skyShot {
+		star := lattice(StarStyle{TrailAlpha: .6, TrailByLight: byLight})
+		star.Cull, star.Drift = StarsCube, StarDrift{Velocity: Vec3{0, 0, -30}, TrailUs: 200000}
+		return renderSky(t, starOptions(star, 2000000))
+	}
+	if sameShots(streaks(false), streaks(true)) {
+		t.Fatal("trails scaled by light equal plain trails")
+	}
+}
+
 func TestStarsDriftUnderAStillCameraAndWrap(t *testing.T) {
 	layer := func(drift StarDrift, trail float64) *StarLayer {
 		star := lattice(StarStyle{TrailAlpha: trail})

@@ -15,6 +15,9 @@
 #include <nocturne/window_background.h>
 #include <nocturne/window_background_warp.h>
 
+#include <nocturne/numeric.h>
+
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -109,8 +112,8 @@ static NtFrame *sky_frame(const char *name, const NtSkyOptions *o, NtTimeUs time
 
 static void names(void)
 {
-    static const char *const expected[] = {"solid", "linear", "plasma", "wave", "caustic", "contours"};
-    CHECK(nt_sky_count() == 6);
+    static const char *const expected[] = {"solid", "linear", "plasma", "wave", "caustic", "contours", "haze"};
+    CHECK(nt_sky_count() == 7);
     for (size_t i = 0; i < nt_sky_count(); ++i) {
         NtSkyInfo info;
         size_t index = 99;
@@ -121,10 +124,10 @@ static void names(void)
     }
     NtSkyInfo info;
     size_t index;
-    CHECK(nt_sky_info(6, &info) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_sky_info(7, &info) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_sky_find("aurora", &index) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_sky_find(NULL, &index) == NT_RESULT_INVALID_ARGUMENT);
-    printf("sky: 6 fields resolve by name and index\n");
+    printf("sky: 7 fields resolve by name and index\n");
 }
 
 static void fields(void)
@@ -153,7 +156,7 @@ static void fields(void)
         nt_frame_destroy(a);
         nt_frame_destroy(b);
     }
-    CHECK(moving == 5);
+    CHECK(moving == 6);
     /* The background, the sampling and the seed are parameters. */
     NtFrame *plasma = sky_frame("plasma", NULL, 900000);
     const NtSkyOptions lighter = {.set = NT_SKY_SET_BACKGROUND, .background = {0x30, 0x20, 0x40, 255}};
@@ -163,7 +166,7 @@ static void fields(void)
     nt_frame_destroy(a);
     nt_frame_destroy(b);
     nt_frame_destroy(plasma);
-    printf("sky fields: five move with time, solid is its background, background and sampling change frames\n");
+    printf("sky fields: six move with time, solid is its background, background and sampling change frames\n");
 }
 
 static void stars(void)
@@ -242,11 +245,163 @@ static void replaceable(void)
     printf("sky formulas: the layers carry the public callbacks, and replacing one changes the frame\n");
 }
 
+/* ---- the haze ---- */
+
+/* The haze's colour at one sample, from its formula as sky.h states it,
+ * apart from the color conversion, to check the field against. */
+static double haze_level_at(const NtSkyOptions *o, double u, double v, double t);
+
+static void haze(void)
+{
+    NtFrame *a = sky_frame("haze", NULL, 0), *b = sky_frame("haze", NULL, 2500000);
+    CHECK(differ(a, b) > 0);
+    /* Upper half blocks over every cell, and hazes of many hues over clear sky. */
+    CHECK(glyph_cells(a, 0x2580, 0x2580) == (size_t)screen.columns * screen.rows);
+    size_t clear = 0, hazy = 0;
+    uint8_t hues[8] = {0};
+    for (int32_t y = 0; a && y < (int32_t)screen.rows; ++y)
+        for (int32_t x = 0; x < (int32_t)screen.columns; ++x) {
+            NtCellView c;
+            if (nt_frame_cell(a, (NtCellPoint){x, y}, &c)) continue;
+            const NtRgba k = c.style.background;
+            const int d = abs(k.red - 0x11) + abs(k.green - 0x10) + abs(k.blue - 0x18);
+            clear += d < 6;
+            if (d > 40) {
+                ++hazy;
+                const int r = k.red > k.green && k.red > k.blue, g = k.green > k.red && k.green > k.blue;
+                hues[r ? 0 : g ? 1 : 2] = 1;
+            }
+        }
+    CHECK(clear > 60 && hazy > 60);
+    /* Over time the haze turns through more of the wheel. */
+    NtFrame *late = sky_frame("haze", NULL, 60000000);
+    for (int32_t y = 0; late && y < (int32_t)screen.rows; ++y)
+        for (int32_t x = 0; x < (int32_t)screen.columns; ++x) {
+            NtCellView c;
+            if (nt_frame_cell(late, (NtCellPoint){x, y}, &c)) continue;
+            const NtRgba k = c.style.background;
+            if (abs(k.red - 0x11) + abs(k.green - 0x10) + abs(k.blue - 0x18) <= 40) continue;
+            const int r = k.red > k.green && k.red > k.blue, g = k.green > k.red && k.green > k.blue;
+            hues[3 + (r ? 0 : g ? 1 : 2)] = 1;
+        }
+    CHECK(hues[0] + hues[1] + hues[2] + hues[3] + hues[4] + hues[5] >= 3);
+    /* Depth zero is the background alone. */
+    const NtSkyOptions none = {.set = NT_SKY_SET_HAZE_DEPTH, .haze_depth = 0};
+    NtFrame *bare = sky_frame("haze", &none, 2500000), *solid = sky_frame("solid", NULL, 2500000);
+    size_t flat = 0;
+    for (int32_t y = 0; bare && y < (int32_t)screen.rows; ++y)
+        for (int32_t x = 0; x < (int32_t)screen.columns; ++x) {
+            NtCellView c;
+            flat += !nt_frame_cell(bare, (NtCellPoint){x, y}, &c) && c.style.background.red == 0x11 &&
+                    c.style.background.green == 0x10 && c.style.background.blue == 0x18 && c.style.foreground.red == 0x11 &&
+                    c.style.foreground.green == 0x10 && c.style.foreground.blue == 0x18;
+        }
+    CHECK(flat == (size_t)screen.columns * screen.rows);
+    /* Each option changes the frame. */
+    static const NtSkyOptions each[] = {
+        {.set = NT_SKY_SET_HAZE_DEPTH, .haze_depth = .9}, {.set = NT_SKY_SET_HAZE_TURN, .haze_turn_s = 20},
+        {.set = NT_SKY_SET_HAZE_SCALE, .haze_scale = 2}, {.set = NT_SKY_SET_HAZE_LIGHTNESS, .haze_lightness = .6},
+        {.set = NT_SKY_SET_HAZE_CHROMA, .haze_chroma = .08}, {.set = NT_SKY_SET_HAZE_HEADING, .haze_heading = 90},
+        {.set = NT_SKY_SET_HAZE_ENERGY, .haze_energy = 0}, {.set = NT_SKY_SET_SAMPLING, .sampling = NT_SAMPLE_CELL},
+        {.set = NT_SKY_SET_BACKGROUND, .background = {0x06, 0x11, 0x18, 255}},
+    };
+    size_t changed = 0;
+    for (size_t i = 0; i < sizeof each / sizeof *each; ++i) {
+        NtFrame *f = sky_frame("haze", &each[i], 2500000);
+        const size_t n = differ(b, f);
+        changed += n > 0 && n != SIZE_MAX;
+        if (!(n > 0 && n != SIZE_MAX)) fprintf(stderr, "haze option %zu changes nothing\n", i);
+        nt_frame_destroy(f);
+    }
+    CHECK(changed == sizeof each / sizeof *each);
+    /* The level follows the stated formula: where the formula says clear sky
+     * the cell is the background, where it says thick haze it is not. */
+    size_t agree = 0, sampled = 0;
+    for (int32_t y = 0; b && y < (int32_t)screen.rows; y += 3)
+        for (int32_t x = 0; x < (int32_t)screen.columns; x += 3) {
+            NtCellView c;
+            if (nt_frame_cell(b, (NtCellPoint){x, y}, &c)) continue;
+            const double level = haze_level_at(&(NtSkyOptions){0}, (x + .5) / screen.columns, (y + .25) / screen.rows, 2.5);
+            const NtRgba k = c.style.foreground;   /* the upper half */
+            const int d = abs(k.red - 0x11) + abs(k.green - 0x10) + abs(k.blue - 0x18);
+            if (level < .001) { ++sampled; agree += d <= 1; }
+            else if (level > .5) { ++sampled; agree += d > 20; }
+        }
+    CHECK(sampled > 30 && agree == sampled);
+    /* nt_sky_update draws what a sky created with the same options draws,
+     * through the layers taken before, and a refusal changes nothing. */
+    NtSky *sky;
+    NtBackdropLayer layers[NT_SKY_LAYERS];
+    size_t count;
+    OK(nt_sky_create(NULL, "haze", NULL, &sky));
+    OK(nt_sky_layers(sky, layers, &count));
+    NtBackdropView view = base_view;
+    view.time = 2500000;
+    const NtSkyOptions turned = {.set = NT_SKY_SET_HAZE_HEADING | NT_SKY_SET_HAZE_ENERGY, .haze_heading = 40, .haze_energy = .3};
+    OK(nt_sky_update(sky, &turned));
+    NtFrame *updated = render(layers, count, &view), *fresh = sky_frame("haze", &turned, 2500000);
+    CHECK(differ(updated, fresh) == 0 && differ(updated, b) > 0);
+    const NtSkyOptions wrong = {.set = NT_SKY_SET_HAZE_DEPTH, .haze_depth = 3};
+    CHECK(nt_sky_update(sky, &wrong) == NT_RESULT_OUT_OF_RANGE);
+    NtFrame *kept = render(layers, count, &view);
+    CHECK(differ(kept, fresh) == 0);
+    CHECK(nt_sky_update(NULL, NULL) == NT_RESULT_INVALID_ARGUMENT);
+    nt_frame_destroy(kept);
+    nt_frame_destroy(updated);
+    nt_frame_destroy(fresh);
+    nt_sky_destroy(sky);
+    printf("sky haze: %zu clear and %zu hazy cells in half blocks, turns through the hues, depth 0 is the background, "
+           "%zu options each change it, %zu samples agree with the formula, update matches create\n", clear, hazy, changed, sampled);
+    nt_frame_destroy(bare);
+    nt_frame_destroy(solid);
+    nt_frame_destroy(late);
+    nt_frame_destroy(a);
+    nt_frame_destroy(b);
+}
+
+static double unit_smooth(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+
+static double lattice_at(int32_t x, int32_t y, int32_t z)
+{
+    return (double)(nt_hash32((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 0xffffu) / 65535.0;
+}
+
+static double value_noise(double x, double y, double z)
+{
+    const double fx = floor(x), fy = floor(y), fz = floor(z);
+    const int32_t ix = (int32_t)fx, iy = (int32_t)fy, iz = (int32_t)fz;
+    const double ux = unit_smooth(x - fx), uy = unit_smooth(y - fy), uz = unit_smooth(z - fz);
+    double plane[2];
+    for (int k = 0; k < 2; k++) {
+        const double a = lattice_at(ix, iy, iz + k), b = lattice_at(ix + 1, iy, iz + k);
+        const double c = lattice_at(ix, iy + 1, iz + k), d = lattice_at(ix + 1, iy + 1, iz + k);
+        plane[k] = a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+    return plane[0] + (plane[1] - plane[0]) * uz;
+}
+
+/* Stock options: scale 1, heading 0, energy 1. */
+static double haze_level_at(const NtSkyOptions *o, double u, double v, double t)
+{
+    (void)o;
+    const double flow = value_noise(u * 1.6, v * 1.2, t * .04);
+    const double cloud = value_noise(u * 3.4 + flow * 1.4 + t * .02, v * 2.6 - t * .015, t * .07);
+    const double fine = value_noise(u * 7.0 - t * .03, v * 5.0, t * .1);
+    return unit_smooth((.72 * cloud + .28 * fine - .3) / .42);
+}
+
 static void refusals(void)
 {
     NtSky *sky = (NtSky *)1;
     static const NtSkyOptions bad[] = {
-        {.set = 1u << 11},
+        {.set = 1u << 18},
+        {.set = NT_SKY_SET_HAZE_DEPTH, .haze_depth = 1.5},
+        {.set = NT_SKY_SET_HAZE_TURN, .haze_turn_s = .5},
+        {.set = NT_SKY_SET_HAZE_SCALE, .haze_scale = 0},
+        {.set = NT_SKY_SET_HAZE_LIGHTNESS, .haze_lightness = -.1},
+        {.set = NT_SKY_SET_HAZE_CHROMA, .haze_chroma = .5},
+        {.set = NT_SKY_SET_HAZE_HEADING, .haze_heading = 4000},
+        {.set = NT_SKY_SET_HAZE_ENERGY, .haze_energy = 2},
         {.stars = (NtSkyStars)3},
         {.set = NT_SKY_SET_SAMPLING, .sampling = (NtSamplingMode)9},
         {.set = NT_SKY_SET_STAR_FAR, .star_far = 0},
@@ -387,6 +542,13 @@ static void scene_fields(void)
          "wave", {0}, NT_SKY_STUDY_STARS, {.set = NT_SKY_SET_SEED | NT_SKY_SET_STAR_COUNT, .seed = 11, .star_count = 300}},
         {"{\"kind\":\"field\",\"field\":{\"sky\":\"contours\"}},{\"kind\":\"stars\",\"stars\":{\"sky\":\"source\",\"skyOptions\":{\"density\":4,\"trailMs\":0}}}",
          "contours", {0}, NT_SKY_SOURCE_STARS, {.set = NT_SKY_SET_DENSITY | NT_SKY_SET_TRAIL, .density = 4}},
+        {"{\"kind\":\"field\",\"field\":{\"sky\":\"haze\",\"skyOptions\":{\"hazeDepth\":0.8,\"hazeTurnSeconds\":30,\"hazeScale\":1.5,"
+         "\"hazeLightness\":0.5,\"hazeChroma\":0.15,\"hazeHeading\":25,\"hazeEnergy\":0.7}}}",
+         "haze", {.set = NT_SKY_SET_HAZE_DEPTH | NT_SKY_SET_HAZE_TURN | NT_SKY_SET_HAZE_SCALE | NT_SKY_SET_HAZE_LIGHTNESS |
+                         NT_SKY_SET_HAZE_CHROMA | NT_SKY_SET_HAZE_HEADING | NT_SKY_SET_HAZE_ENERGY,
+                  .haze_depth = .8, .haze_turn_s = 30, .haze_scale = 1.5, .haze_lightness = .5, .haze_chroma = .15, .haze_heading = 25,
+                  .haze_energy = .7},
+         NT_SKY_NO_STARS, {0}},
     };
     const size_t count = sizeof cases / sizeof *cases;
     const NtTimeUs times[] = {0, 900000, 2600000};
@@ -500,7 +662,7 @@ static void scene_fields(void)
     nt_json_writer_destroy(writer);
     nt_scene_destroy(scene);
     printf("sky scene fields: a layer's sky and the window background's variant and cell ink draw the C calls' frames "
-           "(%zu of %zu), bad input is refused, and help lists all 6 fields and both starfields\n", frames, count * 3 + 3);
+           "(%zu of %zu), bad input is refused, and help lists all 7 fields and both starfields\n", frames, count * 3 + 3);
 }
 
 int main(void)
@@ -508,6 +670,7 @@ int main(void)
     names();
     fields();
     stars();
+    haze();
     replaceable();
     refusals();
     variants();

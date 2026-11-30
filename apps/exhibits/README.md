@@ -49,6 +49,12 @@ frame with the scene's own time and sends commands with
 merges into the element, so a feed sends only what changed. Throttle to
 what the data needs (10 Hz is plenty for a chart) with `exhibit->last_feed`.
 
+`input(exhibit, event)`, when set, sees every event before the scene does
+and returns true to keep it from the scene: for keys a screen binds
+whatever element has the focus (page up and down in a room whose prompt
+holds the focus). It runs between frames, so it records what it wants and
+the feed sends the commands with the scene's time.
+
 `open` runs before the document loads: register callbacks and allocate
 `exhibit->data` there; free it in `close`. Real data (the system, files, a
 clock) is read in the feed, never faked when the real thing is available.
@@ -80,8 +86,18 @@ type and data move. An exhibit is judged by its rendered frames.
   | `NK_STORY_TIDAL` | 061118 | 0a1921 | 0f232e | 1b3845 | 2d505e | 5a8491 | a7cbd2 | e6f6f5 | 3a7d9c | 59b8b0 | 8fd6c2 | d9c08a | 4d6fa3 |
   | `NK_STORY_COPPER` | 110c0a | 19120f | 231914 | 3a2a21 | 574132 | 92725b | d6baa4 | f7ece2 | b5653a | d99a5b | e7c88f | 7fa39a | 8d5a6b |
   | `NK_STORY_PEARL` | 0d0e11 | 131519 | 1b1e24 | 2f333b | 464b56 | 7b8290 | c3c8d2 | f4f5f8 | 9aa7c7 | d7b9c9 | bfd8d2 | e3d3b0 | a99fc9 |
+  | `NK_STORY_EMBER` | 140b0c | 1c1012 | 27161a | 402429 | 5e383e | 9a6a70 | dcc0c2 | fbeeee | c8553d | e08a4f | f0c27b | 8fb3a6 | a45a7a |
+  | `NK_STORY_MOSS` | 0b100c | 10170f | 172117 | 273826 | 3d543b | 6f8c6a | bdd2b6 | eef6ea | 6f9a5b | a9c46c | d8cf8a | 6aa7a0 | 9a86b8 |
+  | `NK_STORY_DUSK` | 100c16 | 17111f | 21192c | 382a48 | 54416a | 8b77a6 | cfc2e2 | f6f0fc | 8f6fc2 | d07fa8 | f0a98a | 6fa3c9 | b9a4e8 |
+  | `NK_STORY_FROST` | 0a0e14 | 0e141c | 141c27 | 223042 | 34485f | 6884a3 | b9cde2 | f0f6fc | 6fa8dc | 9fc9e8 | d8e8f2 | 8fd0c4 | a3a0dc |
 
-  good `7fd1a6`, warn `e2b46a`, bad `e07a86`.
+  The stories are the SDK's page palettes (`<nocturne/page_palette.h>`).
+  Write colours as these hex values: when a visitor picks another palette
+  in the hall, every one of them is redrawn as the same role of that
+  palette (a colour that is not a role stays as it is, and a colour sent as
+  a number is never recoloured).
+
+  good `7fd1a6`, warn `e2b46a`, bad `e07a86` (velvet; each palette has its own).
 - **Space is a material.** One-cell margins inside panels, a blank row
   between groups, titles in letter-spaced capitals (`"S I G N A L"`),
   labels in small capitals on the frame (`" THROUGHPUT "`). Rounded frames

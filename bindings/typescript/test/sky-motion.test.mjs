@@ -182,6 +182,17 @@ test("a view flies its plan and equals a render at the pose the flight function 
   assert.ok(Math.abs(orbit.position.x) < 1e-6 && Math.abs(orbit.position.z + 10) < 1e-6);
 });
 
+test("brighter stars take their own glyphs and streak by their light", spatial, () => {
+  const plain = render(options(lattice(), 0n));
+  const graded = render(options(lattice({ style: { glyphs: ["+", "x", "#"] } }), 0n));
+  const changed = compare(plain, graded);
+  assert.ok(changed.glyphs > 0 && changed.stars > 20);
+  const streaks = trailByLight => render(options(lattice({ cull: "cube",
+    drift: { velocity: { x: 0, y: 0, z: -30 }, trailUs: 200000n }, style: { trailAlpha: 0.6, trailByLight } }), 2000000n));
+  assert.ok(!sameFrames(streaks(false), streaks(true)));
+  refused(options(lattice({ style: { glyphs: ["a", "b", "c", "d"] } }), 0n));
+});
+
 test("stars drift under a still camera, wrap and leave streaks", spatial, () => {
   const layer = (drift, trailAlpha = 0) => lattice({ cull: "cube", drift, style: { trailAlpha } });
   const still = render(options(layer({}), 2000000n));

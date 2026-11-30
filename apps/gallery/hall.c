@@ -237,7 +237,7 @@ static NtResult hall_paint(const void *state, NtPaintContext *paint, NtCellSize 
         }
 
         const char *hint = hall->sheet_open ? "\xe2\x86\x90 \xe2\x86\x92 language    \xe2\x86\x91 \xe2\x86\x93 scroll    c close"
-                                            : "\xe2\x86\x90 \xe2\x86\x92 walk    enter step in    c placard    1-4 colour story    q leave";
+                                            : "\xe2\x86\x90 \xe2\x86\x92 walk    enter step in    c placard    1-8 palette  0 own colours    q leave";
         nk_text(&ink, (w - nk_measure(hint, 0)) / 2, h - 2, hint, FADE(s->dim));
 #undef FADE
     } else if (hall->inside && ink.now - hall->entered < 2600000) {
@@ -266,7 +266,7 @@ static void walk_to(Hall *hall, int index, NtTimeUs now)
     hall->focus_changed = now;
     hall->scroll = 0;
     nk_spring_to(&hall->focus, index, now);
-    nk_story_set(hall->gallery->exhibits[index].spec->story, now);
+    nk_story_set(hall->gallery->palette >= 0 ? hall->gallery->palette : hall->gallery->exhibits[index].spec->story, now);
     nk_sky_turn(hall->gallery->sky, index * 7.0, 0.0, now);
 }
 
@@ -339,7 +339,8 @@ static NtResult hall_event(void *state, NtEventContext *context, const NtEvent *
         else if (key == NT_KEY_END) walk_to(hall, (int)hall->gallery->count - 1, now);
         else if (key == NT_KEY_ENTER || key == ' ') { if (hall->sheet_open) toggle_sheet(hall, now); step(hall, true, now); }
         else if (key == 'c') toggle_sheet(hall, now);
-        else if (key >= '1' && key <= '4') nk_story_set((int)key - '1', now);
+        else if (key >= '1' && key <= '0' + NK_STORY_COUNT) hall_palette(hall->gallery, (int)key - '1', now);
+        else if (key == '0') hall_palette(hall->gallery, -1, now);
         reply->consume = true;
         break;
     }
@@ -391,7 +392,7 @@ bool hall_mount(Gallery *gallery, NtNodeId parent)
     nk_spring_set(&hall->focus, 0.0, 0.16, 0);
     nk_spring_set(&hall->zoom, 0.0, 0.13, 0);
     nk_spring_set(&hall->sheet, 0.0, 0.10, 0);
-    if (gallery->count) nk_story_set(gallery->exhibits[0].spec->story, 0);
+    if (gallery->count) nk_story_set(gallery->palette >= 0 ? gallery->palette : gallery->exhibits[0].spec->story, 0);
     return nt_tree_mount(gallery->tree, parent, &hall_ops, hall, (NtMountOptions){true, true, true}, &gallery->hall) == NT_RESULT_OK;
 }
 
@@ -400,6 +401,15 @@ void hall_goto(Gallery *gallery, int index, bool inside, NtTimeUs now)
     Hall *hall = gallery->hall_state;
     walk_to(hall, index, now);
     if (inside) step(hall, true, now);
+}
+
+void hall_palette(Gallery *gallery, int palette, NtTimeUs now)
+{
+    Hall *hall = gallery->hall_state;
+    gallery->palette = palette >= 0 && palette < NK_STORY_COUNT ? palette : -1;
+    for (size_t i = 0; i < gallery->count; ++i)
+        (void)exhibit_recolor(&gallery->exhibits[i], gallery->palette >= 0 ? gallery->palette : gallery->exhibits[i].spec->story);
+    if (hall && gallery->count) nk_story_set(gallery->palette >= 0 ? gallery->palette : gallery->exhibits[hall->target].spec->story, now);
 }
 
 void hall_update(Gallery *gallery, NtTimeUs now, NtCellSize size)

@@ -1,5 +1,7 @@
 #include "exhibit.h"
 
+#include <nocturne/json.h>
+#include <nocturne/page_palette.h>
 #include <nocturne/scene_graph.h>
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
@@ -57,6 +59,7 @@ bool exhibit_open(Exhibit *exhibit, const ExhibitSpec *spec)
 {
     memset(exhibit, 0, sizeof *exhibit);
     exhibit->spec = spec;
+    exhibit->palette = spec->story;
     if (nt_scene_create(NULL, NULL, &exhibit->scene) != NT_RESULT_OK) { fail(exhibit, "create"); return false; }
     nt_scene_register_stock(exhibit->scene);
     nt_scene_register_graph(exhibit->scene);
@@ -83,10 +86,39 @@ bool exhibit_command(Exhibit *exhibit, const char *format, ...)
     const int count = vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     if (count < 0 || (size_t)count >= sizeof buffer || !exhibit->scene) return false;
-    if (nt_scene_command(exhibit->scene, (NtByteView){buffer, (size_t)count}) == NT_RESULT_OK) return true;
+    NtByteView command = {buffer, (size_t)count};
+    static char recolored[65536];
+    NtPagePalette own, now;
+    size_t written = 0;
+    if (exhibit->palette != exhibit->spec->story && nt_page_palette_get((size_t)exhibit->spec->story, &own) == NT_RESULT_OK &&
+        nt_page_palette_get((size_t)exhibit->palette, &now) == NT_RESULT_OK &&
+        nt_page_palette_recolor(&own, &now, command, recolored, sizeof recolored, &written) == NT_RESULT_OK)
+        command = (NtByteView){recolored, written};
+    if (nt_scene_command(exhibit->scene, command) == NT_RESULT_OK) return true;
     snprintf(exhibit->error, sizeof exhibit->error, "%s", nt_scene_error(exhibit->scene));
     if (getenv("NK_TRACE")) fprintf(stderr, "exhibit %s: %s\n  %.200s\n", exhibit->spec->id, exhibit->error, buffer);
     return false;
+}
+
+bool exhibit_recolor(Exhibit *exhibit, int palette)
+{
+    NtPagePalette from, to;
+    if (!exhibit->scene || exhibit->failed || palette == exhibit->palette) return false;
+    if (nt_page_palette_get((size_t)exhibit->palette, &from) != NT_RESULT_OK || nt_page_palette_get((size_t)palette, &to) != NT_RESULT_OK)
+        return false;
+    NtJsonWriter *writer = NULL;
+    if (nt_json_writer_create(NULL, (size_t)1 << 24, &writer) != NT_RESULT_OK) return false;
+    bool ok = nt_scene_snapshot(exhibit->scene, writer) == NT_RESULT_OK;
+    const NtByteView snapshot = nt_json_writer_view(writer);
+    size_t written = 0;
+    char *text = ok ? malloc(snapshot.count + snapshot.count / 8 + 64) : NULL;
+    ok = text && nt_page_palette_recolor(&from, &to, snapshot, text, snapshot.count + snapshot.count / 8 + 64, &written) == NT_RESULT_OK;
+    ok = ok && nt_scene_restore(exhibit->scene, (NtByteView){text, written}) == NT_RESULT_OK;
+    if (ok) exhibit->palette = palette;
+    else if (getenv("NK_TRACE")) fprintf(stderr, "exhibit %s: recolor failed: %s\n", exhibit->spec->id, nt_scene_error(exhibit->scene));
+    free(text);
+    nt_json_writer_destroy(writer);
+    return ok;
 }
 
 void exhibit_advance(Exhibit *exhibit, NtTimeUs now, NtCellSize size)
@@ -113,6 +145,7 @@ void exhibit_advance(Exhibit *exhibit, NtTimeUs now, NtCellSize size)
 bool exhibit_dispatch(Exhibit *exhibit, const NtEvent *event)
 {
     if (!exhibit->scene || exhibit->failed) return false;
+    if (exhibit->spec->input && exhibit->spec->input(exhibit, event)) return true;
     NtDispatchResult result = {0};
     const NtDispatchPolicy policy = {.traverse_focus = true};
     if (nt_scene_dispatch(exhibit->scene, event, (NtByteView){0}, &policy, &result) != NT_RESULT_OK) return false;

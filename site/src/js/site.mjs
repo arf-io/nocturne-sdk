@@ -4,7 +4,8 @@ import {App, Stage, Files} from './host.mjs';
 
 const here = new URL('.', import.meta.url);          // .../js/
 const root = new URL('..', here);                    // the site's root
-const wasm = name => new URL(`wasm/${name}.wasm`, root).href;
+const VERSIONS = /*VERSIONS*/{};                     // filled by the build: a hash of each program's content
+const wasm = name => new URL(`wasm/${name}.wasm${VERSIONS[name] ? `?v=${VERSIONS[name]}` : ''}`, root).href;
 
 const number = (el, name, fallback) => (el.dataset[name] === undefined ? fallback : Number(el.dataset[name]));
 

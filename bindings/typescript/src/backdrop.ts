@@ -40,6 +40,11 @@ export interface StarStyle {
   readonly alpha?: number;
   readonly trailAlpha?: number;
   readonly twinkle?: Twinkle;
+  /** Glyph layers: up to three glyphs for stars whose light reaches 0.45, 0.62 and 0.8, in place of glyph (an
+   * omitted entry keeps the glyph below it), so near bright stars read as larger ones. */
+  readonly glyphs?: readonly (string | undefined)[];
+  /** The trail's alpha is trailAlpha times the star's light, so near stars streak and far ones barely do. */
+  readonly trailByLight?: boolean;
 }
 
 /** Stars carried along velocity (world units a second) by the view's time and wrapped into the cube of
@@ -141,6 +146,11 @@ function writeStars(arena: RawArena, address: number, layer: StarLayer, failure:
   arena.setFloat64(field(arena, record, styleType, "alpha"), style.alpha ?? 0);
   arena.setFloat64(field(arena, record, styleType, "trail_alpha"), style.trailAlpha ?? 0);
   writeTwinkle(arena, field(arena, record, styleType, "twinkle"), style.twinkle, failure);
+  const graded = style.glyphs ?? [];
+  if (graded.length > 3 || graded.some(glyph => glyph !== undefined && [...glyph].length !== 1)) throw failure(1);
+  graded.forEach((glyph, index) =>
+    arena.setUnsigned(field(arena, record, styleType, "glyphs") + 4 * index, 4, BigInt(glyph?.codePointAt(0) ?? 0)));
+  setNativeField(arena, record, styleType, "trail_by_light", style.trailByLight ? 1 : 0);
   const drift = layer.drift ?? {}, driftType = "NtStarDrift", motion = field(arena, address, type, "drift");
   if (drift.velocity) writeVector(arena, field(arena, motion, driftType, "velocity"), drift.velocity);
   arena.setFloat64(field(arena, motion, driftType, "wrap"), drift.wrap ?? 0);

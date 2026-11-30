@@ -80,18 +80,26 @@ static NtRgba pick(const NtRgba *palette, size_t count, double at, NtRgba fallba
 static bool style_valid(const NtStarStyle *s)
 {
     return (s->palette || !s->palette_count) && share(s->alpha) && share(s->trail_alpha) && nt_twinkle_valid(&s->twinkle) &&
-           (!s->glyph || (s->glyph >= 32 && s->glyph <= 0x10ffff));
+           (!s->glyph || (s->glyph >= 32 && s->glyph <= 0x10ffff)) &&
+           (!s->glyphs[0] || (s->glyphs[0] >= 32 && s->glyphs[0] <= 0x10ffff)) &&
+           (!s->glyphs[1] || (s->glyphs[1] >= 32 && s->glyphs[1] <= 0x10ffff)) &&
+           (!s->glyphs[2] || (s->glyphs[2] >= 32 && s->glyphs[2] <= 0x10ffff));
 }
 
 static NtResult stock_look(const NtStarfield *layer, const NtStar *star, double distance, NtStarLook *out)
 {
     const NtStarStyle *style = &layer->style;
     const double reach = layer->radius > 0 ? layer->radius : STOCK_RADIUS;
-    double alpha = (1 - distance / reach) * (.35 + .65 * star->luminance);
+    const double light = (1 - distance / reach) * (.35 + .65 * star->luminance);
+    double alpha = light;
     if (style->alpha) alpha *= style->alpha;
     *out = (NtStarLook){.color = pick(style->palette, style->palette_count, star->hue, style->color.alpha ? style->color : PALE),
-                        .mark_count = alpha > 0, .trail_alpha = style->trail_alpha};
-    out->marks[0] = (NtStarMark){.alpha = alpha, .scalar = layer->output == NT_STARS_DOTS ? 0 : style->glyph ? style->glyph : 0xb7};
+                        .mark_count = alpha > 0, .trail_alpha = style->trail_alpha * (style->trail_by_light ? (light > 0 ? light : 0) : 1)};
+    uint32_t glyph = style->glyph ? style->glyph : 0xb7;
+    static const double steps[3] = {.45, .62, .8};
+    for (int i = 0; i < 3; ++i)
+        if (light >= steps[i] && style->glyphs[i]) glyph = style->glyphs[i];
+    out->marks[0] = (NtStarMark){.alpha = alpha, .scalar = layer->output == NT_STARS_DOTS ? 0 : glyph};
     return NT_RESULT_OK;
 }
 

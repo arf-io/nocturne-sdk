@@ -818,6 +818,9 @@ static const NtSceneField star_style_fields[] = {
     FLD("glyph", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, "Glyph layers: the star's glyph; absent is a middle dot."),
     UNIT("alpha", "Scales every star; zero is 1."), UNIT("trailAlpha", "Trail strength under a camera with exposureUs; zero is no trail."),
     OBJ("twinkle", twinkle_fields, NULL),
+    FLD("glyphs", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, "Glyph layers: up to three glyphs for the brighter stars, whose light "
+        "reaches 0.45, 0.62 and 0.8, in place of glyph."),
+    BOOL("trailByLight", "Scale each trail by its star's light: near stars streak, far ones barely."),
 };
 static const NtSceneField cell_stars_fields[] = {
     INT("seed", 0, 4294967295.0, NULL), UNIT("density", "The share of cells holding a star; zero is 0.03."),
@@ -832,7 +835,7 @@ static const NtSceneField drift_fields[] = {
 };
 
 /* A stock sky (<nocturne/sky.h>) in place of a layer's formula. */
-#define SKY_FIELDS "solid linear plasma wave caustic contours"
+#define SKY_FIELDS "solid linear plasma wave caustic contours haze"
 #define NULLABLE_CHOICE(n, ch, help_) {.name = n, .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = ch, \
     .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
 static const NtSceneField sky_option_fields[] = {
@@ -847,6 +850,13 @@ static const NtSceneField sky_option_fields[] = {
     FLD("trailMs", NT_SCENE_NUMBER, B, 0, 10000, NULL, NULL, "Source stars: zero draws no trails; absent: 100. Trails need a camera with exposureUs."),
     FLD("textLightness", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Source stars: the ink wheel's OKLCH lightness; absent: 0.83."),
     FLD("textChroma", NT_SCENE_NUMBER, B, 0, .4, NULL, NULL, "Source stars: the ink wheel's chroma; absent: 0.1."),
+    FLD("hazeDepth", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Haze: how much of the background the thickest haze covers; absent: 0.6."),
+    FLD("hazeTurnSeconds", NT_SCENE_NUMBER, B, 1, 86400, NULL, NULL, "Haze: seconds a turn of the hue wheel; absent: 90."),
+    FLD("hazeScale", NT_SCENE_NUMBER, B, .05, 20, NULL, NULL, "Haze: the clouds' frequency, 2 is clouds half the size; absent: 1."),
+    FLD("hazeLightness", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Haze: OKLCH lightness of its colors; absent: 0.47."),
+    FLD("hazeChroma", NT_SCENE_NUMBER, B, 0, .4, NULL, NULL, "Haze: OKLCH chroma of its colors; absent: 0.19."),
+    FLD("hazeHeading", NT_SCENE_NUMBER, B, -3600, 3600, NULL, NULL, "Haze: degrees the flow is carried by, as a turning camera; absent: 0."),
+    FLD("hazeEnergy", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Haze: 1 full, 0 at half its level; absent: 1."),
 };
 
 static const NtSceneField field_layer_fields[] = {
@@ -881,6 +891,25 @@ const NtSceneField scene_backdrop_layer_fields[5] = {
     OBJ("cells", cells_layer_fields, NULL), OBJ("paint", paint_layer_fields, NULL),
 };
 
+/* hashSeed: the stock lattice stars of another seed. nt_star_hash places
+ * a star within its cell (0..1 on each axis); the layer's stock path scales
+ * that to the world, and a star callback must return world positions, so
+ * this does the same scaling (the backdrop's generate_still). */
+typedef struct SeededStars { NtStarHash hash; double cell_size, radius; NtStarSource source; bool mirror_z; } SeededStars;
+static NtResult seeded_star(void *user, const NtBackdropView *view, int32_t x, int32_t y, int32_t z, uint32_t index, NtStar *out)
+{
+    const SeededStars *s = user;
+    const NtResult r = nt_star_hash((void *)&s->hash, view, x, y, z, index, out);
+    if (r) return r;
+    const double size = s->cell_size ? s->cell_size : 10, reach = s->radius ? s->radius : 100;
+    if (s->source == NT_STARS_LIST)
+        out->position = (NtVec3){view->camera.position.x + (out->position.x - .5) * 2 * reach, view->camera.position.y + (out->position.y - .5) * 2 * reach,
+                                 view->camera.position.z + (out->position.z - .5) * 2 * reach};
+    else
+        out->position = (NtVec3){(x + out->position.x) * size, (y + out->position.y) * size, (s->mirror_z ? -1 : 1) * (z + out->position.z) * size};
+    return NT_RESULT_OK;
+}
+
 /* A layer object's stock sky: the sky in kept memory, and its field (stars
  * NONE) or its starfield as the layer. Every other member of the object
  * must be absent. */
@@ -907,6 +936,13 @@ static NtResult stock_sky(NtSceneContext *c, NtSceneArg object, const NtSceneFie
     SET("trailMs", NT_SKY_SET_TRAIL, trail_ms, nt_scene_number)
     SET("textLightness", NT_SKY_SET_TEXT_LIGHTNESS, text_lightness, nt_scene_number)
     SET("textChroma", NT_SKY_SET_TEXT_CHROMA, text_chroma, nt_scene_number)
+    SET("hazeDepth", NT_SKY_SET_HAZE_DEPTH, haze_depth, nt_scene_number)
+    SET("hazeTurnSeconds", NT_SKY_SET_HAZE_TURN, haze_turn_s, nt_scene_number)
+    SET("hazeScale", NT_SKY_SET_HAZE_SCALE, haze_scale, nt_scene_number)
+    SET("hazeLightness", NT_SKY_SET_HAZE_LIGHTNESS, haze_lightness, nt_scene_number)
+    SET("hazeChroma", NT_SKY_SET_HAZE_CHROMA, haze_chroma, nt_scene_number)
+    SET("hazeHeading", NT_SKY_SET_HAZE_HEADING, haze_heading, nt_scene_number)
+    SET("hazeEnergy", NT_SKY_SET_HAZE_ENERGY, haze_energy, nt_scene_number)
 #undef SET
     so.viewport = cells_of(nt_scene_member(o, "viewport"));
     void *memory;
@@ -961,10 +997,11 @@ NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLay
         l->field.background = color(f, "background");
         if ((r = provide(c, nt_scene_member(s, "formula"), &l->stars))) break;
         if (nt_scene_present(nt_scene_member(s, "hashSeed")) && !l->stars.star) {
-            NtStarHash *h;
+            SeededStars *h;
             if ((r = nt_scene_context_keep(c, sizeof *h, (void **)&h))) break;
-            h->seed = (uint32_t)integer(s, "hashSeed");
-            l->stars.star = nt_star_hash;
+            *h = (SeededStars){.hash = {(uint32_t)integer(s, "hashSeed")}, .cell_size = num(s, "cellSize"), .radius = num(s, "radius"),
+                               .source = (NtStarSource)choice(s, "source"), .mirror_z = flag(s, "mirrorZ")};
+            l->stars.star = seeded_star;
             if (!l->stars.user) l->stars.user = h;
         }
         l->stars.source = (NtStarSource)choice(s, "source");
@@ -986,6 +1023,19 @@ NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLay
         if (glyph.length && nt_utf8_decode((NtByteView){glyph.utf8, glyph.length}, &at, &scalar)) scalar = 0;
         l->stars.style = (NtStarStyle){.color = color(style, "color"), .peak = color(style, "peak"), .glyph = scalar, .alpha = num(style, "alpha"),
                                        .trail_alpha = num(style, "trailAlpha"), .twinkle = twinkle_of(nt_scene_member(style, "twinkle"))};
+        l->stars.style.trail_by_light = flag(style, "trailByLight");
+        {
+            const NtSceneArg brighter = nt_scene_member(style, "glyphs");
+            const NtByteView text = nt_scene_present(brighter) ? nt_scene_text(brighter) : (NtByteView){0};
+            const size_t length = text.count;
+            size_t offset = 0;
+            for (int g = 0; g < 3 && offset < length; ++g) {
+                uint32_t brighter_scalar = 0;
+                if (nt_utf8_decode(text, &offset, &brighter_scalar)) break;
+                l->stars.style.glyphs[g] = brighter_scalar;
+            }
+            if (offset < length) { r = nt_scene_context_fail(c, "layers", "style.glyphs takes at most three characters"); break; }
+        }
         if ((r = colors_of(c, nt_scene_member(style, "palette"), &l->stars.style.palette, &l->stars.style.palette_count))) break;
         const NtSceneArg drift = nt_scene_member(s, "drift");
         l->stars.drift = (NtStarDrift){.velocity = vec3_of(nt_scene_member(drift, "velocity")), .wrap = num(drift, "wrap"),

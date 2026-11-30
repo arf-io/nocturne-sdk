@@ -81,6 +81,13 @@ export const DOCS = [
 
 const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E";
 
+// The build names the script and the stylesheet by a hash of their content
+// (see site/build.mjs), so a page never loads ones kept from an earlier build.
+let ASSET = {script: '', css: ''};
+export function setAssetVersions({script = '', css = ''} = {}) {
+    ASSET = {script: script ? `?v=${script}` : '', css: css ? `?v=${css}` : ''};
+}
+
 function shell({title, description, root, path, body, bodyClass = '', script = true}) {
     return `<!doctype html>
 <html lang="en">
@@ -99,12 +106,12 @@ function shell({title, description, root, path, body, bodyClass = '', script = t
 <meta property="og:url" content="${ADDRESS}${path}">
 <link rel="canonical" href="${ADDRESS}${path}">
 <link rel="icon" href="${ICON}">
-<link rel="stylesheet" href="${root}site.css">
+<link rel="stylesheet" href="${root}site.css${ASSET.css}">
 </head>
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>
 <a class="skip" href="#content">Skip to the content</a>
 ${body}
-${script ? `<script type="module" src="${root}js/site.mjs"></script>` : ''}
+${script ? `<script type="module" src="${root}js/site.mjs${ASSET.script}"></script>` : ''}
 </body>
 </html>
 `;
@@ -168,7 +175,15 @@ ${stage('front', 'data-keys="focus" data-wheel="never" data-min-columns="64" dat
 <p class="lede">The Gallery is a terminal application: a room with exhibits on the wall. The one in front of you is drawn cell for cell and takes your keys; its neighbours are soft miniatures of their own live frames. Click the stage, then walk.</p>
 <div class="live">
 ${stage('gallery', 'data-keys="focus" data-wheel="focus" data-min-columns="132" data-min-rows="40"', 'The Nocturne Gallery: a hall with running exhibits. Arrow keys walk, Enter steps into a piece.', 'Opening the Gallery')}
-<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>4</kbd> colour story &nbsp; <kbd>esc</kbd> back</span><span>${exhibits.length} pieces hang today</span></p>
+<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> palette &nbsp; <kbd>0</kbd> own colours &nbsp; <kbd>esc</kbd> back</span><span>${exhibits.length} pieces hang today</span></p>
+</div>
+<div class="media">
+<figure><img src="${media('docs/gallery/prompts.png')}" alt="Prompt Materials: a list of sixteen prompt materials beside a live prompt drawn in the chosen one" loading="lazy"><figcaption><strong>Prompt Materials.</strong> The sixteen stock prompt materials, each live and typeable, with the record and the scene command that give it.</figcaption></figure>
+<figure><img src="${media('docs/gallery/oblique.png')}" alt="Oblique Sky: stars streaking at a slant over a haze of deep colours, with a panel of nine settings" loading="lazy"><figcaption><strong>Oblique Sky.</strong> Stars in a clear volume over the stock haze sky field; heading, slant, speed, streak, density, twinkle, haze and camera are live.</figcaption></figure>
+<figure><img src="${media('docs/gallery/palettes.png')}" alt="Page Palettes: the sixteen roles of a palette as swatches, a small screen drawn in it, and all eight palettes side by side" loading="lazy"><figcaption><strong>Page Palettes.</strong> The eight stock page palettes as swatches. In the hall, the digits 1 to 8 redraw every exhibit in one of them.</figcaption></figure>
+<figure><img src="${media('docs/gallery/radio.png')}" alt="Night Radio: elapsed time in large digits, a piece title, a spectrum of bars and a track list over a moving background" loading="lazy"><figcaption><strong>Night Radio.</strong> Eight pieces a sequencer writes as it plays, each with its own stage background and title transition.</figcaption></figure>
+<figure><img src="${media('docs/gallery/writing.png')}" alt="Writing Room: a draft in coloured ink beside the same text set in type" loading="lazy"><figcaption><strong>Writing Room.</strong> A draft in a stepping ink over a paper of aurora, set in type by stock text transitions.</figcaption></figure>
+<figure><img src="${media('docs/gallery/tidewatch.png')}" alt="Tidewatch: processor load in large digits and a chart, memory, load averages, network and disk panels" loading="lazy"><figcaption><strong>Tidewatch.</strong> This machine read twice a second; the arrow keys and the wheel inspect past readings. On this page, where there is no machine to read, the readings are made up and the screen says so.</figcaption></figure>
 </div>
 <a class="more" href="gallery/">Open the Gallery in the whole window</a>
 </section>

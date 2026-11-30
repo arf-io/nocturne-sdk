@@ -246,6 +246,12 @@ type StarStyle struct {
 	Alpha      float64
 	TrailAlpha float64
 	Twinkle    Twinkle
+	// Glyphs are the glyphs of stars whose light reaches 0.45, 0.62 and 0.8,
+	// in place of Glyph (zero keeps the glyph below it), on glyph layers.
+	Glyphs [3]rune
+	// TrailByLight scales the trail's alpha by the star's light, so near
+	// stars streak and far ones barely do.
+	TrailByLight bool
 }
 
 // StarDrift carries every star along Velocity (world units a second) by the
@@ -298,7 +304,10 @@ func (layer BackdropLayer) native(arena *RawArena, out *C.NtBackdropLayer) error
 			style: C.NtStarStyle{color: star.Style.Color.native(), palette: palette,
 				palette_count: C.size_t(len(star.Style.Palette)), peak: star.Style.Peak.native(),
 				glyph: C.uint32_t(star.Style.Glyph), alpha: C.double(star.Style.Alpha),
-				trail_alpha: C.double(star.Style.TrailAlpha), twinkle: star.Style.Twinkle.native()},
+				trail_alpha: C.double(star.Style.TrailAlpha), twinkle: star.Style.Twinkle.native(),
+				glyphs: [3]C.uint32_t{C.uint32_t(star.Style.Glyphs[0]), C.uint32_t(star.Style.Glyphs[1]),
+					C.uint32_t(star.Style.Glyphs[2])},
+				trail_by_light: C.bool(star.Style.TrailByLight)},
 			drift: C.NtStarDrift{velocity: star.Drift.Velocity.native(), wrap: C.double(star.Drift.Wrap),
 				trail_us: C.NtTimeUs(star.Drift.TrailUs)}}
 		return nil

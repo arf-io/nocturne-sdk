@@ -250,6 +250,23 @@ class SkyTests(unittest.TestCase):
         half = orbit.pose(2000000).position
         self.assertTrue(abs(half[0]) < 1e-6 and abs(half[2] + 10) < 1e-6, half)
 
+    def test_graded_glyphs_and_trails_by_light(self):
+        b = self.b
+        view = self.view()
+        plain = self.render([self.lattice()], view)
+        graded = self.render([self.lattice(style=b.StarStyle(glyphs=("+", "x", "#")))], view)
+        glyphs, _, stars = compare(plain, graded)
+        self.assertTrue(glyphs > 0 and stars > 20)
+        drift = b.StarDrift(velocity=(0, 0, -30), trail_us=200000)
+        moving = self.view(time=2000000)
+
+        def streaks(by_light):
+            style = b.StarStyle(trail_alpha=.6, trail_by_light=by_light)
+            return self.render([self.lattice(cull=b.StarCull.CUBE, drift=drift, style=style)], moving)
+        self.assertFalse(same_frames(streaks(False), streaks(True)))
+        with self.assertRaises(ValueError):
+            b.render([self.lattice(style=b.StarStyle(glyphs=("a", "b", "c", "d")))], view)
+
     def test_drift(self):
         b = self.b
         cube = dict(cull=b.StarCull.CUBE)

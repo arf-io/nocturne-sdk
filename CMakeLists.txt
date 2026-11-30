@@ -256,7 +256,7 @@ set(NOCTURNE_FDLIBM_SOURCES
     src/fdlibm/e_log.c src/fdlibm/s_log1p.c src/fdlibm/e_pow.c src/fdlibm/e_hypot.c
     src/fdlibm/s_cbrt.c)
 target_sources(nocturne PRIVATE ${NOCTURNE_FDLIBM_SOURCES} src/cell_art.c src/cell_art_ansi.c
-               src/paint_material.c src/palette.c src/tdf.c src/outline_font.c src/outline_cff.c)
+               src/paint_material.c src/palette.c src/page_palette.c src/tdf.c src/outline_font.c src/outline_cff.c)
 if(NOT MSVC)
     set_property(SOURCE ${NOCTURNE_FDLIBM_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
                  -Wno-parentheses -Wno-sign-compare -Wno-unused-variable -Wno-unused-but-set-variable)
@@ -308,6 +308,9 @@ if(BUILD_TESTING)
     add_executable(nocturne_palette tests/consumer/palette.c)
     target_link_libraries(nocturne_palette PRIVATE Nocturne::nocturne)
     add_test(NAME palette COMMAND nocturne_palette)
+    add_executable(nocturne_page_palette tests/consumer/page_palette.c)
+    target_link_libraries(nocturne_page_palette PRIVATE Nocturne::nocturne)
+    add_test(NAME page_palette COMMAND nocturne_page_palette)
     add_executable(nocturne_tdf tests/consumer/tdf.c)
     target_link_libraries(nocturne_tdf PRIVATE Nocturne::nocturne)
     add_test(NAME tdf COMMAND nocturne_tdf)

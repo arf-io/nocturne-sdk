@@ -17,9 +17,10 @@ import {execFileSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, extname, join, posix, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
 import {escapeHtml, renderMarkdown} from './markdown.mjs';
 import {highlight} from './highlight.mjs';
-import {DOCS, home, appPage, docPage, docsIndex, notFound, cataloguePatch} from './pages.mjs';
+import {DOCS, home, appPage, docPage, docsIndex, notFound, cataloguePatch, setAssetVersions} from './pages.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const at = (...p) => join(repo, ...p);
@@ -95,11 +96,30 @@ function buildPages() {
     rmSync(out(), {recursive: true, force: true});
     for (const name of ['front', 'gallery', 'studio', 'play'])
         copy(at('build-site', 'apps', name === 'play' ? 'gallery' : name, `nocturne-${name}.wasm`), out('wasm', `${name}.wasm`));
-    copy(at('gallery', 'web', 'canvas.mjs'), out('js', 'canvas.mjs'));
-    copy(at('gallery', 'web', 'glyphs.mjs'), out('js', 'glyphs.mjs'));
-    copy(at('site', 'src', 'js', 'host.mjs'), out('js', 'host.mjs'));
-    copy(at('site', 'src', 'js', 'site.mjs'), out('js', 'site.mjs'));
+    // Every program, script and the stylesheet is asked for by a hash of its
+    // content, so a browser holding an earlier build asks again and never
+    // runs one build's script against another build's program.
+    const stamp = data => createHash('sha256').update(data).digest('hex').slice(0, 12);
+    const programs = {};
+    for (const name of ['front', 'gallery', 'studio', 'play']) programs[name] = stamp(readFileSync(out('wasm', `${name}.wasm`)));
+    const script = (from, name, imports = {}, patch = text => text) => {
+        let text = patch(readFileSync(from, 'utf8'));
+        for (const [file, version] of Object.entries(imports)) {
+            if (!text.includes(`'./${file}'`)) throw new Error(`${name} no longer imports './${file}'`);
+            text = text.replaceAll(`'./${file}'`, `'./${file}?v=${version}'`);
+        }
+        write(out('js', name), text);
+        return stamp(text);
+    };
+    const glyphs = script(at('gallery', 'web', 'glyphs.mjs'), 'glyphs.mjs');
+    const canvas = script(at('gallery', 'web', 'canvas.mjs'), 'canvas.mjs', {'glyphs.mjs': glyphs});
+    const host = script(at('site', 'src', 'js', 'host.mjs'), 'host.mjs', {'canvas.mjs': canvas});
+    const site = script(at('site', 'src', 'js', 'site.mjs'), 'site.mjs', {'host.mjs': host}, text => {
+        if (!text.includes('/*VERSIONS*/{}')) throw new Error('site.mjs has no /*VERSIONS*/{} for the build to fill');
+        return text.replace('/*VERSIONS*/{}', JSON.stringify(programs));
+    });
     copy(at('site', 'src', 'site.css'), out('site.css'));
+    setAssetVersions({script: site, css: stamp(readFileSync(at('site', 'src', 'site.css')))});
     write(out('.nojekyll'), '');
 
     const assets = new Set();

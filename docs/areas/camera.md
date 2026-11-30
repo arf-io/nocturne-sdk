@@ -80,7 +80,7 @@ these.
 
 ## The example
 
-`examples/camera-sky` composes the SDK's six sky fields, the study
+`examples/camera-sky` composes the SDK's seven sky fields, the study
 starfield, the source starfield and the fifteen window backgrounds (in both
 variants) into skies on its command line, flies them along its five flight
 recipes, and runs pose scripts through the rigs and flight plans. Its

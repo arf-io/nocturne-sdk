@@ -37,6 +37,9 @@ if (want('home-start')) await shot('home-start', '', {scroll: '#start', settle: 
 if (want('home-phone')) await shot('home-phone', '', {width: 390, height: 844, settle: 6000});
 if (want('gallery')) await shot('gallery', 'gallery/');
 if (want('gallery-orrery')) await shot('gallery-orrery', 'gallery/#orrery', {settle: 5000});
+// Each exhibit added after the first four, opened at its own address.
+for (const id of ['prompts', 'oblique', 'palettes', 'radio', 'writing', 'tidewatch'])
+    if (want(`gallery-${id}`)) await shot(`gallery-${id}`, `gallery/#${id}`, {settle: 6000});
 if (want('studio')) await shot('studio', 'studio/');
 if (want('docs')) await shot('docs', 'docs/', {settle: 600});
 if (want('docs-scene')) await shot('docs-scene', 'docs/scene/', {settle: 600});

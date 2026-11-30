@@ -1,10 +1,12 @@
 /* The living sky: the SDK's backdrop engine under a slowly drifting camera.
  *
  * Two layers, both the SDK's own: a field (an aurora in the colours of the
- * story, sampled at half-cell height) and a lattice starfield projected in
- * three dimensions, so stars at different depths slide past each other when
- * the camera turns. The application only supplies the formulas. */
+ * story, sampled at half-cell height, or the SDK's stock haze sky field)
+ * and a lattice starfield projected in three dimensions, so stars at
+ * different depths slide past each other when the camera turns. */
 #include "nk_sky.h"
+
+#include <nocturne/sky.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -27,7 +29,8 @@ struct NkSky {
     double energy;
     NtVec3 stream;
     double haze, haze_turn, roam;
-    bool lut_haze;
+    NtSky *haze_sky;                /* the SDK's haze field, while there is a haze */
+    NtSkyOptions haze_options;
     NkSpring energy_spring;
     NtTimeUs now;
 };
@@ -36,20 +39,11 @@ static void build_lut(NkSky *sky)
 {
     const NkStory *story = nk_now();
     for (int h = 0; h < HUES; ++h) {
-        NtRgba tint = nk_ramp(story, (double)h / HUES);
-        double cover = 0.62;
-        if (sky->haze > 0.0) {
-            /* The whole hue wheel at one deep lightness; the level is the
-             * haze's alpha over the dark sky. */
-            const NtColor deep = {.space = NT_COLOR_OKLCH, .channel = {0.47, 0.19, 360.0 * h / HUES}, .alpha = 1.0};
-            if (nt_color_to_rgba(deep, NT_GAMUT_REDUCE_CHROMA, &tint) != NT_RESULT_OK) tint = story->b;
-            cover = sky->haze;
-        }
+        const NtRgba tint = nk_ramp(story, (double)h / HUES);
         for (int l = 0; l < LEVELS; ++l)
-            sky->lut[h][l] = nk_mix(story->ink, tint, cover * (double)l / (LEVELS - 1));
+            sky->lut[h][l] = nk_mix(story->ink, tint, 0.62 * (double)l / (LEVELS - 1));
     }
     sky->lut_ink = story->ink;
-    sky->lut_haze = sky->haze > 0.0;
 }
 
 static NtResult field_scalar(void *user, const NtBackdropView *view, NtBackdropSample sample, double *out)
@@ -138,16 +132,6 @@ static void refresh_grid(NkSky *sky, double t)
     for (int y = 0; y <= GRID_H; ++y)
         for (int x = 0; x <= GRID_W; ++x) {
             const double u = (double)x / GRID_W, v = (double)y / GRID_H;
-            if (sky->haze > 0.0) {
-                /* Clouds with clear sky between them, turning slowly through the hues. */
-                const double flow = nk_noise(u * 1.6 + sky->heading * 0.01, v * 1.2, t * 0.04);
-                const double cloud = nk_noise(u * 3.4 + flow * 1.4 + t * 0.02, v * 2.6 - t * 0.015, t * 0.07);
-                const double fine = nk_noise(u * 7.0 - t * 0.03, v * 5.0, t * 0.1);
-                const double density = nk_smooth(nk_clamp((0.72 * cloud + 0.28 * fine - 0.3) / 0.42, 0.0, 1.0));
-                sky->level[y][x] = (float)nk_clamp(density * (0.5 + 0.5 * sky->energy), 0.0, 1.0);
-                sky->hue[y][x] = (float)fmod(flow * 0.42 + u * 0.2 + v * 0.1 + t / sky->haze_turn, 1.0);
-                continue;
-            }
             /* Curtains: stretched along x, flowing slowly, brighter in a band that wanders. */
             const double flow = nk_noise(u * 2.2 + sky->heading * 0.01, v * 1.1, t * 0.05);
             const double curtain = nk_noise(u * 5.0 + flow * 1.6 + t * 0.03, v * 1.8 - t * 0.02, t * 0.09);
@@ -204,7 +188,11 @@ NkSky *nk_sky_mount(NtTree *tree, NtNodeId parent, NtNodeId *out)
     return sky;
 }
 
-void nk_sky_free(NkSky *sky) { free(sky); }
+void nk_sky_free(NkSky *sky)
+{
+    if (sky) nt_sky_destroy(sky->haze_sky);
+    free(sky);
+}
 
 void nk_sky_turn(NkSky *sky, double yaw_degrees, double pitch_degrees, NtTimeUs now)
 {
@@ -226,10 +214,28 @@ void nk_sky_stars(NkSky *sky, double cell_size, uint32_t per_cell)
     sky->layers[1].stars.per_cell = per_cell ? (per_cell < 8 ? per_cell : 8) : 1;
 }
 
+/* The haze is the SDK's stock sky field: the kit only says how deep, how
+ * fast it turns, and each frame which way the camera faces and how quiet
+ * the sky should be. */
 void nk_sky_haze(NkSky *sky, double depth, double turn_seconds)
 {
     sky->haze = nk_clamp(depth, 0.0, 1.0);
     sky->haze_turn = turn_seconds > 1.0 ? turn_seconds : 90.0;
+    if (sky->haze <= 0.0) {
+        nt_sky_destroy(sky->haze_sky);
+        sky->haze_sky = NULL;
+        sky->layers[0].field = (NtBackdropField){.scalar = field_scalar, .color = field_color, .user = sky, .grid = NT_BACKDROP_HALF};
+        return;
+    }
+    sky->haze_options = (NtSkyOptions){.set = NT_SKY_SET_BACKGROUND | NT_SKY_SET_HAZE_DEPTH | NT_SKY_SET_HAZE_TURN | NT_SKY_SET_HAZE_HEADING |
+                                               NT_SKY_SET_HAZE_ENERGY,
+                                       .background = nk_now()->ink, .haze_depth = sky->haze, .haze_turn_s = sky->haze_turn,
+                                       .haze_heading = 0.0, .haze_energy = 1.0};
+    if (sky->haze_sky && nt_sky_update(sky->haze_sky, &sky->haze_options) == NT_RESULT_OK) return;
+    NtBackdropLayer layers[NT_SKY_LAYERS];
+    size_t count = 0;
+    if (!sky->haze_sky && nt_sky_create(NULL, "haze", &sky->haze_options, &sky->haze_sky) != NT_RESULT_OK) return;
+    if (nt_sky_layers(sky->haze_sky, layers, &count) == NT_RESULT_OK) sky->layers[0] = layers[0];
 }
 
 void nk_sky_roam(NkSky *sky, double amount) { sky->roam = amount > 0.0 ? amount : 0.0; }
@@ -242,13 +248,19 @@ void nk_sky_update(NkSky *sky, NtTimeUs now)
     sky->now = now;
     sky->energy = nk_spring_at(&sky->energy_spring, now);
     const NkStory *story = nk_now();
-    if (memcmp(&sky->lut_ink, &story->ink, sizeof story->ink) || sky->lut_story != nk_story_index() ||
-        sky->lut_haze != (sky->haze > 0.0)) {
-        build_lut(sky);
-        sky->lut_story = nk_story_index();
-    }
-    refresh_grid(sky, nk_app_reduced() ? 0.0 : t);
     sky->heading = nk_spring_at(&sky->yaw, now);
+    if (sky->haze_sky) {
+        sky->haze_options.background = story->ink;
+        sky->haze_options.haze_heading = nk_clamp(sky->heading, -3600.0, 3600.0);
+        sky->haze_options.haze_energy = nk_clamp(sky->energy, 0.0, 1.0);
+        (void)nt_sky_update(sky->haze_sky, &sky->haze_options);
+    } else {
+        if (memcmp(&sky->lut_ink, &story->ink, sizeof story->ink) || sky->lut_story != nk_story_index()) {
+            build_lut(sky);
+            sky->lut_story = nk_story_index();
+        }
+        refresh_grid(sky, nk_app_reduced() ? 0.0 : t);
+    }
     NtBackdropView *view = &sky->options.view;
     view->background = story->ink;
     const double drift = nk_app_reduced() ? 0.0 : t;

@@ -135,7 +135,14 @@ typedef NtResult (*NtStarProject)(void *user, const NtBackdropView *view, const 
  * moves toward peak. A nonzero trail_alpha draws the star's trail when the
  * view or the star has a previous position. The twinkle also scales the
  * marks a custom look returns. Zero fields are stock: a pale white, the
- * glyph U+00B7, no trail, a steady light. The palette is borrowed. */
+ * glyph U+00B7, no trail, a steady light. The palette is borrowed.
+ * A star's light is its alpha before the style's alpha and twinkle,
+ * (1 - distance / radius) (0.35 + 0.65 luminance). On a glyph layer a star
+ * whose light reaches 0.45, 0.62 or 0.8 draws glyphs[0], glyphs[1] or
+ * glyphs[2] in place of glyph (a zero entry keeps the glyph below it), so
+ * near bright stars read as larger ones. With trail_by_light the trail's
+ * alpha is trail_alpha times the light, so near stars streak and far ones
+ * barely do. */
 typedef struct NtStarStyle {
     NtRgba color;
     const NtRgba *palette;
@@ -145,6 +152,8 @@ typedef struct NtStarStyle {
     double alpha;               /* Zero: 1. */
     double trail_alpha;
     NtTwinkle twinkle;
+    uint32_t glyphs[3];         /* Glyph layers: the brighter stars' glyphs; zero: glyph. */
+    bool trail_by_light;
 } NtStarStyle;
 
 /* Stars that move under a still camera. Every star, stock or from a

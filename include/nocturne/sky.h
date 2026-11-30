@@ -9,7 +9,7 @@ extern "C" {
 
 /* ---- Skies (spatial library) ---------------------------------------------
  *
- * Six environment fields to draw behind a scene, each optionally under one
+ * Seven environment fields to draw behind a scene, each optionally under one
  * of two starfields, as backdrop layers (<nocturne/backdrop.h>). Select a
  * field by name with an options record; nt_sky_layers fills the layers for
  * nt_backdrop_render, nt_backdrop_mount, a layer view's backdrop or any other
@@ -27,7 +27,10 @@ extern "C" {
  *   caustic   sin(2 x + 12 t) sin(2.6 y - 14 t) + sin(1.7 (x + y))
  *   contours  rings around the top-left corner drifting outward,
  *             0.02 |(x, y)| + 0.06 t
- * A value p reads entry floor(p * 63 + 128) mod 256 of a palette rebuilt for
+ *   haze      clouds of deep colour with clear sky between them, turning
+ *             slowly through the whole hue wheel (below); stars drawn over
+ *             it are in clear space in front of it
+ * A value p of the first five fields reads entry floor(p * 63 + 128) mod 256 of a palette rebuilt for
  * each time: OKLCH lightness 0.32 + 0.13 sin(entry * 360 / 256), chroma 0.05
  * and hue 220 + 1.1 per entry + 4 a second, mixed 0.42 over the background.
  * Cells reduce by `sampling`; with braille or hybrid sampling a cell's
@@ -58,6 +61,29 @@ extern "C" {
  *           where the view's previous camera saw it, at most 30 cells; the
  *           view needs a previous camera (has_previous, or a flight with
  *           exposure_us).
+ * The haze, at u = x / columns and v = y / rows of the view (the sample's
+ * centre, in cells), t seconds, scale s, heading h and energy e, with N the
+ * value noise below:
+ *   flow    N(1.6 s u + h / 100, 1.2 s v, 0.04 t)
+ *   cloud   N(3.4 s u + 1.4 flow + 0.02 t, 2.6 s v - 0.015 t, 0.07 t)
+ *   fine    N(7 s u - 0.03 t, 5 s v, 0.1 t)
+ *   level   smoothstep((0.72 cloud + 0.28 fine - 0.3) / 0.42) (0.5 + 0.5 e)
+ *   hue     flow 0.42 + 0.2 u + 0.1 v + t / turn, in turns
+ * At each whole degree of hue the tint is the OKLCH color at
+ * haze_lightness, haze_chroma and that hue (chroma reduced into sRGB), and
+ * its ramp is the tint mixed in OKLab over the background by haze_depth k /
+ * 32, k = 0..32, clipped into sRGB. A sample's color interpolates the ramps
+ * of its two whole degrees (the hue to a tenth of a degree) and the two
+ * entries around 32 times its level linearly in sRGB, rounded half up. N(x, y, z) is value
+ * noise: the lattice value at integer (i, j, k) is the low 16 bits of
+ * nt_hash32(i 73856093 ^ j 19349663 ^ k 83492791) over 65535, mixed
+ * between the eight corners around the point by smoothstep weights (x, y
+ * bilinear, then z linear). The scalar is floor(hue 3600) + level 0.999.
+ * The haze is drawn in upper half blocks (NT_BACKDROP_HALF) unless
+ * `sampling` is set, which draws it on the sample grid in that sampling.
+ * Braille dot stars (the study starfield) draw in the sample stage, which
+ * nt_backdrop_render takes before any cell layer: under them, set
+ * `sampling` so the haze is on the sample grid too.
  * The two looks are formulas of their own rather than NtStarStyle data: the
  * study star's color comes from its own luminance and hue in OKLCH and its
  * halo is a second mark at a threshold, and the source star's exposure law
@@ -70,7 +96,10 @@ typedef enum NtSkySet {
     NT_SKY_SET_BACKGROUND = 1u << 0, NT_SKY_SET_SAMPLING = 1u << 1, NT_SKY_SET_SEED = 1u << 2,
     NT_SKY_SET_STAR_COUNT = 1u << 3, NT_SKY_SET_STAR_FAR = 1u << 4, NT_SKY_SET_DENSITY = 1u << 5,
     NT_SKY_SET_RADIUS = 1u << 6, NT_SKY_SET_EXPOSURE = 1u << 7, NT_SKY_SET_TRAIL = 1u << 8,
-    NT_SKY_SET_TEXT_LIGHTNESS = 1u << 9, NT_SKY_SET_TEXT_CHROMA = 1u << 10
+    NT_SKY_SET_TEXT_LIGHTNESS = 1u << 9, NT_SKY_SET_TEXT_CHROMA = 1u << 10,
+    NT_SKY_SET_HAZE_DEPTH = 1u << 11, NT_SKY_SET_HAZE_TURN = 1u << 12, NT_SKY_SET_HAZE_SCALE = 1u << 13,
+    NT_SKY_SET_HAZE_LIGHTNESS = 1u << 14, NT_SKY_SET_HAZE_CHROMA = 1u << 15, NT_SKY_SET_HAZE_HEADING = 1u << 16,
+    NT_SKY_SET_HAZE_ENERGY = 1u << 17
 } NtSkySet;
 
 /* A zero record is the field alone, stock. Stock values and ranges (out of
@@ -89,7 +118,18 @@ typedef enum NtSkySet {
  *   radius          280, 1..100000 world units
  *   exposure        6500, 0..1e9
  *   trail_ms        100, 0..10000; zero draws no trails
- *   text_lightness  0.83, 0..1     text_chroma  0.1, 0..0.4 */
+ *   text_lightness  0.83, 0..1     text_chroma  0.1, 0..0.4
+ * The haze:
+ *   haze_depth      0.6, 0..1: how much of the background the thickest
+ *                   haze covers
+ *   haze_turn_s     90, 1..86400 seconds a turn of the hue wheel
+ *   haze_scale      1, 0.05..20: the clouds' frequency (2 is clouds half
+ *                   the size)
+ *   haze_lightness  0.47, 0..1     haze_chroma  0.19, 0..0.4
+ *   haze_heading    0, -3600..3600 degrees: the flow's offset, so a
+ *                   turning camera can carry the haze with it
+ *   haze_energy     1, 0..1: 0 is the haze at half its level (quiet
+ *                   behind dense content) */
 typedef struct NtSkyOptions {
     uint32_t set;                   /* NtSkySet bits. */
     NtRgba background;
@@ -101,6 +141,7 @@ typedef struct NtSkyOptions {
     NtCellSize viewport;
     uint32_t density;
     double radius, exposure, trail_ms, text_lightness, text_chroma;
+    double haze_depth, haze_turn_s, haze_scale, haze_lightness, haze_chroma, haze_heading, haze_energy;
 } NtSkyOptions;
 
 typedef struct NtSkyInfo { const char *name, *description; } NtSkyInfo;
@@ -114,6 +155,12 @@ typedef struct NtSky NtSky;
 /* NULL options are stock. */
 NtResult nt_sky_create(const NtAllocator *allocator, const char *name, const NtSkyOptions *options, NtSky **out);
 void nt_sky_destroy(NtSky *sky);
+/* Replace a sky's options in place, validated as nt_sky_create validates
+ * them; a refusal changes nothing. The field keeps its name, and layers
+ * taken before keep drawing the field with the new options; take them
+ * again after changing the stars, the sampling or a starfield option. For
+ * a haze that follows a camera or quiets behind content each frame. */
+NtResult nt_sky_update(NtSky *sky, const NtSkyOptions *options);
 
 /* The sky's layers: its field (SAMPLES grid, sRGB average), then its
  * starfield when it has one; count receives how many. The layers borrow

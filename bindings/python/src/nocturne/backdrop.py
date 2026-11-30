@@ -142,13 +142,22 @@ class StarStyle:
     alpha: float = 0.0
     trail_alpha: float = 0.0
     twinkle: Twinkle = field(default_factory=Twinkle)
+    #: Glyph layers: up to three glyphs for stars whose light reaches 0.45, 0.62 and 0.8, in place of `glyph`
+    #: (an empty string keeps the glyph below it), so near bright stars read as larger ones.
+    glyphs: tuple = ()
+    #: The trail's alpha is `trail_alpha` times the star's light, so near stars streak and far ones barely do.
+    trail_by_light: bool = False
 
     def _record(self, keep):
+        if len(self.glyphs) > 3:
+            raise ValueError("a star style takes at most three graded glyphs")
+        graded = [ord(g) if g else 0 for g in self.glyphs] + [0] * (3 - len(self.glyphs))
         palette = ffi.new("NtRgba[]", [rgba(c) for c in self.palette]) if self.palette else ffi.NULL
         keep.append(palette)
         return {"color": rgba(self.color), "palette": palette, "palette_count": len(self.palette),
                 "peak": rgba(self.peak), "glyph": ord(self.glyph) if self.glyph else 0, "alpha": self.alpha,
-                "trail_alpha": self.trail_alpha, "twinkle": self.twinkle._record()}
+                "trail_alpha": self.trail_alpha, "twinkle": self.twinkle._record(), "glyphs": graded,
+                "trail_by_light": bool(self.trail_by_light)}
 
 
 @dataclass(frozen=True)
