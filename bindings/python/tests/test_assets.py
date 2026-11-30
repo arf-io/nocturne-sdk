@@ -34,7 +34,7 @@ def tdf_font(name, kind, spacing, glyphs):
 def tdf_file():
     data = b"\x13TheDraw FONTS file\x1a"
     data += tdf_font("Colour", 2, 1, [("A", [2, 2, 0xDB, 0x14, 0xDF, 0x0E, 13, 0x20, 0x8E, 0]),
-                                      ("B", [1, 1, 0x26, 0x07, 0xB0, 0x02, 0])])
+                                      ("B", [1, 1, 0xB0, 0x02, 0x26, 0])])
     data += tdf_font("Block", 1, 0, [("A", [2, 2, 0xB2, 0xB2, 13, 0xFF, 0xB1, 0])])
     data += tdf_font("Outline", 0, 1, [("A", [3, 2, ord("E"), ord("A"), ord("F"), 13, ord("K"), ord("@"),
                                               ord("L"), 0])])

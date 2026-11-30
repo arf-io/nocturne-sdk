@@ -14,6 +14,7 @@
  */
 #include "../camera-sky/camera_sky.h"
 
+#include <nocturne/prompt_material.h>
 #include <nocturne/component.h>
 #include <nocturne/layout.h>
 #include <nocturne/notification.h>
@@ -276,16 +277,8 @@ static NtResult header(Screen *s)
     return r;
 }
 
-/* The compact prompt's caret breathes: 0xaaa0a2 tinted into the cell at
- * 0.25 + 0.15 sin(t / 12000 degrees). */
-static NtResult breathe(void *user, NtCaretState *caret)
-{
-    (void)user;
-    caret->tint_alpha = caret->motion == NT_MOTION_FULL ?
-        .25 + .15 * sin(fmod((double)caret->now / 12000.0, 360.0) * 3.14159265358979323846 / 180.0) : .4;
-    return NT_RESULT_OK;
-}
-
+/* The compact prompt; its caret breathes 0xaaa0a2 into the cell with the
+ * SDK's nt_caret_breathe. */
 static NtResult prompt(Screen *s, NtEditor *editor)
 {
     NtPromptOptions o = nt_prompt_options_default();
@@ -296,7 +289,7 @@ static NtResult prompt(Screen *s, NtEditor *editor)
     o.fill_mix.ink = NT_MIX_INK_TINTED;
     o.text = (NtTint){.color = rgb(0xe4dacc), .alpha = 1};
     o.selection = (NtTint){.color = rgb(0x43637f), .alpha = .8};
-    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = rgb(0xaaa0a2), .style = breathe};
+    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = rgb(0xaaa0a2), .style = nt_caret_breathe};
     o.min_rows = 1;
     o.max_rows = 8 < s->size.rows - 5 ? 8 : s->size.rows - 5;
     o.labels[o.label_count++] = (NtPromptLabel){.text = TEXT(">"), .anchor = NT_PROMPT_TOP_LEFT,

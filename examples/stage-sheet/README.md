@@ -22,14 +22,20 @@ the environment sky, the header bar, the prompt and wait indicators, so a
 whole screen is drawn by the SDK. The source comment in `main.c` lists every
 key and option.
 
-Pattern materials are the SDK's `<nocturne/pattern_material.h>`. The build
+Pattern materials are the SDK's `<nocturne/pattern_material.h>`; the
+`kind=scene` background is a stage background of
+`<nocturne/stage_background.h>`, its `s.<field>` values the record's members,
+and `s.quantize=1` or `2` the stock `ansi16` or `xterm256` reduction of
+`<nocturne/color_reduction.h>`. The build
 compiles one shared source from another example: the environment skies as
 `examples/camera-sky` composes them from the SDK's `<nocturne/sky.h>`. It
 needs the SDK's `spatial` component for `nt_backdrop_mount`.
 
-The look comes from component options and skins, and from paint hooks
-that carry the example's formulas: per-glyph hue animation, reveal, the
-cursor pulse, and an integer cell compositing rule through `NtPaintHook.blend`.
+The look comes from component options and skins, the SDK's stage inks,
+cursor pulse and stage digit face (`<nocturne/stage_look.h>`), and paint
+hooks that carry the example's composition: which glyph index each role
+inks by, the reveal, and an integer cell compositing rule through
+`NtPaintHook.blend`.
 Tweened values are sampled with `nt_tween_sample` on the tree clock and set
 on the components before each tick.
 

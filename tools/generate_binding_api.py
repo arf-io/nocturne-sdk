@@ -14,7 +14,7 @@ OPTIONAL = {
     "graph": ("graph.h", "scene_graph.h"),
     "spatial": ("spatial.h", "spatial_mesh.h", "spatial_surface.h", "model_view.h", "camera_rig.h",
                 "backdrop.h", "layer_raster.h", "spatial_ribbon.h", "graph_spatial.h", "layer_view.h",
-                "scene_spatial.h", "window_background_warp.h", "weather.h", "sky.h"),
+                "scene_spatial.h", "window_background_warp.h", "weather.h", "sky.h", "stage_background.h"),
     "simulation": ("simulation.h", "simulation_view.h", "scene_simulation.h"),
     "posix_host": ("posix_host.h",),
     "windows_host": ("windows_host.h",),

@@ -112,7 +112,13 @@ stock effects: a `text-effect` names one of its 36 transitions with
 `backdrop` flies its warp starfield over a window background (in the
 workspace or observatory variant), a backdrop layer names one of its 6 sky
 fields with `field.sky` or one of its 2 sky starfields with `stars.sky`, and
-`skyOptions`, wherever backdrop layers are taken, and a
+`skyOptions`, wherever backdrop layers are taken, a `backdrop` names one
+of its 12 stage backgrounds with `stage` and its members with
+`stageOptions`, a `color-reduction` element reduces every frame to the
+16-colour or 256-colour palette or `colors` of its own while it exists, a
+`paint` resource names one of its 4 stage inks with `stageInk` and
+`stageInkOptions`, a `digits` element takes the stage face with
+`"face": "stage"`, and a
 `layer-view` draw or paint item names one of its 28 weathers with `weather`
 and `weatherOptions` or one of its 4 surface fields with `surfaceField` and
 `surfaceFieldOptions`, in place of a `formula`, and a `prompt` names one of
@@ -123,8 +129,12 @@ materials with `stock` and its parameters and pattern members with
 `stockOptions` (a `paint` resource takes the same two fields for the
 stock ink alone); the material's other fields, when present, then
 replace the stock's.
-The stock vocabulary registers one callback itself, `caret-breathe`
-(`nt_caret_breathe`), for a caret's `style`. Other formulas are
+The stock vocabulary registers five callbacks itself, marked `"stock": true`
+in `nt_scene_help`: `caret-breathe` (`nt_caret_breathe`) for a caret's
+`style`, and the widget looks of `<nocturne/widget_look.h>`: `rule-hue` and
+`pulse-fill` for a `paintHook`, `segment-hue` for a digits `ink` and
+`bar-ink` for a plot `ink`, each taking its record's members as `params`.
+An application that registers one of these names replaces it. Other formulas are
 callbacks that the application registers by name with
 `nt_scene_register_callback`: a paint hook (`NT_SCENE_CALLBACK_PAINT_HOOK`),
 a digits ink, or a `FUNCTION` with a signature string that another op

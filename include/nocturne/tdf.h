@@ -14,8 +14,13 @@ extern "C" {
  *   OUTLINE  each cell stores an outline code ('A'..'R'; '@' and 'O' are
  *            blank) that the caller's style maps to characters.
  * The file is decoded and checked once: glyph streams must end inside
- * their font's block and stay inside the glyph's declared width and
- * height. Malformed input is INVALID_ARGUMENT; a file above 16 MiB is
+ * their font's block and stay inside the glyph's declared width. Rows
+ * below the declared height are descenders (the tail of a Q, a g or a
+ * comma) and make the glyph taller, at most 255 rows; a glyph declared
+ * zero rows tall is as tall as its descenders, at least one. Byte 0x26 followed
+ * by a row separator or the stream's end is the descender mark, which
+ * takes no cell and, in a color font, no attribute; any other 0x26 is an
+ * ampersand. Malformed input is INVALID_ARGUMENT; a file above 16 MiB is
  * OUT_OF_RANGE. Errors leave *out unchanged. */
 typedef enum NtTdfKind { NT_TDF_OUTLINE, NT_TDF_BLOCK, NT_TDF_COLOR } NtTdfKind;
 

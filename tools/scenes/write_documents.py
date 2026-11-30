@@ -496,6 +496,41 @@ def sky_application(style, sampling, scene):
     write(f'sky-app-{style}-{sampling}-{scene}.json', {'size': [160, 52], 'timeUs': 1200000, 'steps': [element]})
 
 
+# ---- stage-sheet: the SDK's stage backgrounds and colour reductions ----
+
+# Each is stage_sheet --size 80x24 kind=scene with these s.<field> values.
+STAGE_BACKGROUNDS = {
+    'plasma': {'s.events': '20:10:0:1000:0:5;60:15:100:500:0:9'},
+    'aurora-braille': {'s.pattern': 8, 's.pixelMode': 3},
+    'chevrons-cells-ansi16': {'s.pattern': 10, 's.pixelMode': 0, 's.quantize': 1},
+    'diamond-novas-xterm256': {'s.pattern': 11, 's.pixelMode': 2, 's.quantize': 2, 's.novaChance': 900, 's.novaCycleMs': 1200,
+                               's.novaDurationMs': 900},
+}
+PATTERN_KINDS = ['solid', 'linear', 'diagonal', 'wave', 'rotating-linear', 'plasma', 'concentric', 'moire', 'aurora',
+                 'interference', 'chevrons', 'diamond']
+
+def stage_background(name):
+    """stage_sheet --size 80x24 kind=scene s.FIELD=V ...: the backdrop's stock `stage` with its `stageOptions`, under
+    a `color-reduction` element when the scene quantizes."""
+    fields = STAGE_BACKGROUNDS[name]
+    options = {}
+    if 's.pixelMode' in fields: options['grid'] = ['cells', 'halves', 'vertical-halves', 'braille'][fields['s.pixelMode']]
+    for key, member in (('s.novaChance', 'novaChance'), ('s.novaCycleMs', 'novaCycleMs'), ('s.novaDurationMs', 'novaDurationMs')):
+        if key in fields: options[member] = fields[key]
+    if 's.events' in fields:
+        options['impulses'] = [{'x': float(x), 'y': float(y), 'atMs': int(at), 'strength': int(strength),
+                                'kind': 'nova' if int(kind) else 'ripple', 'id': int(id)}
+                               for x, y, at, strength, kind, id in (e.split(':') for e in fields['s.events'].split(';'))]
+    element = {'op': 'backdrop', 'id': 'background', 'parent': 'stage', 'stage': PATTERN_KINDS[fields.get('s.pattern', 5)],
+               'view': {'background': '#101319'}, 'frameUs': 1000}
+    if options: element['stageOptions'] = options
+    steps = [{'op': 'panel', 'id': 'screen', 'fill': '#101319'}, stack('stage', 'screen', (80, 80), (24, 24)), element]
+    if fields.get('s.quantize'):
+        steps.append({'op': 'color-reduction', 'id': 'reduction', 'parent': 'stage',
+                      'reduction': ['ansi16', 'xterm256'][fields['s.quantize'] - 1]})
+    write(f'stage-background-{name}.json', {'size': [80, 24], 'timeUs': 1300000, 'steps': steps})
+
+
 # ---- weather-catalog: identities in the catalogue study, with its chrome ----
 
 ANCHOR = [-0.2430007859470365, 8.97469229831892, -1.3309475280092349]
@@ -627,6 +662,7 @@ if __name__ == '__main__':
     graph_scene()
     graph_scene(True)
     stage_sheet()
+    for name in STAGE_BACKGROUNDS: stage_background(name)
     window_transition()
     window_transition_field('vortex-fold', 'native', 'enter')
     window_transition_field('portal-fold', 'source', 'exit', 'posed')

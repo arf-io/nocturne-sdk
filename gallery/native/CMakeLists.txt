@@ -7,8 +7,8 @@ project(NocturneTerminalGallery LANGUAGES C)
 #   cmake -S gallery/native -B build-terminal -DCMAKE_PREFIX_PATH=<install> && cmake --build build-terminal
 #
 # A consumer of the installed SDK, like the examples. Entries play in the
-# scene-json runner's vocabulary (every stream family, its "rule-hue" and
-# "segment-hue") or, for catalog command documents, in the catalog vocabulary;
+# scene-json runner's vocabulary (every stream family and the stock widget
+# looks) or, for catalog command documents, in the catalog vocabulary;
 # the families are compiled with catalog/cmake/families.cmake, which keeps
 # their shared helper names apart, as catalog_run and the WASM module do.
 find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial graph simulation posix_host)

@@ -19,8 +19,9 @@ import {generateRust} from './codegen-rust.mjs';
 
 const buildName = name => `workshop_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 64).replace(/^_+|_+$/g, '') || 'scene'}`;
 
-// Callbacks a document names: the installed SDK registers none, so a
-// program needs its own registration for each.
+// Callbacks a document names that a program must register itself: those
+// the installed SDK's stock vocabulary registers (help marks them stock)
+// need none.
 export function callbacksUsed(doc, help) {
     const operations = new Map((help?.operations ?? []).map(op => [op.op, op]));
     const used = new Set();
@@ -48,7 +49,8 @@ export function callbacksUsed(doc, help) {
         if (op.op === 'batch') readCommand(command.commands);
     }
     readCommand(doc.steps);
-    return [...used].sort();
+    const stock = new Set((help?.callbacks ?? []).filter(callback => callback.stock).map(callback => callback.name));
+    return [...used].filter(name => !stock.has(name)).sort();
 }
 
 function cString(text) {

@@ -261,13 +261,22 @@ static char *text_of(const char *json, const char *path)
 static void load_starters(void)
 {
     if (starters) return;
-    starters = calloc(128, sizeof *starters);
+    /* As many as the shelf file holds, grown as they are read. */
+    int capacity = 128;
+    starters = calloc((size_t)capacity, sizeof *starters);
     if (!starters) return;
-    for (int i = 0; i < 128; ++i) {
+    for (int i = 0;; ++i) {
         char path[32];
         snprintf(path, sizeof path, "%d", i);
         char *entry = sj_get(embedded_starters_json, path);
         if (!entry) break;
+        if (starters_count == capacity) {
+            Starter *grown = realloc(starters, (size_t)capacity * 2 * sizeof *starters);
+            if (!grown) { free(entry); break; }
+            memset(grown + capacity, 0, (size_t)capacity * sizeof *grown);
+            starters = grown;
+            capacity *= 2;
+        }
         Starter *starter = &starters[starters_count++];
         starter->group = text_of(entry, "group");
         starter->label = text_of(entry, "label");

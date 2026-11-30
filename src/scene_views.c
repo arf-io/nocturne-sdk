@@ -6,6 +6,7 @@
  * record's callbacks and their context, and data fields fill the rest. */
 #include "scene_fields.h"
 
+#include <nocturne/widget_look.h>
 #include <nocturne/cell_art.h>
 #include <nocturne/modal.h>
 #include <nocturne/modal_edit.h>
@@ -1837,6 +1838,133 @@ static NtResult op_panel_mesh(NtSceneContext *c, const NtSceneArgs *a, void *use
 #define EL(name_, help_, fields_, apply_, realizes_) \
     {.name = name_, .help = help_, .kind = NT_SCENE_OP_ELEMENT, .fields = fields_, .field_count = COUNT(fields_), .check = NULL, .apply = apply_, .user = NULL, .flags = 0, .realizes = realizes_, .save = NULL, .load = NULL, .collect = NULL}
 
+/* ---- the widget looks (<nocturne/widget_look.h>) as stock callbacks ----
+ * Each takes its record's members as params; absent ones are the stock's. */
+
+static bool look_number(const NtJson *params, uint32_t at, const char *name, double *out)
+{
+    const uint32_t t = params ? nt_json_field(params, at, name) : NT_JSON_NONE;
+    if (t == NT_JSON_NONE) return false;
+    if (nt_json_token(params, t)->type != NT_JSON_NUMBER) { *out = NAN; return true; }
+    *out = nt_json_token(params, t)->number;
+    return true;
+}
+
+static bool look_color(const NtJson *params, uint32_t at, const char *name, NtRgba *out)
+{
+    double v;
+    if (!look_number(params, at, name, &v)) return true;
+    if (!(v >= 0 && v <= 16777215) || v != (double)(uint32_t)v) return false;
+    const uint32_t c = (uint32_t)v;
+    *out = (NtRgba){(uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c, 255};
+    return true;
+}
+
+/* An integer param within lo..hi, or false. */
+static bool look_integer(const NtJson *params, uint32_t at, const char *name, double lo, double hi, double *out)
+{
+    double v;
+    if (!look_number(params, at, name, &v)) return true;
+    if (!(v >= lo && v <= hi) || v != (double)(int64_t)v) return false;
+    *out = v;
+    return true;
+}
+
+static void *look_copy(const void *record, size_t bytes)
+{
+    void *copy = malloc(bytes);
+    if (copy) memcpy(copy, record, bytes);
+    return copy;
+}
+
+static void look_release(void *user, void *instance)
+{
+    (void)user;
+    free(instance);
+}
+
+static NtResult make_rule_hue(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
+{
+    (void)user; (void)element;
+    NtRuleHue h = nt_rule_hue_stock();
+    double step = h.column_step, period = (double)h.step_us;
+    bool ok = look_integer(params, at, "columnStep", -3600, 3600, &step) && look_integer(params, at, "stepUs", 1, 3600000000.0, &period);
+    if (ok && look_number(params, at, "lightness", &h.lightness)) ok = h.lightness >= 0 && h.lightness <= 1;
+    if (ok && look_number(params, at, "chroma", &h.chroma)) ok = h.chroma >= 0 && h.chroma <= .4;
+    if (!ok) return NT_RESULT_INVALID_ARGUMENT;
+    h.column_step = (int32_t)step;
+    h.step_us = (NtTimeUs)period;
+    return (*instance = look_copy(&h, sizeof h)) ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
+}
+
+static NtResult make_segment_hue(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
+{
+    (void)user; (void)element;
+    NtSegmentHue h = nt_segment_hue_stock();
+    double segment = h.segment_step, slot = h.slot_step, period = (double)h.step_us;
+    bool ok = look_integer(params, at, "segmentStep", -3600, 3600, &segment) && look_integer(params, at, "slotStep", -3600, 3600, &slot) &&
+              look_integer(params, at, "stepUs", 1, 3600000000.0, &period);
+    if (ok && look_number(params, at, "lightness", &h.lightness)) ok = h.lightness >= 0 && h.lightness <= 1;
+    if (ok && look_number(params, at, "chroma", &h.chroma)) ok = h.chroma >= 0 && h.chroma <= .4;
+    if (!ok) return NT_RESULT_INVALID_ARGUMENT;
+    h.segment_step = (int32_t)segment;
+    h.slot_step = (int32_t)slot;
+    h.step_us = (NtTimeUs)period;
+    return (*instance = look_copy(&h, sizeof h)) ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
+}
+
+static NtResult make_bar_ink(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
+{
+    (void)user; (void)element;
+    NtBarInk k = nt_bar_ink_stock();
+    bool ok = look_color(params, at, "ink", &k.ink) && look_color(params, at, "toward", &k.toward);
+    if (ok && look_number(params, at, "share", &k.share)) ok = k.share >= 0 && k.share <= 1;
+    if (!ok) return NT_RESULT_INVALID_ARGUMENT;
+    return (*instance = look_copy(&k, sizeof k)) ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
+}
+
+static NtResult make_pulse_fill(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
+{
+    (void)user; (void)element;
+    NtPulseFill f = nt_pulse_fill_stock();
+    double period = (double)f.period_us;
+    bool ok = look_color(params, at, "color", &f.color) && look_integer(params, at, "periodUs", 1, 3600000000.0, &period);
+    if (ok && look_number(params, at, "base", &f.base)) ok = f.base >= 0 && f.base <= 1;
+    if (ok && look_number(params, at, "amplitude", &f.amplitude)) ok = f.amplitude >= 0 && f.amplitude <= 1;
+    if (ok && look_number(params, at, "scale", &f.scale)) ok = f.scale >= 0 && f.scale <= 1;
+    if (!ok || f.base + f.amplitude > 1) return NT_RESULT_INVALID_ARGUMENT;
+    f.period_us = (NtTimeUs)period;
+    return (*instance = look_copy(&f, sizeof f)) ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
+}
+
+static NtResult register_widget_looks(NtScene *scene)
+{
+    /* make builds every realization's record, stock members included, so
+     * the registered callbacks carry no record of their own. */
+    const NtSceneCallback looks[] = {
+        {.name = "rule-hue", .kind = NT_SCENE_CALLBACK_PAINT_HOOK, .paint = nt_rule_hue_hook(NULL), .make = make_rule_hue,
+         .release = look_release,
+         .help = "nt_rule_hue_glyph: an OKLCH hue travelling along the node and with time; params lightness (0.70), chroma (0.065), "
+                 "columnStep (7 degrees a column), stepUs (a degree every 20000)."},
+        {.name = "segment-hue", .kind = NT_SCENE_CALLBACK_DIGITS_INK, .ink = nt_segment_hue_ink(NULL), .make = make_segment_hue,
+         .release = look_release,
+         .help = "nt_segment_hue_color: an OKLCH hue per digit segment and slot, turning with time; params lightness (0.78), "
+                 "chroma (0.11), segmentStep (47), slotStep (90), stepUs (20000)."},
+        {.name = "bar-ink", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))nt_bar_ink_color, .user = NULL,
+         .signature = "plot-ink", .make = make_bar_ink, .release = look_release,
+         .help = "nt_bar_ink_color: a bar brightens with its level as drawn; params ink (0x71c2bc), toward (0xe3e1cb), share (0.3)."},
+        {.name = "pulse-fill", .kind = NT_SCENE_CALLBACK_PAINT_HOOK, .paint = nt_pulse_fill_hook(NULL), .make = make_pulse_fill,
+         .release = look_release,
+         .help = "nt_pulse_fill_paint: a fill breathing over the node; params color (0x71c2bc), base (0.2), amplitude (0.15), "
+                 "scale (1), periodUs (1000000)."},
+    };
+    for (size_t i = 0; i < COUNT(looks); i++) {
+        const NtResult r = scene_register_stock_callback(scene, &looks[i]);
+        if (r) return r;
+    }
+    return NT_RESULT_OK;
+}
+
 NtResult scene_register_views(NtScene *scene)
 {
     const NtSceneOp ops[] = {
@@ -1872,9 +2000,10 @@ NtResult scene_register_views(NtScene *scene)
         const NtResult r = nt_scene_register(scene, &ops[i]);
         if (r) return r;
     }
-    /* The stock breathing cursor, for a caret's style. */
+    /* The stock breathing cursor, for a caret's style, and the widget looks. */
     const NtSceneCallback breathe = {.name = "caret-breathe", .kind = NT_SCENE_CALLBACK_FUNCTION,
                                      .function = (void (*)(void))nt_caret_breathe, .signature = "caret-style",
                                      .help = "nt_caret_breathe: the tint breathes 0.25 +- 0.15 over 4.32 s, 0.4 held still."};
-    return nt_scene_register_callback(scene, &breathe);
+    NtResult r = scene_register_stock_callback(scene, &breathe);
+    return r ? r : register_widget_looks(scene);
 }

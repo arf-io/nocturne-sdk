@@ -72,7 +72,7 @@ plays them.
 |---|---|
 | [widget-sheet](examples/widget-sheet/README.md) | 18 widget kinds, each dressed only by its options and a paint hook |
 | [mixed-materials](examples/mixed-materials/README.md) | A 160 × 52 screen of donuts in three samplings, a progress bar, a braille line and text over a wave background |
-| [stage-sheet](examples/stage-sheet/README.md) | 14 stage node kinds, status areas, a patterned background and 16- or 256-colour reduction |
+| [stage-sheet](examples/stage-sheet/README.md) | 14 stage node kinds, status areas, the SDK's stage backgrounds and 16- or 256-colour reductions |
 | [scenic-art](examples/scenic-art/README.md) | Five landscapes from world-space art, drawn into the depth canvas or the SDK's own 3D raster |
 | [model-view](examples/model-view/README.md) | Any OBJ model in one call, in four draw modes |
 | [text-transitions](examples/text-transitions/main.c) | The SDK's 36 stock text transitions, every parameter on the command line |
@@ -209,7 +209,7 @@ format in `docs/TDF-CLASSIC.md`. Its repository carries a font collection:
 1198 TheDraw files holding 3711 fonts, in
 [`fonts/`](https://github.com/arf-io/tdfiglet/tree/master/fonts) and
 [`unused-fonts/`](https://github.com/arf-io/tdfiglet/tree/master/unused-fonts).
-`nt_tdf_decode` reads 1182 of the files (3606 fonts); tdfiglet is a quick
+`nt_tdf_decode` reads all 1198 files (3711 fonts), descenders included; tdfiglet is a quick
 way to look through the collection before loading a font here.
 [Assets](docs/areas/assets.md)
 
@@ -317,6 +317,28 @@ starfield or glyph stars that streak behind a moving camera, as backdrop
 layers.
 [Sky contract](docs/CONTRACTS.md#stock-skies) ·
 [Installed sky consumer](tests/consumer/sky.c)
+
+Use `<nocturne/stage_background.h>` (spatial) for 12 stage backgrounds by
+name, one per pattern kind: an integer pattern field with ripples spreading
+from impulses, under a twinkling star and nova lattice, in half blocks,
+whole cells or braille, as backdrop layers. Use
+`<nocturne/color_reduction.h>` to show any screen as a 16-colour or
+256-colour terminal would, or in a palette of its own, as a frame
+post-process or a node that reduces its tree while it is mounted.
+`<nocturne/widget_look.h>` gives any widget four named looks: a hue
+travelling along a rule, a hue for each digit segment, bars that brighten
+as they grow and a breathing fill, each also a stock scene callback.
+[Widget looks](docs/CONTRACTS.md#widget-looks) ·
+[Installed widget look consumer](tests/consumer/widget_look.c)
+
+`<nocturne/stage_look.h>` adds the stage's colour animations as a paint
+(integer HSV, a palette walked along the glyphs, fixed-point OKLCH, with a
+dim and a 1.6 s pulse) and its four-by-five block digit face.
+[Stage backgrounds](docs/CONTRACTS.md#stage-backgrounds) ·
+[Stage inks](docs/CONTRACTS.md#stage-inks-and-the-stage-digit-face) ·
+[Colour reductions](docs/CONTRACTS.md#colour-reductions) ·
+[Installed stage background consumer](tests/consumer/stage_background.c) ·
+[Installed colour reduction consumer](tests/consumer/color_reduction.c)
 
 Use `<nocturne/deposit.h>` to aggregate timed contacts into
 cell piles and release seeded particles from them. The Aurora Survey

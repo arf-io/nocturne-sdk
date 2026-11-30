@@ -101,9 +101,10 @@ test('every element op is placed from the palette, edited in the inspector and e
         const ts = differing(runTypeScript(await page.evaluate(`workshop.files('typescript')`), 'all-ts'), cells);
         assert.equal(ts.differing.length, 0, `TypeScript export: ${ts.differing.length} of ${ts.cells} cells differ`);
 
-        // C: the installed SDK registers no callbacks, so the ops whose only
-        // providers are stream callbacks are left out and callback fields are
-        // removed, as the Workshop's demo does; the rest must match exactly.
+        // C: the installed SDK registers only its stock callbacks, so the ops
+        // whose only providers are stream callbacks are left out and callback
+        // fields are removed, as the Workshop's demo does; the rest must match
+        // exactly.
         const help = await page.evaluate('workshop.workshop.help');
         const names = new Set(help.callbacks.map(c => c.name));
         const named = v => typeof v === 'string' ? names.has(v) : v?.callback ? names.has(v.callback) : false;

@@ -2902,6 +2902,106 @@ motion, the pattern's clock reads zero. The channel materials are
 `NtPaintChannels` tracks with the table trigonometry; under reduced motion
 they sample at time zero.
 
+## Colour reductions
+
+Include `<nocturne/color_reduction.h>` and link `Nocturne::nocturne`. The
+header names 2 stock reductions (`nt_color_reduction_count`, `_info`,
+`_find`): `ansi16`, the 16 VGA colours of `nt_palette_xterm`, and `xterm256`,
+its cube and greys before those 16, so a colour as near a cube colour as a
+VGA colour takes the cube's. `nt_color_reduction` fills an `NtColorReduction`
+by name and `nt_color_reduction_palette` from any palette of 1 to 256
+colours, taken opaque; both refuse anything else with
+`NT_RESULT_INVALID_ARGUMENT` and leave `*out` unchanged. The stock formula,
+`nt_color_reduction_color`, is the nearest colour by squared distance between
+the encoded bytes, the earliest on a tie (`nt_palette_nearest_encoded`); a
+record's `map` replaces it. `nt_color_reduction_frame` is a frame
+post-process over a borrowed record and rewrites every glyph foreground and
+cell background (`nt_frame_map_colors`); a map failure fails the publish and
+keeps the last frame.
+
+`nt_color_reduction_mount` mounts a node that copies the record, takes no
+cells, paints nothing and installs itself as its tree's post-process. The
+most recently mounted or set node reduces; removing that node, alone or with
+its subtree or tree, clears the post-process, and removing any other leaves
+it. A post-process installed with `nt_tree_set_post_process` replaces the
+node's until a node is mounted or set again. A count outside 1..256 is
+`NT_RESULT_INVALID_ARGUMENT`; a mutation while the tree is busy is
+`NT_RESULT_WRONG_PHASE`. The scene's `color-reduction` element is this node,
+so removing the element, `reset` and `restore` behave the same way.
+
+## Widget looks
+
+Include `<nocturne/widget_look.h>` and link `Nocturne::nocturne`. The header
+names 4 looks (`nt_widget_look_count`, `_info`, `_find`): the rule hue, the
+segment hue, the bar ink and the pulse fill, each a plain record from its
+`_stock` function with the ranges the header lists. The entry points
+(`nt_rule_hue_glyph`, `nt_segment_hue_color`, `nt_bar_ink_color`,
+`nt_pulse_fill_paint`) borrow the record as their user and refuse an invalid
+record with `NT_RESULT_INVALID_ARGUMENT`, which fails the frame; the
+`_hook` and `_ink` functions return the record ready to install. The hues
+convert OKLCH with the record's `NtRgbaConversion` (stock: table math, 16
+chroma bisection steps, linear rounding); the pulse uses the table sine. The
+scene's stock vocabulary registers them as `rule-hue`, `segment-hue`,
+`bar-ink` and `pulse-fill`, whose `make` builds the record from `params`
+(absent members stock, others in range or the command fails); help marks
+every callback the stock vocabulary registers with `"stock": true`, and an
+application registering the same name replaces it and the mark.
+
+## Stage inks and the stage digit face
+
+Include `<nocturne/stage_look.h>` and link `Nocturne::nocturne`. The header
+names 4 stage inks (`nt_stage_ink_count`, `_info`, `_find`):
+`nt_stage_ink_stock` fills an `NtStageInk` (an unknown name is
+`NT_RESULT_INVALID_ARGUMENT`, `*out` unchanged) and `nt_stage_ink_valid`
+checks it against the header's ranges. `nt_stage_ink_color` gives the ink of
+an index at a time and refuses an invalid record or index with
+`NT_RESULT_INVALID_ARGUMENT`; a palette paint's failure is its failure.
+`nt_stage_ink_paint` is an `NtPaintSampler` over a borrowed record: the
+index rounded, the clock the sample's elapsed time in whole milliseconds,
+zero under reduced motion. The arithmetic is integer on the pinned
+1024-step sine; OKLCH encodes each channel against an embedded table of the
+sRGB byte boundaries, so no libm is called. `nt_stage_pulse` is the cursor
+pulse in thousandths. `nt_stage_digit_cell` and `nt_stage_digit_face` are a
+cell face for `NT_DIGITS_CELLS`; a NULL output is `NT_RESULT_INVALID_ARGUMENT`.
+
+A scene `paint` resource takes `stageInk` and `stageInkOptions` (whose
+`pattern` takes the pattern material's members for the palette ink) in
+place of `kind`, its content and `stock`; a `digits` element takes
+`"face": "stage"` and then refuses `cells`.
+
+## Stage backgrounds
+
+Include `<nocturne/stage_background.h>` and link `Nocturne::spatial`. The
+header names 12 stage backgrounds (`nt_stage_background_count`, `_info`,
+`_find`), one per pattern kind. `nt_stage_background_stock` fills an
+`NtStageBackground`: the pattern material's stock record with the name's
+kind, and the stage's grid, ink, seed, stars, novas and ripples; an unknown
+name is `NT_RESULT_INVALID_ARGUMENT` and leaves `*out` unchanged.
+`nt_stage_background_valid` checks every member against the ranges the header
+lists, the pattern with `nt_pattern_material_valid`. `nt_stage_create` copies
+a valid record and its impulses (at most 128, borrowed only during the call)
+into one block and refuses an invalid one with `NT_RESULT_INVALID_ARGUMENT`.
+
+`nt_stage_layers` fills two backdrop layers whose callbacks are the header's
+public formulas: a FIELD layer on the record's grid (`nt_stage_field_scalar`
+returns the sampled color itself, which `nt_stage_field_color` unpacks) and a
+PAINT layer (`nt_stage_stars_paint`) that draws the braille dither or the
+cell ink, then the stars and live novas. Either may be replaced in the
+layers, and the pattern's own field and palette hooks apply. The layers
+borrow the stage, which keeps the live impulses of the last time and size
+drawn, so one stage is drawn by one thread at a time; the size is the view's.
+The arithmetic is integer (Q8 positions, thousandths, whole milliseconds and
+an integer square root) and calls no libm. With the pattern's `motion` false
+the clock reads zero. At most 512 impulses are live at a time, the record's
+first. A star or nova glyph outside the stage's glyph set draws as `?`.
+
+A scene backdrop takes `stage` (the 12 names) and `stageOptions` (the
+record's members, absent ones the stock's; `pattern` takes the pattern
+material's members as a material's `stockOptions` does), prepending the two
+layers to its own. Its own layers then draw on cells: a SAMPLES field or a
+dot starfield beside a stage is refused, as are `stageOptions` without
+`stage`, a stage with a `windowBackground`, and options out of range.
+
 ## Stock prompt materials and the prompt surface
 
 Include `<nocturne/prompt_material.h>` and link `Nocturne::nocturne`. The

@@ -18,6 +18,7 @@
  * catalog replay and the example read one definition. */
 #include "asset_lab.h"
 
+#include <nocturne/prompt_material.h>
 #include <nocturne/canvas.h>
 #include <nocturne/cell_art.h>
 #include <nocturne/component.h>
@@ -253,14 +254,6 @@ static NtResult chrome_header(Screen *s)
     return r;
 }
 
-static NtResult breathe(void *user, NtCaretState *caret)
-{
-    (void)user;
-    caret->tint_alpha = caret->motion == NT_MOTION_FULL ?
-        .25 + .15 * sin(fmod((double)caret->now / 12000.0, 360.0) * 3.14159265358979323846 / 180.0) : .4;
-    return NT_RESULT_OK;
-}
-
 static NtResult chrome_prompt(Screen *s, NtEditor *editor, NtPromptOptions *o)
 {
     *o = nt_prompt_options_default();
@@ -271,7 +264,7 @@ static NtResult chrome_prompt(Screen *s, NtEditor *editor, NtPromptOptions *o)
     o->fill_mix.ink = NT_MIX_INK_TINTED;
     o->text = (NtTint){.color = RGB(0xe4dacc), .alpha = 1};
     o->selection = (NtTint){.color = RGB(0x43637fu), .alpha = .8};
-    o->caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = RGB(0xaaa0a2u), .style = breathe};
+    o->caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = RGB(0xaaa0a2u), .style = nt_caret_breathe};
     o->min_rows = 1;
     o->max_rows = 8;
     o->labels[o->label_count++] = (NtPromptLabel){.text = TEXT(">"), .anchor = NT_PROMPT_TOP_LEFT, .max_columns = 1,

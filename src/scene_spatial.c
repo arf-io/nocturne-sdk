@@ -9,6 +9,8 @@
 #include "weather_internal.h"
 #include "window_background_internal.h"
 #include "sky_internal.h"
+#include "stage_background_internal.h"
+#include "scene_pattern.h"
 
 #include <nocturne/window_background_warp.h>
 
@@ -1047,6 +1049,111 @@ static NtResult view_of(NtSceneContext *c, NtSceneArg o, NtBackdropView *view, C
     return camera_at(*plan, nt_scene_context_time(c), &view->camera, &view->previous, &view->has_previous);
 }
 
+/* A stock stage background (<nocturne/stage_background.h>): its record's
+ * members, absent ones the named stock's. */
+#define STAGE_BACKGROUNDS "solid linear diagonal wave rotating-linear plasma concentric moire aurora interference chevrons diamond"
+#define DAY_MS 86400000
+#define GLYPHS(n, hi, help_) {.name = n, .type = NT_SCENE_INTEGER, .flags = NT_SCENE_LIST | B, .minimum = 0, .maximum = 1114111, .choices = NULL, \
+    .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 1, .max_items = hi, .property = 0}
+static const NtSceneField stage_impulse_fields[] = {
+    NUM("x", "Cells from the backdrop's left (rounded to 256ths)."), NUM("y", "Cells from its top."),
+    INT("atMs", 0, 9007199254740991.0, "Scene milliseconds it starts at."), INT("strength", 0, 1000, "Thousandths."),
+    CHOICE("kind", "ripple nova", "A ripple lives rippleLifeMs, a nova novaDurationMs and draws its glyphs."),
+    INT("id", 0, 4294967295.0, "Its palette phase and, for a nova, its star color."),
+};
+static const NtSceneField stage_option_fields[] = {
+    OBJ("pattern", scene_pattern_fields, "The field: the pattern material's members over the stock background's "
+                                         "(periodMs from 1; its aspect, scale, base, origin and motion serve the ripples and stars too)."),
+    CHOICE("grid", "cells halves vertical-halves braille", "Whole cells in ink, half blocks, side-by-side halves or dithered braille; absent: halves."),
+    COLOR("ink", "The cells grid's foreground; absent: #e2d9c9."),
+    BOOL("stars", "The star and nova lattice; absent: on."), INT("seed", 0, 4294967295.0, "Absent: 7319."),
+    INT("starDensity", 0, 1000, "Thousandths of cells that twinkle; absent: 38."),
+    INT("starMinMs", 1, DAY_MS, "Absent: 4400."), INT("starRangeMs", 0, DAY_MS, "A star's period adds up to this; absent: 8200."),
+    INT("starDuty", 0, 1000, "Thousandths of a period lit; absent: 540."), INT("starPeak", 0, 1000, "Absent: 730."),
+    INT("starAttack", 0, 1000, "Thousandths of the lit time rising; absent: 340."),
+    GLYPHS("starGlyphs", NT_STAGE_STAR_GLYPHS, "Scalars the stars draw; absent: twelve dots and braille."),
+    COLORS("starColors", "1 to 32 star colors; absent: six pale ones."),
+    INT("novaChance", 0, 1000, "Thousandths a lattice tile's nova fires a cycle; absent: 30."),
+    INT("novaCycleMs", 1, DAY_MS, "Absent: 45000."), INT("novaDurationMs", 1, DAY_MS, "Absent: 3600."),
+    GLYPHS("novaGlyphs", NT_STAGE_NOVA_GLYPHS, "Scalars a nova steps through; absent: five."),
+    INT("rippleSpeed", 0, 1000000, "Thousandths of a 256th of a cell a millisecond; absent: 2560."),
+    INT("rippleWidth", 1, 1048576, "256ths of a cell; absent: 384."), INT("rippleLifeMs", 1, DAY_MS, "Absent: 3200."),
+    INT("rippleOpacity", 0, 1000, "Absent: 280."), INT("rippleRings", 0, 16, "Absent: 2."),
+    LST("impulses", stage_impulse_fields, 0, NT_STAGE_IMPULSES, "Ripples and novas at given times."),
+};
+#undef GLYPHS
+#undef DAY_MS
+
+/* The named stock stage background with the options present, made in kept
+ * memory; its two layers. */
+static NtResult stage_layers(NtSceneContext *c, NtSceneArg name, NtSceneArg o, NtBackdropLayer layers[NT_STAGE_LAYERS])
+{
+    NtStageBackgroundInfo info;
+    NtStageBackground b;
+    if (nt_stage_background_info(nt_scene_choice(name), &info) || nt_stage_background_stock(info.name, &b))
+        return nt_scene_context_fail(c, "stage", "Unknown stage background");
+    const NtSceneArg pattern = nt_scene_member(o, "pattern");
+    NtPatternMaterial *p = &b.pattern;
+    if (nt_scene_present(nt_scene_member(pattern, "periodMs"))) p->period_ms = (uint32_t)integer(pattern, "periodMs");
+    if (nt_scene_present(nt_scene_member(pattern, "base"))) {
+        p->base = nt_scene_color(nt_scene_member(pattern, "base"));
+        p->base.alpha = 255;
+    }
+    const NtSceneArg palette = nt_scene_member(pattern, "palette");
+    if (nt_scene_present(palette)) {
+        p->palette_count = (uint32_t)nt_scene_items(palette);
+        for (size_t i = 0; i < p->palette_count; i++) p->palette[i] = nt_scene_color(nt_scene_item(palette, i));
+    }
+    scene_pattern_members(pattern, p);
+#define HAS(n) nt_scene_present(nt_scene_member(o, n))
+#define SET(n, member, type) if (HAS(n)) b.member = (type)integer(o, n);
+    if (HAS("grid")) b.grid = (NtStageGrid)choice(o, "grid");
+    if (HAS("ink")) b.ink = nt_scene_color(nt_scene_member(o, "ink"));
+    if (HAS("stars")) b.stars = flag(o, "stars");
+    SET("seed", seed, uint32_t) SET("starDensity", star_density, int32_t) SET("starMinMs", star_min_ms, int32_t)
+    SET("starRangeMs", star_range_ms, int32_t) SET("starDuty", star_duty, int32_t) SET("starPeak", star_peak, int32_t)
+    SET("starAttack", star_attack, int32_t) SET("novaChance", nova_chance, int32_t) SET("novaCycleMs", nova_cycle_ms, int32_t)
+    SET("novaDurationMs", nova_duration_ms, int32_t) SET("rippleSpeed", ripple_speed, int32_t)
+    SET("rippleWidth", ripple_width, int32_t) SET("rippleLifeMs", ripple_life_ms, int32_t)
+    SET("rippleOpacity", ripple_opacity, int32_t) SET("rippleRings", ripple_rings, int32_t)
+    if (HAS("starGlyphs")) {
+        const NtSceneArg g = nt_scene_member(o, "starGlyphs");
+        b.star_glyph_count = (uint32_t)nt_scene_items(g);
+        for (size_t i = 0; i < b.star_glyph_count; i++) b.star_glyphs[i] = (uint32_t)nt_scene_integer(nt_scene_item(g, i));
+    }
+    if (HAS("novaGlyphs")) {
+        const NtSceneArg g = nt_scene_member(o, "novaGlyphs");
+        b.nova_glyph_count = (uint32_t)nt_scene_items(g);
+        for (size_t i = 0; i < b.nova_glyph_count; i++) b.nova_glyphs[i] = (uint32_t)nt_scene_integer(nt_scene_item(g, i));
+    }
+    if (HAS("starColors")) {
+        const NtSceneArg g = nt_scene_member(o, "starColors");
+        b.star_color_count = (uint32_t)nt_scene_items(g);
+        if (b.star_color_count > NT_STAGE_STAR_COLORS) return nt_scene_context_fail(c, "stageOptions", "At most 32 star colors");
+        for (size_t i = 0; i < b.star_color_count; i++) b.star_colors[i] = nt_scene_color(nt_scene_item(g, i));
+    }
+#undef SET
+#undef HAS
+    NtStageImpulse impulses[NT_STAGE_IMPULSES];
+    const NtSceneArg list = nt_scene_member(o, "impulses");
+    b.impulse_count = nt_scene_items(list);
+    for (size_t i = 0; i < b.impulse_count; i++) {
+        const NtSceneArg e = nt_scene_item(list, i);
+        const double x = num(e, "x") * 256 + .5, y = num(e, "y") * 256 + .5;
+        if (!(x >= -1073741824.0 && x <= 1073741824.0 && y >= -1073741824.0 && y <= 1073741824.0))
+            return nt_scene_context_fail(c, "stageOptions", "An impulse is out of range");
+        impulses[i] = (NtStageImpulse){.x = (int32_t)floor(x), .y = (int32_t)floor(y), .at_ms = (uint64_t)integer(e, "atMs"),
+                                       .strength = (int32_t)integer(e, "strength"), .kind = (NtStageImpulseKind)choice(e, "kind"),
+                                       .id = (uint32_t)integer(e, "id")};
+    }
+    b.impulses = impulses;
+    if (!nt_stage_background_valid(&b)) return nt_scene_context_fail(c, "stageOptions", "Stage option out of range");
+    void *memory;
+    NtResult r = nt_scene_context_keep(c, nt_stage_size_(), &memory);
+    if (!r) r = nt_stage_init_(memory, &b);
+    return r ? r : nt_stage_layers(memory, layers);
+}
+
 static const NtSceneField backdrop_fields[] = {
     LST("layers", scene_backdrop_layer_fields, 0, 64, "Sample-stage layers first."), OBJ("view", view_fields, NULL),
     {.name = "windowBackground", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = WINDOW_BACKGROUNDS,
@@ -1054,6 +1161,11 @@ static const NtSceneField backdrop_fields[] = {
                                "(nt_window_background_warp); the view's background is the paper.",
      .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
     OBJ("windowBackgroundOptions", scene_window_background_fields, "The window background's sampling, motion, stars and palette."),
+    {.name = "stage", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = STAGE_BACKGROUNDS,
+     .fallback = NULL, .help = "A stock stage background drawn under `layers`, which are then cell-stage layers: a pattern field with "
+                               "ripples and a star and nova lattice (nt_stage_layers), one name per pattern kind.",
+     .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
+    OBJ("stageOptions", stage_option_fields, "The stage background's pattern, grid, stars, novas, ripples and impulses."),
     INT("frameUs", 0, US, "Repaint cadence under full motion. Zero repaints 30 times a second when the camera flies or a layer twinkles, and otherwise only with the tree."),
     OBJ("preferred", size_fields, "Cells wanted on an unbounded axis."),
     FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle, "
@@ -1073,6 +1185,26 @@ static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtSceneArg window = nt_scene_get(a, "windowBackground");
     if (!nt_scene_present(window) && nt_scene_present(nt_scene_get(a, "windowBackgroundOptions")))
         return nt_scene_context_fail(c, "windowBackgroundOptions", "windowBackgroundOptions requires windowBackground");
+    const NtSceneArg stage = nt_scene_get(a, "stage");
+    if (!nt_scene_present(stage) && nt_scene_present(nt_scene_get(a, "stageOptions")))
+        return nt_scene_context_fail(c, "stageOptions", "stageOptions requires stage");
+    if (nt_scene_present(stage) && nt_scene_present(window))
+        return nt_scene_context_fail(c, "stage", "A backdrop takes a stage or a windowBackground, not both");
+    if (nt_scene_present(stage)) {
+        /* The stage's two layers first, then the document's own, which draw
+         * over it, so they are cell-stage layers. */
+        for (size_t i = 0; i < o.count; i++)
+            if ((layers[i].kind == NT_BACKDROP_LAYER_FIELD && layers[i].field.grid == NT_BACKDROP_SAMPLES) ||
+                (layers[i].kind == NT_BACKDROP_LAYER_STARS && layers[i].stars.output == NT_STARS_DOTS))
+                return nt_scene_context_fail(c, "layers", "Layers over a stage draw on cells: a field on the half, vertical, cell or dither "
+                                                          "grid, glyph stars, cells or paint (samples and dot stars come before every cell layer)");
+        NtBackdropLayer *all;
+        if ((r = nt_scene_context_keep(c, (o.count + NT_STAGE_LAYERS) * sizeof *all, (void **)&all))) return r;
+        if ((r = stage_layers(c, stage, nt_scene_get(a, "stageOptions"), all))) return r;
+        for (size_t i = 0; i < o.count; i++) all[NT_STAGE_LAYERS + i] = layers[i];
+        layers = all;
+        o.count += NT_STAGE_LAYERS;
+    }
     if (nt_scene_present(window)) {
         /* The warp's two layers first, then the document's own. */
         NtWindowBackground *background;
@@ -1336,8 +1468,8 @@ NtResult nt_scene_register_spatial(NtScene *scene)
            "nt_model_view_mount nt_model_view_set"),
         OP("graph-scene", NT_SCENE_OP_ELEMENT, "A graph laid out and drawn in world space with cards.", graph_scene_fields,
            op_graph_scene, "nt_graph_scene_mount nt_graph_scene_set"),
-        OP("backdrop", NT_SCENE_OP_ELEMENT, "Backdrop layers (fields, starfields, cells, stock skies, a stock window background) under a camera from a pose, flight or rig.",
-           backdrop_fields, op_backdrop, "nt_backdrop_mount nt_backdrop_set nt_flight_pose nt_camera_rig_compose nt_window_background_warp nt_sky_layers"),
+        OP("backdrop", NT_SCENE_OP_ELEMENT, "Backdrop layers (fields, starfields, cells, stock skies, a stock window background, a stock stage background) under a camera from a pose, flight or rig.",
+           backdrop_fields, op_backdrop, "nt_backdrop_mount nt_backdrop_set nt_flight_pose nt_camera_rig_compose nt_window_background_warp nt_sky_layers nt_stage_layers"),
         OP("layer-view", NT_SCENE_OP_ELEMENT, "A layer raster drawn by formulas, stock weathers, surface fields and backdrop layers, "
            "resolved and painted in cells.", layer_view_fields, op_layer_view,
            "nt_layer_view_mount nt_layer_view_set nt_weather_draw nt_weather_paint nt_surface_field_blend nt_surface_field_paint"),

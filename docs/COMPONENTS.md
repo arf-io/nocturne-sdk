@@ -30,6 +30,7 @@ to discover the targets available for the selected profile and platform.
 | `optical-and-wave-fields` | `visual-effects` | implemented |
 | `stock-weather` | `visual-effects` | implemented |
 | `stock-sky` | `visual-effects` | implemented |
+| `stage-backgrounds` | `visual-effects` | implemented |
 | `retargetable-spring` | `motion` | implemented |
 | `track-modifiers` | `motion` | implemented |
 | `timeline` | `motion` | implemented |
@@ -64,6 +65,9 @@ to discover the targets available for the selected profile and platform.
 | `window-backgrounds` | `paint` | implemented |
 | `prompt-materials` | `paint` | implemented |
 | `stock-materials` | `paint` | implemented |
+| `color-reduction` | `paint` | implemented |
+| `stage-looks` | `paint` | implemented |
+| `widget-looks` | `paint` | implemented |
 | `cell-shades` | `paint` | implemented |
 | `modal-stack` | `data-views` | implemented |
 | `window-chrome` | `data-views` | implemented |
@@ -104,11 +108,15 @@ exported CMake target that supplies each API.
 | Cell art, palettes and font rendering | `cell_art.h`, `palette.h`, `tdf.h`, `outline_font.h` | `Nocturne::nocturne` | [Cell art](../tests/consumer/cell_art.c), [palettes](../tests/consumer/palette.c), [TheDraw fonts](../tests/consumer/tdf.c) and [outline fonts](../tests/consumer/outline_font.c) |
 | Prompt and modal editor | `prompt.h`, `modal_edit.h` | `Nocturne::nocturne` | [Prompt fixture](../tests/consumer/prompt.c) and [modal editing](../tests/consumer/modal_edit.c) |
 | Stock materials and the pattern material | `pattern_material.h` | `Nocturne::nocturne` | [Stock materials](CONTRACTS.md#stock-materials-and-the-pattern-material) and [pattern material fixture](../tests/consumer/pattern_material.c) |
+| Widget looks | `widget_look.h` | `Nocturne::nocturne` | [Widget looks](CONTRACTS.md#widget-looks) and [widget look fixture](../tests/consumer/widget_look.c) |
+| Stage inks and the stage digit face | `stage_look.h` | `Nocturne::nocturne` | [Stage inks](CONTRACTS.md#stage-inks-and-the-stage-digit-face) and [stage look fixture](../tests/consumer/stage_look.c) |
+| Colour reductions | `color_reduction.h` | `Nocturne::nocturne` | [Colour reductions](CONTRACTS.md#colour-reductions) and [colour reduction fixture](../tests/consumer/color_reduction.c) |
 | Stock prompt materials and the prompt surface | `prompt_material.h` | `Nocturne::nocturne` | [Prompt materials](CONTRACTS.md#stock-prompt-materials-and-the-prompt-surface) and [prompt look fixture](../tests/consumer/prompt_look.c) |
 | JSON scene commands, values and rules | `json.h`, `expression.h`, `scene.h` | `Nocturne::nocturne` | [Scene guide](SCENE.md), [JSON fixture](../tests/consumer/json.c) and [expressions](../tests/consumer/expression.c) |
 | Graph scene vocabulary | `scene_graph.h` | `Nocturne::graph` | [Register vocabulary](SCENE.md#adding-vocabulary) and [graph scene fixture](../tests/consumer/scene_graph.c) |
 | Camera rigs, flight and backdrops | `camera_rig.h`, `backdrop.h` | `Nocturne::spatial` | [Camera rig fixture](../tests/consumer/camera_rig.c) and [mounted backdrops](../tests/consumer/backdrop_view.c) |
 | Stock skies | `sky.h` | `Nocturne::spatial` | [Sky contract](CONTRACTS.md#stock-skies) and [sky fixture](../tests/consumer/sky.c) |
+| Stage backgrounds | `stage_background.h` | `Nocturne::spatial` | [Stage backgrounds](CONTRACTS.md#stage-backgrounds) and [stage background fixture](../tests/consumer/stage_background.c) |
 | Spatial layers, models, graphs and ribbons | `layer_raster.h`, `layer_view.h`, `model_view.h`, `graph_spatial.h`, `spatial_ribbon.h` | `Nocturne::spatial` | [Raster layers](../tests/consumer/layer_raster.c), [model view](../tests/consumer/model_view.c), [spatial graph](../tests/consumer/graph_scene.c) and [ribbons](../tests/consumer/spatial_ribbon.c) |
 | Spatial scene vocabulary | `scene_spatial.h` | `Nocturne::spatial` | [Register vocabulary](SCENE.md#adding-vocabulary) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |
 | Mounted simulations and simulation scene vocabulary | `simulation_view.h`, `scene_simulation.h` | `Nocturne::simulation` | [Simulation view](../tests/consumer/simulation_view.c) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |

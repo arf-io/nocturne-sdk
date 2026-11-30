@@ -44,11 +44,14 @@ Both read the same font types and iCE colours. The tdfiglet repository
 carries a font collection of 1198 `.tdf` files holding 3711 fonts, in
 [`fonts/`](https://github.com/arf-io/tdfiglet/tree/master/fonts) (1071
 files) and [`unused-fonts/`](https://github.com/arf-io/tdfiglet/tree/master/unused-fonts)
-(127). `nt_tdf_decode` reads 1182 of the 1198 files, 3606 fonts in all,
-and `nt_tdf_font_info` gives each font's name, kind and height; it refuses
-the other 16 with `NT_RESULT_INVALID_ARGUMENT` (5 in `fonts/`:
-`fraktur`, `kevin1`, `keys`, `metal` and `smat`). tdfiglet is the quick
-way to look through the collection and pick a font before loading it here.
+(127). `nt_tdf_decode` reads all 1198 files, 3711 fonts in all, and
+`nt_tdf_font_info` gives each font's name, kind and height. It reads the
+descender mark as the format describes: byte `0x26` followed by a row
+separator or the end of a glyph takes no cell (and no attribute in a
+colour font), any other `0x26` is an ampersand, and rows below a glyph's
+declared height are drawn as descenders, so the tails of `Q`, `g` and `y`
+and of a comma appear. tdfiglet is the quick way to look through the
+collection and pick a font before loading it here.
 
 ## Stock materials
 

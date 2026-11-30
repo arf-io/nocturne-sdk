@@ -27,7 +27,7 @@ pages were made that way.
 | [Graphs](graphs.md) | Planar and 3D layouts, the graph view and the 3D graph scene | `graph-3d` |
 | [Spatial and 3D](spatial.md) | Transforms, cameras, projection, meshes, the model view, the depth canvas and the layer raster | `scenic-art`, `model-view` |
 | [Camera and backdrops](camera.md) | Camera rigs, flight plans, layered field and starfield backdrops, and 6 stock sky fields and 2 stock starfields | `camera-sky` |
-| [Stage components](stage.md) | A screen of positioned nodes built from stock components, with compositing hooks and colour reduction | `stage-sheet` |
+| [Stage components](stage.md) | A screen of positioned nodes built from stock components, with compositing hooks, 12 stage backgrounds and colour reductions | `stage-sheet` |
 | [Weather, particles and fields](weather.md) | Analytic and stepped emitters, deposits, optical fields, cell layers and 28 stock weathers, 4 surface fields and electrical arcs | `weather-catalog` |
 | [Simulation](simulation.md) | Waves, flow, spray, wetness, foam, transport, hulls, floating bodies and contact | `surface-flow-float` |
 | [Simulation view](simulation-view.md) | A whole surface simulation as one component, redefinable, captured and restored | `surface-flow-float`, `scene-json` |

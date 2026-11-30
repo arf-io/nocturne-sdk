@@ -59,6 +59,21 @@ The [control reference](../CONTROL-REFERENCE.md) lists the keys each control ans
   coalescing, dwell derived from text length, important messages that wait
   for acknowledgement, and action buttons that emit an intent.
 
+## Widget looks
+
+`<nocturne/widget_look.h>` holds four named looks any widget can wear, each
+a plain record with a `_stock` value and the entry point its component
+takes: `rule-hue` (`nt_rule_hue_hook`, a paint hook whose glyph callback
+inks each cell an OKLCH hue that travels along the node and with time),
+`segment-hue` (`nt_segment_hue_ink`, a digits ink giving each segment and
+slot its own turning hue), `bar-ink` (`nt_bar_ink`, a plot ink that
+brightens a bar toward a colour by its level as drawn) and `pulse-fill`
+(`nt_pulse_fill_hook`, a fill breathing over the node in a colour or a
+pattern material). The scene registers the four under those names as stock
+callbacks with their members as `params`; the Studio's WIDGET LOOKS shelf
+shows each. `examples/widget-sheet` draws its rule, digits, bars and active
+pulse with them.
+
 ## Stock prompt materials
 
 A prompt material is a prompt surface described as data
@@ -174,6 +189,8 @@ and `first-layer`, one composited as a layer over the screen beneath it.
 The vim key maps are data in [`vim.inc`](../../examples/prompt-catalog/vim.inc).
 
 ## Tests
+
+`widget_look` ([`tests/consumer/widget_look.c`](../../tests/consumer/widget_look.c)) checks every look's formula, motion, parameters and refusals, and the four stock callbacks drawing the C frames and marked stock in help.
 
 | Test | What it checks |
 |---|---|

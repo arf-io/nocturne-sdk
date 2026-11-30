@@ -113,7 +113,10 @@ typedef struct Model {
 } Model;
 
 typedef struct OpEntry { NtSceneOp op; char *name; } OpEntry;
-typedef struct CallbackEntry { NtSceneCallback callback; char *name; } CallbackEntry;
+typedef struct CallbackEntry { NtSceneCallback callback; char *name; bool stock; } CallbackEntry;
+/* Register a callback of the stock vocabulary: help marks it "stock" until
+ * an application registers the name again. */
+NtResult scene_register_stock_callback(NtScene *scene, const NtSceneCallback *callback);
 
 /* Input and time commands wait here until their transaction commits, then
  * run in order: they route through the tree as host input does. */

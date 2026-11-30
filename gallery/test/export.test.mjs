@@ -173,7 +173,7 @@ test('generated build names avoid reserved targets while project.json preserves 
 
 test('native exports keep authored text separate from host callback fields', () => {
     const project = structuredClone(sceneFixture);
-    const name = help.callbacks.find(c => c.kind === 'paint-hook').name;
+    const name = help.callbacks.find(c => c.kind === 'paint-hook' && !c.stock).name;
     project.elements[0].fields.text = name;
     for (const lang of nativeLanguages) {
         const files = generateFiles(project, lang, {help});

@@ -496,7 +496,15 @@ NtResult nt_scene_register_callback(NtScene *scene, const NtSceneCallback *callb
     }
     e->callback = *callback;
     e->callback.name = e->name;
+    e->stock = false;
     return NT_RESULT_OK;
+}
+
+NtResult scene_register_stock_callback(NtScene *scene, const NtSceneCallback *callback)
+{
+    const NtResult r = nt_scene_register_callback(scene, callback);
+    if (!r) find_callback(scene, callback->name)->stock = true;
+    return r;
 }
 
 NtResult nt_scene_unregister_callback(NtScene *scene, const char *name)
@@ -2958,6 +2966,7 @@ NtResult nt_scene_help(const NtScene *scene, NtJsonWriter *w)
         nt_json_write_key(w, "kind"); nt_json_write_text(w, callback_kind_name(c->kind, c->signature));
         nt_json_write_key(w, "parameters"); nt_json_write_bool(w, c->make != NULL);
         if (c->help) { nt_json_write_key(w, "help"); nt_json_write_text(w, c->help); }
+        if (scene->callbacks[i].stock) { nt_json_write_key(w, "stock"); nt_json_write_bool(w, true); }
         nt_json_write_end(w);
     }
     nt_json_write_end(w);

@@ -47,6 +47,7 @@
  * cell). Values that tween are sampled from <nocturne/animation.h> on the
  * tree clock and set on the components before each tick.
  */
+#include <nocturne/prompt_material.h>
 #include <nocturne/animation.h>
 #include <nocturne/backdrop.h>
 #include <nocturne/component.h>
@@ -62,6 +63,7 @@
 #include <nocturne/widgets.h>
 
 #include <nocturne/pattern_material.h>
+#include <nocturne/stage_look.h>
 #include "camera_sky.h"
 #include "stage_scene.h"
 
@@ -115,7 +117,7 @@ typedef struct Scene {
     size_t palette_count;
 } Scene;
 
-/* ---- The integer formulas: the look this example reproduces. ---- */
+/* ---- Integer helpers: the pie's angle and the compositor's mixes. ---- */
 
 static int32_t sin_q30[4097];
 
@@ -140,72 +142,6 @@ static uint32_t mix(uint32_t a, uint32_t b, int32_t p)
     for (int shift = 0; shift <= 16; shift += 8) {
         const int32_t av = (int32_t)(a >> shift & 255), bv = (int32_t)(b >> shift & 255);
         out |= (uint32_t)(av + (bv - av) * p / 1000) << shift;
-    }
-    return out;
-}
-
-static uint32_t hsv(int64_t hue, int32_t saturation, int32_t value)
-{
-    const int32_t h = modp(hue, 360), c = value * saturation / 1000, within = h % 120;
-    const int32_t x = c * (60 - (within > 60 ? within - 60 : 60 - within)) / 60, m = value - c;
-    int32_t r = 0, g = 0, b = 0;
-    switch (h / 60) {
-    case 0: r = c; g = x; break;
-    case 1: r = x; g = c; break;
-    case 2: g = c; b = x; break;
-    case 3: g = x; b = c; break;
-    case 4: r = x; b = c; break;
-    default: r = c; b = x; break;
-    }
-    return (uint32_t)((r + m) * 255 / 1000) << 16 | (uint32_t)((g + m) * 255 / 1000) << 8 |
-           (uint32_t)((b + m) * 255 / 1000);
-}
-
-/* OKLCH in Q20 fixed point, gamut-reduced by chroma bisection. */
-static int64_t cube(int64_t x) { return (x * x / 1048576LL) * x / 1048576LL; }
-
-static void ok_linear(int32_t l, int32_t c, int32_t h, int64_t out[3])
-{
-    const int64_t L = (int64_t)l * 1048576 / 1000, C = (int64_t)c * 1048576 / 10000;
-    const int32_t phase = (int32_t)((int64_t)modp(h, 360000) * 1024 / 360000);
-    const int64_t a = C * sin1024(phase + 256) / 1000, b = C * sin1024(phase) / 1000;
-    const int64_t ll = cube(L + (396338 * a + 215804 * b) / 1000000), m = cube(L - (105561 * a + 63854 * b) / 1000000);
-    const int64_t s = cube(L - (89484 * a + 1291486 * b) / 1000000);
-    out[0] = (4076742 * ll - 3307712 * m + 230970 * s) / 1000000;
-    out[1] = (-1268438 * ll + 2609757 * m - 341319 * s) / 1000000;
-    out[2] = (-4196 * ll - 703419 * m + 1707615 * s) / 1000000;
-}
-
-static int in_gamut(const int64_t v[3])
-{
-    return v[0] >= 0 && v[0] <= 1048576 && v[1] >= 0 && v[1] <= 1048576 && v[2] >= 0 && v[2] <= 1048576;
-}
-
-static double srgb_decode(double c) { return c <= .04045 ? c / 12.92 : pow((c + .055) / 1.055, 2.4); }
-
-static uint32_t oklch(int32_t l, int32_t c, int32_t h)
-{
-    if (!l) return 0;
-    if (l == 1000) return 0xffffff;
-    int64_t v[3];
-    ok_linear(l, c, h, v);
-    if (!in_gamut(v)) {
-        int lo = 0, hi = c;
-        for (int i = 0; i < 14 && lo < hi; ++i) {
-            const int middle = (lo + hi + 1) / 2;
-            ok_linear(l, middle, h, v);
-            if (in_gamut(v)) lo = middle; else hi = middle - 1;
-        }
-        ok_linear(l, lo, h, v);
-    }
-    uint32_t out = 0;
-    for (int k = 0; k < 3; ++k) {
-        int lo = 0, hi = 255;
-        while (lo < hi) {
-            const int middle = (lo + hi) / 2;
-            if (v[k] > llround(srgb_decode((middle + .5) / 255) * 1048576)) lo = middle + 1; else hi = middle;
-        }
-        out = out << 8 | (uint32_t)lo;
     }
     return out;
 }
@@ -271,48 +207,26 @@ static uint32_t palette_color(const Node *n, int64_t phase)
 static uint64_t milliseconds(NtTimeUs now) { return now / 1000; }
 static uint32_t packed(NtRgba c) { return (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue; }
 
-/* The ink of glyph or dot number index at time t. */
-/* A node's color is a paint sampled at the glyph or dot index on the
- * clock: solid for colorAnimation 0, and for 1 to 3 the example's formulas as
- * samplers (integer HSV, the material palette, fixed-point OKLCH). */
-static NtResult hue_paint(void *user, NtPaintSample sample, double at, NtColor *out)
-{
-    const Node *n = user;
-    const int64_t index = (int64_t)llround(at), phase = (int64_t)((sample.elapsed_us / 1000) % 360000);
-    uint32_t color;
-    if (n->animation == 1) color = hsv((int64_t)n->hue_base + index * n->hue_step + phase * n->hue_speed / 1000,
-                                       n->saturation, n->brightness);
-    else if (n->animation == 2) color = palette_color(n, index * 37 + phase * n->hue_speed / 350);
-    else color = oklch(n->brightness, n->saturation * 4,
-                       modp((int64_t)n->hue_base * 1000 + index * n->hue_step * 1000 + phase * n->hue_speed, 360000));
-    *out = nt_color_from_rgba((NtRgba){(uint8_t)(color >> 16), (uint8_t)(color >> 8), (uint8_t)color, 255});
-    return NT_RESULT_OK;
-}
-
-static NtPaint node_paint(const Node *n)
-{
-    NtPaint paint = {.kind = n->animation ? NT_PAINT_SAMPLER : NT_PAINT_SOLID, .opacity = 1};
-    if (n->animation) paint.content.sampler = (NtPaintSampler){.sample = hue_paint, .user = (void *)n};
-    else paint.content.solid = nt_color_from_rgba((NtRgba){(uint8_t)(n->fg >> 16), (uint8_t)(n->fg >> 8),
-                                                            (uint8_t)n->fg, 255});
-    return paint;
-}
-
-/* The ink of glyph or dot number index at time t (milliseconds), dimmed
- * toward the base in state 3. */
+/* The ink of glyph or dot number index at time t (milliseconds): the SDK's
+ * stage ink (<nocturne/stage_look.h>) for the node's colorAnimation (0
+ * solid, 1 hsv, 2 palette, any other oklch), the palette its material's
+ * or the scene's, dimmed toward the base in state 3. */
 static uint32_t node_color(const Scene *scene, const Node *n, int64_t index, uint64_t t)
 {
-    const NtPaint paint = node_paint(n);
-    NtRgba ink = {0};
-    nt_paint_sample_index_rgba(&paint, (NtPaintSample){.x = 0, .y = 0, .elapsed_us = t * 1000, .motion = NT_MOTION_FULL}, (double)index,
-                               (NtRgbaConversion){0}, &ink);
-    const uint32_t color = packed(ink);
-    return n->state == 3 ? mix(scene->base, color, 330) : color;
+    const Material *m = node_material(n);
+    const NtStageInk ink = {.hue = n->animation == 0 ? NT_STAGE_HUE_SOLID : n->animation == 1 || n->animation == 2 ? (NtStageHue)n->animation : NT_STAGE_HUE_OKLCH,
+                            .color = {(uint8_t)(n->fg >> 16), (uint8_t)(n->fg >> 8), (uint8_t)n->fg, 255},
+                            .hue_base = n->hue_base, .hue_step = n->hue_step, .hue_speed = n->hue_speed,
+                            .saturation = n->saturation, .brightness = n->brightness,
+                            .palette = &(m ? m : &materials[MATERIAL_SLOTS])->palette,
+                            .base = {(uint8_t)(scene->base >> 16), (uint8_t)(scene->base >> 8), (uint8_t)scene->base, 255},
+                            .dim = n->state == 3};
+    NtRgba out = {0};
+    nt_stage_ink_color(&ink, index, t * 1000, &out);
+    return packed(out);
 }
 
 static uint64_t age_ms(const Node *n, uint64_t t) { return t >= n->changed ? t - n->changed : 0; }
-
-static int32_t cursor_pulse(uint64_t t) { return (sin1024((int32_t)((int64_t)(t % 1600) * 1024 / 1600)) + 1000) / 2; }
 
 /* The smoothstep tween in permille: from the SDK's linear progress
  * through the change, truncated the way the integers were. */
@@ -447,7 +361,7 @@ static NtResult stage_glyph(void *user, NtPaintCell *cell, bool *keep)
     default: break;
     }
     uint32_t color = ink->role == ROLE_DIGITS ? packed(cell->style.foreground) : node_color(ink->scene, n, index, t);
-    if (ink->role == ROLE_CURSOR) color = mix(ink->scene->base, color, 400 + cursor_pulse(t) * 600 / 1000);
+    if (ink->role == ROLE_CURSOR) color = mix(ink->scene->base, color, 400 + nt_stage_pulse(cell->now) * 600 / 1000);
     pattern_at(ink, cell->lead, cell->now, cell->motion, &color);
     cell->style.foreground = rgba(color);
     return NT_RESULT_OK;
@@ -458,25 +372,6 @@ static NtResult stage_segment(void *user, NtDigitsSegment segment, NtRgba *color
     const Ink *ink = user;
     *color = rgba(node_color(ink->scene, ink->node, (int64_t)segment.slot * 6 + segment.segment,
                              milliseconds(segment.now)));
-    return NT_RESULT_OK;
-}
-
-/* The digit face: four by five cells, segments numbered (top, upper left, upper right, middle, lower left, lower right,
- * bottom), each a column, row, length and glyph. */
-static NtResult face_digit_cell(void *user, char character, uint32_t x, uint32_t y, NtDigitsCell *out)
-{
-    (void)user;
-    static const unsigned masks[10] = {119, 36, 93, 109, 46, 107, 123, 37, 127, 111};
-    static const uint8_t strokes[7][4] = {{1, 0, 2, 0}, {0, 1, 1, 2}, {3, 1, 1, 2}, {1, 2, 2, 0}, {0, 3, 1, 2},
-                                          {3, 3, 1, 2}, {1, 4, 2, 1}};
-    static const char *const glyphs[3] = {"▄", "▀", "█"};
-    const unsigned mask = character >= '0' && character <= '9' ? masks[character - '0'] : character == '-' ? 8 : 0;
-    *out = (NtDigitsCell){.glyph = {.utf8 = {0}, .length = 0}, .segment = 0};
-    for (uint32_t j = 0; j < 7; ++j) {
-        const uint8_t *s = strokes[j];
-        if ((mask >> j & 1) && y == s[1] && x >= s[0] && x < (uint32_t)s[0] + s[2])
-            *out = (NtDigitsCell){.glyph = nt_glyph_text(glyphs[s[3]]), .segment = j};
-    }
     return NT_RESULT_OK;
 }
 
@@ -520,7 +415,7 @@ static NtResult stage_blend(void *user, NtPaintBlend *cell)
         if (tint) {
             const uint32_t base = half_block(under) ? mix(under_bg, under_fg, 500) : under_bg;
             bg = mix(base, node_color(ink->scene, n, 0, milliseconds(cell->now)),
-                     400 + cursor_pulse(milliseconds(cell->now)) / 3);
+                     400 + nt_stage_pulse(cell->now) / 3);
             pattern_at(ink, cell->lead, cell->now, cell->motion, &bg);
             bg = mix(under_bg, bg, scale);
         } else {
@@ -732,7 +627,7 @@ static NtResult digits(Scene *scene, NtNodeId parent, const Node *n)
     if (!ink) return NT_RESULT_ALLOCATION_FAILED;
     const NtDigitsOptions options = {.foreground = rgba(n->fg), .face = NT_DIGITS_CELLS,
         .ink = {.color = stage_segment, .user = ink, .repaint_us = n->animation ? 20000 : 0}, .text = {bytes, n->text_count},
-        .scale = (uint32_t)n->zoom, .cells = {.columns = 4, .rows = 5, .gap = 1, .cell = face_digit_cell, .user = NULL}};
+        .scale = (uint32_t)n->zoom, .cells = nt_stage_digit_face()};
     NtNodeId place, node;
     NtResult result = at(scene, parent, 0, 0, n->w, n->h, &place);
     if (result == NT_RESULT_OK) result = nt_digits_mount(scene->tree, place, plain, &options, &node);
@@ -1116,19 +1011,10 @@ static NtResult header(Scene *scene, NtCellSize screen)
     return result == NT_RESULT_OK ? nt_tree_set_paint_hook(scene->tree, label, &fold) : result;
 }
 
-/* The compact prompt caret breathes: 0xaaa0a2 into the background at
- * 0.25 + 0.15 sin(t / 12000 degrees). */
-static NtResult breathe(void *user, NtCaretState *caret)
-{
-    (void)user;
-    caret->tint_alpha = caret->motion == NT_MOTION_FULL ?
-        .25 + .15 * sin(fmod((double)caret->now / 12000.0, 360.0) * 3.14159265358979323846 / 180.0) : .4;
-    return NT_RESULT_OK;
-}
-
 static NtNodeId focus;
 
-/* The empty compact prompt, two rows above the bottom. */
+/* The empty compact prompt, two rows above the bottom. Its caret breathes
+ * 0xaaa0a2 into the background with the SDK's nt_caret_breathe. */
 static NtResult prompt(Scene *scene, NtCellSize screen)
 {
     static NtEditor *editor;
@@ -1143,7 +1029,7 @@ static NtResult prompt(Scene *scene, NtCellSize screen)
     o.fill_mix.ink = NT_MIX_INK_TINTED;
     o.text = (NtTint){.color = rgba(0xe4dacc), .alpha = 1};
     o.selection = (NtTint){.color = rgba(0x43637f), .alpha = .8};
-    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = rgba(0xaaa0a2), .style = breathe};
+    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = rgba(0xaaa0a2), .style = nt_caret_breathe};
     o.min_rows = 1;
     o.max_rows = 8 < screen.rows - 5 ? 8 : screen.rows - 5;
     o.labels[o.label_count++] = (NtPromptLabel){.text = {">", 1}, .anchor = NT_PROMPT_TOP_LEFT, .max_columns = 1,
@@ -1550,13 +1436,13 @@ int main(int argc, char **argv)
     if (result == NT_RESULT_OK) result = nt_box_layout_mount(scene.tree, root, plain, &stack, &scene.screen);
     if (result == NT_RESULT_OK && scene_used) {
         /* The scene background, beneath every node; its formulas read the clock. */
-        stage_scene_layers(&stage_scene, screen.columns, screen.rows);
+        result = stage_scene_layers(&stage_scene);
         /* The scene's palette, with its color mode, wrap and easing, colors
          * colorAnimation 2 and pie slices of nodes without a pattern. */
-        material_define(MATERIAL_SLOTS, &stage_scene.pattern);
-        const NtBackdropOptions sky = {.layers = stage_scene.layers, .count = 2, .view = {.background = rgba(scene.background)}, .repaint_us = 1000};
+        material_define(MATERIAL_SLOTS, &stage_scene.background.pattern);
+        const NtBackdropOptions sky = {.layers = stage_scene.layers, .count = NT_STAGE_LAYERS, .view = {.background = rgba(scene.background)}, .repaint_us = 1000};
         NtNodeId field;
-        result = nt_backdrop_mount(scene.tree, scene.screen, plain, &sky, &field);
+        if (result == NT_RESULT_OK) result = nt_backdrop_mount(scene.tree, scene.screen, plain, &sky, &field);
         if (result == NT_RESULT_OK) result = stage_scene_quantize(scene.tree, &stage_scene);
     }
     for (size_t i = 0; result == NT_RESULT_OK && i < node_count; ++i) result = mount(&scene, &nodes[i], (int32_t)screen.rows);
@@ -1599,5 +1485,6 @@ int main(int argc, char **argv)
         ok = nt_frame_present(&sink, frame, 0) == NT_RESULT_OK;
     }
     nt_tree_destroy(scene.tree);
+    nt_stage_destroy(stage_scene.stage);
     return ok ? 0 : 1;
 }

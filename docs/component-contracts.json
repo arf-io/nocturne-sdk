@@ -314,6 +314,22 @@
       ]
     },
     {
+      "id": "stage-backgrounds",
+      "module": "visual-effects",
+      "status": "implemented",
+      "capability_ids": ["FX-03"],
+      "contract": "docs/CONTRACTS.md#stage-backgrounds",
+      "public_headers": ["nocturne/stage_background.h"],
+      "ownership": "A stage background is a caller-owned plain record whose impulses are borrowed only while a stage is created. A stage copies the record and its impulses into one block and keeps the live impulses of the last time and size drawn; it is drawn by one thread at a time. The layers it fills borrow it.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_stage_background_info", "behavior": "Describe the stock stage background at an index: its name and a one-line description.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "stock", "phase": "any", "symbol": "nt_stage_background_stock", "behavior": "Fill the stock record of a named background, ready to change.", "errors": ["invalid-argument"]},
+        {"id": "create", "phase": "any", "symbol": "nt_stage_create", "behavior": "Validate a record and copy it with its impulses into a stage.", "errors": ["invalid-argument", "allocation-failed"]},
+        {"id": "layers", "phase": "any", "symbol": "nt_stage_layers", "behavior": "Fill the stage's field layer and its star paint layer, with the public formulas as callbacks.", "errors": ["invalid-argument"]},
+        {"id": "stars", "phase": "paint", "symbol": "nt_stage_stars_paint", "behavior": "Paint the braille or cell ink, the twinkling stars and the live novas over the resolved field.", "errors": ["invalid-argument", "callback-failed"]}
+      ]
+    },
+    {
       "id": "retargetable-spring",
       "module": "motion",
       "status": "implemented",
@@ -882,6 +898,54 @@
         {"id": "field", "phase": "any", "symbol": "nt_pattern_material_field", "behavior": "Evaluate the stock integer pattern field at a point and time, so a field hook can wrap it.", "errors": ["invalid-argument"]},
         {"id": "palette", "phase": "any", "symbol": "nt_pattern_material_palette", "behavior": "Evaluate the stock pattern palette at a phase.", "errors": ["invalid-argument"]},
         {"id": "paint", "phase": "paint", "symbol": "nt_pattern_material_paint", "behavior": "Sample a pattern material as an NtPaint sampler, one sample per cell.", "errors": ["invalid-argument", "callback-failed"]}
+      ]
+    },
+    {
+      "id": "color-reduction",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["PAINT-02"],
+      "contract": "docs/CONTRACTS.md#colour-reductions",
+      "public_headers": ["nocturne/color_reduction.h"],
+      "ownership": "A colour reduction is a caller-owned plain record; a post-process borrows it. A reduction node copies it and is its tree's post-process while mounted, until another is installed; removing the installed node clears it.",
+      "operations": [
+        {"id": "stock", "phase": "any", "symbol": "nt_color_reduction", "behavior": "Fill the 16-colour or 256-colour stock reduction by name.", "errors": ["invalid-argument"]},
+        {"id": "palette", "phase": "any", "symbol": "nt_color_reduction_palette", "behavior": "Make a reduction to a palette of 1 to 256 colours in its order.", "errors": ["invalid-argument"]},
+        {"id": "frame", "phase": "publish", "symbol": "nt_color_reduction_frame", "behavior": "Map every colour of a published frame to the nearest palette colour, or through the record's map.", "errors": ["invalid-argument", "callback-failed"]},
+        {"id": "mount", "phase": "mutation", "symbol": "nt_color_reduction_mount", "behavior": "Mount a node that takes no cells and reduces its tree's frames while mounted.", "errors": ["invalid-argument", "wrong-phase", "allocation-failed"]},
+        {"id": "set", "phase": "mutation", "symbol": "nt_color_reduction_set", "behavior": "Replace a reduction node's record and install it again.", "errors": ["invalid-argument", "wrong-phase"]}
+      ]
+    },
+    {
+      "id": "stage-looks",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["PAINT-03"],
+      "contract": "docs/CONTRACTS.md#stage-inks-and-the-stage-digit-face",
+      "public_headers": ["nocturne/stage_look.h"],
+      "ownership": "A stage ink is a caller-owned plain record; its palette paint is borrowed while it samples, and a sampler borrows the record. The digit face holds no state.",
+      "operations": [
+        {"id": "stock", "phase": "any", "symbol": "nt_stage_ink_stock", "behavior": "Fill the stock record of a named stage ink.", "errors": ["invalid-argument"]},
+        {"id": "color", "phase": "any", "symbol": "nt_stage_ink_color", "behavior": "The ink of an index at a time, dimmed or pulsed toward the base.", "errors": ["invalid-argument"]},
+        {"id": "paint", "phase": "paint", "symbol": "nt_stage_ink_paint", "behavior": "Sample a stage ink as an NtPaint sampler by index and the sample's clock.", "errors": ["invalid-argument", "callback-failed"]},
+        {"id": "pulse", "phase": "any", "symbol": "nt_stage_pulse", "behavior": "The cursor pulse in thousandths over a 1.6 s turn.", "errors": []},
+        {"id": "digit-face", "phase": "paint", "symbol": "nt_stage_digit_cell", "behavior": "Describe one face cell of the four-by-five stage digit face.", "errors": ["invalid-argument"]}
+      ]
+    },
+    {
+      "id": "widget-looks",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["UI-05", "UI-08"],
+      "contract": "docs/CONTRACTS.md#widget-looks",
+      "public_headers": ["nocturne/widget_look.h"],
+      "ownership": "Each look is a caller-owned plain record borrowed by the hook or ink that installs it for as long as it is installed.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_widget_look_info", "behavior": "Describe the widget look at an index: its name and a one-line description.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "rule-hue", "phase": "paint", "symbol": "nt_rule_hue_glyph", "behavior": "Ink a glyph with an OKLCH hue travelling along the node and with time.", "errors": ["invalid-argument"]},
+        {"id": "segment-hue", "phase": "paint", "symbol": "nt_segment_hue_color", "behavior": "Ink a digit segment with its own hue turning with time.", "errors": ["invalid-argument"]},
+        {"id": "bar-ink", "phase": "paint", "symbol": "nt_bar_ink_color", "behavior": "Brighten a bar toward a colour by its level as drawn.", "errors": ["invalid-argument"]},
+        {"id": "pulse-fill", "phase": "paint", "symbol": "nt_pulse_fill_paint", "behavior": "Breathe a fill over the node in a colour or a pattern material.", "errors": ["invalid-argument", "callback-failed"]}
       ]
     },
     {

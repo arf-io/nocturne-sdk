@@ -25,6 +25,8 @@ import json, os, subprocess, sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).parent))
+from write_documents import STAGE_BACKGROUNDS
 OUT = REPO / 'build-scenes'
 RUNNER = Path(os.environ.get('SCENE_JSON', REPO / 'build-scene' / 'scene_json'))
 KINDS = ['text', 'box', 'rule', 'button', 'item', 'cursor', 'progress', 'bars', 'pie', 'donut',
@@ -124,6 +126,10 @@ STREAMS = [
      ['frame', '{t}', '--source', '--dump', '{dump}'], [0, 400000, 1200000], lambda t: t // 1000),
     ('stage sheet', 'STAGE', 'stage-sheet.json', B('build-stage', 'stage_sheet'),
      ['--nodes', B('build-scenes', 'stage-nodes.txt'), '--time', '{t}', '--dump', '{dump}'], [0, 700, 1500], lambda t: t),
+] + [(f'stage background {name}', 'STAGE', f'stage-background-{name}.json', B('build-stage', 'stage_sheet'),
+      ['--size', '80x24', '--time', '{t}', 'kind=scene'] + [f'{k}={v}' for k, v in fields.items()] + ['--dump', '{dump}'],
+      [0, 1300, 5200], lambda t: t)
+     for name, fields in STAGE_BACKGROUNDS.items()] + [
     ('window transition with glass', 'WINDOW', 'window-lamp-genie.json', B('build-window', 'window_catalog'),
      ['transition', 'lamp-genie', 'native', 'enter', '{t}', '--dump', '{dump}'], [250000, 500000, 900000],
      lambda t: t // 1000, [], 'scene_json_window'),

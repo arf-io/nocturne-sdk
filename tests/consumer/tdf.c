@@ -1,6 +1,7 @@
 /* TheDraw fonts built in the test: color, block and outline lettering,
- * spacing, malformed files at every truncation and under bit flips, and
- * allocation failure. */
+ * spacing, the descender mark and descender rows, literal ampersands,
+ * malformed files at every truncation and under bit flips, and allocation
+ * failure. */
 #include <nocturne/tdf.h>
 
 #include <stdio.h>
@@ -53,9 +54,10 @@ static Bytes sample(void)
     Bytes b = {{0}, 0};
     put(&b, "\x13TheDraw FONTS file\x1a", 20);
     /* Color: 'A' is 2x2 with a red-on-blue full block and a yellow space;
-     * 'B' is 1 wide, 1 tall, with an end marker that takes no cell. */
+     * 'B' is 1 wide, 1 tall, ending in a descender mark that takes no cell
+     * and no attribute. */
     static const unsigned char a[] = {2, 2, 0xdb, 0x14, 0xdf, 0x0e, 13, ' ', 0x8e, 0};
-    static const unsigned char bb[] = {1, 1, '&', 0x07, 0xb0, 0x02, 0};
+    static const unsigned char bb[] = {1, 1, 0xb0, 0x02, '&', 0};
     const Glyph color[] = {{'A', a, sizeof a}, {'B', bb, sizeof bb}};
     font(&b, "Colour", 2, 1, color, 2);
     /* Block: 'A' as two rows of shade characters, with a hard blank. */
@@ -106,7 +108,7 @@ static void lettering(void)
     CHECK(at(art, 0, 1).scalar == ' ' && rgb(at(art, 0, 1).background) == 0x000000);   /* blink bit ignored */
     CHECK(at(art, 1, 1).scalar == ' ' && rgb(at(art, 1, 1).foreground) == 0);           /* padding, attr 0 */
     CHECK(at(art, 2, 0).scalar == ' ' && rgb(at(art, 2, 0).foreground) == 0xdddddd);    /* the gap */
-    CHECK(at(art, 3, 0).scalar == 0x2591 && rgb(at(art, 3, 0).foreground) == 0x00aa00); /* & took no cell */
+    CHECK(at(art, 3, 0).scalar == 0x2591 && rgb(at(art, 3, 0).foreground) == 0x00aa00); /* the mark took no cell */
     CHECK(at(art, 3, 1).scalar == ' ');                                                 /* B is one row */
     CHECK(at(art, 5, 0).scalar == 0x2588);
     nt_cell_art_destroy(art);
@@ -150,6 +152,81 @@ static void lettering(void)
     CHECK(nt_tdf_render(set, (NtByteView){"A", 1}, &o, NULL, &art) == NT_RESULT_INVALID_ARGUMENT);
     nt_tdf_destroy(set);
     CHECK(nt_cp437_scalar(0xdb) == 0x2588 && nt_cp437_scalar(1) == 0x263a && nt_cp437_scalar('q') == 'q');
+}
+
+/* The descender mark (0x26 before a row separator or the terminator, one
+ * byte, no cell, no attribute even in a color font) and descender rows
+ * below the declared height; any other 0x26 is an ampersand cell. */
+static void descenders(void)
+{
+    Bytes b = {{0}, 0};
+    put(&b, "\x13TheDraw FONTS file\x1a", 20);
+    /* Color 'Q': declared 2x2, its second row marked, then a descender row
+     * that is also marked: three rows. */
+    static const unsigned char q[] = {2, 2, 0xdb, 0x0c, 0xdb, 0x0c, 13, 0xdb, 0x0a, '&', 13, ' ', 0x00, 0xdf, 0x0e, '&', 0};
+    /* Color 'R': a mark right before the terminator; 'S' follows in the
+     * block and must not be read as R's cells. */
+    static const unsigned char r[] = {1, 1, 0xb1, 0x09, '&', 0};
+    static const unsigned char s[] = {1, 1, 0xb2, 0x0b, 0};
+    /* Color '&': a literal ampersand cell (attribute 0x1e) between two
+     * blocks, and an ampersand whose attribute byte is 0x0d: in character
+     * position before a separator, that is the mark, as the format says. */
+    static const unsigned char amp[] = {3, 2, 0xdb, 0x07, '&', 0x1e, 0xdb, 0x07, 13, '&', 13, 0};
+    const Glyph color[] = {{'Q', q, sizeof q}, {'R', r, sizeof r}, {'S', s, sizeof s}, {'&', amp, sizeof amp}};
+    font(&b, "Tails", 2, 0, color, 4);
+    /* Block 'g': declared 2 wide and 1 tall with a descender row; block
+     * '&': literal ampersands among cells; block 'a': declared zero rows,
+     * its one row a descender. */
+    static const unsigned char g[] = {2, 1, 0xdb, 0xdb, '&', 13, 0xdc, '&', 0};
+    static const unsigned char block_amp[] = {4, 1, '&', 'x', '&', 'y', 0};
+    static const unsigned char zero[] = {1, 0, 0x92, '&', 0};
+    const Glyph block[] = {{'g', g, sizeof g}, {'&', block_amp, sizeof block_amp}, {'a', zero, sizeof zero}};
+    font(&b, "Hang", 1, 0, block, 3);
+
+    NtTdfFontSet *set;
+    CHECK(nt_tdf_decode((NtByteView){(const char *)b.data, b.count}, NULL, &set) == NT_RESULT_OK);
+    NtTdfFontInfo info;
+    CHECK(nt_tdf_font_info(set, 0, &info) == NT_RESULT_OK && info.height == 3 && info.glyphs == 4);
+    CHECK(nt_tdf_font_info(set, 1, &info) == NT_RESULT_OK && info.height == 2 && info.glyphs == 3);
+
+    NtTdfTextOptions o = {0};
+    NtCellArt *art = render(set, "QRS", &o);
+    CHECK(nt_cell_art_view(art).size.columns == 4 && nt_cell_art_view(art).size.rows == 3);
+    CHECK(at(art, 0, 0).scalar == 0x2588 && rgb(at(art, 0, 0).foreground) == 0xff5555);
+    CHECK(at(art, 0, 1).scalar == 0x2588 && rgb(at(art, 0, 1).foreground) == 0x55ff55);
+    CHECK(at(art, 1, 1).scalar == ' ' && rgb(at(art, 1, 1).foreground) == 0);          /* the mark ended the row */
+    CHECK(at(art, 0, 2).scalar == ' ' && at(art, 1, 2).scalar == 0x2580 &&            /* the descender row */
+          rgb(at(art, 1, 2).foreground) == 0xffff55);
+    CHECK(at(art, 2, 0).scalar == 0x2592 && rgb(at(art, 2, 0).foreground) == 0x5555ff); /* R alone */
+    CHECK(at(art, 2, 1).scalar == ' ' && rgb(at(art, 2, 1).foreground) == 0);          /* R is one row */
+    CHECK(at(art, 3, 0).scalar == 0x2593 && rgb(at(art, 3, 0).foreground) == 0x55ffff); /* S where it belongs */
+    nt_cell_art_destroy(art);
+
+    art = render(set, "&", &o);
+    CHECK(nt_cell_art_view(art).size.columns == 3 && nt_cell_art_view(art).size.rows == 2);
+    CHECK(at(art, 0, 0).scalar == 0x2588 && at(art, 1, 0).scalar == '&' && at(art, 2, 0).scalar == 0x2588);
+    CHECK(rgb(at(art, 1, 0).foreground) == 0xffff55 && rgb(at(art, 1, 0).background) == 0x0000aa);
+    CHECK(at(art, 0, 1).scalar == ' ' && rgb(at(art, 0, 1).foreground) == 0);          /* 0x26 0x0d was the mark */
+    nt_cell_art_destroy(art);
+
+    o.font = 1;
+    art = render(set, "g&a", &o);
+    CHECK(nt_cell_art_view(art).size.columns == 7 && nt_cell_art_view(art).size.rows == 2);
+    CHECK(at(art, 0, 0).scalar == 0x2588 && at(art, 1, 0).scalar == 0x2588);
+    CHECK(at(art, 0, 1).scalar == 0x2584 && at(art, 1, 1).scalar == ' ');             /* g's descender */
+    CHECK(at(art, 2, 0).scalar == '&' && at(art, 3, 0).scalar == 'x' && at(art, 4, 0).scalar == '&' && at(art, 5, 0).scalar == 'y');
+    CHECK(at(art, 2, 1).scalar == ' ');                                                /* '&' padded below */
+    CHECK(at(art, 6, 0).scalar == 0xc6 && at(art, 6, 1).scalar == ' ');               /* zero declared rows */
+    nt_cell_art_destroy(art);
+    nt_tdf_destroy(set);
+
+    /* A descender row is still held to the declared width. */
+    Bytes wide = {{0}, 0};
+    put(&wide, "\x13TheDraw FONTS file\x1a", 20);
+    static const unsigned char too_wide[] = {1, 1, 0xdb, '&', 13, 0xdb, 0xdb, 0};
+    const Glyph one[] = {{'W', too_wide, sizeof too_wide}};
+    font(&wide, "Wide", 1, 0, one, 1);
+    CHECK(nt_tdf_decode((NtByteView){(const char *)wide.data, wide.count}, NULL, &set) == NT_RESULT_INVALID_ARGUMENT);
 }
 
 typedef struct Budget { long remaining, live; } Budget;
@@ -236,6 +313,7 @@ static void malformed(void)
 int main(void)
 {
     lettering();
+    descenders();
     malformed();
     return 0;
 }

@@ -1,6 +1,6 @@
 /* The Gallery's WASM surface: NtScene behind a handle, with the scene-json
  * runner's vocabulary (stock, spatial, graph, every stream's named
- * callbacks and the runner's own "rule-hue" and "segment-hue").
+ * callbacks; "rule-hue" and "segment-hue" are stock).
  *
  * The runner's source is compiled here with its entry point renamed, as the
  * stream glue does with the examples' mains, so the callbacks and the cell
@@ -39,14 +39,7 @@ GW_EXPORT(gw_create) Gallery *gw_create(uint32_t columns, uint32_t rows)
     Gallery *g = calloc(1, sizeof *g);
     if (!g) return NULL;
     const NtSceneOptions options = {.json = {0, 1u << 20, 0}};
-    const NtSceneCallback hue = {.name = "rule-hue", .kind = NT_SCENE_CALLBACK_PAINT_HOOK,
-                                 .paint = {.glyph = rule_hue, .repaint_us = 20000},
-                                 .help = "OKLCH hue advancing 7 degrees per column and one per 20 ms."};
-    const NtSceneCallback ink = {.name = "segment-hue", .kind = NT_SCENE_CALLBACK_DIGITS_INK,
-                                 .ink = {segment_hue, NULL, 20000},
-                                 .help = "OKLCH hue per segment and digit slot, turning with time."};
     if (nt_scene_create(NULL, &options, &g->scene) || nt_scene_register_stock(g->scene) || register_streams(g->scene) ||
-        nt_scene_register_callback(g->scene, &hue) || nt_scene_register_callback(g->scene, &ink) ||
         nt_json_writer_create(NULL, 0, &g->out)) {
         if (g->scene) nt_scene_destroy(g->scene);
         free(g);

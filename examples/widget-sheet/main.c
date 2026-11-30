@@ -26,7 +26,9 @@
  * states use the 0.3-alpha fill at time zero, active states the 0.7-alpha
  * fill and the active value at 650 ms. Only stock components are mounted.
  * The look comes from their skins: glyph ramps and patterns from
- * <nocturne/skin.h>, and a paint hook for the rule's travelling hue.
+ * <nocturne/skin.h>, and the SDK's widget looks (<nocturne/widget_look.h>):
+ * the rule's travelling hue, the digits' segment hue, the bars' ink and the
+ * pulse fill.
  */
 #include <nocturne/component.h>
 #include <nocturne/controls.h>
@@ -36,6 +38,7 @@
 #include <nocturne/pattern_material.h>
 #include <nocturne/plot.h>
 #include <nocturne/present.h>
+#include <nocturne/widget_look.h>
 #include <nocturne/widgets.h>
 
 #include <math.h>
@@ -64,6 +67,11 @@ typedef struct Sheet {
     NtPlotReveal reveal;
     bool disabled, pulse;
     const NtPatternMaterial *pattern;   /* The widgets' pattern material, or NULL. */
+    /* The SDK's widget looks (<nocturne/widget_look.h>) the widgets wear. */
+    NtRuleHue rule;
+    NtSegmentHue segments;
+    NtBarInk bars;
+    NtPulseFill breath;
 } Sheet;
 
 static const NtCellPoint origin = {8, 5};   /* The widget's place on the screen. */
@@ -98,12 +106,21 @@ static NtResult oklch(double lightness, double chroma, double hue, NtRgba *out)
                                  (NtRgbaConversion){.gamut = NT_GAMUT_REDUCE_CHROMA, .rounding = NT_QUANTIZE_LINEAR, .chroma_steps = 16, .math = &table}, out);
 }
 
-/* The rule inks each cell with an OKLCH hue that advances along the
- * rule and with time. A paint hook recolors the stock rule's glyphs. */
-static NtResult rule_hue(void *user, NtPaintCell *cell, bool *keep)
+/* The SDK's looks for the sheet's ink: the rule's hue, the segments' hue
+ * and the bars' ink as stock, and the active flag's breathing fill of the
+ * widget ink over the box, at 0.38 of it when disabled, a pattern material
+ * breathing cell by cell. */
+static void sheet_looks(Sheet *s)
 {
-    (void)user; (void)keep;
-    return oklch(.70, .065, (double)((cell->lead.x * 7 + (int64_t)(cell->now / 20000)) % 360), &cell->style.foreground);
+    s->rule = nt_rule_hue_stock();
+    s->segments = nt_segment_hue_stock();
+    s->bars = nt_bar_ink_stock();
+    s->bars.ink = s->ink;
+    s->breath = nt_pulse_fill_stock();
+    s->breath.color = s->ink;
+    s->breath.scale = s->disabled ? .38 : 1;
+    s->breath.pattern = s->pattern;
+    s->breath.origin = origin;
 }
 
 static NtResult check(NtResult result, const char *what)
@@ -131,22 +148,6 @@ static NtResult label(Sheet *s, NtByteView text)
                                      .direction = NT_DIRECTION_AUTO, .tab_stop = 4, .ellipsis = false, .color = {.foreground = s->ink, .background = s->fill}}};
     NtNodeId node;
     return nt_label_mount(s->tree, s->slot, plain, &options, &node);
-}
-
-/* The digits give each segment an OKLCH hue that turns with time. */
-static NtResult segment_hue(void *user, NtDigitsSegment at, NtRgba *color)
-{
-    (void)user;
-    return oklch(.78, .11, (double)((at.segment * 47 + at.slot * 90 + at.now / 20000) % 360), color);
-}
-
-/* The bars brighten with their level as drawn, so a growing bar
- * brightens as it rises. */
-static NtResult bar_ink(void *user, const NtPlotInkAt *at, NtRgba *color)
-{
-    const Sheet *s = user;
-    *color = mix(s->ink, RGB(0xe3e1cbu), at->point.y * .3);
-    return NT_RESULT_OK;
 }
 
 /* The charts draw on the sample grid over a fixed unit range, with
@@ -181,7 +182,7 @@ static NtPlotOptions plot_options(Sheet *s, NtPlotKind kind, const NtPlotDatum *
         options.bar_gap = 2;
         options.bar_snap = true;
         options.reveal.style = NT_PLOT_REVEAL_GROW;
-        options.ink = (NtPlotInk){.color = bar_ink, .user = s, .repaint_us = 0};
+        options.ink = nt_bar_ink(&s->bars);   /* Bars brighten with their level as drawn. */
     } else if (kind == NT_PLOT_PIE || kind == NT_PLOT_DONUT) {
         /* Slices start at three o'clock, half a sample inside the fitted circle. */
         options.sample_colors = true;
@@ -210,7 +211,7 @@ static NtDigitsOptions digits_options(const Sheet *s)
 {
     return (NtDigitsOptions){.value = s->active ? 92 : 67, .foreground = s->ink, .background = s->fill,
         .face = NT_DIGITS_SEGMENTS, .minimum_digits = 2, .sampling = s->sampling,
-        .average = NT_AVERAGE_SRGB, .ink = {.color = segment_hue, .user = NULL, .repaint_us = 20000}, .reveal = s->reveal,
+        .average = NT_AVERAGE_SRGB, .ink = nt_segment_hue_ink(&s->segments), .reveal = s->reveal,
         .ground = {.kind = NT_PLOT_GROUND_BENEATH, .ink_alpha = s->disabled ? .38 : 0},
         .cell_rule = NT_CELL_RULE_BLOCK,
         .sample_paint = {.paint = s->pattern ? &pattern_material : NULL, .origin = {origin.x, origin.y}, .index = 0, .conversion = {0}, .repaint_us = 20000}};
@@ -288,27 +289,6 @@ static NtResult chart_change(Sheet *s, const char *kind, bool replay, NtTimeUs n
     return nt_plot_set(s->tree, s->chart, &options);
 }
 
-/* The active flag breathes a fill of the widget ink over the box at
- * 0.2 + 0.15 sin(phase), one cycle a second on the table sine, at 0.38
- * of that when disabled. It tints half blocks and braille beneath. */
-static NtResult pulse_paint(void *user, NtPaintContext *paint, NtCellSize size)
-{
-    const Sheet *s = user;
-    const double phase = (double)(nt_paint_time(paint) % 1000000) * 360.0 / 1000000.0;
-    const double alpha = (.2 + .15 * nt_table_sin(phase)) * (s->disabled ? .38 : 1);
-    static const NtMixOptions tinted = {.ink = NT_MIX_INK_TINTED};
-    if (!s->pattern) return nt_paint_mix_fill(paint, (NtCellRect){{0, 0}, size}, s->ink, alpha, &tinted);
-    /* A pattern material breathes cell by cell, sampled at each cell's corner. */
-    NtResult r = NT_RESULT_OK;
-    for (int32_t y = 0; r == NT_RESULT_OK && y < (int32_t)size.rows; ++y)
-        for (int32_t x = 0; r == NT_RESULT_OK && x < (int32_t)size.columns; ++x) {
-            NtRgba c;
-            r = nt_pattern_material_color(s->pattern, nt_paint_time(paint), (origin.x + x) * 256, (origin.y + y) * 256, &c);
-            if (r == NT_RESULT_OK) r = nt_paint_mix_fill(paint, (NtCellRect){{x, y}, {1, 1}}, (NtRgba){c.red, c.green, c.blue, 255}, alpha, &tinted);
-        }
-    return r;
-}
-
 /* KIND:PALETTE, as the SDK's stock pattern materials are made: a 3 s
  * period, full brightness and saturation, the palette's colors and
  * background. */
@@ -352,7 +332,7 @@ static NtResult build(Sheet *s, const char *kind)
     if (!strcmp(kind, "rule")) {
         const NtRuleOptions rule = {.color = {.foreground = s->ink, .background = s->fill},
                                     .pattern = nt_glyph_pattern("─·_‾-━", 150000)};
-        const NtPaintHook hue = {.glyph = rule_hue, .repaint_us = 20000};
+        const NtPaintHook hue = nt_rule_hue_hook(&s->rule);   /* A hue travelling along the rule. */
         NtResult result = nt_rule_mount(s->tree, s->slot, plain, rule, &node);
         if (result == NT_RESULT_OK) result = nt_tree_set_paint_hook(s->tree, node, &hue);
         return result;
@@ -543,7 +523,8 @@ int main(int argc, char **argv)
     const NtBoxLayout layout = {.kind = NT_BOX_LAYOUT_STACK, .padding = {.left = 8, .top = 5, .right = 0, .bottom = 0},
                                 .horizontal = NT_BOX_START, .vertical = NT_BOX_START, .fallback = item};
     const NtPanelOptions slot = {.fill = s.fill};
-    const NtPaintHook pulse = {.after = pulse_paint, .user = &s, .repaint_us = 20000};
+    sheet_looks(&s);
+    const NtPaintHook pulse = nt_pulse_fill_hook(&s.breath);
     if (check(nt_tree_create(NULL, &s.tree), "tree") ||
         check(nt_panel_mount(s.tree, (NtNodeId){0}, plain, &background, &root), "background") ||
         check(nt_box_layout_mount(s.tree, root, plain, &layout, &place), "layout") ||

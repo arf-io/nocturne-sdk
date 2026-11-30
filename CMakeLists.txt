@@ -101,6 +101,9 @@ add_library(nocturne STATIC
     src/prompt_material.c
     src/prompt_surface.c
     src/pattern_material.c
+    src/color_reduction.c
+    src/stage_look.c
+    src/widget_look.c
     src/status_area.c
     src/modal_edit.c
     src/json.c
@@ -192,7 +195,7 @@ if(NOCTURNE_BUILD_SPATIAL)
                 src/camera_rig.c src/camera_flight.c src/backdrop.c src/backdrop_view.c src/layer_raster.c src/spatial_ribbon.c
                 src/window_background_warp.c src/weather.c src/weather_kinetic.c src/weather_atelier.c
                 src/weather_observatory.c src/weather_studio.c src/weather_world.c src/weather_thermal.c
-                src/weather_volume.c src/weather_field.c src/weather_arc.c src/sky.c
+                src/weather_volume.c src/weather_field.c src/weather_arc.c src/sky.c src/stage_background.c
                 src/graph_spatial_layout.c src/graph_spatial_view.c src/layer_view.c src/scene_spatial.c)
     add_library(Nocturne::spatial ALIAS nocturne_spatial)
     target_link_libraries(nocturne_spatial PUBLIC Nocturne::nocturne)
@@ -210,7 +213,7 @@ if(NOCTURNE_BUILD_SPATIAL)
         set_property(SOURCE src/camera_rig.c src/camera_flight.c src/backdrop.c src/window_background_warp.c
                      src/weather.c src/weather_kinetic.c src/weather_atelier.c src/weather_observatory.c
                      src/weather_studio.c src/weather_world.c src/weather_thermal.c src/weather_volume.c
-                     src/weather_field.c src/weather_arc.c src/sky.c
+                     src/weather_field.c src/weather_arc.c src/sky.c src/stage_background.c
                      APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
     endif()
     install(TARGETS nocturne_spatial EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -218,7 +221,7 @@ if(NOCTURNE_BUILD_SPATIAL)
             include/nocturne/model_view.h include/nocturne/camera_rig.h include/nocturne/backdrop.h
             include/nocturne/layer_raster.h include/nocturne/spatial_ribbon.h include/nocturne/graph_spatial.h
             include/nocturne/layer_view.h include/nocturne/scene_spatial.h include/nocturne/window_background_warp.h
-            include/nocturne/weather.h include/nocturne/sky.h
+            include/nocturne/weather.h include/nocturne/sky.h include/nocturne/stage_background.h
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
 endif()
 
@@ -287,6 +290,15 @@ if(BUILD_TESTING)
     add_executable(nocturne_pattern_material tests/consumer/pattern_material.c)
     target_link_libraries(nocturne_pattern_material PRIVATE Nocturne::nocturne)
     add_test(NAME pattern_material COMMAND nocturne_pattern_material)
+    add_executable(nocturne_color_reduction tests/consumer/color_reduction.c)
+    target_link_libraries(nocturne_color_reduction PRIVATE Nocturne::nocturne)
+    add_test(NAME color_reduction COMMAND nocturne_color_reduction)
+    add_executable(nocturne_stage_look tests/consumer/stage_look.c)
+    target_link_libraries(nocturne_stage_look PRIVATE Nocturne::nocturne)
+    add_test(NAME stage_look COMMAND nocturne_stage_look)
+    add_executable(nocturne_widget_look tests/consumer/widget_look.c)
+    target_link_libraries(nocturne_widget_look PRIVATE Nocturne::nocturne)
+    add_test(NAME widget_look COMMAND nocturne_widget_look)
     add_executable(nocturne_prompt_pointer tests/consumer/prompt_pointer.c)
     target_link_libraries(nocturne_prompt_pointer PRIVATE Nocturne::nocturne)
     add_test(NAME prompt_pointer COMMAND nocturne_prompt_pointer)
@@ -380,6 +392,9 @@ if(BUILD_TESTING)
         add_executable(nocturne_sky tests/consumer/sky.c)
         target_link_libraries(nocturne_sky PRIVATE Nocturne::spatial)
         add_test(NAME sky COMMAND nocturne_sky)
+        add_executable(nocturne_stage_background tests/consumer/stage_background.c)
+        target_link_libraries(nocturne_stage_background PRIVATE Nocturne::spatial)
+        add_test(NAME stage_background COMMAND nocturne_stage_background)
         add_executable(nocturne_graph_spatial tests/consumer/graph_spatial.c)
         target_link_libraries(nocturne_graph_spatial PRIVATE Nocturne::spatial)
         add_test(NAME graph_spatial COMMAND nocturne_graph_spatial)
@@ -754,6 +769,7 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         PATTERN "window_background_warp.h" EXCLUDE
         PATTERN "weather.h" EXCLUDE
         PATTERN "sky.h" EXCLUDE
+        PATTERN "stage_background.h" EXCLUDE
         PATTERN "scene_simulation.h" EXCLUDE
         PATTERN "simulation_view.h" EXCLUDE
         PATTERN "simulation.h" EXCLUDE)

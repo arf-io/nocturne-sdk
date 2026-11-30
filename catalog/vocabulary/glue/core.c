@@ -62,10 +62,18 @@ static NtResult fill_paint(void *user, NtPaintContext *paint, NtCellSize size)
     return nt_paint_mix_fill(paint, (NtCellRect){{0, 0}, size}, w->fill_color, w->fill_alpha, &tinted);
 }
 
+/* The rule's stock hue (<nocturne/widget_look.h>) under the hook the text
+ * blend shares. */
+static NtResult rule_glyph(void *user, NtPaintCell *cell, bool *keep)
+{
+    Widget *w = user;
+    return nt_rule_hue_glyph(&w->sheet.rule, cell, keep);
+}
+
 static NtResult slot_paint(void *user, NtPaintContext *paint, NtCellSize size)
 {
     Widget *w = user;
-    return w->sheet.pulse ? pulse_paint(&w->sheet, paint, size) : NT_RESULT_OK;
+    return w->sheet.pulse ? nt_pulse_fill_paint(&w->sheet.breath, paint, size) : NT_RESULT_OK;
 }
 
 /* The cursor: one cell whose background takes the ink at
@@ -245,6 +253,7 @@ static NtResult widget_realize(NtSceneContext *c, const NtSceneArgs *a, void *us
     w->start = s->start;
     w->aspect = 2;
     NtNodeId node;
+    sheet_looks(s);
     switch (kind) {
     case KIND_TEXT: {
         const NtLabelOptions o = {.text = label_text, .style = {.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .wrap = NT_WRAP_NONE,
@@ -262,7 +271,7 @@ static NtResult widget_realize(NtSceneContext *c, const NtSceneArgs *a, void *us
         for (int k = 0; k < 6; k++) strcat(w->rule, glyphs[(k + shift) % 6]);
         const NtRuleOptions rule = {.color = {.foreground = s->ink, .background = s->fill}, .pattern = nt_glyph_pattern(w->rule, 150000)};
         /* Each glyph is written over what is beneath it. */
-        const NtPaintHook hue = {.glyph = rule_hue, .blend = text_blend, .user = w, .repaint_us = 20000};
+        const NtPaintHook hue = {.glyph = rule_glyph, .blend = text_blend, .user = w, .repaint_us = 20000};
         if (!(r = nt_rule_mount(tree, s->body, plain, rule, &node))) r = nt_tree_set_paint_hook(tree, node, &hue);
         break;
     }

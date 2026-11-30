@@ -23,7 +23,7 @@ line digits edge checkbox radio select scrollbar`. States: `default` and
 The eight chart kinds (progress, bars, pie, donut, scatter, line, digits,
 edge) take the plot options: `--sampling cell|half|braille|hybrid|inherit`,
 `--reveal MS` (smoothstep from time zero), `--time MS`, `--disabled` (ink at
-0.38), `--pulse` (the `active` flag's breathing fill), `--selected`,
+0.38), `--pulse` (the `active` flag's breathing fill, the SDK's `pulse-fill` look), `--selected`,
 `--change MS` (the active state's value and data arrive mid-reveal),
 `--replay` (the change restarts the reveal), `--pattern KIND:PALETTE
 --palettes FILE` (a pattern material of `<nocturne/pattern_material.h>`,
@@ -36,16 +36,16 @@ options, which is where an application would change it too:
 
 | Kind | Option that sets the look |
 |---|---|
-| rule | `NtRuleOptions.pattern` for the travelling glyphs, and a paint hook for the hue |
+| rule | `NtRuleOptions.pattern` for the travelling glyphs, and the SDK's `rule-hue` look (`nt_rule_hue_hook`) |
 | button, item, select | `NtControlStyle.marks` with the marks emptied |
 | cursor | `NtCursorOptions.glyph` |
 | progress | a plot of one horizontal bar (`bar_horizontal`) in the top row, growing with the reveal |
 | scrollbar | stock track and thumb glyphs; `NtScrollBarOptions` takes any others |
-| bars | `bar_fill`, `bar_gap`, `bar_snap`, grow reveal, `ink` brightening with the revealed level |
+| bars | `bar_fill`, `bar_gap`, `bar_snap`, grow reveal, the SDK's `bar-ink` look (`nt_bar_ink`) brightening with the revealed level |
 | pie, donut | `start_degrees`, `rim_inset`, `hole_ratio` |
 | scatter, line, edge | `sample_centers`, `line_rule` `NT_LINE_BRESENHAM` |
 | every chart | `ground` `NT_PLOT_GROUND_BENEATH` (disabled: `ink_alpha` 0.38), `cell_rule` `NT_CELL_RULE_BLOCK`, `sample_paint` under a pattern material |
-| digits | `NT_DIGITS_SEGMENTS` with an `NtDigitsInk` per segment |
+| digits | `NT_DIGITS_SEGMENTS` with the SDK's `segment-hue` look (`nt_segment_hue_ink`) |
 
 The same donut in cell, half-block and braille sampling, chosen with
 `--sampling`:

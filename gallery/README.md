@@ -58,7 +58,8 @@ The modules in `gallery/web/`:
   (`tools/wasi/toolchain.cmake`);
 - the scene layer;
 - the runner `examples/scene-json/main.c`, with its entry point renamed so
-  that its `rule-hue` and `segment-hue` callbacks are the runner's own;
+  that its stream registration and input delivery are the runner's own
+  (`rule-hue` and `segment-hue` are the SDK's stock widget looks);
 - the named callbacks of every stream in `examples/scene-json/streams/`,
   compiled from where they are.
 

@@ -3,6 +3,7 @@
  * materials, frames for panel meshes, and the cell-art element. Binary
  * resources arrive as base64 strings. */
 #include "scene_fields.h"
+#include "scene_pattern.h"
 
 #include <nocturne/canvas.h>
 #include <nocturne/cell_art.h>
@@ -11,6 +12,7 @@
 #include <nocturne/outline_font.h>
 #include <nocturne/palette.h>
 #include <nocturne/pattern_material.h>
+#include <nocturne/stage_look.h>
 #include <nocturne/tdf.h>
 
 #include <stdlib.h>
@@ -344,36 +346,42 @@ static const NtSceneField paint_focus_fields[] = {
 static const NtSceneField stock_origin_items[] = {
     INT("x", -4194304, 4194304, NULL), INT("y", -4194304, 4194304, NULL),
 };
+/* The pattern members of a pattern material, as stockOptions and the
+ * stage background's pattern take them (absent members keep the record's). */
+#define PATTERN_FIELDS \
+    INT("periodMs", 0, 86400000, "A pattern material's period; zero is stock."), \
+    {.name = "palette", .type = NT_SCENE_COLOR, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, \
+     .help = "Colors replacing a pattern material's palette (at most 32) or the indexed material's (at most 8).", .fields = NULL, \
+     .field_count = 0, .min_items = 1, .max_items = NT_PATTERN_COLORS, .property = 0}, \
+    COLOR("base", "A pattern material's base color, the color its brightness mixes over."), \
+    CHOICE("kind", "solid linear diagonal wave rotating-linear plasma concentric moire aurora interference chevrons diamond", \
+           "A pattern material's formula."), \
+    CHOICE("focus", "none row column radial diagonal", "How the distance from the focus is measured; each cell of it slows the clock and fades the color."), \
+    INT("focusX", -Q30, Q30, "The focus, in 256ths of a cell."), INT("focusY", -Q30, Q30, NULL), \
+    INT("saturation", -10000, 10000, "Thousandths of the color's distance from its luma kept."), \
+    INT("brightness", 0, 10000, "Thousandths of the color mixed over base."), \
+    INT("speedFalloff", 1, 1000, "Thousandths of the clock's speed each cell of distance keeps."), \
+    INT("saturationFalloff", 0, 1000, "Thousandths of the saturation each cell of distance keeps."), \
+    INT("brightnessFalloff", 0, 1000, "Thousandths of the brightness each cell of distance keeps."), \
+    INT("aspect", 0, 100000, "Thousandths of a column a row counts as."), \
+    INT("scale", 1, 16777216, "256ths of a cell one turn of the pattern spans."), \
+    INT("angle", -360000000, 360000000, "Millidegrees the rotating pattern is turned by."), \
+    INT("pivotX", -Q30, Q30, "The rotation's pivot, in 256ths of a cell."), INT("pivotY", -Q30, Q30, NULL), \
+    INT("rotationPeriodMs", 1, 86400000, NULL), CHOICE("rotation", "fixed spin swing", NULL), \
+    INT("swing", -360000000, 360000000, "Millidegrees a swing reaches."), \
+    INT("phase", -Q30, Q30, "1024ths of a turn added to the pattern."), \
+    CHOICE("wrap", "loop mirror steps", "How the palette is walked."), BOOL("smooth", "Smoothstep between neighbouring colors."), \
+    CHOICE("color", "palette hue-wheel rgb-sine", NULL), INT("hueOffset", -360000, 360000, "Degrees added to the hue wheel."), \
+    BOOL("motion", "False holds every clock at zero."), \
+    TUP("origin", stock_origin_items, 0, 0, 0, "[x, y] cells the pattern is shifted by."), \
+    INT("waveAmplitude", 0, 1000000, "Thousandths of a turn the wave and aurora bend by."), \
+    BOOL("reverse", "Run the phase and the spin backward.")
 static const NtSceneField stock_options_fields[] = {
     INT("seed", 0, 4294967295.0, "Nonzero replaces the seed of every random channel track."),
-    INT("periodMs", 0, 86400000, "A pattern material's period; zero is stock."),
-    {.name = "palette", .type = NT_SCENE_COLOR, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL,
-     .help = "Colors replacing a pattern material's palette (at most 32) or the indexed material's (at most 8).", .fields = NULL,
-     .field_count = 0, .min_items = 1, .max_items = NT_PATTERN_COLORS, .property = 0},
-    COLOR("base", "A pattern material's base color, the color its brightness mixes over."),
-    CHOICE("kind", "solid linear diagonal wave rotating-linear plasma concentric moire aurora interference chevrons diamond",
-           "A pattern material's formula."),
-    CHOICE("focus", "none row column radial diagonal", "How the distance from the focus is measured; each cell of it slows the clock and fades the color."),
-    INT("focusX", -Q30, Q30, "The focus, in 256ths of a cell."), INT("focusY", -Q30, Q30, NULL),
-    INT("saturation", -10000, 10000, "Thousandths of the color's distance from its luma kept."),
-    INT("brightness", 0, 10000, "Thousandths of the color mixed over base."),
-    INT("speedFalloff", 1, 1000, "Thousandths of the clock's speed each cell of distance keeps."),
-    INT("saturationFalloff", 0, 1000, "Thousandths of the saturation each cell of distance keeps."),
-    INT("brightnessFalloff", 0, 1000, "Thousandths of the brightness each cell of distance keeps."),
-    INT("aspect", 0, 100000, "Thousandths of a column a row counts as."),
-    INT("scale", 1, 16777216, "256ths of a cell one turn of the pattern spans."),
-    INT("angle", -360000000, 360000000, "Millidegrees the rotating pattern is turned by."),
-    INT("pivotX", -Q30, Q30, "The rotation's pivot, in 256ths of a cell."), INT("pivotY", -Q30, Q30, NULL),
-    INT("rotationPeriodMs", 1, 86400000, NULL), CHOICE("rotation", "fixed spin swing", NULL),
-    INT("swing", -360000000, 360000000, "Millidegrees a swing reaches."),
-    INT("phase", -Q30, Q30, "1024ths of a turn added to the pattern."),
-    CHOICE("wrap", "loop mirror steps", "How the palette is walked."), BOOL("smooth", "Smoothstep between neighbouring colors."),
-    CHOICE("color", "palette hue-wheel rgb-sine", NULL), INT("hueOffset", -360000, 360000, "Degrees added to the hue wheel."),
-    BOOL("motion", "False holds every clock at zero."),
-    TUP("origin", stock_origin_items, 0, 0, 0, "[x, y] cells the pattern is shifted by."),
-    INT("waveAmplitude", 0, 1000000, "Thousandths of a turn the wave and aurora bend by."),
-    BOOL("reverse", "Run the phase and the spin backward."),
+    PATTERN_FIELDS,
 };
+const NtSceneField scene_pattern_fields[SCENE_PATTERN_FIELDS] = {PATTERN_FIELDS};
+#undef PATTERN_FIELDS
 #undef Q30
 /* The pattern members stockOptions may change, in the field table's order. */
 static const char *const stock_pattern_members[] = {
@@ -381,27 +389,10 @@ static const char *const stock_pattern_members[] = {
     "aspect", "scale", "angle", "pivotX", "pivotY", "rotationPeriodMs", "rotation", "swing", "phase", "wrap", "smooth", "color",
     "hueOffset", "motion", "origin", "waveAmplitude", "reverse"};
 
-/* The named stock material with its options, bound in place. */
-static NtResult stock_of(NtSceneContext *c, NtSceneArg stock, NtSceneArg o, NtStockMaterial *out)
+/* The pattern members present in o, over *p (periodMs, palette and base
+ * are the caller's). */
+void scene_pattern_members(NtSceneArg o, NtPatternMaterial *p)
 {
-    NtStockMaterialInfo info;
-    if (nt_material_stock_info(nt_scene_choice(stock), &info)) return nt_scene_context_fail(c, "stock", "Unknown stock material");
-    NtRgba palette[NT_PATTERN_COLORS];
-    const NtSceneArg colors = nt_scene_member(o, "palette");
-    const size_t n = nt_scene_items(colors) < NT_PATTERN_COLORS ? nt_scene_items(colors) : NT_PATTERN_COLORS;
-    for (size_t i = 0; i < n; i++) palette[i] = nt_scene_color(nt_scene_item(colors, i));
-    NtMaterialStockOptions options = {.seed = (uint32_t)integer(o, "seed"), .period_ms = (uint32_t)integer(o, "periodMs"),
-                                      .palette = {.colors = palette, .count = n}};
-    if (nt_scene_present(nt_scene_member(o, "base"))) {
-        options.base = nt_scene_color(nt_scene_member(o, "base"));
-        options.base.alpha = 255;
-    }
-    if (nt_material_stock(info.name, &options, out))
-        return nt_scene_context_fail(c, "stockOptions", "periodMs and base belong to pattern materials, palette to them and to indexed");
-    NtPatternMaterial *p = &out->pattern;
-    for (size_t i = 0; i < COUNT(stock_pattern_members); i++)
-        if (!info.pattern && nt_scene_present(nt_scene_member(o, stock_pattern_members[i])))
-            return nt_scene_context_fail(c, "stockOptions", "Pattern members belong to the pattern materials");
 #define HAS(name) nt_scene_present(nt_scene_member(o, name))
 #define SET(name, member, type) if (HAS(name)) p->member = (type)integer(o, name);
 #define SET_CHOICE(name, member, type) if (HAS(name)) p->member = (type)choice(o, name);
@@ -424,10 +415,45 @@ static NtResult stock_of(NtSceneContext *c, NtSceneArg stock, NtSceneArg o, NtSt
 #undef SET
 #undef SET_CHOICE
 #undef SET_BOOL
+}
+
+/* The named stock material with its options, bound in place. */
+static NtResult stock_of(NtSceneContext *c, NtSceneArg stock, NtSceneArg o, NtStockMaterial *out)
+{
+    NtStockMaterialInfo info;
+    if (nt_material_stock_info(nt_scene_choice(stock), &info)) return nt_scene_context_fail(c, "stock", "Unknown stock material");
+    NtRgba palette[NT_PATTERN_COLORS];
+    const NtSceneArg colors = nt_scene_member(o, "palette");
+    const size_t n = nt_scene_items(colors) < NT_PATTERN_COLORS ? nt_scene_items(colors) : NT_PATTERN_COLORS;
+    for (size_t i = 0; i < n; i++) palette[i] = nt_scene_color(nt_scene_item(colors, i));
+    NtMaterialStockOptions options = {.seed = (uint32_t)integer(o, "seed"), .period_ms = (uint32_t)integer(o, "periodMs"),
+                                      .palette = {.colors = palette, .count = n}};
+    if (nt_scene_present(nt_scene_member(o, "base"))) {
+        options.base = nt_scene_color(nt_scene_member(o, "base"));
+        options.base.alpha = 255;
+    }
+    if (nt_material_stock(info.name, &options, out))
+        return nt_scene_context_fail(c, "stockOptions", "periodMs and base belong to pattern materials, palette to them and to indexed");
+    NtPatternMaterial *p = &out->pattern;
+    for (size_t i = 0; i < COUNT(stock_pattern_members); i++)
+        if (!info.pattern && nt_scene_present(nt_scene_member(o, stock_pattern_members[i])))
+            return nt_scene_context_fail(c, "stockOptions", "Pattern members belong to the pattern materials");
+    scene_pattern_members(o, p);
     if (info.pattern && !nt_pattern_material_valid(p)) return nt_scene_context_fail(c, "stockOptions", "Pattern option out of range");
     nt_material_stock_bind(out);
     return NT_RESULT_OK;
 }
+
+/* The stage ink's members (<nocturne/stage_look.h>). */
+static const NtSceneField stage_ink_fields[] = {
+    COLOR("color", "solid: the color; absent: #e2d9c9."), INT("hueBase", -1000000, 1000000, "Degrees."),
+    INT("hueStep", -1000000, 1000000, "Degrees an index; absent: 17."),
+    INT("hueSpeed", -1000000, 1000000, "Thousandths of a degree a millisecond (palette: 1024ths of a turn by 350); absent: 24."),
+    INT("saturation", 0, 1000, "Thousandths; absent: 620."), INT("brightness", 0, 1000, "Thousandths; absent: 830."),
+    COLOR("base", "What dim and pulse mix from; absent: #101319."), BOOL("dim", "Keep 330 / 1000 of the colour over base."),
+    BOOL("pulse", "Keep 400 + 600 pulse / 1000 of it over base, the pulse a 1.6 s sine."),
+    OBJ("pattern", scene_pattern_fields, "palette: the pattern material whose palette is walked; absent: the stock pattern material's."),
+};
 
 static const NtSceneField paint_fields[] = {
     CHOICE("kind", "solid gradient palette channels sampler", NULL), OBJ("field", paint_field_fields, "Gradient and palette geometry."),
@@ -437,6 +463,10 @@ static const NtSceneField paint_fields[] = {
     OBJ("focus", paint_focus_fields, "Where the paint is strongest: speed, saturation and brightness fall off with distance from it."),
     CHOICE("stock", STOCK_MATERIALS, "A stock material's ink paint (<nocturne/pattern_material.h>), in place of kind and its content; opacity, opacityTrack and focus still apply."),
     OBJ("stockOptions", stock_options_fields, "The stock material's parameters and pattern members."),
+    {.name = "stageInk", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = "solid hsv palette oklch",
+     .fallback = NULL, .help = "A stage ink (<nocturne/stage_look.h>) by index and time, in place of kind and its content: a material's "
+                               "indexStep walks it along the glyphs.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
+    OBJ("stageInkOptions", stage_ink_fields, "The stage ink's members; absent ones are the stock's."),
 };
 
 /* A paint and every array it points to, as one object. */
@@ -451,6 +481,9 @@ typedef struct PaintObject {
     NtKeyframeTrack opacity;
     void *sampler;
     NtStockMaterial stock;
+    NtStageInk stage;
+    NtPatternMaterial stage_pattern;
+    NtPaint stage_palette;
 } PaintObject;
 
 static void paint_destroy(void *object)
@@ -480,8 +513,49 @@ static NtResult op_paint(NtSceneContext *c, const NtSceneArgs *a, void *user)
     if (!p) return NT_RESULT_ALLOCATION_FAILED;
     NtPaint *k = &p->paint;
     NtResult r = NT_RESULT_OK;
-    const NtSceneArg stock = nt_scene_get(a, "stock");
-    if (nt_scene_present(stock)) {
+    const NtSceneArg stock = nt_scene_get(a, "stock"), stage = nt_scene_get(a, "stageInk"), stage_o = nt_scene_get(a, "stageInkOptions");
+    if (nt_scene_present(stage_o) && !nt_scene_present(stage)) { paint_destroy(p); return nt_scene_context_fail(c, "stageInkOptions", "stageInkOptions needs stageInk"); }
+    if (nt_scene_present(stage)) {
+        static const char *const content[] = {"kind", "field", "solid", "gradient", "palette", "channels", "sampler", "stock", "stockOptions"};
+        for (size_t i = 0; !r && i < COUNT(content); i++)
+            if (nt_scene_present(nt_scene_get(a, content[i]))) r = nt_scene_context_fail(c, content[i], "A stage ink takes no kind, content or stock of its own");
+        NtStageInkInfo info;
+        if (!r && (nt_stage_ink_info(nt_scene_choice(stage), &info) || nt_stage_ink_stock(info.name, &p->stage))) r = NT_RESULT_INVALID_ARGUMENT;
+        NtStageInk *k = &p->stage;
+#define HAS(name) nt_scene_present(nt_scene_member(stage_o, name))
+        if (!r) {
+            if (HAS("color")) k->color = nt_scene_color(nt_scene_member(stage_o, "color"));
+            if (HAS("hueBase")) k->hue_base = (int32_t)integer(stage_o, "hueBase");
+            if (HAS("hueStep")) k->hue_step = (int32_t)integer(stage_o, "hueStep");
+            if (HAS("hueSpeed")) k->hue_speed = (int32_t)integer(stage_o, "hueSpeed");
+            if (HAS("saturation")) k->saturation = (int32_t)integer(stage_o, "saturation");
+            if (HAS("brightness")) k->brightness = (int32_t)integer(stage_o, "brightness");
+            if (HAS("base")) k->base = nt_scene_color(nt_scene_member(stage_o, "base"));
+            k->dim = flag(stage_o, "dim");
+            k->pulse = flag(stage_o, "pulse");
+            if (HAS("pattern")) {
+                const NtSceneArg pattern = nt_scene_member(stage_o, "pattern"), colors = nt_scene_member(pattern, "palette");
+                NtPatternMaterial *q = &p->stage_pattern;
+                *q = nt_pattern_material_defaults();
+                if (nt_scene_present(nt_scene_member(pattern, "periodMs"))) q->period_ms = (uint32_t)integer(pattern, "periodMs");
+                if (nt_scene_present(nt_scene_member(pattern, "base"))) q->base = nt_scene_color(nt_scene_member(pattern, "base"));
+                if (nt_scene_present(colors)) {
+                    q->palette_count = (uint32_t)nt_scene_items(colors);
+                    for (size_t i = 0; i < q->palette_count; i++) q->palette[i] = nt_scene_color(nt_scene_item(colors, i));
+                }
+                scene_pattern_members(pattern, q);
+                if (!nt_pattern_material_valid(q)) r = nt_scene_context_fail(c, "stageInkOptions", "Pattern option out of range");
+                p->stage_palette = (NtPaint){.kind = NT_PAINT_SAMPLER, .opacity = 1};
+                p->stage_palette.content.sampler = (NtPaintSampler){.sample = nt_pattern_material_palette_paint, .user = q};
+                k->palette = &p->stage_palette;
+            }
+        }
+#undef HAS
+        if (r) { paint_destroy(p); return r; }
+        p->paint = (NtPaint){.kind = NT_PAINT_SAMPLER, .opacity = 1};
+        p->paint.content.sampler = (NtPaintSampler){.sample = nt_stage_ink_paint, .user = k};
+    }
+    if (nt_scene_present(stock) && !nt_scene_present(stage)) {
         static const char *const content[] = {"kind", "field", "solid", "gradient", "palette", "channels", "sampler"};
         for (size_t i = 0; !r && i < COUNT(content); i++)
             if (nt_scene_present(nt_scene_get(a, content[i]))) r = nt_scene_context_fail(c, content[i], "A stock paint takes no kind or content of its own");
@@ -492,7 +566,7 @@ static NtResult op_paint(NtSceneContext *c, const NtSceneArgs *a, void *user)
         paint_destroy(p);
         return nt_scene_context_fail(c, "stockOptions", "stockOptions needs stock");
     }
-    const NtPaintKind kind = nt_scene_present(stock) ? k->kind : (NtPaintKind)nt_scene_choice(nt_scene_get(a, "kind"));
+    const NtPaintKind kind = nt_scene_present(stock) || nt_scene_present(stage) ? k->kind : (NtPaintKind)nt_scene_choice(nt_scene_get(a, "kind"));
     k->kind = kind;
     k->opacity = nt_scene_number(nt_scene_get(a, "opacity"));
     const NtSceneArg focus = nt_scene_get(a, "focus");
@@ -500,7 +574,7 @@ static NtResult op_paint(NtSceneContext *c, const NtSceneArgs *a, void *user)
                               .speed_falloff = num(focus, "speedFalloff"), .saturation_falloff = num(focus, "saturationFalloff"),
                               .brightness_falloff = num(focus, "brightnessFalloff"), .reach = num(focus, "reach")};
     const NtSceneArg f = nt_scene_get(a, "field"), pt = nt_scene_member(f, "phaseTrack");
-    if (!nt_scene_present(stock)) {
+    if (!nt_scene_present(stock) && !nt_scene_present(stage)) {
         p->phase = (NtTween){.from = num(pt, "from"), .to = num(pt, "to"), .duration_us = (uint64_t)integer(pt, "durationUs"), .delay_us = (uint64_t)integer(pt, "delayUs"),
                              .easing = (NtEasing)choice(pt, "easing"), .repeat = (NtRepeat)choice(pt, "repeat")};
         k->field = (NtPaintField){.pattern = (NtPaintPattern)choice(f, "pattern"), .origin_x = num(f, "originX"), .origin_y = num(f, "originY"), .scale_x = num(f, "scaleX"),

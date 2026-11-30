@@ -48,7 +48,7 @@ cmake --build build-scene
 ```
 
 [`widgets/`](../../examples/scene-json/widgets) holds 36 widget documents,
-[`scenes/`](../../examples/scene-json/scenes) 47 documents that each
+[`scenes/`](../../examples/scene-json/scenes) 51 documents that each
 describe one of the C examples, and [`resume/`](../../examples/scene-json/resume)
 a snapshot and resume across processes:
 

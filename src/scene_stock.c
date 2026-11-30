@@ -1,6 +1,8 @@
 #include "scene_fields.h"
 
+#include <nocturne/color_reduction.h>
 #include <nocturne/notification.h>
+#include <nocturne/stage_look.h>
 #include <nocturne/viewport.h>
 #include <nocturne/window.h>
 
@@ -504,6 +506,42 @@ static NtResult op_progress(NtSceneContext *c, const NtSceneArgs *a, void *user)
     return place(c, nt_progress_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
 }
 
+/* A colour reduction node (<nocturne/color_reduction.h>): while it exists,
+ * every frame of the scene is reduced to its palette. */
+static const NtSceneField color_reduction_fields[] = {
+    FLD("reduction", NT_SCENE_CHOICE, NT_SCENE_NULLABLE, 0, 0, "ansi16 xterm256", NULL,
+        "A stock palette: ansi16 (the 16 VGA colours) or xterm256 (the cube and the greys before the VGA colours, so a tie takes "
+        "the cube). Absent with no colors: ansi16."),
+    {.name = "colors", .type = NT_SCENE_COLOR, .flags = NT_SCENE_LIST | NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL,
+     .help = "A palette of 1 to 256 colours, searched in order (the earliest wins a tie), in place of reduction (set the other to null to switch).", .fields = NULL,
+     .field_count = 0, .min_items = 1, .max_items = NT_COLOR_REDUCTION_COLORS, .property = 0},
+};
+
+static NtResult op_color_reduction(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    const NtSceneArg name = nt_scene_get(a, "reduction"), colors = nt_scene_get(a, "colors");
+    if (nt_scene_present(name) && nt_scene_present(colors))
+        return nt_scene_context_fail(c, "colors", "A reduction takes a stock reduction or colors, not both");
+    NtColorReduction reduction;
+    NtResult r;
+    if (nt_scene_present(colors)) {
+        NtRgba palette[NT_COLOR_REDUCTION_COLORS];
+        const size_t n = nt_scene_items(colors);
+        for (size_t i = 0; i < n && i < NT_COLOR_REDUCTION_COLORS; i++) palette[i] = nt_scene_color(nt_scene_item(colors, i));
+        r = nt_color_reduction_palette((NtPaletteView){.colors = palette, .count = n}, &reduction);
+    } else {
+        NtColorReductionInfo info;
+        r = nt_color_reduction_info(nt_scene_present(name) ? nt_scene_choice(name) : 0, &info);
+        if (!r) r = nt_color_reduction(info.name, &reduction);
+    }
+    if (r) return nt_scene_context_fail(c, "reduction", "Invalid colour reduction");
+    const NtNodeId node = nt_scene_context_node(c);
+    if (node.tree) return nt_color_reduction_set(nt_scene_context_tree(c), node, &reduction);
+    NtNodeId out;
+    return place(c, nt_color_reduction_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &reduction, &out), out);
+}
+
 static const NtSceneField scrollbar_fields[] = {
     FLD("content", NT_SCENE_INTEGER, B, 0, 4294967295.0, NULL, NULL, NULL),
     FLD("viewport", NT_SCENE_INTEGER, B, 0, 4294967295.0, NULL, NULL, NULL),
@@ -689,7 +727,9 @@ static const NtSceneField digits_fields[] = {
     FLD("ascii", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, NULL),
     PRP("foreground", NT_SCENE_COLOR, NT_PROPERTY_FOREGROUND, NULL),
     PRP("background", NT_SCENE_COLOR, NT_PROPERTY_BACKGROUND, NULL),
-    FLD("face", NT_SCENE_CHOICE, 0, 0, 0, "strokes segments blocks cells", NULL, NULL),
+    FLD("face", NT_SCENE_CHOICE, 0, 0, 0, "strokes segments blocks cells stage", NULL,
+        "stage: the stage digit face (nt_stage_digit_face), a cells face of 4 x 5 cells whose segments run top, upper left, "
+        "upper right, middle, lower left, lower right, bottom; it takes no cells field."),
     FLD("minimumDigits", NT_SCENE_INTEGER, B, 0, 19, NULL, NULL, NULL),
     FLD("glyph", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, "Strokes face cell glyph."),
     FLD("stroke", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, "Segments face thickness in samples."),
@@ -716,7 +756,8 @@ static NtResult op_digits(NtSceneContext *c, const NtSceneArgs *a, void *user)
     o.ascii = nt_scene_bool(nt_scene_get(a, "ascii"));
     o.foreground = nt_scene_color(nt_scene_get(a, "foreground"));
     o.background = nt_scene_color(nt_scene_get(a, "background"));
-    o.face = (NtDigitsFace)nt_scene_choice(nt_scene_get(a, "face"));
+    const bool stage_face = nt_scene_choice(nt_scene_get(a, "face")) == 4;
+    o.face = stage_face ? NT_DIGITS_CELLS : (NtDigitsFace)nt_scene_choice(nt_scene_get(a, "face"));
     o.minimum_digits = (uint8_t)nt_scene_integer(nt_scene_get(a, "minimumDigits"));
     o.glyph = nt_scene_glyph(nt_scene_get(a, "glyph"));
     o.stroke = (uint32_t)nt_scene_integer(nt_scene_get(a, "stroke"));
@@ -745,6 +786,10 @@ static NtResult op_digits(NtSceneContext *c, const NtSceneArgs *a, void *user)
         const NtResult r = nt_scene_context_instance(c, cell_arg, &cell_cb, &o.cells.user);
         if (r) return r;
         o.cells.cell = (NtResult (*)(void *, char, uint32_t, uint32_t, NtDigitsCell *))cell_cb->function;
+    }
+    if (stage_face) {
+        if (nt_scene_present(cells)) return nt_scene_context_fail(c, "cells", "The stage face takes no cells field");
+        o.cells = nt_stage_digit_face();
     }
     const NtSceneArg reveal = nt_scene_get(a, "reveal");
     o.reveal = (NtPlotReveal){.start_us = (NtTimeUs)nt_scene_integer(nt_scene_member(reveal, "startUs")),
@@ -1046,6 +1091,8 @@ NtResult scene_register_components(NtScene *scene)
         EL("wait", "A spinner.", wait_fields, op_wait, "nt_wait_mount nt_wait_set"),
         EL("progress", "A bar filled to value of maximum.", progress_fields, op_progress, "nt_progress_mount nt_progress_set"),
         EL("scrollbar", "A scroll position indicator.", scrollbar_fields, op_scrollbar, "nt_scrollbar_mount nt_scrollbar_set"),
+        EL("color-reduction", "Reduces every frame to a 16-colour, 256-colour or given palette while it exists; takes no cells.",
+           color_reduction_fields, op_color_reduction, "nt_color_reduction_mount nt_color_reduction_set"),
         EL("plot", "Bars, pie, donut, scatter, line or edges on a sampled grid.", plot_fields, op_plot, "nt_plot_mount nt_plot_set"),
         EL("digits", "A large fixed-point number.", digits_fields, op_digits, "nt_digits_mount nt_digits_set"),
         EL("notification", "A card with title, message and actions.", notification_fields, op_notification,

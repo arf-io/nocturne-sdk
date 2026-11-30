@@ -21,12 +21,6 @@ static void fail(Player *p, const char *why)
 
 static NtResult create(Player *p)
 {
-    const NtSceneCallback hue = {.name = "rule-hue", .kind = NT_SCENE_CALLBACK_PAINT_HOOK,
-                                 .paint = {.glyph = rule_hue, .repaint_us = 20000},
-                                 .help = "OKLCH hue advancing 7 degrees per column and one per 20 ms."};
-    const NtSceneCallback ink = {.name = "segment-hue", .kind = NT_SCENE_CALLBACK_DIGITS_INK,
-                                 .ink = {.color = segment_hue, .user = NULL, .repaint_us = 20000},
-                                 .help = "OKLCH hue per segment and digit slot, turning with time."};
     const NtJson *doc = p->doc;
     const bool object = nt_json_token(doc, 0)->type == NT_JSON_OBJECT;
     NtResult r;
@@ -44,8 +38,6 @@ static NtResult create(Player *p)
         r = nt_scene_create(NULL, &options, &p->scene);
         if (!r) r = nt_scene_register_stock(p->scene);
         if (!r) r = register_streams(p->scene);
-        if (!r) r = nt_scene_register_callback(p->scene, &hue);
-        if (!r) r = nt_scene_register_callback(p->scene, &ink);
         p->size = (NtCellSize){80, 24};
         const uint32_t size = object ? nt_json_field(doc, 0, "size") : NT_JSON_NONE;
         if (size != NT_JSON_NONE && nt_json_token(doc, size)->count == 2)

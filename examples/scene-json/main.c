@@ -23,11 +23,9 @@
  * vocabulary, --snapshot the scene snapshot. Without --dump the frame goes
  * to stdout as ANSI.
  *
- * The runner registers the stock vocabulary and two named callbacks that
- * carry the widget sheet's art formulas: "rule-hue", a paint hook that
- * inks each rule cell with an OKLCH hue travelling along the rule and with
- * time, and "segment-hue", a digits ink giving each segment its own hue.
- * streams/ registers every stream's formulas, compiled from the examples'
+ * The runner registers the stock vocabulary, whose callbacks include the
+ * widget looks "rule-hue", "segment-hue", "bar-ink" and "pulse-fill"
+ * (<nocturne/widget_look.h>). streams/ registers every stream's formulas, compiled from the examples'
  * own sources, so a document draws what those examples draw.
  */
 #include "streams/streams.h"
@@ -44,25 +42,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static NtResult rule_hue(void *user, NtPaintCell *cell, bool *keep)
-{
-    (void)user; (void)keep;
-    /* The rule hue converts OKLCH with the table cosine, 16 chroma bisection
-     * steps and the byte nearest in linear light. */
-    static const NtMath table = {.source = NT_MATH_TABLE};
-    const double hue = (double)((cell->lead.x * 7 + (int64_t)(cell->now / 20000)) % 360);
-    return nt_color_to_rgba_with((NtColor){.space = NT_COLOR_OKLCH, .channel = {.70, .065, hue}, .alpha = 1},
-                                 (NtRgbaConversion){.gamut = NT_GAMUT_REDUCE_CHROMA, .rounding = NT_QUANTIZE_LINEAR, .chroma_steps = 16, .math = &table},
-                                 &cell->style.foreground);
-}
-
-static NtResult segment_hue(void *user, NtDigitsSegment at, NtRgba *color)
-{
-    (void)user;
-    const double hue = (double)((at.segment * 47 + at.slot * 90 + at.now / 20000) % 360);
-    return nt_color_to_rgba((NtColor){.space = NT_COLOR_OKLCH, .channel = {.78, .11, hue}, .alpha = 1}, NT_GAMUT_CLIP, color);
-}
 
 static char *slurp(const char *path, size_t *length)
 {
@@ -239,13 +218,6 @@ int main(int argc, char **argv)
         fputs("scene_json: scene setup failed\n", stderr);
         return 1;
     }
-    const NtSceneCallback hue = {.name = "rule-hue", .kind = NT_SCENE_CALLBACK_PAINT_HOOK,
-                                 .paint = {.glyph = rule_hue, .repaint_us = 20000},
-                                 .help = "OKLCH hue advancing 7 degrees per column and one per 20 ms."};
-    const NtSceneCallback ink = {.name = "segment-hue", .kind = NT_SCENE_CALLBACK_DIGITS_INK,
-                                 .ink = {.color = segment_hue, .user = NULL, .repaint_us = 20000},
-                                 .help = "OKLCH hue per segment and digit slot, turning with time."};
-    if (nt_scene_register_callback(scene, &hue) || nt_scene_register_callback(scene, &ink)) return 1;
     if (restore_path) {
         size_t n;
         char *bytes = slurp(restore_path, &n);

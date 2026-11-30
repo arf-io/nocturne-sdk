@@ -9,7 +9,7 @@
 
 enum {
     header_bytes = 20, font_header_bytes = 213, glyph_slots = 94,
-    end_marker = '&', hard_blank = 0xff, newline = 13
+    descender_mark = 0x26, hard_blank = 0xff, newline = 13
 };
 static const size_t max_file = 16u * 1024u * 1024u;
 static const char magic[] = "\x13TheDraw FONTS file\x1a";
@@ -25,9 +25,9 @@ typedef struct TdfFont {
     TdfGlyph glyphs[glyph_slots];   /* width zero: not defined. */
 } TdfFont;
 
-/* Each decoded cell: the stored byte and its attribute; a skipped cell
- * (an end marker never takes a cell) does not exist. Unwritten cells of a
- * glyph's box keep byte zero, which renders as padding. */
+/* Each decoded cell: the stored byte and its attribute (the descender mark
+ * never takes a cell). Unwritten cells of a glyph's box keep byte zero,
+ * which renders as padding. */
 typedef struct TdfCell { uint8_t byte, attribute; } TdfCell;
 
 struct NtTdfFontSet {
@@ -69,15 +69,22 @@ uint32_t nt_cp437_scalar(uint8_t byte)
 
 static uint16_t le16(const unsigned char *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
-/* Walk one glyph stream. With cells NULL it only checks; otherwise it
- * writes the box (pre-zeroed by the caller). */
+/* Walk one glyph stream. Byte 0x26 in character position followed by a row
+ * separator or the terminator is the descender mark: one byte, no
+ * attribute, no cell (TDF-CLASSIC.md 3.2); any other 0x26 is an ampersand
+ * cell. Rows below the declared height are descenders: the glyph is as tall
+ * as its last row that holds a cell, never shorter than declared and at
+ * least one row (a declared height of zero is a glyph whose only rows hang
+ * below the baseline). With cells NULL it only checks and measures;
+ * otherwise it writes the box of *width by *height cells measured before
+ * (pre-zeroed by the caller). */
 static NtResult walk_glyph(const unsigned char *block, size_t block_size, size_t offset, NtTdfKind kind,
                            uint8_t *width, uint8_t *height, TdfCell *cells)
 {
     if (offset > block_size || block_size - offset < 2) return NT_RESULT_INVALID_ARGUMENT;
     const unsigned w = block[offset], h = block[offset + 1];
-    if (!w || !h) return NT_RESULT_INVALID_ARGUMENT;
-    unsigned row = 0, column = 0;
+    if (!w) return NT_RESULT_INVALID_ARGUMENT;
+    unsigned row = 0, column = 0, filled = h ? h : 1;
     for (size_t at = offset + 2;; ) {
         if (at >= block_size) return NT_RESULT_INVALID_ARGUMENT;
         const unsigned char byte = block[at++];
@@ -87,18 +94,19 @@ static NtResult walk_glyph(const unsigned char *block, size_t block_size, size_t
             column = 0;
             continue;
         }
+        if (byte == descender_mark && at < block_size && (block[at] == newline || !block[at])) continue;
         unsigned char attribute = 0;
         if (kind == NT_TDF_COLOR) {
             if (at >= block_size) return NT_RESULT_INVALID_ARGUMENT;
             attribute = block[at++];
         }
-        if (byte == end_marker) continue;
-        if (row >= h || column >= w) return NT_RESULT_INVALID_ARGUMENT;
+        if (row > 254 || column >= w) return NT_RESULT_INVALID_ARGUMENT;
         if (cells) cells[(size_t)row * w + column] = (TdfCell){byte, attribute};
+        if (row + 1 > filled) filled = row + 1;
         ++column;
     }
     *width = (uint8_t)w;
-    *height = (uint8_t)h;
+    *height = (uint8_t)filled;
     return NT_RESULT_OK;
 }
 
