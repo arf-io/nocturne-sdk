@@ -193,6 +193,26 @@ def material_label():
     write('material-label.json', {'size': [80, 24], 'timeUs': 1250000, 'steps': steps})
 
 
+def material_stock(name, rule):
+    """asset_lab material NAME T: a stock material (the material resource's `stock`) inking a rule's
+    travelling glyphs or the label "Text" on a 60 x 3 widget at (8, 5), ticked every 100 ms from zero."""
+    steps = asset_screen(80, 24, '#101319') + [
+        {'op': 'material', 'id': 'ink', 'stock': name, 'origin': {'x': 8, 'y': 5}},
+        asset_layer('place', 8, 5),
+        {'op': 'box', 'id': 'sized', 'parent': 'place', 'kind': 'stack',
+         'item': {'columns': {'min': 60, 'max': 60, 'bounded': True}, 'rows': {'min': 3, 'max': 3, 'bounded': True}}},
+        {'op': 'panel', 'id': 'slot', 'parent': 'sized', 'fill': '#11171e'}]
+    if rule:
+        steps.append({'op': 'rule', 'id': 'rule', 'parent': 'slot', 'foreground': '#71c2bc', 'background': '#11171e',
+                      'pattern': {'glyphs': list('─·_‾-━'), 'stepUs': 150000}, 'material': 'ink'})
+    else:
+        steps.append({'op': 'label', 'id': 'text', 'parent': 'slot', 'text': 'Text', 'foreground': '#71c2bc',
+                      'background': '#11171e', 'tabStop': 4, 'material': 'ink'})
+    for t in range(0, 3000000, 100000):
+        steps += [{'advance': t}, {'render': True}]
+    write(f'material-stock-{name}.json', {'size': [80, 24], 'timeUs': 1250000, 'steps': steps})
+
+
 # ---- graph-3d: the work graph over its screen ----
 
 WORK = [(1, 'Project', 'Project / Human-centered operations', 'ready', '1b07bf8b234eeafd6ce21970a6d1d48570608f057d449cd553a53fc2180e65d0'),
@@ -374,6 +394,42 @@ def window_transition(name='lamp-genie', source=False, enter=True, scene='axis')
     write(f'window-{name}.json', {'size': [80, 30], 'timeUs': 500000, 'steps': steps})
 
 
+def window_transition_field(name, geometry, phase, scene=None):
+    """window_catalog transition NAME GEOMETRY PHASE T [posed]: the same screen with the panel-mesh op's own
+    `transition` field (the SDK's stock window transitions) instead of the callback. Without a scene the
+    stock camera and pose are the example's axis scene; posed gives the example's camera and window pose."""
+    options = {'geometry': geometry, 'phase': phase}
+    if scene == 'posed':
+        options.update(position=[6, 2, -4], yaw=25, pitch=-10, roll=5, camera={'position': [0, 12, 48], 'pitch': -9})
+    mesh = {'source': 'texture', 'region': {'x': 0, 'y': 0, 'columns': 24, 'rows': 10},
+            'viewport': {'x': 0, 'y': 0, 'columns': 80, 'rows': 30}, 'transition': name, 'transitionOptions': options, 'owner': 1}
+    steps = [stack('screen', None, (80, 80), (30, 30)),
+             {'op': 'art', 'id': 'backdrop', 'ansi': ansi_fill(80, 30, '\u2580', 0x101319, 0x101319)},
+             {'op': 'cell-art', 'id': 'backdrop-art', 'parent': 'screen', 'art': 'backdrop'},
+             {'op': 'frame', 'id': 'texture', 'size': {'columns': 24, 'rows': 10}, 'cells': window_texture()},
+             {'op': 'panel-mesh', 'id': 'window', 'parent': 'screen', 'meshes': [mesh], 'depth': True, 'depthTolerance': .001,
+              'clock': {'expression': {'time': 'us'}}},
+             place_box('dock', 'screen', 2, 28, 18, 2),
+             {'op': 'shade', 'id': 'dock-glass', 'parent': 'dock',
+              'glass': {'color': 0x1b2830, 'alpha': .95, 'lines': ['', 'F6: full reader'], 'ink': [0xbad9cd, 0x8ba5b0], 'indent': 1}}]
+    write(f'window-{name}-{geometry}{"-" + scene if scene else ""}.json', {'size': [80, 30], 'timeUs': 500000, 'steps': steps})
+
+
+def window_background(style, sampling=None):
+    """window_catalog background STYLE T [SAMPLING]: the SDK's stock window background as a shade over a
+    100 x 40 screen; warp is the backdrop op's window background with its starfield, under the
+    example's camera."""
+    if style == 'warp':
+        steps = [{'op': 'backdrop', 'id': 'sky', 'windowBackground': 'warp',
+                  'view': {'background': 0x101319, 'camera': {'pose': {'position': [0, 10, 48], 'pitch': -8}},
+                           'fovDegrees': 65, 'nearDepth': .15, 'farDepth': 500}}]
+    else:
+        element = {'op': 'shade', 'id': 'background', 'background': style, 'repaintUs': 33000}
+        if sampling: element['backgroundOptions'] = {'sampling': sampling}
+        steps = [element]
+    write(f'window-background-{style}{"-" + sampling if sampling else ""}.json', {'size': [100, 40], 'timeUs': 1200000, 'steps': steps})
+
+
 # ---- camera-sky: a starfield backdrop, still and in flight ----
 
 def sky_layers(stars=150, far=150, viewport=(160, 48), fov=65):
@@ -408,6 +464,38 @@ def sky_flight():
          'view': sky_view({'flight': plan}, fov=70, near=.1, far=1000), 'clock': {'expression': {'time': 'us'}}}]})
 
 
+BANKED = {'kind': 'steps', 'origin': {'position': [0, 0, 0], 'yaw': -18, 'pitch': 8, 'roll': 12},
+          'lookPitchMin': -90, 'lookPitchMax': 90,
+          'steps': [{'kind': 'turn', 'durationUs': 18000000, 'speed': 9, 'degrees': -90, 'bank': 32, 'coordinated': True}]}
+
+def sky_stock(name, field, stars=None, sampling=None, flight=False):
+    """camera_sky sky NAME [--sampling S] [--flight banked]: the SDK's stock sky (<nocturne/sky.h>) as the
+    backdrop layers' own `sky` fields: a field, and the study or source starfield."""
+    f = {'sky': field}
+    if sampling: f['skyOptions'] = {'sampling': sampling}
+    layers = [{'kind': 'field', 'field': f}]
+    if stars: layers.append({'kind': 'stars', 'stars': {'sky': stars, **({'skyOptions': {'viewport': {'columns': 160, 'rows': 48}}}
+                                                                         if stars == 'study' else {})}})
+    camera = {'flight': BANKED, 'exposureUs': 100000} if flight else {'pose': {'position': [0, 10, 48], 'pitch': -8}}
+    view = sky_view(camera, fov=70, near=.1, far=1000) if flight else sky_view(camera)
+    if stars != 'study': del view['raster']
+    element = {'op': 'backdrop', 'id': 'sky', 'layers': layers, 'view': view}
+    if flight: element['clock'] = {'expression': {'time': 'us'}}
+    write(name, {'size': [160, 52], 'timeUs': 1000000, 'steps': [element]})
+
+def sky_application(style, sampling, scene):
+    """camera_sky sky app-STYLE --app-sampling S --app-scene SCENE: the SDK's window background, a blank cell
+    drawn as the sky's cell grid draws it. The warp flies the warp's starfield on the backdrop op; every other
+    style is the shade op's background."""
+    options = {'sampling': sampling, 'cellInk': 'match'}
+    if scene == 'observatory': options['variant'] = 'observatory'
+    element = ({'op': 'backdrop', 'id': 'sky', 'windowBackground': style, 'windowBackgroundOptions': options,
+                'view': {'background': '#101319', 'camera': {'pose': {'position': [0, 0, 62]}}, 'fovDegrees': 67,
+                         'nearDepth': .1, 'farDepth': 100000}} if style == 'warp' else
+               {'op': 'shade', 'id': 'sky', 'background': style, 'backgroundOptions': options, 'repaintUs': 33000})
+    write(f'sky-app-{style}-{sampling}-{scene}.json', {'size': [160, 52], 'timeUs': 1200000, 'steps': [element]})
+
+
 # ---- weather-catalog: identities in the catalogue study, with its chrome ----
 
 ANCHOR = [-0.2430007859470365, 8.97469229831892, -1.3309475280092349]
@@ -415,16 +503,25 @@ BURST = [-6, 17, 0]
 STUDY_CAMERA = {'position': [24, 16, 36], 'yaw': -33, 'pitch': -12, 'roll': 0, 'fov': 67, 'near': .15, 'far': 500}
 FIELD_CAMERA = {'position': [0, 10, 48], 'yaw': 0, 'pitch': -8, 'roll': 0, 'fov': 65, 'near': .15, 'far': 500}
 
-def weather(name, identity, emitter, camera, w=100, h=40):
+def weather(name, identity, emitter, camera, w=100, h=40, stock=False):
     """weather_catalog IDENTITY --time S: the study's environment, the identity's weather and painters in a
-    layer view, the study prompt and header over it (examples/weather-catalog/chrome.c)."""
+    layer view, the study prompt and header over it (examples/weather-catalog/chrome.c). With stock, the
+    weather is the layer view's own `weather` (or `surfaceField`) item, the SDK's stock by name; the
+    environment stays the example's."""
     params = {'identity': identity, 'camera': camera, 'emitter': emitter, 'orientation': [0, 0, 0],
               'sceneSeed': 2030, 'background': 0x111018, 'stars': 150}
     formula = lambda cb: {'formula': {'callback': cb, 'params': params}}
+    draws, paints = [formula('weather-environment'), formula('weather-samples')], [formula('weather-paint')]
+    if stock:
+        kind, sdk = identity.split('/')
+        if kind == 'weather':
+            item = {'weather': sdk, 'weatherOptions': {'camera': camera}}
+            draws, paints = [formula('weather-environment'), item], [item]
+        else:
+            draws, paints = [formula('weather-environment')], [{'surfaceField': sdk, 'surfaceFieldOptions': {'x': 50, 'y': 20}}]
     steps = [{'op': 'panel', 'id': 'screen', 'fill': '#111018'}, stack('layers', 'screen', (w, w), (h, h)),
              {'op': 'layer-view', 'id': 'weather', 'parent': 'layers', 'raster': {'sampling': 'hybrid'}, 'background': '#111018',
-              'draws': [formula('weather-environment'), formula('weather-samples')], 'paints': [formula('weather-paint')],
-              'skipSpaces': True},
+              'draws': draws, 'paints': paints, 'skipSpaces': True},
              stack('prompt-slot', 'layers', (w, w), (0, 0), pad=(0, 0, 0, 2), vertical='end', bounded_rows=False),
              {'op': 'prompt', 'id': 'prompt', 'parent': 'prompt-slot', 'focusable': True, 'hitTestable': True,
               'flow': 'marquee', 'insets': {'left': 2, 'right': 1}, 'fill': {'color': '#0b121b', 'alpha': .22},
@@ -488,6 +585,24 @@ def float_scene(scene='float', w=160, h=52):
     write(f'surface-{scene}.json', {'size': [w, h], 'timeUs': 1500000, 'steps': steps})
 
 
+# ---- prompt-catalog's first-prompt surfaces: the SDK's stock prompt materials ----
+
+FIRST_TYPING = [(0, False, ' '), (120000, False, 'a'), (240000, False, 'n'), (360000, False, 'd'),
+                (700000, True, ' more light'), (1500000, False, '!')]
+
+def prompt_look(look, typed=False, w=96, h=40):
+    """prompt_catalog first-LOOK (or first-typed-LOOK) T: a stock prompt material (the prompt op's `look`)
+    drawn by a prompt surface over the whole 96 x 40 screen, its text drafted with the caret at its end;
+    typed, the first-prompt keys follow on the scene clock."""
+    steps = prompt_screen(w, h) + [stack('look-slot', 'layers', (w, w), (h, h)),
+                                   {'op': 'prompt', 'id': 'prompt', 'parent': 'look-slot', 'look': look}]
+    if typed:
+        steps += [{'op': 'focus', 'id': 'prompt'}, {'render': True}]
+        for at, paste, text in FIRST_TYPING:
+            steps += [{'advance': at}, {'paste' if paste else 'text': text}]
+    write(f'prompt-look-{look}{"-typed" if typed else ""}.json', {'size': [w, h], 'timeUs': 1600000, 'steps': steps})
+
+
 def simulation_resume():
     """The surface scene redefined mid-run: at 2 s its left leaves (emitter
     1) are removed, their deposits staying, and a leaf emitter is added, so the
@@ -506,16 +621,35 @@ if __name__ == '__main__':
     model_view()
     tdf_text()
     material_label()
+    for name, rule in (('pattern-plasma', True), ('pattern-aurora', True), ('pattern-chevrons', True),
+                       ('oklch-breathe', False), ('gradient', False)):
+        material_stock(name, rule)
     graph_scene()
     graph_scene(True)
     stage_sheet()
     window_transition()
+    window_transition_field('vortex-fold', 'native', 'enter')
+    window_transition_field('portal-fold', 'source', 'exit', 'posed')
+    window_background('aurora', 'braille')
+    window_background('plasma')
+    window_background('warp')
     sky_stars()
     sky_flight()
+    sky_stock('sky-stars-stock.json', 'solid', stars='study')
+    sky_stock('sky-caustic-braille-stock.json', 'caustic', sampling='braille')
+    sky_stock('sky-source-flight-stock.json', 'solid', stars='source', flight=True)
+    sky_application('warp', 'cell', 'observatory')
+    sky_application('aurora', 'braille', 'windows')
     weather('weather-rain-threads.json', 'weather/rain-threads', ANCHOR, STUDY_CAMERA)
     weather('weather-snowglobe.json', 'weather/snowglobe', BURST, STUDY_CAMERA)
     for scene in ('float', 'surface', 'flow', 'waterfall', 'channel', 'thickness', 'foam'): float_scene(scene)
     simulation_resume()
     weather('surface-field-silk-tide.json', 'surface-field/silk-tide', ANCHOR, FIELD_CAMERA)
+    weather('weather-chrysanthemum-stock.json', 'weather/chrysanthemum', BURST, STUDY_CAMERA, stock=True)
+    weather('weather-pressure-shell-stock.json', 'weather/pressure-shell', ANCHOR, STUDY_CAMERA, stock=True)
+    weather('weather-snowglobe-stock.json', 'weather/snowglobe', BURST, STUDY_CAMERA, stock=True)
+    weather('surface-field-opal-fronts-stock.json', 'surface-field/opal-fronts', ANCHOR, FIELD_CAMERA, stock=True)
     prompt_typing()
     status_modes()
+    for look in ('nebula', 'small-pocket', 'braille-field'): prompt_look(look)
+    prompt_look('chromatic-type', typed=True)

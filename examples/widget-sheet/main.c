@@ -14,8 +14,8 @@
  * the widget ink; --selected the selected fill. --change switches to the
  * active state's value and data at that time without restarting the
  * reveal, and --replay restarts it there. --time sets the clock.
- * --pattern gives the widgets the pattern material (asset-lab's
- * integer pattern formula, a palette from a palettes.json):
+ * --pattern gives the widgets a pattern material (the SDK's integer
+ * pattern formula, <nocturne/pattern_material.h>, a palette from a palettes.json):
  * charts take it dot by dot, the pulse cell by cell. --plus marks scatter
  * points with a plus (mode 1); --start and --sweep turn and cut a
  * pie or donut (startAngle and sweepAngle); --border draws a
@@ -33,6 +33,7 @@
 #include <nocturne/layout.h>
 #include <nocturne/numeric.h>
 #include <nocturne/palette.h>
+#include <nocturne/pattern_material.h>
 #include <nocturne/plot.h>
 #include <nocturne/present.h>
 #include <nocturne/widgets.h>
@@ -42,7 +43,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../asset-lab/asset_lab.h"
 
 #define RGB(v) ((NtRgba){(uint8_t)((v) >> 16), (uint8_t)((v) >> 8), (uint8_t)(v), 255})
 #define TEXT(s) ((NtByteView){(s), sizeof(s) - 1})
@@ -63,22 +63,13 @@ typedef struct Sheet {
     NtSamplingMode sampling;
     NtPlotReveal reveal;
     bool disabled, pulse;
-    const SourcePattern *pattern;   /* The widgets' pattern material, or NULL. */
+    const NtPatternMaterial *pattern;   /* The widgets' pattern material, or NULL. */
 } Sheet;
 
 static const NtCellPoint origin = {8, 5};   /* The widget's place on the screen. */
 
-/* The pattern material at a point in cells, sampled in Q8 as the
- * example samples it: cell corners for fills, sample centers for dots. */
-static NtResult pattern_paint(void *user, NtPaintSample at, double index, NtColor *out)
-{
-    (void)index;
-    const uint32_t c = source_pattern_sample(user, at.elapsed_us, (int32_t)floor(at.x * 256),
-                                             (int32_t)floor(at.y * 256));
-    *out = nt_color_from_rgba(RGB(c));
-    return NT_RESULT_OK;
-}
-
+/* The pattern material as a paint: charts sample it at each dot's own
+ * point (nt_pattern_material_point_paint), the pulse at each cell's corner. */
 static NtPaint pattern_material;
 
 /* Blend toward a highlight the way the meters brighten with value. */
@@ -311,43 +302,41 @@ static NtResult pulse_paint(void *user, NtPaintContext *paint, NtCellSize size)
     NtResult r = NT_RESULT_OK;
     for (int32_t y = 0; r == NT_RESULT_OK && y < (int32_t)size.rows; ++y)
         for (int32_t x = 0; r == NT_RESULT_OK && x < (int32_t)size.columns; ++x) {
-            const uint32_t c = source_pattern_sample(s->pattern, nt_paint_time(paint), (origin.x + x) * 256,
-                                                     (origin.y + y) * 256);
-            r = nt_paint_mix_fill(paint, (NtCellRect){{x, y}, {1, 1}}, RGB(c), alpha, &tinted);
+            NtRgba c;
+            r = nt_pattern_material_color(s->pattern, nt_paint_time(paint), (origin.x + x) * 256, (origin.y + y) * 256, &c);
+            if (r == NT_RESULT_OK) r = nt_paint_mix_fill(paint, (NtCellRect){{x, y}, {1, 1}}, (NtRgba){c.red, c.green, c.blue, 255}, alpha, &tinted);
         }
     return r;
 }
 
-/* KIND:PALETTE, as asset-lab loads its pattern materials: a 3 s period,
- * full brightness and saturation, the palette's colors and background. */
-static int load_pattern(const char *spec, const char *palettes, SourcePattern *out)
+/* KIND:PALETTE, as the SDK's stock pattern materials are made: a 3 s
+ * period, full brightness and saturation, the palette's colors and
+ * background. */
+static int load_pattern(const char *spec, const char *palettes, NtPatternMaterial *out)
 {
     static const char *const kinds[] = {"solid", "linear", "diagonal", "wave", "rotating-linear", "plasma",
                                         "concentric", "moire", "aurora", "interference", "chevrons", "diamond"};
     const char *colon = strchr(spec, ':');
     if (!colon || !palettes) return 0;
-    source_pattern_defaults(out);
-    out->kind = 12;
+    *out = nt_pattern_material_defaults();
+    uint32_t kind = 12;
     for (uint32_t k = 0; k < 12; ++k)
-        if (strlen(kinds[k]) == (size_t)(colon - spec) && !strncmp(spec, kinds[k], (size_t)(colon - spec))) out->kind = k;
+        if (strlen(kinds[k]) == (size_t)(colon - spec) && !strncmp(spec, kinds[k], (size_t)(colon - spec))) kind = k;
+    out->kind = (NtPatternKind)(kind < 12 ? kind : 0);
     out->period_ms = 3000;
-    out->brightness_milli = out->saturation_milli = 1000;
+    out->brightness = out->saturation = 1000;
     FILE *file = fopen(palettes, "rb");
     static char text[1 << 20];
     const size_t length = file ? fread(text, 1, sizeof text, file) : 0;
     if (file) fclose(file);
     NtPaletteSet *set = NULL;
     NtNamedPalette palette;
-    int ok = out->kind < 12 && nt_palette_set_decode_json((NtByteView){text, length}, NULL, NULL, &set) == NT_RESULT_OK &&
+    int ok = kind < 12 && nt_palette_set_decode_json((NtByteView){text, length}, NULL, NULL, &set) == NT_RESULT_OK &&
              nt_palette_set_find(set, (NtByteView){colon + 1, strlen(colon + 1)}, &palette) == NT_RESULT_OK;
     if (ok) {
         out->palette_count = (uint32_t)(palette.colors.count > 32 ? 32 : palette.colors.count);
-        for (uint32_t i = 0; i < out->palette_count; ++i) {
-            const NtRgba c = palette.colors.colors[i];
-            out->palette[i] = (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue;
-        }
-        out->base_rgb = (uint32_t)palette.background.red << 16 | (uint32_t)palette.background.green << 8 |
-                        palette.background.blue;
+        for (uint32_t i = 0; i < out->palette_count; ++i) out->palette[i] = palette.colors.colors[i];
+        out->base = palette.background;
     }
     nt_palette_set_destroy(set);
     return ok;
@@ -536,12 +525,11 @@ int main(int argc, char **argv)
     }
     if (change && (!chart_kind(g->kind) || s.active || change_at > now)) return usage();
     if (bordered && (!chart_kind(g->kind) || g->columns < 5 || g->rows < 5)) return usage();
-    static SourcePattern material;
+    static NtPatternMaterial material;
     if (pattern) {
-        source_pattern_init();
         if (!chart_kind(g->kind) || !load_pattern(pattern, palettes, &material)) return usage();
         s.pattern = &material;
-        pattern_material = (NtPaint){.kind = NT_PAINT_SAMPLER, .content.sampler = {.sample = pattern_paint, .user = &material},
+        pattern_material = (NtPaint){.kind = NT_PAINT_SAMPLER, .content.sampler = {.sample = nt_pattern_material_point_paint, .user = &material},
                                      .opacity = 1};
     }
     /* The widget fill: 0x142029, or 0x304844 when selected, mixed over the

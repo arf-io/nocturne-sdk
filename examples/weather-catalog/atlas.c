@@ -1,8 +1,9 @@
 /* Three catalogue screens, drawn whole:
  *   atlas/floor  three resting leaves (ovate, maple, lanceolate) over the
- *                half-block floor, orthographic, on the plasma environment
- *   atlas/field  silk-tide and opal-fronts blended into the plasma samples
- *                under 180 stars, with a drafted prompt
+ *                half-block floor, orthographic, on the plasma sky
+ *   atlas/field  silk-tide and opal-fronts (SDK surface fields) blended into
+ *                the plasma samples under 180 stars, with a drafted prompt
+ *   atlas/emitter  autumn leaves from the SDK's stepped snow over the floor
  * A leaf is drawn as an outline of 32 strokes
  * and a blade fan (braille body), a midrib and three vein pairs. */
 #include "scene.h"
@@ -10,55 +11,6 @@
 #include "source/look_math.h"
 
 #include <string.h>
-
-/* ---- The environment styles -------------------- */
-
-typedef struct Plasma { NtTimeUs time; uint32_t background, palette[256]; int style; bool ready; } Plasma;
-static Plasma plasma;
-
-/* The style's palette position at a sample: linear 1, plasma 2, wave 3,
- * caustic 4, contours 5, over the 2 x 4 sample grid of the screen. */
-static NtResult plasma_scalar(void *user, const NtBackdropView *view, NtBackdropSample at, double *out)
-{
-    const Plasma *e = user;
-    const double x = at.x * 2, y = at.y * 4, t = view->time / 1e6;
-    switch (e->style) {
-    case 1: *out = x * .004 + t * .055; break;
-    case 3: *out = look_sin(x * .8 + t * 19) + look_sin(y * 1.5 + x * .5 - t * 11); break;
-    case 4: *out = look_sin(x * 2 + t * 12) * look_sin(y * 2.6 - t * 14) + look_sin((x + y) * 1.7); break;
-    case 5: *out = look_sqrt(x * x + y * y) * .02 + t * .06; break;
-    default:
-        *out = .25 * (look_sin(x * .9 + t * 24) + look_sin(y * 1.7 - t * 18) + look_sin((x + y) * .55 + t * 11) +
-                      look_sin(look_sqrt((x - 180.0) * (x - 180) + (y - 80.0) * (y - 80)) * 1.4 - t * 14));
-    }
-    return NT_RESULT_OK;
-}
-
-static NtResult plasma_color(void *user, const NtBackdropView *view, double p, NtRgba *out)
-{
-    Plasma *e = user;
-    if (!e->ready || e->time != view->time) {
-        const double t = view->time / 1e6;
-        for (int i = 0; i < 256; i++) {
-            const uint32_t c = look_oklch((int32_t)((.32 + .13 * look_sin(i * 360.0 / 256)) * 1e6), 50000,
-                                         (int32_t)((220 + i * 1.1 + t * 4) * 1000));
-            e->palette[i] = look_mix(e->background, c, .42);
-        }
-        e->time = view->time;
-        e->ready = true;
-    }
-    int ix = (int)(p * 63 + 128);
-    ix = ((ix % 256) + 256) % 256;
-    *out = rgb(e->palette[ix]);
-    return NT_RESULT_OK;
-}
-
-NtBackdropField environment_style(int style, uint32_t background)
-{
-    plasma = (Plasma){.background = background, .style = style};
-    return (NtBackdropField){.scalar = plasma_scalar, .color = plasma_color, .user = &plasma,
-                             .grid = NT_BACKDROP_SAMPLES, .sampling = NT_SAMPLE_HYBRID, .average = NT_AVERAGE_SRGB};
-}
 
 /* ---- Leaves --------------------------------------- */
 
@@ -189,180 +141,27 @@ void atlas_field_setup(Scene *s)
     s->draft = "Every letter keeps the moving background. Type here; data is immediate.";
 }
 
-/* A surface field's age in seconds at the scene time. */
-static double field_age(const Scene *scene, const SurfaceField *f)
-{
-    return (double)(scene->now - f->at_us) / 1e6;
-}
-
-bool surface_field_live(const Scene *scene, const SurfaceField *f)
-{
-    return scene->now >= f->at_us && (f->continuous || scene->now - f->at_us < f->life_us);
-}
-
-/* fields.c nrFieldCenter: the authored centre, drifting at the velocity,
- * offset by the declared surface. */
-void surface_field_center(const Scene *scene, const SurfaceField *f, double *x, double *y)
-{
-    const double age = field_age(scene, f);
-    *x = f->x + age * f->vx + (f->surface ? f->surface_x : 0);
-    *y = f->y + age * f->vy + (f->surface ? f->surface_y : 0);
-}
-
-bool surface_field_contains(const SurfaceField *f, double x, double y)
-{
-    return !f->surface || (x >= f->surface_x && x < f->surface_x + f->surface_width && y >= f->surface_y && y < f->surface_y + f->surface_height);
-}
-
-/* field_optics.c: the five-stop silk palette. */
-static uint32_t silk_color(const SurfaceField *f, double distance)
-{
-    static const uint32_t palette[] = {0x28304f, 0x785c89, 0x367876, 0xae7357, 0x504565};
-    double phase = (f->seed % 1024) / 1024.0 + distance / 48 * f->frequency / 100 + f->phase / 360;
-    phase -= look_floor(phase);
-    phase *= 5;
-    const int a = (int)phase;
-    double p = phase - a;
-    p = p * p * (3 - 2 * p);
-    return look_mix(palette[a], palette[(a + 1) % 5], p);
-}
-
-/* field_optics.c nrSourceFieldCurve: the source optics of each algorithm. */
-static void optics_curve(const Scene *scene, const SurfaceField *f, double distance, uint32_t *color, double *intensity)
-{
-    const int profile = f->optics;
-    const double age = field_age(scene, f), radius = f->continuous ? 0 : 2 * age * f->speed, band = 2 * f->width;
-    const double fade = f->continuous ? 1 : look_clamp(1 - age / (f->life_us / 1e6), 0, 1);
-    double value = 0;
-    if (profile == 1) {
-        const uint32_t count = f->rings ? f->rings : 2;
-        for (uint32_t k = 0; k < count; k++) {
-            const double r = radius - 4 * band * k;
-            if (r < 0) continue;
-            const double p = look_clamp(1 - fabs(distance - r) / band, 0, 1), v = p * p * (3 - 2 * p) / (1 + .42 * k);
-            if (v > value) value = v;
-        }
-        value *= fade * fade * (3 - 2 * fade);
-    } else if (profile == 2) {
-        const double d = (distance - radius) / band;
-        if (fabs(d) <= 3) value = look_pow_positive(.3678794411714423216, d * d) * fade * fade * .65;
-    } else if (profile == 3) value = look_pow_positive(fade, 1.5);
-    else if (profile == 4) value = look_clamp(1 - fabs(distance - radius) / band, 0, 1) * look_pow_positive(fade, 1.8) * .35;
-    if (profile == 1) *color = silk_color(f, distance);
-    else {
-        double hue = (profile == 2 ? f->id * 53.0 + age * 20 : profile == 3 ? 290 : 60) + f->phase;
-        hue = look_floor(hue + .5);
-        hue -= 360 * look_floor(hue / 360);
-        *color = look_oklch(830000, 100000, (int32_t)(hue * 1000));
-    }
-    *intensity = value * f->strength;
-}
-
-/* fields.c nrFieldCurve: a band around the expanding radius (or still,
- * when continuous) with a falloff envelope, a cosine wave with optional
- * interference, OKLCH ink; rings replace the envelope with soft fronts. */
-static void field_curve(const Scene *scene, const SurfaceField *f, double dist, uint32_t *color, double *intensity)
-{
-    if (f->optics) { optics_curve(scene, f, dist, color, intensity); return; }
-    const double age = field_age(scene, f);
-    const double band = f->width * 2, radius = f->continuous ? 0 : age * f->speed * 2, d = dist - radius;
-    const double angle = (dist - age * f->speed * 2) / (band + .01) * f->frequency - age * 90 + f->phase + f->algorithm * 35;
-    double wave = .5 + .5 * look_cos(angle);
-    if (f->interference) wave = wave * (1 - f->interference) + f->interference * (.5 + .5 * look_cos(2 * angle + f->seed % 360));
-    double envelope;
-    if (f->falloff == 2) envelope = 1 / (1 + d * d / (band * band));
-    else {
-        double power = 1;
-        const double normalized = fabs(d / band);
-        for (int j = 0; j < f->falloff; j++) power *= normalized;
-        envelope = 1 / (1 + power);
-    }
-    const double fade = f->continuous ? 1 : 1 - age / (f->life_us / 1e6);
-    double hue = dist * 3 + f->algorithm * 55 + 220 + age * 35;
-    if (hue > 2000000 || hue < -2000000) hue -= 360 * look_floor(hue / 360);
-    *color = look_oklch((int32_t)((.62 + .12 * wave) * 1e6), (int32_t)((.05 + .04 * wave) * 1e6), (int32_t)(hue * 1000));
-    if (f->rings) {
-        double peak = 0;
-        for (uint32_t k = 0; k < f->rings; k++) {
-            const double r = radius - 4 * band * k;
-            if (r < 0) continue;
-            const double p = look_clamp(1 - fabs(dist - r) / band, 0, 1), v = p * p * (3 - 2 * p) / (1 + .42 * k);
-            if (v > peak) peak = v;
-        }
-        const double p = look_clamp(fade, 0, 1);
-        *intensity = peak * p * p * (3 - 2 * p) * f->strength;
-    } else *intensity = envelope * (.2 + .8 * wave) * fade * f->strength;
-}
-
-/* field_optics.c nrSourceFieldHit: the dotted ring of optics 3. */
-static bool optics_hit(const Scene *scene, const SurfaceField *f, double x, double y)
-{
-    double cx, cy;
-    surface_field_center(scene, f, &cx, &cy);
-    const double age = field_age(scene, f), radius = f->continuous ? 0 : 2 * age * f->speed;
-    const double px = look_floor(2 * x + .5), py = look_floor(4 * y + .5), ox = 2 * cx, oy = 4 * cy;
-    for (int j = 0; j < 96; j++)
-        if (px == look_floor(ox + radius * look_cos(j * 3.75) + .5) && py == look_floor(oy + radius * look_sin(j * 3.75) + .5)) return true;
-    return false;
-}
-
-/* render.c background(): a live field mixes its curve into the screen's
- * samples; a plain band reads a 257-step ramp of the curve. */
-NtResult surface_field_blend(const Scene *scene, const SurfaceField *f)
-{
-    if (!surface_field_live(scene, f) || f->paint) return NT_RESULT_OK;
-    const NtCellSize samples = nt_layer_raster_samples(scene->raster);
-    const double age = field_age(scene, f);
-    const double radius = f->continuous ? 0 : age * f->speed * 2, band = f->width * 2, extent = radius + band * 6;
-    double cx, cy;
-    surface_field_center(scene, f, &cx, &cy);
-    cx *= 2;
-    cy *= 4;
-    const int x0 = (int)look_clamp(cx - extent, 0, samples.columns), x1 = (int)look_clamp(cx + extent + 1, 0, samples.columns);
-    const int y0 = (int)look_clamp(cy - extent, 0, samples.rows), y1 = (int)look_clamp(cy + extent + 1, 0, samples.rows);
-    const bool direct = f->rings || f->optics;
-    uint32_t ramp[257];
-    double strength[257];
-    double start = radius - band * 5;
-    if (start < 0) start = 0;
-    const double range = radius + band * 5 - start;
-    if (!direct)
-        for (int j = 0; j <= 256; j++) field_curve(scene, f, start + range * j / 256, &ramp[j], &strength[j]);
-    for (int y = y0; y < y1; y++)
-        for (int x = x0; x < x1; x++) {
-            const double dist = look_sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-            if ((!direct && fabs(dist - radius) > band * 5) || !surface_field_contains(f, x / 2.0, y / 4.0)) continue;
-            uint32_t color;
-            double intensity;
-            if (direct) field_curve(scene, f, dist, &color, &intensity);
-            else {
-                const double position = look_clamp((dist - start) * 256 / range, 0, 256 - 0.000001);
-                const int j = (int)position;
-                const double fraction = position - j;
-                color = look_mix(ramp[j], ramp[j + 1], fraction);
-                intensity = strength[j] + (strength[j + 1] - strength[j]) * fraction;
-            }
-            if (f->optics == 3 && !optics_hit(scene, f, x / 2.0, y / 4.0)) continue;
-            NtRgba under;
-            NtResult r = nt_layer_raster_background_at(scene->raster, (NtCellPoint){x, y}, &under);
-            if (r == NT_RESULT_OK) {
-                const uint32_t mixed = look_mix(((uint32_t)under.red << 16) | ((uint32_t)under.green << 8) | under.blue,
-                                               color, intensity);
-                r = nt_layer_raster_background(scene->raster, (NtCellPoint){x, y}, rgb(mixed));
-            }
-            if (r != NT_RESULT_OK) return r;
-        }
-    return NT_RESULT_OK;
-}
-
 NtResult atlas_field_samples(const Scene *scene, int profile)
 {
     (void)profile;
-    static const SurfaceField fields[2] = {
-        {.x = 30, .y = 18, .width = 1.7, .speed = 9, .strength = .68, .life_us = 7000000, .algorithm = 0, .falloff = 2, .frequency = 100},
-        {.x = 92, .y = 25, .width = 1.2, .speed = 7, .strength = .52, .life_us = 8000000, .algorithm = 2, .falloff = 2, .frequency = 100}};
-    NtResult r = NT_RESULT_OK;
-    for (int i = 0; i < 2 && r == NT_RESULT_OK; ++i) r = surface_field_blend(scene, &fields[i]);
+    /* silk-tide and opal-fronts as bands: the band curve of each algorithm. */
+    NtSurfaceField fields[2];
+    NtResult r = nt_surface_field_stock("silk-tide", NT_SURFACE_FIELD_BAND, &fields[0]);
+    if (r == NT_RESULT_OK) r = nt_surface_field_stock("opal-fronts", NT_SURFACE_FIELD_BAND, &fields[1]);
+    if (r != NT_RESULT_OK) return r;
+    static const double at[2][5] = {{30, 18, 1.7, 9, .68}, {92, 25, 1.2, 7, .52}};
+    static const NtTimeUs lives[2] = {7000000, 8000000};
+    for (int i = 0; i < 2; ++i) {
+        fields[i].x = at[i][0];
+        fields[i].y = at[i][1];
+        fields[i].width = at[i][2];
+        fields[i].speed = at[i][3];
+        fields[i].strength = at[i][4];
+        fields[i].life_us = lives[i];
+        fields[i].id = 0;
+        fields[i].seed = 0;
+    }
+    for (int i = 0; i < 2 && r == NT_RESULT_OK; ++i) r = nt_surface_field_blend(&fields[i], scene->now, scene->raster);
     return r;
 }
 
@@ -381,7 +180,7 @@ void atlas_emitter_setup(Scene *s)
 /* Material 1 of the autumn recipe: a five-stop OKLCH gradient, each leaf
  * starting 0.071 along it by its particle number and drifting 0.02 a
  * second, looping. */
-uint32_t autumn_color(uint64_t id, NtTimeUs now)
+static uint32_t autumn_color(uint64_t id, NtTimeUs now)
 {
     static const double stops[5][3] = {{.74, .11, 35}, {.85, .12, 70}, {.63, .13, 22}, {.78, .08, 110}, {.63, .045, 340}};
     const double n = (double)id;
@@ -404,13 +203,42 @@ uint32_t autumn_color(uint64_t id, NtTimeUs now)
     return look_lab_color(c[0], c[1] * look_cos(c[2]), c[1] * look_sin(c[2]));
 }
 
+/* The autumn ink of a settled leaf. */
+static NtResult autumn_ink(void *user, uint64_t particle, NtTimeUs now, NtRgba *ink)
+{
+    (void)user;
+    *ink = rgb(autumn_color(particle, now));
+    return NT_RESULT_OK;
+}
+
+/* The atlas autumn emitter: the SDK's stepped snow carrying 180 leaves over
+ * 18 s, living 24 to 40 s, falling at 1 a second under drag 1.4, settling
+ * 100 deep in the autumn inks; the leaves are drawn here. */
 NtResult atlas_emitter_samples(const Scene *scene, int profile)
 {
     (void)profile;
     const NtLayerCamera view = scene_layer_view(scene);
     NtResult r = floor_draw(scene->raster, &view, 0, .16, NT_SAMPLE_HALF_BLOCK);
-    NtParticleEmitter *emitter = NULL;
-    if (r == NT_RESULT_OK) r = volume_simulate(scene, 0, &emitter);
+    NtWeatherOptions o = scene_weather_options(scene, "snowglobe");
+    o.set |= NT_WEATHER_SET_COUNT | NT_WEATHER_SET_RUNNING | NT_WEATHER_SET_VELOCITY | NT_WEATHER_SET_DRAG |
+             NT_WEATHER_SET_DEPOSITS | NT_WEATHER_SET_SETTLE_INK | NT_WEATHER_SET_SEED;
+    o.count = 180;
+    o.running_ms = 18000;
+    o.velocity = (NtVec3){0, -1, 0};
+    o.drag = 1.4;
+    o.deposits = 100;
+    o.settle_ink = autumn_ink;
+    o.seed = scene->seeded ? scene->seed : scene->scene_seed;
+    if (!(o.set & NT_WEATHER_SET_LIFETIME)) {
+        o.set |= NT_WEATHER_SET_LIFETIME;
+        o.lifetime_min_ms = 24000;
+        o.lifetime_max_ms = 40000;
+    }
+    NtWeather *weather = NULL;
+    const NtLayerViewFrame frame = scene_frame(scene);
+    if (r == NT_RESULT_OK) r = nt_weather_create(NULL, "snowglobe", &o, &weather);
+    if (r == NT_RESULT_OK) r = nt_weather_simulate(weather, &frame);
+    const NtParticleEmitter *emitter = nt_weather_emitter(weather);
     if (r == NT_RESULT_OK && scene->particles && !volume_dump(emitter, scene->particles)) r = NT_RESULT_TRANSPORT_FAILED;
     static NtParticleState states[4096];
     size_t count = 0;
@@ -426,19 +254,20 @@ NtResult atlas_emitter_samples(const Scene *scene, int profile)
                       PARTICLE_OWNER | (p->slot + 1));
     }
     /* Settled leaves lie flat at 0.7, owned as deposits. */
+    NtDeposits *deposits = nt_weather_deposits(weather);
     size_t slots = 0, tiles = 0;
-    if (r == NT_RESULT_OK) r = nt_deposits_capacity(volume_deposits(), &slots, &tiles);
+    if (r == NT_RESULT_OK) r = nt_deposits_capacity(deposits, &slots, &tiles);
     for (uint32_t i = 0; r == NT_RESULT_OK && i < slots; ++i) {
         bool used;
         NtDeposit deposit;
-        r = nt_deposits_get(volume_deposits(), i, &used, &deposit);
+        r = nt_deposits_get(deposits, i, &used, &deposit);
         if (r != NT_RESULT_OK || !used) continue;
         const NtParticleState *d = &deposit.particle;
         const Leaf leaf = {{d->position[0], d->position[1], d->position[2]}, d->size, d->angle, 0, 0, 0, .75, .22, 0, true};
         r = draw_leaf(scene->raster, &view, &leaf, autumn_color(d->serial + 1, scene->now), .7, DEPOSIT_OWNER | (i + 1));
     }
     /* Past 100 deposits, settled leaves merge into the floor's tiles. */
-    if (r == NT_RESULT_OK) r = volume_tiles(scene, emitter);
-    nt_particle_emitter_destroy(emitter);
+    if (r == NT_RESULT_OK) r = nt_weather_draw_tiles(weather, scene->raster, &frame);
+    nt_weather_destroy(weather);
     return r;
 }

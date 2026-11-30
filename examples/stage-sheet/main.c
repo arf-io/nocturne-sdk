@@ -61,7 +61,7 @@
 #include <nocturne/present.h>
 #include <nocturne/widgets.h>
 
-#include "asset_lab.h"
+#include <nocturne/pattern_material.h>
 #include "camera_sky.h"
 #include "stage_scene.h"
 
@@ -96,7 +96,7 @@ typedef struct Node {
     char key[64];
     /* Materials: the material command's pattern, and a stage node's materialId. */
     int32_t material_id;
-    SourcePattern pattern;
+    NtPatternMaterial pattern;
     bool has_pattern, scope;
     NtPaintTrack alpha_track;
     /* The environment: a style name, star count, sampling and camera. */
@@ -214,13 +214,13 @@ static int32_t smooth(int32_t p) { return (int32_t)((int64_t)p * p * (3000 - 2 *
 
 /* ---- Materials: the pattern materials, as paint data. ----
  * Each material is two NtPaint samplers over one pattern record
- * (examples/asset-lab/source_pattern.c): the palette at a phase, which
+ * (<nocturne/pattern_material.h>): the palette at a phase, which
  * colors colorAnimation 2 and pie slices, and the pattern at a screen
  * cell, which replaces the ink and fill of a node that names the material.
  * Slot 16 is the scene's own palette. */
 enum { MATERIAL_SLOTS = 16 };
 typedef struct Material {
-    SourcePattern pattern;
+    NtPatternMaterial pattern;
     NtPaint palette, field;
     bool used;                 /* A pattern is set. */
     NtPaintTrack alpha;        /* The material's alpha track; constant one unless set. */
@@ -228,51 +228,15 @@ typedef struct Material {
 } Material;
 static Material materials[MATERIAL_SLOTS + 1];
 
-/* The palette at a 1024-step phase: a loop, mirror or hard stops
- * through the colors, or an HSV or RGB-sine ramp. */
-uint32_t palette_phase(const SourcePattern *c, int64_t phase)
-{
-    if (c->color_mode == 1) return hsv(phase * 360 / 1024 + c->hue_offset_degrees, 1000, 1000);
-    if (c->color_mode == 2)
-        return (uint32_t)((sin1024((int32_t)modp(phase, 1024)) + 1000) * 255 / 2000) << 16 |
-               (uint32_t)((sin1024((int32_t)modp(phase + 341, 1024)) + 1000) * 255 / 2000) << 8 |
-               (uint32_t)((sin1024((int32_t)modp(phase + 683, 1024)) + 1000) * 255 / 2000);
-    const int32_t count = (int32_t)c->palette_count;
-    if (count == 1) return c->palette[0];
-    int32_t p, index;
-    if (c->gradient_wrap == 1) {
-        p = modp(phase, 2048);
-        if (p > 1024) p = 2048 - p;
-        p *= count - 1;
-        index = p / 1024;
-        if (index >= count - 1) return c->palette[count - 1];
-    } else {
-        p = modp(phase, 1024) * count;
-        index = p / 1024;
-    }
-    int32_t blend = (p % 1024) * 1000 / 1024;
-    if (c->interpolation) blend = smooth(blend);
-    if (c->gradient_wrap == 2) blend = 0;
-    return mix(c->palette[index], c->palette[(index + 1) % count], blend);
-}
-
-static NtResult palette_paint(void *user, NtPaintSample sample, double index, NtColor *out)
-{
-    (void)sample;
-    const uint32_t c = palette_phase(user, (int64_t)llround(index));
-    *out = nt_color_from_rgba((NtRgba){(uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c, 255});
-    return NT_RESULT_OK;
-}
-
-static void material_define(size_t slot, const SourcePattern *pattern)
+static void material_define(size_t slot, const NtPatternMaterial *pattern)
 {
     Material *m = &materials[slot];
     if (!pattern) { m->used = false; return; }
     m->pattern = *pattern;
     m->palette = (NtPaint){.kind = NT_PAINT_SAMPLER, .opacity = 1};
-    m->palette.content.sampler = (NtPaintSampler){.sample = palette_paint, .user = &m->pattern};
+    m->palette.content.sampler = (NtPaintSampler){.sample = nt_pattern_material_palette_paint, .user = &m->pattern};
     m->field = (NtPaint){.kind = NT_PAINT_SAMPLER, .opacity = 1};
-    m->field.content.sampler = (NtPaintSampler){.sample = source_pattern_paint, .user = &m->pattern};
+    m->field.content.sampler = (NtPaintSampler){.sample = nt_pattern_material_paint, .user = &m->pattern};
     m->used = true;
 }
 
@@ -1280,45 +1244,51 @@ static size_t utf8_scalars(const unsigned char *s, size_t count, uint32_t *out, 
 }
 
 /* One field of a material pattern, under its name. */
-static int pattern_field(SourcePattern *c, const char *name, size_t key, const char *value)
+static int pattern_field(NtPatternMaterial *c, const char *name, size_t key, const char *value)
 {
     static const char *const kinds[] = {"solid", "linear", "diagonal", "wave", "rotating-linear", "plasma",
                                         "concentric", "moire", "aurora", "interference", "chevrons", "diamond"};
 #define PIS(field) (key == sizeof(field) - 1 && !strncmp(name, field, key))
     if (PIS("kind")) {
-        for (uint32_t i = 0; i < 12; ++i) if (!strcmp(value, kinds[i])) { c->kind = i; return 1; }
+        for (uint32_t i = 0; i < 12; ++i) if (!strcmp(value, kinds[i])) { c->kind = (NtPatternKind)i; return 1; }
         return 0;
     }
     if (PIS("palette")) {
         c->palette_count = 0;
         for (const char *p = value; *p && c->palette_count < 32;) {
             char *end;
-            c->palette[c->palette_count++] = (uint32_t)strtoul(p, &end, 10);
+            c->palette[c->palette_count++] = rgba((uint32_t)strtoul(p, &end, 10));
             p = *end == ',' ? end + 1 : end;
         }
         return c->palette_count > 0;
     }
     const long long v = strtoll(value, NULL, 10);
     struct { const char *name; int32_t *s; uint32_t *u; } fields[] = {
-        {"focusMode", NULL, &c->focus_mode}, {"focusXQ8", &c->focus_x_q8, NULL}, {"focusYQ8", &c->focus_y_q8, NULL},
-        {"periodMs", NULL, &c->period_ms}, {"saturationMilli", &c->saturation_milli, NULL},
-        {"brightnessMilli", &c->brightness_milli, NULL}, {"speedFalloffMilli", NULL, &c->speed_falloff_milli},
-        {"saturationFalloffMilli", NULL, &c->saturation_falloff_milli},
-        {"brightnessFalloffMilli", NULL, &c->brightness_falloff_milli}, {"cellAspectMilli", NULL, &c->cell_aspect_milli},
-        {"scaleQ8", NULL, &c->scale_q8}, {"angleMilliDegrees", &c->angle_milli_degrees, NULL},
-        {"pivotXQ8", &c->pivot_x_q8, NULL}, {"pivotYQ8", &c->pivot_y_q8, NULL},
-        {"rotationPeriodMs", NULL, &c->rotation_period_ms}, {"rotationMode", NULL, &c->rotation_mode},
-        {"swingMilliDegrees", &c->swing_milli_degrees, NULL}, {"phase1024", &c->phase_1024, NULL},
-        {"baseRgb", NULL, &c->base_rgb}, {"gradientWrap", NULL, &c->gradient_wrap},
-        {"interpolation", NULL, &c->interpolation}, {"colorMode", NULL, &c->color_mode},
-        {"hueOffsetDegrees", &c->hue_offset_degrees, NULL}, {"motion", NULL, &c->motion},
-        {"originXCells", &c->origin_x_cells, NULL}, {"originYCells", &c->origin_y_cells, NULL},
-        {"waveAmplitudeMilli", NULL, &c->wave_amplitude_milli}, {"reverse", NULL, &c->reverse}};
+        {"focusXQ8", &c->focus_x, NULL}, {"focusYQ8", &c->focus_y, NULL},
+        {"periodMs", NULL, &c->period_ms}, {"saturationMilli", &c->saturation, NULL},
+        {"brightnessMilli", &c->brightness, NULL}, {"speedFalloffMilli", &c->speed_falloff, NULL},
+        {"saturationFalloffMilli", &c->saturation_falloff, NULL},
+        {"brightnessFalloffMilli", &c->brightness_falloff, NULL}, {"cellAspectMilli", &c->aspect, NULL},
+        {"scaleQ8", &c->scale, NULL}, {"angleMilliDegrees", &c->angle, NULL},
+        {"pivotXQ8", &c->pivot_x, NULL}, {"pivotYQ8", &c->pivot_y, NULL},
+        {"rotationPeriodMs", NULL, &c->rotation_period_ms},
+        {"swingMilliDegrees", &c->swing, NULL}, {"phase1024", &c->phase, NULL},
+        {"hueOffsetDegrees", &c->hue_offset, NULL},
+        {"originXCells", &c->origin_x, NULL}, {"originYCells", &c->origin_y, NULL},
+        {"waveAmplitudeMilli", &c->wave_amplitude, NULL}};
     for (size_t i = 0; i < sizeof(fields) / sizeof(*fields); ++i)
         if (key == strlen(fields[i].name) && !strncmp(name, fields[i].name, key)) {
             if (fields[i].s) *fields[i].s = (int32_t)v; else *fields[i].u = (uint32_t)v;
             return 1;
         }
+    if (PIS("focusMode")) { c->focus = (NtPatternFocus)v; return 1; }
+    if (PIS("rotationMode")) { c->rotation = (NtPatternRotation)v; return 1; }
+    if (PIS("gradientWrap")) { c->wrap = (NtPatternWrap)v; return 1; }
+    if (PIS("colorMode")) { c->color = (NtPatternColor)v; return 1; }
+    if (PIS("baseRgb")) { c->base = rgba((uint32_t)v); return 1; }
+    if (PIS("interpolation")) { c->smooth = v != 0; return 1; }
+    if (PIS("motion")) { c->motion = v != 0; return 1; }
+    if (PIS("reverse")) { c->reverse = v != 0; return 1; }
 #undef PIS
     return 0;
 }
@@ -1463,7 +1433,7 @@ static void node_defaults(Node *n)
     n->speed_y = 1;
     n->fade = 500;
     n->gap = 300;
-    source_pattern_defaults(&n->pattern);
+    n->pattern = nt_pattern_material_defaults();
     n->alpha_track = (NtPaintTrack){.initial = 1, .maximum = 1, .period_us = 1000000, .boundary = NT_PAINT_CLAMP,
                                 .easing = NT_LINEAR, .seed = 1};
 }
@@ -1562,14 +1532,12 @@ int main(int argc, char **argv)
     if (any_field && !node_count) node_count = 1;
     if (!base_set) scene.base = scene.background;
     if (!scene.palette_count) return 2;
-    source_pattern_init();
     for (size_t i = 0; i <= MATERIAL_SLOTS; ++i)
         materials[i].alpha = (NtPaintTrack){.initial = 1, .maximum = 1, .period_us = 1000000, .boundary = NT_PAINT_CLAMP,
                                 .easing = NT_LINEAR, .seed = 1};
-    SourcePattern scene_palette;
-    source_pattern_defaults(&scene_palette);
+    NtPatternMaterial scene_palette = nt_pattern_material_defaults();
     scene_palette.palette_count = (uint32_t)scene.palette_count;
-    memcpy(scene_palette.palette, scene.palette, sizeof(scene.palette));
+    for (size_t i = 0; i < 32; ++i) scene_palette.palette[i] = rgba(scene.palette[i]);
     material_define(MATERIAL_SLOTS, &scene_palette);
 
     NtNodeId root;

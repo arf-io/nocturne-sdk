@@ -21,6 +21,7 @@ typedef struct Prompt {
     NtInputEffect *queue;      /* Ring of undrained records. */
     size_t queue_capacity, queue_first, queue_count;
     uint64_t serial;
+    NtControlPress press;
 } Prompt;
 
 NT_DECLARE_ALIGNMENT(Prompt);
@@ -289,11 +290,70 @@ static NtResult paint_border(const Prompt *p, NtPaintContext *paint, NtCellSize 
     return r;
 }
 
-static NtRgba ink_at(const Prompt *p, size_t cluster, NtTimeUs now, NtResult *result)
+/* One sample of a prompt paint at a cell. */
+static NtResult paint_at(const Prompt *p, const NtPaint *paint, int64_t x, int64_t y, double index, NtTimeUs now,
+                         NtMotionPolicy motion, NtRgba *out)
+{
+    const NtPaintSample sample = {.x = (double)p->options.paint_origin.x + (double)x, .y = (double)p->options.paint_origin.y + (double)y,
+                                  .elapsed_us = now, .motion = motion};
+    return nt_paint_sample_index_rgba(paint,sample,index,(NtRgbaConversion){0},out);
+}
+
+static NtRgba ink_at(const Prompt *p, size_t cluster, int64_t x, int64_t y, NtTimeUs now, NtMotionPolicy motion, NtResult *result)
 {
     NtRgba color = p->options.text.color;
     if (p->options.ink) *result = p->options.ink(p->options.ink_user,cluster,now,&color);
+    else if (p->options.ink_paint)
+        *result = paint_at(p,p->options.ink_paint,x,y,p->options.ink_index + p->options.ink_index_step * (double)cluster,now,motion,&color);
     return color;
+}
+
+static NtRgba solid(NtRgba color)
+{
+    color.alpha = 255;
+    return color;
+}
+
+/* The fill paint and the stars, cell by cell, beneath everything else. */
+static NtResult paint_material(const Prompt *p, NtPaintContext *paint, NtCellSize size, int64_t caret_row)
+{
+    const NtPromptOptions *o = &p->options;
+    const NtTimeUs now = nt_paint_time(paint);
+    const NtMotionPolicy motion = nt_paint_motion(paint);
+    const NtTimeUs shown = motion == NT_MOTION_FULL ? now : 0;
+    for (uint32_t y = 0; y < size.rows; ++y)
+        for (uint32_t x = 0; x < size.columns; ++x) {
+            const NtCellRect cell = {{(int32_t)x,(int32_t)y},{1,1}};
+            NtResult result = NT_RESULT_OK;
+            if (o->fill_paint) {
+                NtRgba color;
+                /* With bands, the caret's row is y = 0 of the paint, so a
+                 * paint's focus on row 0 follows the caret. */
+                const double index = o->fill_index_rows ? fabs((double)y - (double)caret_row) : 0;
+                result = paint_at(p,o->fill_paint,x,o->fill_index_rows ? (int64_t)y - caret_row : (int64_t)y,index,now,motion,&color);
+                const double alpha = (o->fill.alpha > 0 ? o->fill.alpha : 1) * color.alpha / 255.0;
+                if (result == NT_RESULT_OK && alpha > 0) result = nt_paint_mix_fill(paint,cell,solid(color),alpha,&o->fill_mix);
+            }
+            if (result == NT_RESULT_OK && o->stars) {
+                bool visible;
+                uint32_t scalar;
+                NtRgba color;
+                double alpha;
+                result = nt_cell_stars_sample(o->stars,shown,o->paint_origin.x + (int32_t)x,o->paint_origin.y + (int32_t)y,
+                                              &visible,&scalar,&color,&alpha);
+                if (result == NT_RESULT_OK && visible) {
+                    char utf8[4];
+                    size_t n = 0;
+                    if (scalar < 0x80) utf8[n++] = (char)scalar;
+                    else if (scalar < 0x800) { utf8[n++] = (char)(0xc0 | scalar >> 6); utf8[n++] = (char)(0x80 | (scalar & 63)); }
+                    else if (scalar < 0x10000) { utf8[n++] = (char)(0xe0 | scalar >> 12); utf8[n++] = (char)(0x80 | (scalar >> 6 & 63)); utf8[n++] = (char)(0x80 | (scalar & 63)); }
+                    else { utf8[n++] = (char)(0xf0 | scalar >> 18); utf8[n++] = (char)(0x80 | (scalar >> 12 & 63)); utf8[n++] = (char)(0x80 | (scalar >> 6 & 63)); utf8[n++] = (char)(0x80 | (scalar & 63)); }
+                    result = nt_paint_mix_glyph(paint,cell.origin,(NtByteView){utf8,n},solid(color),alpha * color.alpha / 255.0,&o->text_mix);
+                }
+            }
+            if (result != NT_RESULT_OK) return result;
+        }
+    return NT_RESULT_OK;
 }
 
 static NtResult hue_turn(NtRgba color, double turns, NtRgba *out)
@@ -370,12 +430,23 @@ static NtResult paint_prompt(const void *value, NtPaintContext *paint, NtCellSiz
     const NtPromptOptions *o = &p->options;
     if (!size.columns || !size.rows) return NT_RESULT_OK;
     NtResult result = NT_RESULT_OK;
-    if (o->fill.alpha > 0)
+    Layout l;
+    if (o->fill_paint || o->stars) {
+        /* The caret's row is the focus row of a banded fill. */
+        int64_t caret_row = 0;
+        if (o->fill_index_rows) {
+            result = lay_out(p,size,&l);
+            if (result != NT_RESULT_OK) return result;
+            int64_t caret_column;
+            grid_cell(&l,l.caret_x,l.caret_y,&caret_column,&caret_row);
+            release_layout(p,&l);
+        }
+        result = paint_material(p,paint,size,caret_row);
+    } else if (o->fill.alpha > 0)
         result = nt_paint_mix_fill(paint,(NtCellRect){{0,0},size},o->fill.color,o->fill.alpha,&o->fill_mix);
     if (result == NT_RESULT_OK) result = paint_border(p,paint,size);
     if (result == NT_RESULT_OK) result = paint_labels(p,paint,size,false);
     if (result != NT_RESULT_OK) return result;
-    Layout l;
     result = lay_out(p,size,&l);
     const NtByteView bytes = nt_text_bytes(nt_editor_text(o->editor));
     const NtEditorSelection selection = nt_editor_selection(o->editor);
@@ -392,13 +463,21 @@ static NtResult paint_prompt(const void *value, NtPaintContext *paint, NtCellSiz
         int64_t x, y;
         grid_cell(&l,c->x,c->y,&x,&y);
         const NtCellPoint cell = {(int32_t)x,(int32_t)y};
-        const bool chosen = o->selection.alpha > 0 && c->source.begin >= first && c->source.begin < last;
+        const bool chosen = (o->selection.alpha > 0 || o->selection_paint) && c->source.begin >= first && c->source.begin < last;
+        NtRgba selected = o->selection.color;
+        double selected_alpha = o->selection.alpha;
+        if (chosen && o->selection_paint) {
+            result = paint_at(p,o->selection_paint,x,y,0,now,nt_paint_motion(paint),&selected);
+            if (result != NT_RESULT_OK) break;
+            selected_alpha = (o->selection.alpha > 0 ? o->selection.alpha : 1) * selected.alpha / 255.0;
+            selected = solid(selected);
+        }
         if (chosen && !o->selection_above) {
-            result = nt_paint_mix_fill(paint,(NtCellRect){cell,{c->columns,1}},o->selection.color,
-                                       o->selection.alpha,&(NtMixOptions){.ink=NT_MIX_INK_TINTED});
+            result = nt_paint_mix_fill(paint,(NtCellRect){cell,{c->columns,1}},selected,
+                                       selected_alpha,&(NtMixOptions){.ink=NT_MIX_INK_TINTED});
             if (result != NT_RESULT_OK) break;
         }
-        const NtRgba ink = ink_at(p,i,now,&result);
+        const NtRgba ink = ink_at(p,i,x,y,now,nt_paint_motion(paint),&result);
         if (result != NT_RESULT_OK) break;
         NtByteView glyph = {bytes.data + c->source.begin,c->source.end - c->source.begin};
         if (c->hard_break) glyph = (NtByteView){o->newline.utf8,o->newline.length};
@@ -416,8 +495,8 @@ static NtResult paint_prompt(const void *value, NtPaintContext *paint, NtCellSiz
         }
         result = nt_paint_mix_cell(paint,cell,glyph,(NtTint){.color=ink,.alpha=o->text.alpha},o->text_scrim,&o->text_mix);
         if (result == NT_RESULT_OK && chosen && o->selection_above)
-            result = nt_paint_mix_fill(paint,(NtCellRect){cell,{c->columns,1}},o->selection.color,
-                                       o->selection.alpha,&(NtMixOptions){.ink=NT_MIX_INK_TINTED});
+            result = nt_paint_mix_fill(paint,(NtCellRect){cell,{c->columns,1}},selected,
+                                       selected_alpha,&(NtMixOptions){.ink=NT_MIX_INK_TINTED});
     }
     const uint32_t drawn = o->flow == NT_PROMPT_MARQUEE ? 1 :
         l.wrapped > l.top ? (l.visible < l.wrapped - (uint32_t)l.top ? l.visible : l.wrapped - (uint32_t)l.top) : 0;
@@ -452,7 +531,9 @@ static NtResult paint_prompt(const void *value, NtPaintContext *paint, NtCellSiz
 static NtResult update_prompt(void *value, NtUpdateInfo info, NtUpdateReply *reply)
 {
     const Prompt *p = value;
-    const NtTimeUs step = p->options.repaint_us;
+    const NtPromptOptions *given = &p->options;
+    const NtTimeUs step = given->repaint_us ? given->repaint_us :
+        given->fill_paint || given->selection_paint || given->ink_paint || given->stars ? 33333 : 0;
     if (!step || info.motion != NT_MOTION_FULL) return NT_RESULT_OK;
     reply->invalidate = NT_INVALIDATE_PAINT;
     const NtTimeUs wait = step - info.now % step;
@@ -606,10 +687,63 @@ static NtResult modal_event(Prompt *p, NtEventContext *context, const NtEvent *e
     return NT_RESULT_OK;
 }
 
+/* The document offset under a node-local cell: the cluster there, the end
+ * of its row past the last cluster, or the document's ends outside it. */
+static size_t offset_at(const Layout *l, size_t bytes, int64_t x, int64_t y)
+{
+    const int64_t gx = x - l->text_x - l->shift + l->offset, gy = y - l->text_y + l->top;
+    if (gy < 0 || !l->count) return gy < 0 ? 0 : bytes;
+    size_t row_end = bytes;
+    bool on_row = false;
+    for (size_t i = 0; i < l->count; ++i) {
+        const Placed *c = &l->clusters[i];
+        if (c->y > gy) return on_row ? row_end : c->source.begin;
+        if (c->y < gy) continue;
+        if (gx < c->x + (int64_t)c->columns) return c->source.begin;
+        on_row = true;
+        row_end = c->hard_break ? c->source.begin : c->source.end;
+    }
+    return on_row ? row_end : bytes;
+}
+
+/* Press places the caret, Shift+press and drag extend the selection. */
+static NtResult prompt_pointer(Prompt *p, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
+{
+    (void)nt_control_press(p->node,&p->press,event,reply);
+    const bool down = event->kind == NT_EVENT_POINTER_DOWN && reply->capture == NT_CAPTURE_TAKE;
+    const bool drag = event->kind == NT_EVENT_POINTER_MOVE && reply->consume;
+    const bool up = event->kind == NT_EVENT_POINTER_UP && reply->capture == NT_CAPTURE_RELEASE;
+    if (!down && !drag && !up) return NT_RESULT_OK;
+    NtLocalPosition point;
+    NtNodeGeometry geometry;
+    if (!nt_component_local_position(context,&point) ||
+        nt_tree_geometry(p->node.tree,p->node,&geometry) != NT_RESULT_OK || !geometry.placed) return NT_RESULT_OK;
+    Layout l;
+    NtResult result = lay_out(p,geometry.bounds.size,&l);
+    if (result != NT_RESULT_OK) {
+        release_layout(p,&l);
+        return result;
+    }
+    const size_t bytes = nt_text_bytes(nt_editor_text(p->options.editor)).count;
+    const size_t offset = offset_at(&l,bytes,point.x,point.y);
+    release_layout(p,&l);
+    const NtEditorSelection before = nt_editor_selection(p->options.editor);
+    const bool extend = !down || (event->data.pointer.modifiers & NT_MOD_SHIFT);
+    NtEditorSelection next = {.anchor = extend ? before.anchor : (NtCaret){.offset = offset}, .active = {.offset = offset}};
+    if (!extend) next.anchor = next.active;
+    result = nt_editor_set_selection(p->options.editor,next);
+    if (result == NT_RESULT_OUT_OF_RANGE || result == NT_RESULT_INVALID_ARGUMENT) return NT_RESULT_OK;
+    if (result == NT_RESULT_OK) reply->invalidate = NT_INVALIDATE_LAYOUT;
+    return result;
+}
+
 static NtResult event_prompt(void *value, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
 {
     if (nt_event_phase(context) != NT_EVENT_TARGET) return NT_RESULT_OK;
     Prompt *p = value;
+    if (event->kind == NT_EVENT_POINTER_DOWN || event->kind == NT_EVENT_POINTER_MOVE || event->kind == NT_EVENT_POINTER_UP ||
+        event->kind == NT_EVENT_POINTER_CANCEL)
+        return prompt_pointer(p,context,event,reply);
     if (event->kind != NT_EVENT_KEY && event->kind != NT_EVENT_TEXT && event->kind != NT_EVENT_PASTE)
         return NT_RESULT_OK;
     if (p->options.modal) return modal_event(p,context,event,reply);
@@ -705,6 +839,8 @@ static NtResult validate(const NtPromptOptions *o)
     for (uint8_t i = 0; i < o->caret.frames.count; ++i)
         if (!nt_glyph_valid(o->caret.frames.glyphs[i])) return NT_RESULT_INVALID_ARGUMENT;
     if (o->keys && o->keys->count && !o->keys->bindings) return NT_RESULT_INVALID_ARGUMENT;
+    if ((o->stars && !nt_cell_stars_valid(o->stars)) || !isfinite(o->ink_index) || !isfinite(o->ink_index_step))
+        return NT_RESULT_INVALID_ARGUMENT;
     return NT_RESULT_OK;
 }
 

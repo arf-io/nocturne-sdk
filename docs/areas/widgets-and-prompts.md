@@ -19,6 +19,7 @@ glyphs come from skins, and paint hooks can restyle anything they draw.
 | [`<nocturne/skin.h>`](../../include/nocturne/skin.h) | Glyph sets: `nt_glyph_ramp`, `nt_glyph_pattern`, `nt_border_glyphs`, and the marks beside buttons, items and choices |
 | [`<nocturne/paint.h>`](../../include/nocturne/paint.h), [`<nocturne/component.h>`](../../include/nocturne/component.h) | `NtPaintHook`, installed with `nt_tree_set_paint_hook`: it sees every glyph and fill a node writes and can restyle, add to or replace it. `nt_tree_set_post_process` rewrites the finished frame. |
 | [`<nocturne/prompt.h>`](../../include/nocturne/prompt.h) | `nt_prompt_mount`, `nt_prompt_set`, `nt_prompt_draft`, `nt_prompt_input_effects` |
+| [`<nocturne/prompt_material.h>`](../../include/nocturne/prompt_material.h) | 16 stock prompt materials by name (`nt_prompt_material_count`, `_info`, `_find`, `_stock`), their formulas (`_field`, `_star`, `_hue`), `nt_prompt_material_shade`, and the prompt surface that lays a material out around an input row (`nt_prompt_surface_mount`, `_set`, `_row`) |
 | [`<nocturne/modal_edit.h>`](../../include/nocturne/modal_edit.h) | `nt_modal_editor_create` and its queries: modal editing described as data (modes, key maps, motions, operators, registers, a command line) |
 | [`<nocturne/notification.h>`](../../include/nocturne/notification.h) | Expiring notifications (`nt_notification_mount`) and status areas (`nt_status_area_mount`, `nt_status_post`, `nt_status_acknowledge`, `nt_status_dismiss`) |
 | [`<nocturne/editor.h>`](../../include/nocturne/editor.h) | The editor buffer under the prompt and editor view: grapheme-aware selection, undo, history and key maps |
@@ -26,7 +27,8 @@ glyphs come from skins, and paint hooks can restyle anything they draw.
 Contracts: [stock labels and panels](../CONTRACTS.md#stock-labels-boxes-panels-and-rules),
 [controls](../CONTRACTS.md#basic-controls-and-typed-intents),
 [notifications and status cards](../CONTRACTS.md#notifications-and-persistent-status-cards),
-[editor](../CONTRACTS.md#editor-buffer-and-grapheme-selection).
+[editor](../CONTRACTS.md#editor-buffer-and-grapheme-selection),
+[prompt materials](../CONTRACTS.md#stock-prompt-materials-and-the-prompt-surface).
 The [control reference](../CONTROL-REFERENCE.md) lists the keys each control answers.
 
 ## Options
@@ -43,14 +45,95 @@ The [control reference](../CONTROL-REFERENCE.md) lists the keys each control ans
 - **Prompt chrome.** Mixed fill, an optional frame, up to 8 anchored
   labels, a line-number gutter and a first-row mark.
 - **Caret.** Tint, glyph or glyph on space; a braille frame pattern; blink
-  with a duty cycle; pulse or OKLab hue cycling; a style callback.
+  with a duty cycle; pulse or OKLab hue cycling; a style callback, such as
+  the stock `nt_caret_breathe` (`caret-breathe` in a scene), whose tint
+  breathes on a sine of the clock.
 - **Input effects.** One record per inserted cluster, with its cell, text,
   time and intensity, for typed, pasted and drafted input. Paste can produce
   one record per cluster, one burst or none.
+- **Prompt materials.** A whole prompt surface as one record: an animated
+  field, stars, a layout, the input row's ink and cursor and a stepping hue
+  (see below).
 - **Status areas.** Seven display modes (static, horizontal, vertical,
   fade, pop and the two fades), three layouts (ordered, queue, direct),
   coalescing, dwell derived from text length, important messages that wait
   for acknowledgement, and action buttons that emit an intent.
+
+## Stock prompt materials
+
+A prompt material is a prompt surface described as data
+(`NtPromptMaterial`): an animated field drawn behind everything, twinkling
+stars, a layout of labels and instruments around an input row, the row's
+ink, scrim and cursor, and a hue that steps along marks, frames, bars and
+typed characters. Every member is a plain value, and the field, star and
+hue formulas and the input row's options each have a hook.
+
+- **Field.** `effect`: solid, linear, diagonal (at `angle`), wave (by
+  `wave_amplitude`), rotation (turning once a `period_ms`) or an integer
+  plasma; `color`: the `palette` (up to 8 stops), an HSV hue wheel from
+  `base_hue`, or three phase-shifted sines; `saturation`, `brightness` over
+  `base`, `grain`, `scale`, `aspect`, `origin_x`/`origin_y`, `seed`. `paint`
+  draws any `NtPaint` as the field instead.
+- **Pixel modes.** `pixels`: a cell, an upper half block, a left half block,
+  a light or medium shade dither, or braille dots raised where the field is
+  brighter than `base`. They apply to any field, `paint` included.
+- **Bands.** With `bands`, rows fall off from `focus_row` (the middle by
+  default): saturation, brightness and speed are multiplied by
+  `row_saturation`, `row_brightness` and `row_speed` thousandths per row.
+- **Stars.** `stars`, `star_density`, a glyph set (`star_glyphs`: mixed,
+  braille, punctuation, mathematical or your own `glyphs`), a period of
+  `star_period_ms` plus a hashed share of `star_period_range_ms`, a lit
+  `star_duty` with a smoothstep `star_attack`, `star_floor`, `star_peak` and
+  a `star_palette`.
+- **Layouts.** `layout`: the field alone; a prompt with captions; a
+  playground of menu, live bars and a braille interference graph around a
+  framed input row (with `modal`, dimmed under a panel); a ribbon whose
+  characters each take the next hue over a hue wave; or a scope of the
+  graph and a bar.
+- **Input row and cursor.** `foreground` over `base` at `text_scrim`;
+  `cursor`: a left half block, an underline, a bar or a braille dot orbiting
+  the cell, glowing in the hue; `hue_step`, `hue_speed`, `hue_saturation`,
+  `hue_brightness`; typing effects for each pasted character.
+- **Captions.** Every line of text a layout draws besides the input row
+  (`captions`, indexed by `NtPromptMaterialCaption`: the mark, titles,
+  the six menu rows, the modal's lines and buttons, ...); an empty caption
+  draws nothing.
+- **Formulas.** `field`, `star` and `hue` hooks, `graph` and `wave` shades
+  (the stock ones are `nt_prompt_material_graph` and `_wave`), and the
+  surface's `row` hook for the input row's options.
+
+`nt_prompt_material_stock(name, &m)` fills the record for a name;
+`nt_prompt_surface_mount` draws it at whatever size the node gets and
+mounts a stock prompt as its input row (`nt_prompt_surface_row` returns
+it); `nt_prompt_material_shade` draws just the field and stars as any cell
+shade. In a scene document the `prompt` op's `look` names one, and
+`lookOptions` changes any member (`effect`, `pixels`, `layout`,
+`starDensity`, `cursor`, `captions`, ...); focus on the element reaches its input row.
+The Studio's PROMPTS shelf has a starter for each, ready to type into.
+
+| `look` | What it looks like | Field | Stars | Layout |
+|---|---|---|---|---|
+| `black-creme` | Warm black under a sparse field of mixed glyph stars, behind a labelled prompt | solid | mixed, 165 / 1000 | prompt |
+| `lavender-hush` | Warm black under slow lavender braille stars | solid | braille, 280 / 1000, 2.8 to 11 s, lit 0.66 | prompt |
+| `sage-embers` | Warm black with quick sage and ember punctuation sparks | solid | punctuation, 170 / 1000, 1.8 to 7.6 s, lit 0.4 | prompt |
+| `liquid-linen` | A teal and rose gradient sliding sideways, brightest on the prompt's row | linear, 1.8 s, banded | none | prompt |
+| `diagonal-silk` | A diagonal gradient at 38 degrees in indigo, jade and plum | diagonal, 2.4 s, banded | none | prompt |
+| `tidepool` | A rippling wave gradient in blues, sea green and violet | wave, 2.2 s, banded | none | prompt |
+| `iris` | A gradient turning once every 9.4 s, in upper half blocks | rotation, upper halves | none | field |
+| `dusk-plasma` | A slow plasma in dusk violet, teal and gold, in upper half blocks | plasma, 16 s, upper halves | none | field |
+| `nebula` | A dim plasma under dense stars, even across every row | plasma, 13 s, cells | mixed, 220 / 1000 | prompt |
+| `chromatic-type` | Each typed character in the next hue, an orbiting braille cursor and a hue wave below | solid | mixed, 80 / 1000 | ribbon |
+| `quiet-machinery` | A framed playground: menu, live bars, a braille interference graph and an input row | plasma, 18 s, faint | mixed, 45 / 1000 | controls |
+| `small-pocket` | The playground dimmed beneath a modal panel with a dotted bar and two buttons | plasma, 14 s | mixed, 120 / 1000 | controls, modal |
+| `pearl-signal` | A field instrument: a framed braille interference graph and a live bar over a pale gradient | linear, 20 s, faint | none | scope |
+| `split-light` | A diagonal gradient in left half blocks, each cell split in two | diagonal, 7 s, left halves | none | field |
+| `braille-field` | A plasma drawn as raised braille dots over the base | plasma, 14 s, braille | none | field |
+| `plasma-360` | A plasma colored by three phase-shifted sines, in upper half blocks | plasma, sines, upper halves | none | field |
+
+The field and scope layouts have no input row; their Studio starters set
+`lookOptions.layout` to `prompt` (the five fields, at seven rows: the field
+and an input row) and `controls` (`pearl-signal`), so every starter takes
+typing.
 
 ## The examples
 
@@ -78,9 +161,16 @@ cmake --build build-prompt
 ```
 
 The scene names are the `IS("...")` cases in
-[`main.c`](../../examples/prompt-catalog/main.c), plus `first-` and one
-of the 16 first-prompt presets in
-[`first_prompt_data.inc`](../../examples/prompt-catalog/first_prompt_data.inc).
+[`main.c`](../../examples/prompt-catalog/main.c), plus `first-`,
+`first-cursor-`, `first-typed-` and `first-select-` followed by a stock
+material's name, each a prompt surface over a 96 × 40 screen
+([`first_prompt.inc`](../../examples/prompt-catalog/first_prompt.inc)),
+and `first-layer`, one composited as a layer over the screen beneath it.
+
+```sh
+./build-prompt/prompt_catalog first-quiet-machinery 1600000 --dump machinery.tsv
+./build-prompt/prompt_catalog first-typed-chromatic-type 1600000
+```
 The vim key maps are data in [`vim.inc`](../../examples/prompt-catalog/vim.inc).
 
 ## Tests
@@ -95,3 +185,7 @@ The vim key maps are data in [`vim.inc`](../../examples/prompt-catalog/vim.inc).
 | `notification` ([`tests/consumer/notification.c`](../../tests/consumer/notification.c)) | Click and key dismissal, replacement and expiry |
 | `editor`, `editor_history` | The buffer, selection, undo and submitted history |
 | [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The widget documents in `examples/scene-json/widgets/` against `widget_sheet`, and `prompt-typing.json` and `status-modes.json` against `prompt_catalog` |
+
+| `prompt_pointer` ([`tests/consumer/prompt_pointer.c`](../../tests/consumer/prompt_pointer.c)) | The pointer in a prompt: a press places the caret, Shift+press and a drag select, and presses past the text clamp to the row's or the document's end |
+| `prompt_look` ([`tests/consumer/prompt_look.c`](../../tests/consumer/prompt_look.c)) | The 16 stock prompt materials: names and the help's order, motion and stillness, pinned frames, every member and its range, the hooks, the surface's resize, typing and row, and the prompt op's `look` fields against the C calls |
+| `prompt_material` ([`tests/consumer/prompt_material.c`](../../tests/consumer/prompt_material.c)) | A prompt as a material: a field paint banded by distance from the caret's row, ink stepping by character, a selection paint and twinkling cells beneath the text, in C and from a scene document |

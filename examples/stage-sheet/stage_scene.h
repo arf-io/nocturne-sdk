@@ -8,7 +8,7 @@
  * the layers, sampling and painting. */
 #include <nocturne/backdrop.h>
 
-#include "asset_lab.h"
+#include <nocturne/pattern_material.h>
 
 enum { STAGE_SCENE_VALUES = 54, STAGE_SCENE_EVENTS = 128 };
 
@@ -17,7 +17,7 @@ typedef struct StageScene {
     uint32_t palette[32], star_palette[32], glyphs[32], nova_glyphs[16];
     int32_t events[STAGE_SCENE_EVENTS][8];
     uint32_t event_count;
-    SourcePattern pattern;                /* Built from the values and palette. */
+    NtPatternMaterial pattern;            /* Built from the values and palette. */
     /* The impulses live at the last rendered time. */
     int32_t active[512][8];
     uint32_t active_count;
@@ -36,7 +36,5 @@ void stage_scene_layers(StageScene *scene, uint32_t width, uint32_t height);
 /* Reduce each frame the tree publishes to a palette (the scene's quantize 1 or
  * 2) with the SDK's frame post-process, colour map and palette search. */
 NtResult stage_scene_quantize(NtTree *tree, const StageScene *scene);
-/* The material palette at a 1024-step phase (main.c). */
-uint32_t palette_phase(const SourcePattern *pattern, int64_t phase);
 
 #endif

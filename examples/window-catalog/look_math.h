@@ -8,8 +8,8 @@
  * interface mixes and the OKLab/OKLCh conversions forward to the SDK
  * (<nocturne/numeric.h>, <nocturne/cell_layer.h>, <nocturne/color.h>) and
  * give the same bits. What stays here has no equal method in the SDK: the
- * compensated sine of the source window equations, the texture path's
- * 24-step root and short series, and the floor and random helpers. */
+ * floor and random helpers. The window transitions' own arithmetic is in
+ * the SDK with them (<nocturne/window_transition.h>). */
 #ifndef WINDOW_CATALOG_LOOK_MATH_H
 #define WINDOW_CATALOG_LOOK_MATH_H
 
@@ -26,16 +26,10 @@ double look_abs(double x);
 double look_sin(double degrees);
 double look_cos(double degrees);
 double look_sqrt(double v);
-double look_pow_positive(double x, double power);
 uint32_t look_hash(uint32_t x);
 double look_random(uint32_t seed, uint32_t index, uint32_t salt);
-double look_source_sin_precise(double radians);
 double look_source_sin(double radians);
 double look_source_cos(double radians);
-/* Texture-path square root and sine/cosine. */
-double look_texture_sqrt(double v);
-double look_texture_sin(double radians);
-double look_texture_cos(double radians);
 
 Vec3 v3(double x, double y, double z);
 Vec3 v3_add(Vec3 a, Vec3 b);
@@ -45,9 +39,6 @@ double v3_dot(Vec3 a, Vec3 b);
 /* Camera basis from yaw, pitch and roll in degrees. */
 void look_basis(double yaw, double pitch, double roll, Vec3 *right, Vec3 *up, Vec3 *forward);
 
-/* Byte-wise sRGB mix with +.5 rounding, amount clamped to [0,1], as the
- * texture path computes it: a*(1-t)+b*t. */
-uint32_t look_mix(uint32_t a, uint32_t b, double amount);
 /* The interface painter's mix: a+(b-a)*t. */
 uint32_t look_lerp(uint32_t a, uint32_t b, double amount);
 /* The interface painter's reading of a cell's visible background: half

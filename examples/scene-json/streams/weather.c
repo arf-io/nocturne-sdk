@@ -1,7 +1,7 @@
-/* The weather-catalog example's formulas, compiled from its own sources
+/* The weather-catalog example's study, compiled from its own sources
  * (main.c with its entry point renamed, and chrome.c): an identity's
- * environment, its sample-stage weather and its cell-stage painters, and
- * the study chrome's header and caret.
+ * environment, its SDK weather or surface field (<nocturne/weather.h>) or
+ * electrical study, and the study chrome's header and caret.
  *
  * "weather-environment", "weather-samples" and "weather-paint" provide a
  * layer view's draws and paints. Params: identity (a catalogue name, which
@@ -19,7 +19,7 @@
 #undef main
 #include "../../weather-catalog/chrome.c"
 
-typedef struct Weather { Scene scene; const Identity *identity; } Weather;
+typedef struct Weather { Scene scene; const Identity *identity; NtWeather *weather; } Weather;
 
 static double number_at(const NtJson *j, uint32_t object, const char *name, double fallback)
 {
@@ -72,6 +72,13 @@ static NtResult make(void *user, const NtSceneArgs *element, const NtJson *param
         s->life_min_ms = nt_json_token(params, life + 1)->number;
         s->life_max_ms = nt_json_token(params, life + 2)->number;
     }
+    if (identity->source == WEATHER) {
+        /* The frame sets the viewport: its rows less four. */
+        NtWeatherOptions o = scene_weather_options(s, sdk_name(identity));
+        o.set &= ~(uint32_t)NT_WEATHER_SET_VIEWPORT;
+        const NtResult r = nt_weather_create(NULL, sdk_name(identity), &o, &w->weather);
+        if (r) { free(w); return r; }
+    }
     *instance = w;
     return NT_RESULT_OK;
 }
@@ -95,6 +102,7 @@ static NtResult draw_samples(void *user, NtLayerRaster *raster, const NtLayerVie
 {
     Weather *w = user;
     frame_scene(w, raster, frame);
+    if (w->weather) return nt_weather_draw(w->weather, raster, frame);
     return w->identity->samples ? w->identity->samples(&w->scene, w->identity->profile) : NT_RESULT_OK;
 }
 
@@ -102,7 +110,8 @@ static NtResult paint_cells(void *user, NtCellLayer *cells, const NtLayerViewFra
 {
     Weather *w = user;
     frame_scene(w, NULL, frame);
-    return w->identity->paint ? w->identity->paint(&w->scene, w->identity->profile, cells) : NT_RESULT_OK;
+    if (w->weather) return nt_weather_paint(w->weather, cells, frame);
+    return w->identity->source == FIELD ? field_paint(&w->scene, w->identity, cells) : NT_RESULT_OK;
 }
 
 static NtResult fill_environment(void *instance, void *record)
@@ -123,7 +132,15 @@ static NtResult fill_paint(void *instance, void *record)
     return NT_RESULT_OK;
 }
 
-static void release(void *user, void *instance) { (void)user; free(instance); }
+static void release(void *user, void *instance)
+{
+    (void)user;
+    Weather *w = instance;
+    if (w) nt_weather_destroy(w->weather);
+    free(instance);
+}
+
+static void release_header(void *user, void *instance) { (void)user; free(instance); }
 
 /* The header bar's formula reads the screen width for its title. */
 static NtResult make_header(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
@@ -149,7 +166,7 @@ NtResult register_weather_stream(NtScene *scene)
         {.name = "weather-paint", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))fill_paint,
          .signature = "layer-paint", .make = make, .release = release, .help = "An identity's cell-stage painters."},
         {.name = "weather-header", .kind = NT_SCENE_CALLBACK_PAINT_HOOK, .paint = {.after = header_paint},
-         .make = make_header, .release = release, .help = "The study header bar: params {columns}."},
+         .make = make_header, .release = release_header, .help = "The study header bar: params {columns}."},
         {.name = "weather-breathe", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))breathe,
          .signature = "caret-style", .help = "The study prompt's breathing caret."},
     };

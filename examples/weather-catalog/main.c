@@ -1,6 +1,7 @@
-/* Weather catalog: the 28 named weather identities and the 4 named surface
- * fields, drawn with SDK emitters, cell
- * layers and deterministic numerics. Each identity is data and formulas.
+/* Weather catalog: the SDK's 28 stock weathers and 4 surface fields
+ * (<nocturne/weather.h>), each drawn in the catalogue study, with five
+ * electrical-arc studies and three atlas screens composed from SDK
+ * components.
  *
  *   weather_catalog --list
  *   weather_catalog <identity> [--time SECONDS] [--size COLSxROWS] [--seed N]
@@ -24,54 +25,106 @@
 #define ANCHOR {-0.2430007859470365, 8.97469229831892, -1.3309475280092349}
 #define BURST {-6, 17, 0}
 
+/* What draws an identity: an SDK weather or surface field by its name
+ * after the prefix, or one of the example's own studies. */
+typedef enum Source { WEATHER, FIELD, STUDY } Source;
+typedef NtResult (*IdentitySamples)(const Scene *scene, int profile);
+typedef void (*IdentitySetup)(Scene *scene);
+typedef struct Identity {
+    const char *name;
+    Source source;
+    int profile;
+    double emitter[3];
+    double orientation[3];
+    IdentitySamples samples;   /* A study's samples of the scene raster. */
+    IdentitySetup setup;       /* Scene other than the catalogue study; may be NULL. */
+} Identity;
+
 static const Identity identities[] = {
-    {"weather/hearth-spray", kinetic_paint, 0, BURST, {0,0,0}, NULL, NULL},
-    {"weather/branchlight", kinetic_paint, 1, BURST, {0,0,0}, NULL, NULL},
-    {"weather/chrysanthemum", kinetic_paint, 2, BURST, {0,0,0}, NULL, NULL},
-    {"weather/wire-rain", kinetic_paint, 3, BURST, {0,0,0}, NULL, NULL},
-    {"weather/pearl-flurry", kinetic_paint, 4, BURST, {0,0,0}, NULL, NULL},
-    {"weather/fractured-sun", atelier_paint, 0, BURST, {0,0,0}, NULL, NULL},
-    {"weather/livewire", atelier_paint, 1, BURST, {0,0,0}, NULL, NULL},
-    {"weather/copper-cinders", atelier_paint, 2, BURST, {0,0,0}, NULL, NULL},
-    {"weather/slantfall", atelier_paint, 3, BURST, {0,0,0}, NULL, NULL},
-    {"weather/crystalline-drift", atelier_paint, 4, BURST, {0,0,0}, NULL, NULL},
-    {"weather/rain-threads", observatory_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/snow-dust", observatory_paint, 1, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/lantern-motes", observatory_paint, 2, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/pinfire", observatory_paint, 3, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/corona-flare", corona_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/pearl-bloom", studio_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/starburst", world_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/forked-voltage", world_paint, 1, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/solar-cinders", world_paint, 2, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/leaf-ribbon", world_paint, 3, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/storm-volume", world_paint, 4, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/snowfall-volume", world_paint, 5, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/ejecta-shell", world_paint, 6, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/pressure-shell", world_paint, 7, ANCHOR, {-12,33,0}, NULL, NULL},
-    {"weather/thermal-cinders", thermal_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/autumn-drift", thermal_paint, 1, ANCHOR, {0,0,0}, NULL, NULL},
-    {"surface-field/silk-tide", field_paint, 0, ANCHOR, {0,0,0}, NULL, NULL},
-    {"surface-field/satin-rings", field_paint, 1, ANCHOR, {0,0,0}, NULL, NULL},
-    {"surface-field/opal-fronts", field_paint, 2, ANCHOR, {0,0,0}, NULL, NULL},
-    {"surface-field/interference-tide", field_paint, 3, ANCHOR, {0,0,0}, NULL, NULL},
-    {"weather/silver-squall", NULL, 1, BURST, {0,0,0}, volume_samples, NULL},
-    {"weather/snowglobe", NULL, 2, BURST, {0,0,0}, volume_samples, NULL},
-    {"electrical/fork", NULL, 0, ANCHOR, {0,0,0}, electrical_samples, NULL},
-    {"electrical/ladder", NULL, 1, ANCHOR, {0,0,0}, electrical_samples, NULL},
-    {"electrical/pair", NULL, 2, ANCHOR, {0,0,0}, electrical_samples, NULL},
-    {"electrical/straight", NULL, 3, ANCHOR, {0,0,0}, electrical_samples, NULL},
-    {"electrical/seeded", NULL, 4, ANCHOR, {0,0,0}, electrical_samples, NULL},
-    {"atlas/floor", NULL, 0, ANCHOR, {0,0,0}, atlas_floor_samples, atlas_floor_setup},
-    {"atlas/field", NULL, 0, ANCHOR, {0,0,0}, atlas_field_samples, atlas_field_setup},
-    {"atlas/emitter", NULL, 0, BURST, {0,0,0}, atlas_emitter_samples, atlas_emitter_setup},
+    {"weather/hearth-spray", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/branchlight", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/chrysanthemum", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/wire-rain", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/pearl-flurry", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/fractured-sun", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/livewire", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/copper-cinders", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/slantfall", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/crystalline-drift", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/rain-threads", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/snow-dust", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/lantern-motes", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/pinfire", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/corona-flare", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/pearl-bloom", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/starburst", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/forked-voltage", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/solar-cinders", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/leaf-ribbon", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/storm-volume", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/snowfall-volume", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/ejecta-shell", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/pressure-shell", WEATHER, 0, ANCHOR, {-12,33,0}, NULL, NULL},
+    {"weather/thermal-cinders", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/autumn-drift", WEATHER, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"surface-field/silk-tide", FIELD, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"surface-field/satin-rings", FIELD, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"surface-field/opal-fronts", FIELD, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"surface-field/interference-tide", FIELD, 0, ANCHOR, {0,0,0}, NULL, NULL},
+    {"weather/silver-squall", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"weather/snowglobe", WEATHER, 0, BURST, {0,0,0}, NULL, NULL},
+    {"electrical/fork", STUDY, 0, ANCHOR, {0,0,0}, electrical_samples, NULL},
+    {"electrical/ladder", STUDY, 1, ANCHOR, {0,0,0}, electrical_samples, NULL},
+    {"electrical/pair", STUDY, 2, ANCHOR, {0,0,0}, electrical_samples, NULL},
+    {"electrical/straight", STUDY, 3, ANCHOR, {0,0,0}, electrical_samples, NULL},
+    {"electrical/seeded", STUDY, 4, ANCHOR, {0,0,0}, electrical_samples, NULL},
+    {"atlas/floor", STUDY, 0, ANCHOR, {0,0,0}, atlas_floor_samples, atlas_floor_setup},
+    {"atlas/field", STUDY, 0, ANCHOR, {0,0,0}, atlas_field_samples, atlas_field_setup},
+    {"atlas/emitter", STUDY, 0, BURST, {0,0,0}, atlas_emitter_samples, atlas_emitter_setup},
 };
+
+/* The SDK name of a weather or field identity. */
+static const char *sdk_name(const Identity *identity)
+{
+    return strchr(identity->name, '/') + 1;
+}
 
 static const Identity *find(const char *name)
 {
     for (size_t i = 0; i < sizeof(identities)/sizeof(*identities); ++i)
         if (!strcmp(identities[i].name,name)) return &identities[i];
     return NULL;
+}
+
+/* An SDK weather in the scene: the stock emitter is the identity's. */
+static NtResult weather_make(const Scene *scene, const Identity *identity, NtWeather **out)
+{
+    NtWeatherOptions o = scene_weather_options(scene, sdk_name(identity));
+    return nt_weather_create(NULL, sdk_name(identity), &o, out);
+}
+
+/* A stepped weather's samples, with its particle states written first. */
+static NtResult weather_samples(const Scene *scene, NtWeather *weather)
+{
+    const NtLayerViewFrame frame = scene_frame(scene);
+    NtResult r = nt_weather_draw(weather, scene->raster, &frame);
+    if (r == NT_RESULT_OK && scene->particles && nt_weather_emitter(weather) &&
+        !volume_dump(nt_weather_emitter(weather), scene->particles))
+        r = NT_RESULT_TRANSPORT_FAILED;
+    return r;
+}
+
+/* A surface field painted at the study's centre (50, 20). */
+static NtResult field_paint(const Scene *scene, const Identity *identity, NtCellLayer *screen)
+{
+    NtSurfaceField field;
+    NtResult r = nt_surface_field_stock(sdk_name(identity), NT_SURFACE_FIELD_PAINT, &field);
+    if (r) return r;
+    field.x = 50;
+    field.y = 20;
+    if (scene->seeded) field.seed = scene->seed;
+    field.inks = scene->inks;
+    return nt_surface_field_paint(&field, scene->now, screen);
 }
 
 static uint32_t decode(NtByteView g)
@@ -168,9 +221,10 @@ int main(int argc, char **argv)
     scene.now = (NtTimeUs)(seconds*1e6+.5);
     scene.viewport_rows = (int32_t)scene.size.rows-4;
     /* The field studies author no camera: the scene keeps its default. */
-    if (identity->paint == field_paint) scene.camera = (Camera){{0,10,48},0,-8,0,65,.15,500,false,0};
+    if (identity->source == FIELD) scene.camera = (Camera){{0,10,48},0,-8,0,65,.15,500,false,0};
     memcpy(scene.emitter,identity->emitter,sizeof(scene.emitter));
     memcpy(scene.orientation,identity->orientation,sizeof(scene.orientation));
+    scene.inks = scene_inks();
 
     /* Samples: the environment, then simulated weather, resolved by the
      * stock one-owner-per-cell rule into cells. */
@@ -178,9 +232,12 @@ int main(int argc, char **argv)
     NtCellLayer *screen = NULL;
     NtResult status = nt_layer_raster_create(NULL,&(NtLayerRasterOptions){.cells=scene.size,.sampling=NT_SAMPLE_HYBRID},
                                              &raster);
+    NtWeather *weather = NULL;
+    if (status == NT_RESULT_OK && identity->source == WEATHER) status = weather_make(&scene,identity,&weather);
     if (status == NT_RESULT_OK) status = nt_layer_raster_clear(raster,rgb(scene.background));
     scene.raster = raster;
     if (status == NT_RESULT_OK) status = environment_draw(&scene,raster);
+    if (status == NT_RESULT_OK && weather) status = weather_samples(&scene,weather);
     if (status == NT_RESULT_OK && identity->samples) status = identity->samples(&scene,identity->profile);
     if (status == NT_RESULT_OK) status = nt_cell_layer_create(NULL,scene.size,&screen);
     for (int32_t y = 0; status == NT_RESULT_OK && y < (int32_t)scene.size.rows; ++y)
@@ -192,8 +249,10 @@ int main(int argc, char **argv)
                 status = nt_cell_layer_set(screen,(NtCellPoint){x,y},
                                            (NtLayerCell){.scalar=decode(glyph),.foreground=cell.style.foreground,.background=cell.style.background});
         }
-    /* Cells: the source painters, then the chrome above everything. */
-    if (status == NT_RESULT_OK && identity->paint) status = identity->paint(&scene,identity->profile,screen);
+    /* Cells: the weather's painters, then the chrome above everything. */
+    const NtLayerViewFrame at = scene_frame(&scene);
+    if (status == NT_RESULT_OK && weather) status = nt_weather_paint(weather,screen,&at);
+    if (status == NT_RESULT_OK && identity->source == FIELD) status = field_paint(&scene,identity,screen);
     NtTree *tree = NULL;
     NtEditor *editor = NULL;
     if (status == NT_RESULT_OK) status = chrome_compose(&scene,screen,&tree,&editor);
@@ -214,6 +273,7 @@ int main(int argc, char **argv)
     }
     nt_tree_destroy(tree);
     nt_editor_destroy(editor);
+    nt_weather_destroy(weather);
     nt_cell_layer_destroy(screen);
     nt_layer_raster_destroy(raster);
     return ok ? 0 : 1;

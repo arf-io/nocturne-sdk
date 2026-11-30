@@ -115,7 +115,22 @@ typedef struct Model {
 typedef struct OpEntry { NtSceneOp op; char *name; } OpEntry;
 typedef struct CallbackEntry { NtSceneCallback callback; char *name; } CallbackEntry;
 
+/* Input and time commands wait here until their transaction commits, then
+ * run in order: they route through the tree as host input does. */
+enum { SCENE_INPUTS = 32, SCENE_INPUT_TEXT = 512 };
+typedef struct SceneInput {
+    bool time;
+    NtEvent event;
+    char text[SCENE_INPUT_TEXT];
+    size_t text_bytes;
+    NtTimeUs now;
+    NtMotionPolicy motion;
+} SceneInput;
+uint32_t scene_key_of(NtByteView name);
+
 struct NtScene {
+    SceneInput *inputs;            /* SCENE_INPUTS entries, made on first use. */
+    size_t input_count;
     NtAllocator allocator;
     NtSceneOptions options;
     NtTree *tree;
@@ -193,6 +208,7 @@ void scene_trigger_clear(Trigger *t);
 NtResult scene_trigger_clone(const Trigger *source, Trigger *out);
 NtResult scene_intent_raise(NtScene *scene, Model *model, const char *event, double value, const NtJson *payload,
                             uint32_t token);
+NtResult scene_intent_emit(NtScene *s, Model *m, const char *event, double value, const NtJson *payload, uint32_t token);
 void scene_write_triggers(NtScene *scene, const Model *model, NtJsonWriter *w);
 NtResult scene_trigger_restore(NtScene *scene, Model *model, const NtJson *json, uint32_t record);
 void scene_trigger_snapshot(const Trigger *t, NtJsonWriter *w);

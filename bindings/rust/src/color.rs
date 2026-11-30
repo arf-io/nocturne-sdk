@@ -1,9 +1,48 @@
-//! Color conversion with the SDK's gamut and quantization rules.
+//! Color conversion with the SDK's gamut and quantization rules, and color
+//! effects.
 
 use crate::{raw, status, Math, NativeError, Rgba};
+use std::ffi::CString;
 use std::ptr;
 
 pub use raw::NtColor as Color;
+pub use raw::NtColorEffect as ColorEffect;
+
+impl ColorEffect {
+    /// One adjustment: `kind` is a `raw::NT_EFFECT_*` (invert, opacity,
+    /// grayscale, exposure, contrast, gamma, posterize, threshold, hue,
+    /// saturate or brightness) and `amount` its strength.
+    pub const fn new(kind: raw::NtColorEffectKind, amount: f64) -> Self {
+        Self { kind, amount }
+    }
+}
+
+fn effects_ptr(effects: &[ColorEffect]) -> *const ColorEffect {
+    if effects.is_empty() {
+        ptr::null()
+    } else {
+        effects.as_ptr()
+    }
+}
+
+/// The color after every effect, in order. An invalid list returns it as given.
+pub fn apply_effects(color: Rgba, effects: &[ColorEffect]) -> Rgba {
+    unsafe { raw::nt_rgba_apply_effects(color, effects_ptr(effects), effects.len()) }
+}
+
+/// Whether every amount is in its effect's range; an empty list is valid.
+pub fn color_effects_valid(effects: &[ColorEffect]) -> bool {
+    unsafe { raw::nt_color_effects_valid(effects_ptr(effects), effects.len()) }
+}
+
+/// The effect kind of a lowercase name (`"posterize"`, ...).
+pub fn parse_color_effect(name: &str) -> Result<raw::NtColorEffectKind, NativeError> {
+    let name =
+        CString::new(name).map_err(|_| crate::native_error(raw::NT_RESULT_INVALID_ARGUMENT))?;
+    let mut out = raw::NtColorEffectKind::default();
+    status(unsafe { raw::nt_color_effect_parse(name.as_ptr(), &mut out) })?;
+    Ok(out)
+}
 
 impl Color {
     /// An OKLCH color: lightness and chroma in the unit scale, hue in degrees.

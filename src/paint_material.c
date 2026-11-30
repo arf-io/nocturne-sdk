@@ -197,14 +197,20 @@ NtResult nt_paint_sampler_sample(const NtPaintSampler *s, NtPaintSample sample, 
     return NT_RESULT_OK;
 }
 
+static NtResult sample_at(const NtMaterialHook *m, const NtPaint *paint, NtCellPoint local, NtTimeUs now,
+                          NtMotionPolicy motion, double index, NtRgba *out)
+{
+    const double bias = m->centers ? .5 : 0;
+    const NtPaintSample sample = {.x = (double)m->origin.x + local.x + bias, .y = (double)m->origin.y + local.y + bias,
+                                  .elapsed_us = now, .motion = motion};
+    return nt_paint_sample_index_rgba(paint, sample, index, m->conversion, out);
+}
+
 NtResult nt_material_sample(const NtMaterialHook *m, const NtPaint *paint, NtCellPoint local,
                             NtTimeUs now, NtMotionPolicy motion, NtRgba *out)
 {
     if (!m || !paint || !out) return NT_RESULT_INVALID_ARGUMENT;
-    const double bias = m->centers ? .5 : 0;
-    const NtPaintSample sample = {.x = (double)m->origin.x + local.x + bias, .y = (double)m->origin.y + local.y + bias,
-                                  .elapsed_us = now, .motion = motion};
-    return nt_paint_sample_index_rgba(paint, sample, m->index, m->conversion, out);
+    return sample_at(m, paint, local, now, motion, m->index, out);
 }
 
 static NtRgba fade(NtRgba color, double opacity)
@@ -238,15 +244,40 @@ static NtRgba opaque(NtRgba color)
     return color;
 }
 
+static bool composed(const NtMaterialHook *m) { return m->ink_composite || m->fill_composite; }
+
+static bool record_valid(const NtMaterialHook *m)
+{
+    return nt_color_effects_valid(m->ink_effects, m->ink_effect_count) &&
+           nt_color_effects_valid(m->fill_effects, m->fill_effect_count) && isfinite(m->index_step) &&
+           isfinite(m->fill_index_step) && !(m->mix && composed(m));
+}
+
+/* One composite with the cell as the dissolve sample. */
+static NtResult compose(const NtCompositeOptions *options, NtRgba backdrop, NtRgba source, NtCellPoint cell, uint32_t columns,
+                        NtRgba *out)
+{
+    if (!options) return nt_rgba_composite(backdrop, source, NULL, out);
+    NtCompositeOptions here = *options;
+    if (cell.x >= 0 && cell.y >= 0) here.sample_index += (uint64_t)cell.y * columns + (uint64_t)cell.x;
+    return nt_rgba_composite(backdrop, source, &here, out);
+}
+
 static NtResult material_glyph(void *user, NtPaintCell *cell, bool *keep)
 {
     const NtMaterialHook *m = user;
+    if (!record_valid(m)) return NT_RESULT_INVALID_ARGUMENT;
     if (m->ink) {
         NtRgba ink;
-        const NtResult result = nt_material_sample(m, m->ink, cell->lead, cell->now, cell->motion, &ink);
+        const NtResult result = sample_at(m, m->ink, cell->lead, cell->now, cell->motion,
+                                          m->index + m->index_step * (double)cell->sequence, &ink);
         if (result != NT_RESULT_OK) return result;
         cell->style.foreground = fade(ink, m->ink_opacity);
     }
+    cell->style.foreground = nt_rgba_apply_effects(cell->style.foreground, m->ink_effects, m->ink_effect_count);
+    /* A glyph written with a background of its own carries a fill. */
+    if (cell->style.background.alpha)
+        cell->style.background = nt_rgba_apply_effects(cell->style.background, m->fill_effects, m->fill_effect_count);
     Untapped plain;
     if (!m->mix || cell->columns != 1 || !untapped(m, &plain)) return NT_RESULT_OK;
     *keep = false;
@@ -255,9 +286,11 @@ static NtResult material_glyph(void *user, NtPaintCell *cell, bool *keep)
                               coverage_of(m->mix->ink_alpha, ink), &m->mix->glyph);
 }
 
-static NtResult mix_fill(void *user, NtPaintFill *fill, bool *keep)
+static NtResult material_fill(void *user, NtPaintFill *fill, bool *keep)
 {
     const NtMaterialHook *m = user;
+    if (!record_valid(m)) return NT_RESULT_INVALID_ARGUMENT;
+    fill->color = nt_rgba_apply_effects(fill->color, m->fill_effects, m->fill_effect_count);
     Untapped plain;
     if (!m->mix || !untapped(m, &plain)) return NT_RESULT_OK;
     *keep = false;
@@ -266,9 +299,34 @@ static NtResult mix_fill(void *user, NtPaintFill *fill, bool *keep)
                              coverage_of(m->mix->fill_alpha, fill->color), &m->mix->fill);
 }
 
+/* Every cell the node writes, under a composite: the fill over the cell's
+ * background, then the ink over the result. */
+static NtResult material_blend(void *user, NtPaintBlend *cell)
+{
+    const NtMaterialHook *m = user;
+    NtRgba background = cell->beneath.background;
+    NtResult result = NT_RESULT_OK;
+    if (cell->style.background.alpha)
+        result = compose(m->fill_composite, background, cell->style.background, cell->lead, cell->assigned.columns, &background);
+    if (result != NT_RESULT_OK) return result;
+    if (cell->fill) {
+        /* The glyph a fill covers takes the same composite, so text and
+         * marks beneath show through as the background does. */
+        if (cell->glyph.count && cell->style.background.alpha)
+            result = compose(m->fill_composite, cell->style.foreground, cell->style.background, cell->lead,
+                             cell->assigned.columns, &cell->style.foreground);
+    } else
+        result = compose(m->ink_composite, background, cell->style.foreground, cell->lead, cell->assigned.columns,
+                         &cell->style.foreground);
+    if (result != NT_RESULT_OK) return result;
+    cell->style.background = background;
+    return NT_RESULT_OK;
+}
+
 static NtResult material_before(void *user, NtPaintContext *paint, NtCellSize assigned)
 {
     NtMaterialHook *m = user;
+    if (!record_valid(m)) return NT_RESULT_INVALID_ARGUMENT;
     m->painting = paint;
     if (!m->fill) return NT_RESULT_OK;
     const NtTimeUs now = nt_paint_time(paint);
@@ -277,12 +335,28 @@ static NtResult material_before(void *user, NtPaintContext *paint, NtCellSize as
         for (uint32_t x = 0; x < assigned.columns && x <= INT32_MAX; ++x) {
             const NtCellPoint at = {(int32_t)x, (int32_t)y};
             NtRgba color;
-            NtResult result = nt_material_sample(m, m->fill, at, now, motion, &color);
+            NtResult result = sample_at(m, m->fill, at, now, motion,
+                                        m->index + m->fill_index_step * ((double)y * assigned.columns + x), &color);
             if (result != NT_RESULT_OK) return result;
-            color = fade(color, m->fill_opacity);
-            result = m->mix ? nt_paint_mix_fill(paint, (NtCellRect){at, {1, 1}}, opaque(color),
-                                                coverage_of(m->mix->fill_alpha, color), &m->mix->fill) :
-                              nt_paint_fill(paint, (NtCellRect){at, {1, 1}}, color);
+            color = nt_rgba_apply_effects(fade(color, m->fill_opacity), m->fill_effects, m->fill_effect_count);
+            if (composed(m)) {
+                /* What lies beneath shows through the composite; the result
+                 * replaces the cell's background. */
+                NtCellView beneath = {0};
+                NtRgba backdrop = {0}, ink = {0};
+                const bool seen = nt_paint_peek(paint, at, &beneath);
+                if (seen) backdrop = beneath.style.background;
+                const bool glyph = seen && beneath.glyph.count && beneath.glyph_columns == 1;
+                if (glyph) result = compose(m->fill_composite, beneath.style.foreground, color, at, assigned.columns, &ink);
+                if (result == NT_RESULT_OK) result = compose(m->fill_composite, backdrop, color, at, assigned.columns, &color);
+                if (result == NT_RESULT_OK && color.alpha) result = nt_paint_fill(paint, (NtCellRect){at, {1, 1}}, color);
+                /* The glyph beneath shows through the same composite. */
+                if (result == NT_RESULT_OK && glyph && ink.alpha == 255)
+                    result = nt_paint_glyph(paint, at, beneath.glyph, 1, (NtCellStyle){.foreground = ink, .background = {0}});
+            } else
+                result = m->mix ? nt_paint_mix_fill(paint, (NtCellRect){at, {1, 1}}, opaque(color),
+                                                    coverage_of(m->mix->fill_alpha, color), &m->mix->fill) :
+                                  nt_paint_fill(paint, (NtCellRect){at, {1, 1}}, color);
             if (result != NT_RESULT_OK) return result;
         }
     return NT_RESULT_OK;
@@ -300,10 +374,11 @@ NtPaintHook nt_material_hook(NtMaterialHook *material)
     NtPaintHook hook = {0};
     if (!material) return hook;
     const bool mixed = material->mix != NULL;
-    hook.glyph = material->ink || mixed ? material_glyph : NULL;
-    hook.fill = mixed ? mix_fill : NULL;
-    hook.before = material->fill || mixed ? material_before : NULL;
+    hook.glyph = material->ink || mixed || material->ink_effect_count || material->fill_effect_count ? material_glyph : NULL;
+    hook.fill = mixed || material->fill_effect_count ? material_fill : NULL;
+    hook.before = material->fill || mixed || composed(material) ? material_before : NULL;
     hook.after = mixed ? material_after : NULL;
+    hook.blend = composed(material) && !mixed ? material_blend : NULL;
     hook.repaint_us = material->repaint_us ? material->repaint_us : 20000;
     hook.user = material;
     return hook;

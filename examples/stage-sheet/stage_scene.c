@@ -77,7 +77,12 @@ static uint32_t cell_hash(int32_t seed, int32_t x, int32_t y)
 static int32_t floor_div(int32_t n, int32_t d) { const int32_t q = n / d; return n < 0 && n % d ? q - 1 : q; }
 static uint64_t distance_i(int32_t x, int32_t y) { return sqrt_i((uint64_t)((int64_t)x * x) + (uint64_t)((int64_t)y * y)); }
 
-static uint32_t palette_at(const StageScene *scene, int64_t phase) { return palette_phase(&scene->pattern, phase); }
+static uint32_t palette_at(const StageScene *scene, int64_t phase)
+{
+    NtRgba c = {0};
+    nt_pattern_material_palette(&scene->pattern, phase, &c);
+    return (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue;
+}
 
 static void active_impulses(StageScene *scene, uint64_t time_ms)
 {
@@ -119,9 +124,12 @@ done:
     scene->active_valid = true;
 }
 
-static uint32_t field_sample(const StageScene *scene, uint64_t t, int x, int y)
+static NtResult field_sample(const StageScene *scene, uint64_t t, int x, int y, uint32_t *out)
 {
-    uint32_t color = source_pattern_sample(&scene->pattern, t * 1000, x, y);
+    NtRgba sampled;
+    const NtResult result = nt_pattern_material_color(&scene->pattern, t * 1000, x, y, &sampled);
+    if (result != NT_RESULT_OK) return result;
+    uint32_t color = (uint32_t)sampled.red << 16 | (uint32_t)sampled.green << 8 | sampled.blue;
     for (uint32_t i = 0; i < scene->active_count; ++i) {
         const int32_t *e = scene->active[i];
         const uint64_t age = t - event_time(&e[4]);
@@ -148,7 +156,8 @@ static uint32_t field_sample(const StageScene *scene, uint64_t t, int x, int y)
         }
         if (peak) color = mix_i(color, palette_at(scene, (int64_t)(uint32_t)e[6] % 1024 + (int64_t)distance * 1024 / S(SCALE)), peak);
     }
-    return color;
+    *out = color;
+    return NT_RESULT_OK;
 }
 
 /* The field's scalar is the sampled color itself, at the Q8 sample
@@ -163,8 +172,10 @@ static NtResult field_scalar(void *user, const NtBackdropView *view, NtBackdropS
     int32_t x = cx * 256, y = cy * 256;
     if (S(PIXEL_MODE) == 1) y += sample.y > cy ? 64 : -64;
     if (S(PIXEL_MODE) == 2) x += sample.x > cx ? 64 : -64;
-    *out = (double)field_sample(scene, t, x, y);
-    return NT_RESULT_OK;
+    uint32_t color;
+    const NtResult result = field_sample(scene, t, x, y, &color);
+    if (result == NT_RESULT_OK) *out = (double)color;
+    return result;
 }
 
 static NtResult field_color(void *user, const NtBackdropView *view, double scalar, NtRgba *out)
@@ -202,7 +213,9 @@ static NtResult stars_paint(void *user, const NtBackdropView *view, NtCellLayer 
             if (S(PIXEL_MODE) == 3) {
                 uint32_t mask = 0;
                 for (int k = 0; k < 8; ++k) {
-                    const uint32_t v = field_sample(scene, t, x * 256 + (k % 2 ? 64 : -64), y * 256 + (k / 2) * 64 - 96);
+                    uint32_t v;
+                    result = field_sample(scene, t, x * 256 + (k % 2 ? 64 : -64), y * 256 + (k / 2) * 64 - 96, &v);
+                    if (result != NT_RESULT_OK) return result;
                     const int l = (red_i(v) + green_i(v) + blue_i(v)) / 3;
                     if (l > 12 + (int)(hash_i((uint32_t)(x * 8 + k) ^ (uint32_t)y * 307u) % 105)) mask |= bits[k];
                 }
@@ -318,39 +331,39 @@ void stage_scene_layers(StageScene *scene, uint32_t width, uint32_t height)
 {
     S(WIDTH) = (int32_t)width;
     S(HEIGHT) = (int32_t)height;
-    SourcePattern *p = &scene->pattern;
-    source_pattern_defaults(p);
-    p->kind = (uint32_t)S(PATTERN);
-    p->focus_mode = (uint32_t)S(FOCUS_MODE);
-    p->focus_x_q8 = S(FOCUS_X);
-    p->focus_y_q8 = S(FOCUS_Y);
+    NtPatternMaterial *p = &scene->pattern;
+    *p = nt_pattern_material_defaults();
+    p->kind = (NtPatternKind)S(PATTERN);
+    p->focus = (NtPatternFocus)S(FOCUS_MODE);
+    p->focus_x = S(FOCUS_X);
+    p->focus_y = S(FOCUS_Y);
     p->period_ms = (uint32_t)S(PERIOD_MS);
-    p->saturation_milli = S(SATURATION);
-    p->brightness_milli = S(BRIGHTNESS);
-    p->speed_falloff_milli = (uint32_t)S(SPEED_FALLOFF);
-    p->saturation_falloff_milli = (uint32_t)S(SATURATION_FALLOFF);
-    p->brightness_falloff_milli = (uint32_t)S(BRIGHTNESS_FALLOFF);
-    p->cell_aspect_milli = (uint32_t)S(CELL_ASPECT);
-    p->scale_q8 = (uint32_t)S(SCALE);
-    p->angle_milli_degrees = S(ANGLE);
-    p->pivot_x_q8 = S(PIVOT_X);
-    p->pivot_y_q8 = S(PIVOT_Y);
+    p->saturation = S(SATURATION);
+    p->brightness = S(BRIGHTNESS);
+    p->speed_falloff = S(SPEED_FALLOFF);
+    p->saturation_falloff = S(SATURATION_FALLOFF);
+    p->brightness_falloff = S(BRIGHTNESS_FALLOFF);
+    p->aspect = S(CELL_ASPECT);
+    p->scale = S(SCALE);
+    p->angle = S(ANGLE);
+    p->pivot_x = S(PIVOT_X);
+    p->pivot_y = S(PIVOT_Y);
     p->rotation_period_ms = (uint32_t)S(ROTATION_PERIOD_MS);
-    p->rotation_mode = (uint32_t)S(ROTATION_MODE);
-    p->swing_milli_degrees = S(SWING);
-    p->phase_1024 = S(PHASE);
-    p->base_rgb = (uint32_t)S(BASE_COLOR);
+    p->rotation = (NtPatternRotation)S(ROTATION_MODE);
+    p->swing = S(SWING);
+    p->phase = S(PHASE);
+    p->base = rgba_of((uint32_t)S(BASE_COLOR));
     p->palette_count = (uint32_t)S(PALETTE_COUNT);
-    p->gradient_wrap = (uint32_t)S(GRADIENT_WRAP);
-    p->interpolation = (uint32_t)S(INTERPOLATION);
-    p->color_mode = (uint32_t)S(COLOR_MODE);
-    p->hue_offset_degrees = S(HUE_OFFSET);
-    p->motion = (uint32_t)S(MOTION);
-    p->origin_x_cells = S(ORIGIN_X);
-    p->origin_y_cells = S(ORIGIN_Y);
-    p->wave_amplitude_milli = (uint32_t)S(WAVE_AMPLITUDE);
-    p->reverse = (uint32_t)S(REVERSE);
-    memcpy(p->palette, scene->palette, sizeof(p->palette));
+    p->wrap = (NtPatternWrap)S(GRADIENT_WRAP);
+    p->smooth = S(INTERPOLATION) != 0;
+    p->color = (NtPatternColor)S(COLOR_MODE);
+    p->hue_offset = S(HUE_OFFSET);
+    p->motion = S(MOTION) != 0;
+    p->origin_x = S(ORIGIN_X);
+    p->origin_y = S(ORIGIN_Y);
+    p->wave_amplitude = S(WAVE_AMPLITUDE);
+    p->reverse = S(REVERSE) != 0;
+    for (int i = 0; i < NT_PATTERN_COLORS; ++i) p->palette[i] = rgba_of(scene->palette[i]);
     static const NtBackdropGrid grids[4] = {NT_BACKDROP_CELL, NT_BACKDROP_HALF, NT_BACKDROP_VERTICAL, NT_BACKDROP_CELL};
     memset(scene->layers, 0, sizeof(scene->layers));
     scene->layers[0].kind = NT_BACKDROP_LAYER_FIELD;

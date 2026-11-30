@@ -3,7 +3,7 @@
 The package root holds text, the tree, custom components, input and animation. Typed wrappers for the rest are
 submodules, imported on use: `skin`, `controls`, `paint`, `shade`, `mix`, `plot`, `canvas`, `surface`, `blend`,
 `color`, `numeric`, `assets`, `material`, `text_effect`, `window`, `status`, `prompt`, `editor`, `scene`,
-`strict_json`, `cell_layer`, `deposit`, `particle`, and, when the wheel links the optional components, `spatial`,
+`strict_json`, `cell_layer`, `deposit`, `particle`, `twinkle`, and, when the wheel links the optional components, `spatial`,
 `camera`, `backdrop`, `graph3d` and `simulation_view`. `nocturne.raw` exposes every native declaration."""
 
 from ._base import NativeError

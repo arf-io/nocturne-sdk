@@ -958,7 +958,7 @@
    "id": "scene-text-glyph-rain",
    "title": "Text transition: glyph rain",
    "family": "Text",
-   "description": "The text-transitions example's glyph-rain transition, driven by the text-transition callback.",
+   "description": "The stock glyph-rain transition, driven by the text-transition callback with the example's run keys.",
    "document": "examples/scene-json/scenes/text-glyph-rain.json",
    "tags": [
     "scene",

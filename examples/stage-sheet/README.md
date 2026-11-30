@@ -22,10 +22,10 @@ the environment sky, the header bar, the prompt and wait indicators, so a
 whole screen is drawn by the SDK. The source comment in `main.c` lists every
 key and option.
 
-The build compiles two shared art sources from other examples: the
-pattern material (`examples/asset-lab/source_pattern.c`) and the
-environment skies (`examples/camera-sky`). It needs the SDK's `spatial`
-component for `nt_backdrop_mount`.
+Pattern materials are the SDK's `<nocturne/pattern_material.h>`. The build
+compiles one shared source from another example: the environment skies as
+`examples/camera-sky` composes them from the SDK's `<nocturne/sky.h>`. It
+needs the SDK's `spatial` component for `nt_backdrop_mount`.
 
 The look comes from component options and skins, and from paint hooks
 that carry the example's formulas: per-glyph hue animation, reveal, the

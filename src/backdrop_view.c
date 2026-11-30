@@ -42,7 +42,8 @@ static NtResult update(void *value, NtUpdateInfo info, NtUpdateReply *reply)
     BackdropView *state = value;
     if (info.motion == NT_MOTION_REDUCED && state->motion == NT_MOTION_FULL) state->held = info.now;
     state->motion = info.motion;
-    const NtTimeUs step = state->options.repaint_us;
+    NtTimeUs step = state->options.repaint_us;
+    if (!step && nt_backdrop_animates(state->options.layers, state->options.count, &state->options.view)) step = 33333;
     if (!step || info.motion != NT_MOTION_FULL) return NT_RESULT_OK;
     reply->invalidate = NT_INVALIDATE_PAINT;
     if (step <= UINT64_MAX - info.now) reply->next = (NtDeadline){.scheduled = true, .at = info.now + step};

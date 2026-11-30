@@ -281,6 +281,39 @@
       ]
     },
     {
+      "id": "stock-weather",
+      "module": "visual-effects",
+      "status": "implemented",
+      "capability_ids": ["FX-03", "FX-05"],
+      "contract": "docs/CONTRACTS.md#stock-weathers-surface-fields-and-electrical-arcs",
+      "public_headers": ["nocturne/weather.h"],
+      "ownership": "A weather copies its options and inks into one block and owns the emitter and deposits of its last simulation; it is drawn by one thread at a time. Surface field records and arcs are caller-owned plain values, borrowed while drawn.",
+      "operations": [
+        {"id": "create", "phase": "any", "symbol": "nt_weather_create", "behavior": "Select a stock weather by name with validated options.", "errors": ["invalid-argument", "allocation-failed"]},
+        {"id": "draw", "phase": "paint", "symbol": "nt_weather_draw", "behavior": "Draw a stepped weather's particles, deposits and floor tiles into a layer raster at the frame's time.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "paint", "phase": "paint", "symbol": "nt_weather_paint", "behavior": "Paint a painted weather over resolved cells at the frame's time.", "errors": ["invalid-argument", "allocation-failed"]},
+        {"id": "simulate", "phase": "any", "symbol": "nt_weather_simulate", "behavior": "Run a stepped weather's simulation to a time and keep its emitter and deposits readable.", "errors": ["invalid-argument", "wrong-phase", "out-of-range", "allocation-failed"]},
+        {"id": "field-blend", "phase": "paint", "symbol": "nt_surface_field_blend", "behavior": "Mix a band or optics surface field into a raster's sample backgrounds.", "errors": ["invalid-argument"]},
+        {"id": "field-paint", "phase": "paint", "symbol": "nt_surface_field_paint", "behavior": "Paint a surface field's painter on cells.", "errors": ["invalid-argument", "allocation-failed"]},
+        {"id": "arc", "phase": "paint", "symbol": "nt_weather_arc_draw", "behavior": "Draw an electrical arc's grown, held or fading tree as raster lines.", "errors": ["invalid-argument", "allocation-failed"]}
+      ]
+    },
+    {
+      "id": "stock-sky",
+      "module": "visual-effects",
+      "status": "implemented",
+      "capability_ids": ["FX-03"],
+      "contract": "docs/CONTRACTS.md#stock-skies",
+      "public_headers": ["nocturne/sky.h"],
+      "ownership": "A sky copies its options into one block and keeps the palette of the last time drawn; it is drawn by one thread at a time. The layers it fills borrow it.",
+      "operations": [
+        {"id": "create", "phase": "any", "symbol": "nt_sky_create", "behavior": "Select a stock sky field by name with validated options and an optional starfield.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "layers", "phase": "any", "symbol": "nt_sky_layers", "behavior": "Fill the sky's field layer and its starfield layer, with the public formulas as callbacks.", "errors": ["invalid-argument"]},
+        {"id": "field-color", "phase": "paint", "symbol": "nt_sky_field_color", "behavior": "Look up a field value in the palette of the view's time.", "errors": ["invalid-argument"]},
+        {"id": "study-project", "phase": "paint", "symbol": "nt_sky_study_project", "behavior": "Project a study star over the viewport to whole samples.", "errors": ["invalid-argument"]}
+      ]
+    },
+    {
       "id": "retargetable-spring",
       "module": "motion",
       "status": "implemented",
@@ -795,6 +828,87 @@
       ]
     },
     {
+      "id": "window-transitions",
+      "module": "transitions",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/CONTRACTS.md#window-chrome-modal-layers-panel-meshes-and-shades",
+      "public_headers": ["nocturne/window_transition.h"],
+      "ownership": "A transition copies its options, polygon included, into one block. The mesh or splat it fills borrows the transition, which must outlive every draw of it; drawing writes the transition's glyph buffer and the program call stores the visibility, so one transition is drawn by one thread at a time.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_window_transition_info", "behavior": "Describe the transition at an index: name, one-line description and kind.", "errors": ["invalid-argument"]},
+        {"id": "find", "phase": "any", "symbol": "nt_window_transition_find", "behavior": "Find a transition's index by its name.", "errors": ["invalid-argument"]},
+        {"id": "create", "phase": "any", "symbol": "nt_window_transition_create", "behavior": "Make a named transition with a seed and validated options: geometry, shape, size, parameters, pose and camera; zero options are stock.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "mesh", "phase": "any", "symbol": "nt_window_transition_mesh", "behavior": "Fill a panel mesh for a NATIVE or SOURCE transition at a visibility: grid, seam, place and the window blend.", "errors": ["invalid-argument"]},
+        {"id": "splat", "phase": "any", "symbol": "nt_window_transition_splat", "behavior": "Fill a splat panel for a TEXEL transition at a visibility: per-texel place with roll, shape, clip and anchor, and its blend.", "errors": ["invalid-argument"]},
+        {"id": "point", "phase": "any", "symbol": "nt_window_transition_point", "behavior": "Evaluate the formula alone at one grid point or texel.", "errors": ["invalid-argument"]},
+        {"id": "place", "phase": "paint", "symbol": "nt_window_transition_place", "behavior": "Place one grid vertex through the formula, pose and camera, so a caller's place can wrap the stock one.", "errors": []},
+        {"id": "shade", "phase": "paint", "symbol": "nt_window_transition_shade", "behavior": "Blend one fragment of the window over the cell beneath.", "errors": []}
+      ]
+    },
+    {
+      "id": "window-backgrounds",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["UI-06"],
+      "contract": "docs/CONTRACTS.md#window-chrome-modal-layers-panel-meshes-and-shades",
+      "public_headers": ["nocturne/window_background.h", "nocturne/window_background_warp.h"],
+      "ownership": "A palette is a caller-owned plain record. A background copies its options and its palette into one block; its shade writes the background's scratch, so one background is drawn by one thread at a time. Warp layers and glass borrow their background or record while drawn.",
+      "operations": [
+        {"id": "palette", "phase": "any", "symbol": "nt_window_palette_prepare", "behavior": "Build a 2048-step ramp and a 360-step ink wheel from validated stops and options.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "color-at", "phase": "any", "symbol": "nt_window_palette_color_at", "behavior": "Read the ramp at a phase, wrapping.", "errors": ["invalid-argument"]},
+        {"id": "ink", "phase": "any", "symbol": "nt_window_palette_ink", "behavior": "Read the ink wheel at a whole-degree hue.", "errors": ["invalid-argument"]},
+        {"id": "enumerate", "phase": "any", "symbol": "nt_window_background_info", "behavior": "Describe the background at an index.", "errors": ["invalid-argument"]},
+        {"id": "create", "phase": "any", "symbol": "nt_window_background_create", "behavior": "Make a named background with validated options and a palette; zero options are stock.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "field", "phase": "any", "symbol": "nt_window_background_field", "behavior": "Evaluate the field's ramp phase at a point and time.", "errors": ["invalid-argument"]},
+        {"id": "shade", "phase": "paint", "symbol": "nt_window_background_shade", "behavior": "Draw the background into one cell at the sample's time, with its stars.", "errors": ["invalid-argument"]},
+        {"id": "glass", "phase": "paint", "symbol": "nt_window_glass_shade", "behavior": "Tint the cell beneath and draw the pane's text.", "errors": ["invalid-argument"]},
+        {"id": "warp", "phase": "any", "symbol": "nt_window_background_warp", "behavior": "Fill the background and a flying starfield as two backdrop layers.", "errors": ["invalid-argument"]}
+      ]
+    },
+    {
+      "id": "stock-materials",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["UI-05", "UI-08"],
+      "contract": "docs/CONTRACTS.md#stock-materials-and-the-pattern-material",
+      "public_headers": ["nocturne/pattern_material.h"],
+      "ownership": "A stock material and a pattern material are caller-owned plain records. A stock material points into itself (its hook at its ink, its ink at its pattern or arrays) and is bound again after a copy; the hook it installs borrows it. Pattern hooks and their users are borrowed while drawn.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_material_stock_info", "behavior": "Describe the stock material at an index: name, one-line description and whether it is a pattern.", "errors": ["invalid-argument"]},
+        {"id": "find", "phase": "any", "symbol": "nt_material_stock_find", "behavior": "Find a stock material's index by its name.", "errors": ["invalid-argument"]},
+        {"id": "stock", "phase": "any", "symbol": "nt_material_stock", "behavior": "Fill and bind a complete stock material for a name and parameters, ready to change and install.", "errors": ["invalid-argument"]},
+        {"id": "hook", "phase": "any", "symbol": "nt_material_stock_hook", "behavior": "Bind a stock material and return the paint hook that installs it on a node.", "errors": []},
+        {"id": "field", "phase": "any", "symbol": "nt_pattern_material_field", "behavior": "Evaluate the stock integer pattern field at a point and time, so a field hook can wrap it.", "errors": ["invalid-argument"]},
+        {"id": "palette", "phase": "any", "symbol": "nt_pattern_material_palette", "behavior": "Evaluate the stock pattern palette at a phase.", "errors": ["invalid-argument"]},
+        {"id": "paint", "phase": "paint", "symbol": "nt_pattern_material_paint", "behavior": "Sample a pattern material as an NtPaint sampler, one sample per cell.", "errors": ["invalid-argument", "callback-failed"]}
+      ]
+    },
+    {
+      "id": "prompt-materials",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["UI-05", "UI-08"],
+      "contract": "docs/CONTRACTS.md#stock-prompt-materials-and-the-prompt-surface",
+      "public_headers": ["nocturne/prompt_material.h"],
+      "ownership": "A material is a caller-owned plain record; its palettes and glyphs are held by value and its paint and hooks are borrowed while drawn. A prompt surface copies the record and its text and borrows its editor and key map; its input row is a stock prompt the tree owns with it. The material shade keeps no state and draws glyphs from static storage.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_prompt_material_info", "behavior": "Describe the stock material at an index: name and one-line description.", "errors": ["invalid-argument"]},
+        {"id": "find", "phase": "any", "symbol": "nt_prompt_material_find", "behavior": "Find a stock material's index by its name.", "errors": ["invalid-argument"]},
+        {"id": "stock", "phase": "any", "symbol": "nt_prompt_material_stock", "behavior": "Fill a complete material record for a stock name, ready to change and draw.", "errors": ["invalid-argument"]},
+        {"id": "field", "phase": "any", "symbol": "nt_prompt_material_field", "behavior": "Evaluate the stock integer field at a point and time, so a field hook can wrap it.", "errors": ["invalid-argument"]},
+        {"id": "star", "phase": "any", "symbol": "nt_prompt_material_star", "behavior": "Evaluate the stock star of a cell at a time.", "errors": ["invalid-argument"]},
+        {"id": "hue", "phase": "any", "symbol": "nt_prompt_material_hue", "behavior": "Evaluate the stock hue of an index at a time.", "errors": ["invalid-argument"]},
+        {"id": "shade", "phase": "paint", "symbol": "nt_prompt_material_shade", "behavior": "Draw the material's field in its pixel mode with its stars into one cell.", "errors": ["invalid-argument"]},
+        {"id": "graph", "phase": "paint", "symbol": "nt_prompt_material_graph", "behavior": "Draw one cell of the layouts' braille interference graph, so a graph hook can wrap it.", "errors": ["invalid-argument"]},
+        {"id": "wave", "phase": "paint", "symbol": "nt_prompt_material_wave", "behavior": "Draw one cell of the ribbon's hue wave, so a wave hook can wrap it.", "errors": ["invalid-argument"]},
+        {"id": "breathe", "phase": "paint", "symbol": "nt_caret_breathe", "behavior": "Breathe a caret's tint on a sine of its clock, held still under reduced motion.", "errors": ["invalid-argument"]},
+        {"id": "mount", "phase": "any", "symbol": "nt_prompt_surface_mount", "behavior": "Mount a surface that lays the material out at its size, with a stock prompt as its input row.", "errors": ["invalid-argument", "allocation-failed", "stale-reference", "wrong-phase"]},
+        {"id": "set", "phase": "any", "symbol": "nt_prompt_surface_set", "behavior": "Replace the material, mounting or removing the input row as the layout needs; a refused set keeps the surface.", "errors": ["invalid-argument", "allocation-failed", "stale-reference", "wrong-phase"]},
+        {"id": "row", "phase": "any", "symbol": "nt_prompt_surface_row", "behavior": "Return the input row's prompt node, or a zero id for layouts without one.", "errors": ["invalid-argument", "stale-reference"]}
+      ]
+    },
+    {
       "id": "cell-shades",
       "module": "paint",
       "status": "implemented",
@@ -897,6 +1011,25 @@
         {"id": "pose-noise", "phase": "any", "symbol": "nt_text_pose_noise", "behavior": "Add independently seeded cell offsets at the cluster clock.", "errors": ["invalid-argument", "out-of-range"]},
         {"id": "paint-effect", "phase": "any", "symbol": "nt_text_effect_paint", "behavior": "Sample scheduled text poses, width-preserving substitutions and trails and publish them together.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
         {"id": "paint-component-effect", "phase": "paint", "symbol": "nt_paint_text_effect", "behavior": "Paint the effect in mounted local coordinates with the node's semantic owner.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]}
+      ]
+    },
+    {
+      "id": "text-transitions",
+      "module": "paint",
+      "status": "implemented",
+      "capability_ids": ["TEXT-09", "TEXT-10"],
+      "contract": "docs/CONTRACTS.md#animated-text-effects",
+      "public_headers": ["nocturne/text_transition.h"],
+      "ownership": "A transition copies its options, alphabet included, and owns one block sized by its text. The effect it returns borrows the transition, which must outlive every paint of it; painting writes the transition's glyph buffer, so one transition is painted by one thread at a time.",
+      "operations": [
+        {"id": "enumerate", "phase": "any", "symbol": "nt_text_transition_info", "behavior": "Describe the transition at an index: name, one-line description, profile, trails and source travel.", "errors": ["invalid-argument", "out-of-range"]},
+        {"id": "find", "phase": "any", "symbol": "nt_text_transition_find", "behavior": "Find a transition's index by its name.", "errors": ["invalid-argument"]},
+        {"id": "create", "phase": "any", "symbol": "nt_text_transition_create", "behavior": "Make one run of a named transition over a text with a seed and validated options; zero options are stock.", "errors": ["invalid-argument", "out-of-range", "allocation-failed"]},
+        {"id": "effect", "phase": "any", "symbol": "nt_text_transition_effect", "behavior": "Return the complete text effect record: schedule hook, transform, trails, ink, rounding and mix rules.", "errors": ["invalid-argument"]},
+        {"id": "transform", "phase": "paint", "symbol": "nt_text_transition_transform", "behavior": "Pose one cluster or trail layer, so a caller's transform can wrap the stock one.", "errors": ["invalid-argument"]},
+        {"id": "schedule", "phase": "paint", "symbol": "nt_text_transition_schedule", "behavior": "Give one cluster's unquantized start and duration.", "errors": ["invalid-argument"]},
+        {"id": "hue", "phase": "any", "symbol": "nt_text_transition_hue", "behavior": "Rotate a color's OKLab hue by the table angle with chroma reduction and linear quantization.", "errors": ["invalid-argument"]},
+        {"id": "wheel", "phase": "any", "symbol": "nt_text_transition_wheel", "behavior": "Convert an OKLCH color at a whole-degree hue in fixed point.", "errors": ["invalid-argument"]}
       ]
     },
     {

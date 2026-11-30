@@ -2,10 +2,16 @@
 
 A `FieldLayer` paints a scalar field sampled in cell units, colored by a callback and reached into cells by a
 grid (samples reduced by a sampling mode, half or vertical blocks, one sample per cell, or a braille dither).
+A `StarLayer` is a stock starfield as data: a lattice or a list of stars drawn as glyphs or dots in a
+`StarStyle` (color, palette by hue, peak color, glyph, alpha, trail and twinkle), optionally drifting under a still
+camera. A `CellStarsLayer` draws stock twinkling cells (`twinkle.CellStars`) fixed to the screen. A view with a
+`flight` samples its `camera.FlightPlan` at every render, and `exposure_us` earlier for trails.
 `render` draws layers into an owned frame and `Tree.mount_backdrop` mounts them as a leaf that repaints on a
-cadence. Callbacks receive plain values: `scalar(BackdropSample, view) -> float`, `color(scalar, view) ->
+cadence, or 30 times a second when it flies or twinkles and no cadence is given (`backdrop_animates`).
+Callbacks receive plain values: `scalar(BackdropSample, view) -> float`, `color(scalar, view) ->
 color`, `threshold(x, y, dot) -> float` and `contrast(pixels) -> bit mask of foreground samples`.
-Starfield, cell and paint layers are in the raw layer.
+Starfields with star, look, project or visible callbacks, cell layers with a cell callback, and paint layers are
+in the raw layer.
 """
 
 from dataclasses import dataclass, field
@@ -13,11 +19,12 @@ from enum import IntEnum
 
 from ._bridge import Call, Hooks, run
 from ._components import require
-from ._values import cell_size, rgba, rgba_tuple, write_rgba
-from .camera import CameraPose
+from ._values import cell_size, rgba, rgba_tuple, vec3, write_rgba
+from .camera import CameraPose, FlightPlan
 from .canvas import SampleAverage, SamplingMode
 from .raw import ffi, lib
 from .surface import OffscreenFrame
+from .twinkle import CellStars, Twinkle
 
 require("spatial")
 
@@ -47,7 +54,11 @@ class BackdropSample:
 @dataclass(frozen=True)
 class BackdropView:
     """How the layers are seen: the size in cells, the clock, the background, the camera pose and its
-    previous pose (for trails), the field of view and depth range."""
+    previous pose (for trails), the field of view and depth range.
+
+    With a `flight` (a `camera.FlightPlan`) the camera moves by itself: every render samples the plan at
+    time - `flight_start_us` into the camera, and `exposure_us` earlier into the previous pose, so a mounted
+    backdrop flies and leaves trails with no per-frame work; `camera` and `previous` are then not used."""
 
     size: tuple
     time: int = 0
@@ -57,12 +68,18 @@ class BackdropView:
     fov_degrees: float = 90.0
     near_depth: float = 0.1
     far_depth: float = 100.0
+    flight: FlightPlan | None = None
+    flight_start_us: int = 0
+    exposure_us: int = 0
 
-    def _record(self):
+    def _record(self, keep):
+        """The NtBackdropView fields; a flight plan and its steps are appended to keep."""
         return {"size": cell_size(self.size), "time": self.time, "background": rgba(self.background),
                 "camera": self.camera._native()[0], "previous": (self.previous or CameraPose())._native()[0],
                 "has_previous": self.previous is not None, "fov_degrees": self.fov_degrees,
-                "near_depth": self.near_depth, "far_depth": self.far_depth}
+                "near_depth": self.near_depth, "far_depth": self.far_depth,
+                "flight": self.flight._native(keep) if self.flight is not None else ffi.NULL,
+                "flight_start_us": self.flight_start_us, "exposure_us": self.exposure_us}
 
 
 @dataclass(frozen=True)
@@ -88,6 +105,109 @@ class FieldLayer:
             if getattr(self, name) is not None:
                 field_record[name] = getattr(lib, f"nocturne_py_backdrop_{name}")
         return {"kind": lib.NT_BACKDROP_LAYER_FIELD, "field": field_record}
+
+
+class StarSource(IntEnum):
+    """LATTICE fills space with `per_cell` stars in each cell of `cell_size` within `radius` of the camera; LIST
+    places `count` stars uniformly in the cube of half-size `radius` around the camera."""
+
+    LATTICE = lib.NT_STARS_LATTICE
+    LIST = lib.NT_STARS_LIST
+
+
+class StarCull(IntEnum):
+    SPHERE = lib.NT_STARS_SPHERE
+    CUBE = lib.NT_STARS_CUBE
+
+
+class StarOutput(IntEnum):
+    """GLYPHS paints cells; DOTS adds braille fragments to the view's layer raster."""
+
+    GLYPHS = lib.NT_STARS_GLYPHS
+    DOTS = lib.NT_STARS_DOTS
+
+
+@dataclass(frozen=True)
+class StarStyle:
+    """The stock star look as data. A star takes `palette[floor(hue * len(palette))]` when a palette is given,
+    else `color` (transparent: a pale white); its alpha fades toward the layer's radius, scaled by its luminance,
+    by `alpha` (zero: 1) and by the twinkle, and as the twinkle rises the color moves toward `peak` (transparent:
+    no change). `glyph` (empty: U+00B7) is for glyph layers; a nonzero `trail_alpha` draws a trail when the view
+    or the star has a previous position."""
+
+    color: tuple = (0, 0, 0, 0)
+    palette: tuple = ()
+    peak: tuple = (0, 0, 0, 0)
+    glyph: str = ""
+    alpha: float = 0.0
+    trail_alpha: float = 0.0
+    twinkle: Twinkle = field(default_factory=Twinkle)
+
+    def _record(self, keep):
+        palette = ffi.new("NtRgba[]", [rgba(c) for c in self.palette]) if self.palette else ffi.NULL
+        keep.append(palette)
+        return {"color": rgba(self.color), "palette": palette, "palette_count": len(self.palette),
+                "peak": rgba(self.peak), "glyph": ord(self.glyph) if self.glyph else 0, "alpha": self.alpha,
+                "trail_alpha": self.trail_alpha, "twinkle": self.twinkle._record()}
+
+
+@dataclass(frozen=True)
+class StarDrift:
+    """Stars that move under a still camera: carried along `velocity` (world units a second) by the view's time
+    and wrapped into the cube of half-size `wrap` (zero: the layer's radius) around the camera. With `trail_us`
+    each star also reports where it was that much earlier, which a style's `trail_alpha` draws as a streak."""
+
+    velocity: tuple = (0.0, 0.0, 0.0)
+    wrap: float = 0.0
+    trail_us: int = 0
+
+
+@dataclass(frozen=True)
+class StarLayer:
+    """A stock starfield with no callbacks. Zero values are stock: a cell size of 10, a radius of 100, one star
+    per cell. `trail_limit` is the longest trail in cells (zero: no limit). The stock stars come from a hash of
+    their lattice cell; the layer's mix rules and dot tag are stock."""
+
+    source: int = StarSource.LATTICE
+    cell_size: float = 0.0
+    radius: float = 0.0
+    per_cell: int = 0
+    max_extent: int = 0
+    cull: int = StarCull.SPHERE
+    mirror_z: bool = False
+    count: int = 0
+    output: int = StarOutput.GLYPHS
+    trail_limit: float = 0.0
+    style: StarStyle = field(default_factory=StarStyle)
+    drift: StarDrift = field(default_factory=StarDrift)
+
+    def _record(self, owner, keep):
+        return {"kind": lib.NT_BACKDROP_LAYER_STARS, "stars": {
+            "source": self.source, "cell_size": self.cell_size, "radius": self.radius, "per_cell": self.per_cell,
+            "max_extent": self.max_extent, "cull": self.cull, "mirror_z": self.mirror_z, "count": self.count,
+            "output": self.output, "trail_limit": self.trail_limit, "style": self.style._record(keep),
+            "drift": {"velocity": vec3(self.drift.velocity), "wrap": self.drift.wrap,
+                      "trail_us": self.drift.trail_us}}}
+
+
+@dataclass(frozen=True)
+class CellStarsLayer:
+    """A cell layer drawing stock twinkling cells, one optional glyph per cell (a zero `CellStars` is a sparse
+    steady sky)."""
+
+    stars: CellStars = field(default_factory=CellStars)
+
+    def _record(self, owner, keep):
+        return {"kind": lib.NT_BACKDROP_LAYER_CELLS, "cells": {"stars": self.stars._record(keep)}}
+
+
+def backdrop_animates(layers, view):
+    """Whether a render of these layers under this view changes with time by itself: the view flies, a stock
+    layer twinkles or a starfield drifts (`nt_backdrop_animates`)."""
+    call, keep = Call(), []
+    records = ffi.new("NtBackdropLayer[]", [layer._record(call, keep) for layer in layers]) if layers else ffi.NULL
+    native_view = ffi.new("NtBackdropView *", view._record(keep))
+    return bool(lib.nt_backdrop_animates(records, len(layers), native_view))
 
 
 @ffi.def_extern(error=lib.NT_RESULT_CALLBACK_FAILED)
@@ -127,7 +247,7 @@ def render(layers, view):
     stops the render and arrives as `CallError`."""
     call, keep = Call(), []
     records = ffi.new("NtBackdropLayer[]", [layer._record(call, keep) for layer in layers])
-    native_view = ffi.new("NtBackdropView *", view._record())
+    native_view = ffi.new("NtBackdropView *", view._record(keep))
     frame = OffscreenFrame(*view.size)
     call._finish(lib.nt_backdrop_render(records, len(layers), native_view, frame._frame()))
     return frame
@@ -139,7 +259,7 @@ class BackdropMixin:
     def _backdrop_options(self, layers, view, repaint_us, keep):
         records = ffi.new("NtBackdropLayer[]", [layer._record(self, keep) for layer in layers])
         keep.append(records)
-        native = ffi.new("NtBackdropOptions *", {"layers": records, "count": len(layers), "view": view._record(),
+        native = ffi.new("NtBackdropOptions *", {"layers": records, "count": len(layers), "view": view._record(keep),
                                                   "repaint_us": repaint_us})
         keep.append(native)
         return native
@@ -147,7 +267,9 @@ class BackdropMixin:
     def mount_backdrop(self, layers, view, *, repaint_us=0, parent=None, enabled=True, focusable=False,
                        hit_testable=False):
         """A leaf that renders the layers into its own cells at every paint. The view's size becomes the node's
-        assigned size and its time the tree time; a nonzero `repaint_us` repaints on that cadence."""
+        assigned size and its time the tree time; a nonzero `repaint_us` repaints on that cadence, and a zero one
+        repaints 30 times a second when the view flies or a layer twinkles or drifts. The layers' palettes,
+        glyph lists and the flight plan stay alive until the node is removed or set again."""
         keep = []
         native = self._backdrop_options(layers, view, repaint_us, keep)
         node = self._mount_stock(lib.nt_backdrop_mount, parent, (enabled, focusable, hit_testable), native)

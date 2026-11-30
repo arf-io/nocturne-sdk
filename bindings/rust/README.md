@@ -96,15 +96,17 @@ code has returned.
 | Paint hooks and taps | `Tree::set_paint_hook` with `PaintHook`, `Tree::set_post_process`, `Surface` with `SurfaceTap`, `FrameMut::map_colors` |
 | Canvas | `Canvas` (depth plane, fragments, line rules), `sample_cell`, `CanvasRender` |
 | Spatial (`spatial`) | `SpatialMesh`, `rasterize`, `Lines`, `Points`, `ModelView`, `CameraRig`, `FlightPlan`, `render_field`, `graph_spatial_layout` |
+| Backdrops (`spatial`) | `BackdropOptions` of data-only `BackdropLayer`s (a `StarLayer` with `StarStyle` and `StarDrift`, or stock `CellStars`), flying a `FlightPlan` with `BackdropOptions::flying`; `render_backdrop`, `backdrop_animates`, `Tree::mount_backdrop` and `set_backdrop` |
 | Scene | `Scene`, `SceneOp`, `SceneCallback`, `SceneFunction`, and per-element `Factory` callbacks |
-| Text, window, prompt | `TextEffectView`, `ModalLayer`, `WindowChrome`, `mount_status_area`, `PromptOptions`, `Editor` |
-| Assets | `PaletteSet`, `CellArt`, `TdfFontSet`, `OutlineFont`, `Material` |
-| Other | `math`, `Color`, `CellLayer`, `ParticleEmitter`, `Deposits` |
+| Text, window, prompt | `TextEffectView`, `ModalLayer`, `WindowChrome`, `mount_status_area`, `PromptOptions` (fill, selection and ink paints, `fill_index_rows`, `ink_index`, `paint_origin`, stars, `bare_marks`), `Editor` |
+| Assets | `PaletteSet`, `CellArt`, `TdfFontSet`, `OutlineFont`, `Material` (index steps, ink and fill composites and effect lists) |
+| Other | `math`, `Color`, `ColorEffect` with `apply_effects`, `color_effects_valid` and `parse_color_effect`, `Twinkle` and `twinkle_level`, `CellStars` and its `sample`, `CellLayer`, `ParticleEmitter`, `Deposits` |
 | Simulation (`simulation`) | `SimulationView` mounts, `SurfaceResponse`, `FoamCell`, `FloatSphere` |
 
 Not typed, and reachable through `raw`: stepped particle emitters (the
-birth, spawn, integrate and settle callbacks), backdrop layers other than a
-field, the mounted 3D graph scene, panel and mesh views, window workspace
+birth, spawn, integrate and settle callbacks), backdrop starfields and cell
+layers with callbacks, paint layers, a mounted field layer, a material's mix
+rule, the mounted 3D graph scene, panel and mesh views, window workspace
 mounts, flows and hulls outside a simulation view, the editor view, and
 native paint samplers other than solid and gradient materials.
 

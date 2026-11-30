@@ -1,0 +1,413 @@
+//go:build nocturne_spatial
+
+package nocturne
+
+/*
+#include <nocturne/backdrop.h>
+*/
+import "C"
+
+import "unsafe"
+
+// CameraPose is a position with yaw, pitch and roll in degrees.
+type CameraPose struct {
+	Position         Vec3
+	Yaw, Pitch, Roll float64
+}
+
+func (pose CameraPose) native() C.NtCameraPose {
+	return C.NtCameraPose{position: pose.Position.native(), yaw: C.double(pose.Yaw), pitch: C.double(pose.Pitch),
+		roll: C.double(pose.Roll)}
+}
+
+func cameraPoseFromNative(pose C.NtCameraPose) CameraPose {
+	return CameraPose{Position: vecFromNative(pose.position), Yaw: float64(pose.yaw), Pitch: float64(pose.pitch),
+		Roll: float64(pose.roll)}
+}
+
+// FlightStepKind is one manoeuvre of a scripted flight.
+type FlightStepKind uint32
+
+const (
+	FlightCruise FlightStepKind = C.NT_FLIGHT_CRUISE
+	FlightTurn   FlightStepKind = C.NT_FLIGHT_TURN
+	FlightClimb  FlightStepKind = C.NT_FLIGHT_CLIMB
+	FlightDive   FlightStepKind = C.NT_FLIGHT_DIVE
+	FlightRoll   FlightStepKind = C.NT_FLIGHT_ROLL
+	FlightOrbit  FlightStepKind = C.NT_FLIGHT_ORBIT
+)
+
+// FlightPlanKind selects steps, a constant cruise or an orbit.
+type FlightPlanKind uint32
+
+const (
+	FlightPlanSteps  FlightPlanKind = C.NT_FLIGHT_PLAN_STEPS
+	FlightPlanCruise FlightPlanKind = C.NT_FLIGHT_PLAN_CRUISE
+	FlightPlanOrbit  FlightPlanKind = C.NT_FLIGHT_PLAN_ORBIT
+)
+
+// FlightProfile selects constant turn rates or eased rates.
+type FlightProfile uint32
+
+const (
+	FlightConstantRate FlightProfile = C.NT_FLIGHT_CONSTANT_RATE
+	FlightEased        FlightProfile = C.NT_FLIGHT_EASED
+)
+
+// FlightOrbitLaw is how an orbit plan's radius changes.
+type FlightOrbitLaw uint32
+
+const (
+	FlightOrbitStable  FlightOrbitLaw = C.NT_FLIGHT_ORBIT_STABLE
+	FlightOrbitEscape  FlightOrbitLaw = C.NT_FLIGHT_ORBIT_ESCAPE
+	FlightOrbitFalling FlightOrbitLaw = C.NT_FLIGHT_ORBIT_FALLING
+)
+
+// FlightStep is one manoeuvre. Degrees is the yaw change of a turn, the pitch
+// change of a climb or dive, the roll of a roll and the sweep of an orbit
+// (zero: a full circle). A Coordinated turn banks by Bank degrees.
+type FlightStep struct {
+	Kind                                       FlightStepKind
+	DurationUs                                 uint64
+	Speed, Degrees, Bank                       float64
+	Coordinated                                bool
+	Target                                     Vec3
+	Radius, ApproachRate, AimRate, Growth, Bob float64
+}
+
+func (step FlightStep) native() C.NtFlightStep {
+	return C.NtFlightStep{kind: C.NtFlightStepKind(step.Kind), duration_us: C.NtTimeUs(step.DurationUs),
+		speed: C.double(step.Speed), degrees: C.double(step.Degrees), bank: C.double(step.Bank),
+		coordinated: C.bool(step.Coordinated), target: step.Target.native(), radius: C.double(step.Radius),
+		approach_rate: C.double(step.ApproachRate), aim_rate: C.double(step.AimRate), growth: C.double(step.Growth),
+		bob: C.double(step.Bob)}
+}
+
+// FlightOrbitPlan circles Target from the origin's position, looking at it.
+type FlightOrbitPlan struct {
+	Law                                  FlightOrbitLaw
+	Target                               Vec3
+	PeriodSeconds, RadialRate, MinRadius float64
+	Bank, BankSeconds                    float64
+}
+
+// FlightPlan is a camera path as a value: the pose follows from Origin and
+// the elapsed time. Steps run in order and the last pose holds after them; a
+// cruise travels at CruiseSpeed along the heading (the origin's unless
+// Heading); an orbit follows Orbit. Look is a head offset (yaw, pitch, roll).
+type FlightPlan struct {
+	Kind                       FlightPlanKind
+	Origin                     CameraPose
+	Steps                      []FlightStep
+	Profile                    FlightProfile
+	Easing                     Easing
+	Quadrature                 uint32
+	PitchMin, PitchMax         float64
+	CruiseSpeed                float64
+	Heading                    bool
+	HeadingYaw, HeadingPitch   float64
+	Orbit                      FlightOrbitPlan
+	TargetOffset, Look         Vec3
+	LookPitchMin, LookPitchMax float64
+}
+
+// native builds the plan with its steps in arena, which must outlive every
+// native read of the plan.
+func (plan *FlightPlan) native(arena *RawArena) (*C.NtFlightPlan, error) {
+	records, err := nativeSlice[C.NtFlightPlan](arena, 1)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := nativeSlice[C.NtFlightStep](arena, len(plan.Steps))
+	if err != nil {
+		return nil, err
+	}
+	for index, step := range plan.Steps {
+		steps[index] = step.native()
+	}
+	orbit := plan.Orbit
+	records[0] = C.NtFlightPlan{kind: C.NtFlightPlanKind(plan.Kind), origin: plan.Origin.native(),
+		steps: unsafe.SliceData(steps), step_count: C.size_t(len(steps)), profile: C.NtFlightProfile(plan.Profile),
+		easing: C.NtEasing(plan.Easing), quadrature: C.uint(plan.Quadrature), pitch_min: C.double(plan.PitchMin),
+		pitch_max: C.double(plan.PitchMax), cruise_speed: C.double(plan.CruiseSpeed), heading: C.bool(plan.Heading),
+		heading_yaw: C.double(plan.HeadingYaw), heading_pitch: C.double(plan.HeadingPitch),
+		orbit: C.NtFlightOrbit{law: C.NtFlightOrbitLaw(orbit.Law), target: orbit.Target.native(),
+			period_seconds: C.double(orbit.PeriodSeconds), radial_rate: C.double(orbit.RadialRate),
+			min_radius: C.double(orbit.MinRadius), bank: C.double(orbit.Bank), bank_seconds: C.double(orbit.BankSeconds)},
+		target_offset: plan.TargetOffset.native(), look: plan.Look.native(),
+		look_pitch_min: C.double(plan.LookPitchMin), look_pitch_max: C.double(plan.LookPitchMax)}
+	return &records[0], nil
+}
+
+func (plan *FlightPlan) with(call func(*C.NtFlightPlan) C.NtResult) error {
+	if err := ensureABI(); err != nil {
+		return err
+	}
+	arena := &RawArena{}
+	defer arena.close()
+	native, err := plan.native(arena)
+	if err != nil {
+		return err
+	}
+	return check(call(native))
+}
+
+// Pose returns the camera pose elapsedUs into the plan with the stock math.
+func (plan FlightPlan) Pose(elapsedUs uint64) (CameraPose, error) {
+	var out C.NtCameraPose
+	err := plan.with(func(native *C.NtFlightPlan) C.NtResult {
+		return C.nt_flight_pose(native, C.NtTimeUs(elapsedUs), nil, &out)
+	})
+	return cameraPoseFromNative(out), err
+}
+
+// Duration returns the scripted duration in microseconds; zero for cruise and
+// orbit plans.
+func (plan FlightPlan) Duration() (uint64, error) {
+	var out C.NtTimeUs
+	err := plan.with(func(native *C.NtFlightPlan) C.NtResult { return C.nt_flight_duration(native, &out) })
+	return uint64(out), err
+}
+
+// BackdropView is how backdrop layers are seen: the size in cells, the clock,
+// the background, the camera, the horizontal field of view in degrees and the
+// depth range (zero values are stock: the frame's size, 60 degrees and depths
+// 0.1 to 1000). With a Flight the camera moves by itself: every render
+// samples the plan at Time - FlightStartUs into the camera, and ExposureUs
+// earlier into the previous pose for trails, so a mounted backdrop flies with
+// no per-frame work. Camera and Previous are then not used.
+type BackdropView struct {
+	Size                            Size
+	Time                            uint64
+	Background                      Color
+	Camera                          CameraPose
+	Previous                        *CameraPose
+	FOVDegrees, NearDepth, FarDepth float64
+	Flight                          *FlightPlan
+	FlightStartUs, ExposureUs       uint64
+}
+
+func (view BackdropView) native(arena *RawArena) (C.NtBackdropView, error) {
+	native := C.NtBackdropView{size: view.Size.native(), time: C.NtTimeUs(view.Time),
+		background: view.Background.native(), camera: view.Camera.native(), fov_degrees: C.double(view.FOVDegrees),
+		near_depth: C.double(view.NearDepth), far_depth: C.double(view.FarDepth),
+		flight_start_us: C.NtTimeUs(view.FlightStartUs), exposure_us: C.NtTimeUs(view.ExposureUs)}
+	if view.Previous != nil {
+		native.previous, native.has_previous = view.Previous.native(), true
+	}
+	if view.Flight != nil {
+		plan, err := view.Flight.native(arena)
+		if err != nil {
+			return native, err
+		}
+		native.flight = plan
+	}
+	return native, nil
+}
+
+// StarSource places a starfield's stars.
+type StarSource uint32
+
+const (
+	// StarsLattice fills space with PerCell stars per cell within Radius.
+	StarsLattice StarSource = C.NT_STARS_LATTICE
+	// StarsList places Count stars in the cube of half-size Radius.
+	StarsList StarSource = C.NT_STARS_LIST
+)
+
+// StarCull selects the lattice cells a starfield visits.
+type StarCull uint32
+
+const (
+	StarsSphere StarCull = C.NT_STARS_SPHERE
+	StarsCube   StarCull = C.NT_STARS_CUBE
+)
+
+// StarOutput selects glyph cells or braille dots.
+type StarOutput uint32
+
+const (
+	StarsGlyphs StarOutput = C.NT_STARS_GLYPHS
+	StarsDots   StarOutput = C.NT_STARS_DOTS
+)
+
+// StarStyle is the stock star look as data. A star takes
+// Palette[floor(hue * len)] when a palette is given, else Color (transparent:
+// a pale white); its alpha fades toward the layer's radius, scaled by its
+// luminance, by Alpha (zero: 1) and by the twinkle, and as the twinkle rises
+// the color moves toward Peak (transparent: no change). Glyph (zero: U+00B7)
+// is for glyph layers; a nonzero TrailAlpha draws a trail when the view or the
+// star has a previous position.
+type StarStyle struct {
+	Color      Color
+	Palette    []Color
+	Peak       Color
+	Glyph      rune
+	Alpha      float64
+	TrailAlpha float64
+	Twinkle    Twinkle
+}
+
+// StarDrift carries every star along Velocity (world units a second) by the
+// view's time, wrapped into the cube of half-size Wrap (zero: the layer's
+// radius) around the camera; with TrailUs each star reports where it was that
+// much earlier.
+type StarDrift struct {
+	Velocity Vec3
+	Wrap     float64
+	TrailUs  uint64
+}
+
+// StarLayer is a stock starfield with no callbacks. Zero values are stock: a
+// cell size of 10, a radius of 100, one star per cell. The layer's mix rules
+// and dot tag are stock.
+type StarLayer struct {
+	Source             StarSource
+	CellSize, Radius   float64
+	PerCell, MaxExtent uint32
+	Cull               StarCull
+	MirrorZ            bool
+	Count              int
+	Output             StarOutput
+	TrailLimit         float64
+	Style              StarStyle
+	Drift              StarDrift
+}
+
+// BackdropLayer is one data-only layer: Stars, or Cells for stock twinkling
+// cells fixed to the screen. Field layers, callback starfields and cells and
+// paint layers are in the raw layer.
+type BackdropLayer struct {
+	Stars *StarLayer
+	Cells *CellStars
+}
+
+func (layer BackdropLayer) native(arena *RawArena, out *C.NtBackdropLayer) error {
+	switch {
+	case layer.Stars != nil && layer.Cells == nil:
+		star := layer.Stars
+		palette, err := arenaColors(arena, star.Style.Palette)
+		if err != nil {
+			return err
+		}
+		out.kind = C.NT_BACKDROP_LAYER_STARS
+		out.stars = C.NtStarfield{source: C.NtStarSource(star.Source), cell_size: C.double(star.CellSize),
+			radius: C.double(star.Radius), per_cell: C.uint(star.PerCell), max_extent: C.uint(star.MaxExtent),
+			cull: C.NtStarCull(star.Cull), mirror_z: C.bool(star.MirrorZ), count: C.size_t(star.Count),
+			output: C.NtStarOutput(star.Output), trail_limit: C.double(star.TrailLimit),
+			style: C.NtStarStyle{color: star.Style.Color.native(), palette: palette,
+				palette_count: C.size_t(len(star.Style.Palette)), peak: star.Style.Peak.native(),
+				glyph: C.uint32_t(star.Style.Glyph), alpha: C.double(star.Style.Alpha),
+				trail_alpha: C.double(star.Style.TrailAlpha), twinkle: star.Style.Twinkle.native()},
+			drift: C.NtStarDrift{velocity: star.Drift.Velocity.native(), wrap: C.double(star.Drift.Wrap),
+				trail_us: C.NtTimeUs(star.Drift.TrailUs)}}
+		return nil
+	case layer.Cells != nil && layer.Stars == nil:
+		stars, err := layer.Cells.native(arena)
+		if err != nil {
+			return err
+		}
+		out.kind = C.NT_BACKDROP_LAYER_CELLS
+		out.cells.stars = stars
+		return nil
+	}
+	return InvalidArgument
+}
+
+// BackdropOptions are layers seen through a view. A zero RepaintUs repaints a
+// mounted backdrop 30 times a second when the view flies or a layer twinkles
+// or drifts (BackdropAnimates), and otherwise only when the tree repaints it.
+type BackdropOptions struct {
+	Layers    []BackdropLayer
+	View      BackdropView
+	RepaintUs uint64
+}
+
+// native builds the options with every array they point at in arena.
+func (options BackdropOptions) native(arena *RawArena) (*C.NtBackdropOptions, error) {
+	records, err := nativeSlice[C.NtBackdropOptions](arena, 1)
+	if err != nil {
+		return nil, err
+	}
+	layers, err := nativeSlice[C.NtBackdropLayer](arena, len(options.Layers))
+	if err != nil {
+		return nil, err
+	}
+	for index, layer := range options.Layers {
+		if err := layer.native(arena, &layers[index]); err != nil {
+			return nil, err
+		}
+	}
+	view, err := options.View.native(arena)
+	if err != nil {
+		return nil, err
+	}
+	records[0] = C.NtBackdropOptions{layers: unsafe.SliceData(layers), count: C.size_t(len(layers)), view: view,
+		repaint_us: C.NtTimeUs(options.RepaintUs)}
+	return &records[0], nil
+}
+
+// RenderBackdrop renders the layers in order into frame, which takes the
+// view's size.
+func RenderBackdrop(options BackdropOptions, frame *OffscreenFrame) error {
+	if err := ensureABI(); err != nil {
+		return err
+	}
+	arena := &RawArena{}
+	defer arena.close()
+	native, err := options.native(arena)
+	if err != nil {
+		return err
+	}
+	return frame.call(func(target *C.NtFrame) C.NtResult {
+		return C.nt_backdrop_render(native.layers, native.count, &native.view, target)
+	})
+}
+
+// BackdropAnimates reports whether a render of the layers under the view
+// changes with time by itself: the view flies, a stock layer twinkles or a
+// starfield drifts.
+func BackdropAnimates(options BackdropOptions) bool {
+	if ensureABI() != nil {
+		return false
+	}
+	arena := &RawArena{}
+	defer arena.close()
+	native, err := options.native(arena)
+	if err != nil {
+		return false
+	}
+	return bool(C.nt_backdrop_animates(native.layers, native.count, &native.view))
+}
+
+// MountBackdrop mounts a leaf that renders the layers into its own cells at
+// every paint, at the tree's time. The node keeps the palettes, glyph lists,
+// flight plan and steps until it is removed or set again.
+func (tree *Tree) MountBackdrop(parent Node, mount MountOptions, options BackdropOptions) (Node, error) {
+	return tree.mountLeased(parent, func(native *C.NtTree, parent C.NtNodeId, out *C.NtNodeId, held *lease) C.NtResult {
+		record, err := options.native(held.storage(tree.state))
+		if err != nil {
+			return nativeStatus(err)
+		}
+		return C.nt_backdrop_mount(native, parent, mount.native(), record, out)
+	})
+}
+
+// SetBackdrop replaces every option of a mounted backdrop.
+func (tree *Tree) SetBackdrop(node Node, options BackdropOptions) error {
+	return tree.callNode(node, func(native *C.NtTree, id C.NtNodeId) C.NtResult {
+		held := &lease{}
+		record, err := options.native(held.storage(tree.state))
+		if err != nil {
+			held.release()
+			return nativeStatus(err)
+		}
+		status := C.nt_backdrop_set(native, id, record)
+		if status == C.NT_RESULT_OK {
+			tree.state.keep(id, leaseOptions, held)
+		} else {
+			held.release()
+		}
+		return status
+	})
+}

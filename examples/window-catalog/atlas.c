@@ -5,7 +5,6 @@
  * blend; the dock is a translucent shade. Formulas are the example's art. */
 #include "atlas.h"
 #include "look_math.h"
-#include "transitions.h"
 #include "ui.h"
 
 #include <nocturne/backdrop.h>
@@ -13,6 +12,7 @@
 #include <nocturne/shade.h>
 #include <nocturne/widgets.h>
 #include <nocturne/window_chrome.h>
+#include <nocturne/window_transition.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -186,19 +186,22 @@ static double visibility(NtTimeUs now)
     return look_ease(look_clamp((double)now / 600000.0, 0, 1), 3);
 }
 
-static TransitionWindow posed(const AtlasWindow *w)
+/* The window's stock NATIVE transition at its size. */
+static NtResult posed(const AtlasWindow *w, NtWindowTransition **out)
 {
-    const TransitionInfo *t = transition_find(w->effect);
-    return (TransitionWindow){.width = w->width, .height = w->height, .overshoot = .18, .bend = 9, .scatter = 32,
-                              .anchor_x = .5, .anchor_y = 1.15, .folds = 6, .shape = 0, .seed = seed,
-                              .profile = t->profile, .algorithm = t->algorithm};
+    const NtWindowTransitionOptions o = {.width = w->width, .height = w->height};
+    return nt_window_transition_create(NULL, w->effect, seed, &o, out);
 }
 
-static NtVec3 window_point(const AtlasWindow *w, const TransitionWindow *t, double u, double v, double vis, double *alpha)
+static NtVec3 window_point(const AtlasWindow *w, const NtWindowTransition *t, double u, double v, double vis, double *alpha)
 {
     Vec3 r, up, f;
     look_basis(w->yaw, 0, 0, &r, &up, &f);
-    const Vec3 local = transition_native_point(t, u, v, vis, alpha);
+    NtVec3 p = {0, 0, 0};
+    bool visible;
+    *alpha = 0;
+    (void)nt_window_transition_point(t, (NtPoint){u, v}, vis, (NtCellSize){0, 0}, &p, alpha, &visible);
+    const Vec3 local = v3(p.x, p.y, p.z);
     const Vec3 world = v3_add(w->position, v3_add(v3_scale(r, local.x), v3_add(v3_scale(up, local.y), v3_scale(f, -local.z))));
     return (NtVec3){world.x, world.y, world.z};
 }
@@ -216,15 +219,17 @@ static NtResult draw_glass(NtLayerRaster *raster, const Camera3 *c, NtTimeUs now
     if (vis < .001) return NT_RESULT_OK;
     for (int i = 0; i < 3; ++i) {
         const AtlasWindow *w = &windows[i];
-        const TransitionWindow t = posed(w);
+        NtWindowTransition *t;
+        NtResult made = posed(w, &t);
+        if (made != NT_RESULT_OK) return made;
         const NtRgba color = RGB(material_color(w->material));
         const int columns = 12, rows = 8;
         for (int row = 0; row < rows; ++row) for (int col = 0; col < columns; ++col) {
             const double u0 = col / (double)columns, u1 = (col + 1) / (double)columns;
             const double v0 = row / (double)rows, v1 = (row + 1) / (double)rows;
             double a[4];
-            const NtVec3 p[4] = {window_point(w, &t, u0, v0, vis, &a[0]), window_point(w, &t, u1, v0, vis, &a[1]),
-                                 window_point(w, &t, u1, v1, vis, &a[2]), window_point(w, &t, u0, v1, vis, &a[3])};
+            const NtVec3 p[4] = {window_point(w, t, u0, v0, vis, &a[0]), window_point(w, t, u1, v0, vis, &a[1]),
+                                 window_point(w, t, u1, v1, vis, &a[2]), window_point(w, t, u0, v1, vis, &a[3])};
             const double opacity = (a[0] + a[1] + a[2] + a[3]) * .25 * .8 * 1;
             if (opacity < .001) continue;
             const NtLayerInk face = {.color = color, .alpha = opacity * .28, .tag = glass}, edge = {.color = color, .alpha = opacity * .8, .tag = glass};
@@ -235,8 +240,9 @@ static NtResult draw_glass(NtLayerRaster *raster, const Camera3 *c, NtTimeUs now
             if (r == NT_RESULT_OK && col == 0) r = nt_layer_raster_line(raster, &view, p[0], p[3], edge);
             if (r == NT_RESULT_OK && row == rows - 1) r = nt_layer_raster_line(raster, &view, p[3], p[2], edge);
             if (r == NT_RESULT_OK && col == columns - 1) r = nt_layer_raster_line(raster, &view, p[1], p[2], edge);
-            if (r != NT_RESULT_OK) return r;
+            if (r != NT_RESULT_OK) { nt_window_transition_destroy(t); return r; }
         }
+        nt_window_transition_destroy(t);
     }
     return NT_RESULT_OK;
 }

@@ -45,6 +45,8 @@ extern const NtSceneField scene_ground_fields[3], scene_sample_paint_fields[5];
 /* Editor key bindings: the list field's members, and the map of a list.
  * An absent list selects nt_editor_stock_keys; an empty one is no keys
  * (NULL). A given list is kept for the transaction. */
+/* The paint of a paint resource field, or NULL when the field is absent. */
+NtResult scene_paint_of(NtSceneContext *c, NtSceneArg arg, const NtPaint **out);
 extern const NtSceneField scene_binding_fields[7];
 NtResult scene_keys_of(NtSceneContext *c, NtSceneArg list, const NtEditorKeyMap **out);
 NtPlotGround scene_ground_of(NtSceneArg o);

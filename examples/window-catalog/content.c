@@ -1,13 +1,13 @@
 /* Windows with generated content: a texture of a palette-gradient face, a framed
  * title, the document, a waveform scope and a footer label, drawn by stock
  * components into frames of their own and laid together with the
- * stage blend; then the window is drawn as a panel mesh through the
- * source geometry and camera, on its own visibility clock, with the
- * maximize tween toward the camera, rolling, and the reader. */
+ * stage blend; then the window is drawn as the SDK window transition's
+ * panel mesh (SOURCE geometry, HORIZONTAL camera), on its own visibility
+ * clock, with the maximize tween toward the camera, rolling, and the
+ * reader. */
 #include "content.h"
 #include "look_math.h"
 #include "palette.h"
-#include "transitions.h"
 #include "ui.h"
 
 #include <nocturne/canvas.h>
@@ -55,7 +55,7 @@ static double sample(const Clock *c, NtTimeUs now)
 
 typedef struct Content {
     Clock visibility, maximize;
-    const TransitionInfo *effect, *window_effect;
+    const char *effect, *window_effect;
     bool maximized, reader;
 } Content;
 
@@ -83,7 +83,7 @@ static void act(Content *c, ContentAction action, NtTimeUs now)
     const double to = action == CONTENT_RESTORE || action == CONTENT_ROLL_DOWN ? 1 : action == CONTENT_ROLL_UP ? .16 : 0;
     const double span = fabs(to - vis) > .1 ? fabs(to - vis) : .1;
     c->visibility = (Clock){vis, to, duration_us * span, now};
-    c->effect = action == CONTENT_ROLL_UP || action == CONTENT_ROLL_DOWN ? transition_find("scroll-up") : c->window_effect;
+    c->effect = action == CONTENT_ROLL_UP || action == CONTENT_ROLL_DOWN ? "scroll-up" : c->window_effect;
 }
 
 /* ---- The source camera: radian series basis, horizontal focal ---- */
@@ -165,7 +165,7 @@ static uint32_t gradient(const Texture *t, uint32_t x, uint32_t y, NtCellSize si
     double fract = phase > 9.0e18 || phase < -9.0e18 ? 0.0 : phase - (double)(int64_t)phase;
     if (fract < 0.0) fract += 1.0;
     if (fract >= 1.0) fract = 0.0;
-    const uint32_t color = t->palette->ramp[(uint32_t)(fract * 2048)];
+    const uint32_t color = palette_ramp(t->palette, (uint32_t)(fract * 2048));
     uint32_t out = 0;
     for (int shift = 16; shift >= 0; shift -= 8) {
         const double a = (t->background >> shift) & 255u, b = (color >> shift) & 255u;
@@ -295,72 +295,9 @@ static NtResult build_texture(NtFrame *out, const ContentWindow *window, double 
     return r;
 }
 
-/* ---- The window as a panel mesh ---- */
+/* ---- The window as the SDK's panel mesh ---- */
 
 typedef struct Posed { Vec3 position; double width, height, yaw, pitch, roll; } Posed;
-
-typedef struct Mesh {
-    TransitionWindow window;
-    Posed pose;
-    const Camera *camera;
-    double visibility, opacity;
-    bool iris;
-    int shape;
-    char glyph[4];
-} Mesh;
-
-static NtResult place(void *context, NtPoint uv, NtMeshVertex *out, bool *visible)
-{
-    const Mesh *m = context;
-    double alpha;
-    const Vec3 local = transition_source_point(&m->window, uv.x, uv.y, m->visibility, &alpha);
-    const double rad = LOOK_PI / 180;
-    const double cy = look_source_cos(m->pose.yaw * rad), sy = look_source_sin(m->pose.yaw * rad);
-    const double cp = look_source_cos(m->pose.pitch * rad), sp = look_source_sin(m->pose.pitch * rad);
-    const double cr = look_source_cos(m->pose.roll * rad), sr = look_source_sin(m->pose.roll * rad);
-    const double a = local.x * cy + local.z * sy, b = -local.x * sy + local.z * cy, c = local.y * cp - b * sp;
-    const Vec3 world = v3_add(m->pose.position, v3(a * cr - c * sr, a * sr + c * cr, -(local.y * sp + b * cp)));
-    double x, y, z;
-    if (!project(m->camera, world, &x, &y, &z)) { *visible = false; return NT_RESULT_OK; }
-    *out = (NtMeshVertex){.position = {x, y}, .depth = z, .opacity = alpha * m->opacity};
-    return NT_RESULT_OK;
-}
-
-static uint32_t flattened(const NtShadeCell *cell)
-{
-    const uint32_t g = ui_decode(cell->glyph);
-    if (g == 0x2580 || g == 0x2584 || g == 0x258c || g == 0x2590)
-        return look_mix(packed(cell->style.foreground), packed(cell->style.background), .5);
-    return packed(cell->style.background);
-}
-
-/* The window blend, as in the transitions. */
-static NtResult shade(void *context, const NtMeshFragment *f, NtShadeCell *out, bool *keep)
-{
-    Mesh *m = context;
-    const double u = f->uv.x, v = f->uv.y;
-    if (!transition_shape_contains(m->shape, u, v)) { *keep = false; return NT_RESULT_OK; }
-    if (m->iris) {
-        const double dx = (u - .5) * 2, dy = (v - .5) * 2;
-        if (look_texture_sqrt(dx * dx + dy * dy) > m->visibility * 1.4142135623730950488) { *keep = false; return NT_RESULT_OK; }
-    }
-    const double opacity = f->opacity < 0 ? 0 : f->opacity > 1 ? 1 : f->opacity;
-    if (opacity < .005) { *keep = false; return NT_RESULT_OK; }
-    const uint32_t below = ui_decode(f->destination.glyph), below_ink = packed(f->destination.style.foreground);
-    const uint32_t source = ui_decode(f->source.glyph), source_ink = packed(f->source.style.foreground);
-    const uint32_t background = look_mix(flattened(&f->destination), packed(f->source.style.background), opacity);
-    uint32_t glyph = source, ink = look_mix(background, source_ink, opacity * 1.2 > 1 ? 1 : opacity * 1.2);
-    if (source == 32 && opacity < .995 && below > 32) { glyph = below; ink = look_mix(background, below_ink, 1 - opacity); }
-    const double tw = f->region_size.columns, th = f->region_size.rows;
-    if (m->shape != 0 && m->shape != 1 &&
-        (!transition_shape_contains(m->shape, u - 1.0 / tw, v) || !transition_shape_contains(m->shape, u + 1.0 / tw, v) ||
-         !transition_shape_contains(m->shape, u, v - 1.0 / th) || !transition_shape_contains(m->shape, u, v + 1.0 / th))) {
-        glyph = 0x2219;
-        ink = look_mix(background, source_ink, opacity * 1.6 > 1 ? 1 : opacity * 1.6);
-    }
-    *out = (NtShadeCell){.glyph = {m->glyph, ui_encode(glyph, m->glyph)}, .columns = 1, .style = {.foreground = RGB(ink), .background = RGB(background)}};
-    return NT_RESULT_OK;
-}
 
 NtResult content_draw_window(const UiTarget *target, const ContentView *view, const ContentWindow *window)
 {
@@ -368,7 +305,7 @@ NtResult content_draw_window(const UiTarget *target, const ContentView *view, co
     if (vis < .001) return NT_RESULT_OK;
     const NtCellSize screen = view->screen;
     const Camera camera_value = source_camera(&view->camera, screen), *camera = &camera_value;
-    const TransitionWindow *geometry = &window->window;
+    const ContentGeometry *geometry = &window->window;
     Posed pose = {window->position, geometry->width, geometry->height, window->yaw, window->pitch, window->roll};
     const double t = window->maximized;
     if (t > 0) {
@@ -393,22 +330,32 @@ NtResult content_draw_window(const UiTarget *target, const ContentView *view, co
     /* Generated windows are clipped to rows 9 to rows - 11. */
     const uint32_t limit = screen.rows > 11 ? screen.rows - 11 : 0;
     if (limit <= 9) return NT_RESULT_OK;
+    /* The SDK draws shapes up to wave; a window of another shape shows nothing. */
+    if (geometry->shape < 0 || geometry->shape > NT_WINDOW_SHAPE_WAVE) return NT_RESULT_OK;
+    const ContentCamera *from = &view->camera;
+    const NtWindowTransitionOptions options = {
+        .set = NT_WINDOW_TRANSITION_SET_OVERSHOOT | NT_WINDOW_TRANSITION_SET_BEND | NT_WINDOW_TRANSITION_SET_SCATTER |
+               NT_WINDOW_TRANSITION_SET_ANCHOR_X | NT_WINDOW_TRANSITION_SET_ANCHOR_Y | NT_WINDOW_TRANSITION_SET_ALPHA,
+        .geometry = NT_WINDOW_GEOMETRY_SOURCE, .shape = (NtWindowShape)geometry->shape, .width = pose.width, .height = pose.height,
+        .overshoot = geometry->overshoot, .bend = geometry->bend, .scatter = geometry->scatter, .anchor_x = geometry->anchor_x,
+        .anchor_y = geometry->anchor_y, .folds = (uint32_t)geometry->folds, .alpha = window->opacity,
+        .position = {pose.position.x, pose.position.y, pose.position.z}, .yaw = pose.yaw, .pitch = pose.pitch, .roll = pose.roll,
+        .camera = {.position = {from->position.x, from->position.y, from->position.z}, .yaw = from->yaw, .pitch = from->pitch,
+                   .roll = from->roll, .fov_degrees = from->fov, .near_plane = from->near_plane, .far_plane = from->far_plane,
+                   .projection = NT_WINDOW_PROJECTION_HORIZONTAL, .screen = screen}};
     NtFrame *texture;
     NtResult r = nt_frame_create(NULL, (NtCellSize){tw, th}, &texture);
     if (r != NT_RESULT_OK) return r;
     r = build_texture(texture, window, view->clock_ms);
-    Mesh mesh = {.window = *geometry, .pose = pose, .camera = camera, .visibility = vis, .opacity = window->opacity,
-                 .iris = geometry->profile == 0 && geometry->algorithm == 14, .shape = geometry->shape};
-    mesh.window.width = pose.width;
-    mesh.window.height = pose.height;
-    const bool explosion = geometry->profile == 0 && geometry->algorithm == 15;
-    const NtPanelMesh panel = {.source = texture, .region = {{0, 0}, {tw, th}}, .viewport = {{0, 9}, {screen.columns, limit - 9}},
-                               .columns = explosion ? 6 : 8,
-                               .rows = explosion ? 4 : (geometry->folds * 2 > 12 ? (uint32_t)geometry->folds * 2 : 12),
-                               .seam = explosion ? 1e-6 : 0,
-                               .place = place, .place_context = &mesh, .shade = shade, .shade_context = &mesh, .owner = 1};
+    NtWindowTransition *transition = NULL;
+    NtPanelMesh panel;
+    if (r == NT_RESULT_OK) r = nt_window_transition_create(NULL, geometry->effect, geometry->seed, &options, &transition);
+    if (r == NT_RESULT_OK)
+        r = nt_window_transition_mesh(transition, vis, texture, (NtCellRect){{0, 0}, {tw, th}},
+                                      (NtCellRect){{0, 9}, {screen.columns, limit - 9}}, &panel);
     NtMeshDepth depth = {.values = view->depth, .count = (size_t)screen.columns * screen.rows, .tolerance = .001};
     if (r == NT_RESULT_OK) r = ui_meshes(target, &panel, 1, &depth);
+    nt_window_transition_destroy(transition);
     nt_frame_destroy(texture);
     return r;
 }
@@ -444,13 +391,12 @@ static NtResult draw_reader(NtFrame *screen)
 int content_render(NtFrame *screen, const char *effect, const ContentStep *steps, size_t count, int shape,
                    const double waveform[128], NtTimeUs now)
 {
-    const TransitionInfo *chosen = transition_find(effect);
-    if (!chosen || shape < 0 || shape > 9) return 2;
+    size_t index;
+    if (nt_window_transition_find(effect, &index) != NT_RESULT_OK || shape < 0 || shape > 9) return 2;
     static Palette palette;
-    const PaletteConfig config = palette_defaults();
-    palette_prepare(&config, &palette);
-    Content c = {.visibility = {0, 1, 0, 0}, .maximize = {0, 0, 0, 0}, .effect = transition_find("glass-dissolve"),
-                 .window_effect = chosen};
+    if (nt_window_palette_prepare(NULL, &palette) != NT_RESULT_OK) return 1;
+    Content c = {.visibility = {0, 1, 0, 0}, .maximize = {0, 0, 0, 0}, .effect = "glass-dissolve",
+                 .window_effect = effect};
     for (size_t i = 0; i < count && steps[i].at <= now; ++i) act(&c, steps[i].action, steps[i].at);
     NtSurfaceView root;
     NtResult r = nt_surface_root(screen, &root);
@@ -466,8 +412,8 @@ int content_render(NtFrame *screen, const char *effect, const ContentStep *steps
         const ContentView view = {.screen = {W, H}, .camera = {{0, 0, 62}, 0, 0, 0, 67, .1, 100000}, .clock_ms = (double)now / 1000.0,
                                   .depth = depth};
         const ContentWindow window = {
-            .window = {.width = 34, .height = 18, .overshoot = .18, .bend = 9, .scatter = 32, .anchor_x = .5, .anchor_y = 1.15,
-                       .folds = 6, .shape = shape, .seed = 2030, .profile = c.effect->profile, .algorithm = c.effect->algorithm},
+            .window = {.effect = c.effect, .width = 34, .height = 18, .overshoot = .18, .bend = 9, .scatter = 32, .anchor_x = .5,
+                       .anchor_y = 1.15, .folds = 6, .shape = shape, .seed = 2030},
             .position = {-4, 0, 0}, .visibility = sample(&c.visibility, now), .maximized = sample(&c.maximize, now), .opacity = .8,
             .title = title, .text = text, .label = label, .palette = &palette, .background = 0x101319u, .ink = 0xdfd8ccu,
             .accent = palette_ink(&palette, 180), .waveform = waveform};

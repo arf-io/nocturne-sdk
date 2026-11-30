@@ -815,7 +815,7 @@ NtResult catalog_register_world(NtScene *scene)
                    "receiver fields checked against the weather formulas' floor",
          .check = floor_check, .apply = floor_apply, .flags = CATALOG_SINGLETON},
         {.name = "electrical-arc", .supported = "id points points[].* seed material speed jitter alpha flicker delayMs holdMs fadeMs repeatMs",
-         .drives = "layer-view draw catalog-electrical (weather-catalog electrical_arc_draw)", .check = arc_check, .apply = arc_apply,
+         .drives = "layer-view draw catalog-electrical (nt_weather_arc_draw)", .check = arc_check, .apply = arc_apply,
          .fixed = "material"},
         {.name = "flight", .supported = "profile steps steps[].* cruise cruise.* orbit orbit.*",
          .drives = "the world's camera as an NtFlightPlan (nt_flight_pose) sampled at the frame time; the source sky's trail",
@@ -835,8 +835,8 @@ NtResult catalog_register_world(NtScene *scene)
         {.name = "field",
          .supported = "effect x y lifeMs speed width strength seed continuous falloff frequency phase interference velocity "
                       "surface surface.* rings optics paint",
-         .drives = "layer-view draw catalog-field (weather-catalog surface_field_blend: band, rings, source optics) and paint "
-                   "catalog-field-paint (surface_field_paint: the source painters)",
+         .drives = "layer-view draw catalog-field (nt_surface_field_blend: band, rings, optics) and paint "
+                   "catalog-field-paint (nt_surface_field_paint: the painters)",
          .check = field_check, .apply = field_apply, .flags = CATALOG_NO_RECORD},
         {.name = "remove-field", .supported = "id", .drives = "remove of the field's element", .check = field_remove_check,
          .apply = field_remove, .flags = CATALOG_NO_RECORD},

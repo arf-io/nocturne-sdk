@@ -3,8 +3,8 @@
 
 use crate::tree::Kept;
 use crate::{
-    bytes, ensure_abi, raw, status, view_str, CallError, Canvas, Ink, MountOptions, NativeError,
-    Node, Paint, PaintHandle, Point, Rgba, Size, Tree,
+    bytes, ensure_abi, raw, status, view_str, CallError, Canvas, ColorEffect, CompositeOptions,
+    Ink, MountOptions, NativeError, Node, Paint, PaintHandle, Point, Rgba, Size, Tree,
 };
 use std::ptr::{self, NonNull};
 
@@ -497,10 +497,15 @@ impl Drop for OutlineFont {
     }
 }
 
-/// The state behind a material hook: paints and the record native code writes.
+/// The state behind a material hook: paints, the composites and effect lists
+/// it points at, and the record native code writes.
 struct MaterialState {
     _ink: Option<PaintHandle>,
     _fill: Option<PaintHandle>,
+    ink_composite: Option<CompositeOptions>,
+    fill_composite: Option<CompositeOptions>,
+    ink_effects: Vec<ColorEffect>,
+    fill_effects: Vec<ColorEffect>,
     hook: raw::NtMaterialHook,
 }
 
@@ -517,6 +522,23 @@ pub struct Material {
     pub centers: bool,
     /// Repaint cadence under full motion; zero is every 20 ms.
     pub repaint_us: u64,
+    /// The sample index of both paints.
+    pub index: f64,
+    /// Glyph number n of the ink samples at `index + index_step * n`, so a
+    /// hue or a palette walks along a label's characters.
+    pub index_step: f64,
+    /// The same for the fill paint, by cell in row order.
+    pub fill_index_step: f64,
+    /// How the node's glyph ink combines with the cell beneath (blend mode,
+    /// operator and space); `None` is normal source-over.
+    pub ink_composite: Option<CompositeOptions>,
+    /// How the node's fills combine with what lies beneath; a glyph beneath
+    /// such a fill shows through the same composite. Not combined with a mix.
+    pub fill_composite: Option<CompositeOptions>,
+    /// Color effects applied in order to every glyph's ink.
+    pub ink_effects: Vec<ColorEffect>,
+    /// Color effects applied in order to every fill color.
+    pub fill_effects: Vec<ColorEffect>,
 }
 
 impl Tree {
@@ -535,6 +557,10 @@ impl Tree {
         let mut state = Box::new(MaterialState {
             _ink: material.ink.clone(),
             _fill: material.fill.clone(),
+            ink_composite: material.ink_composite,
+            fill_composite: material.fill_composite,
+            ink_effects: material.ink_effects,
+            fill_effects: material.fill_effects,
             hook: raw::NtMaterialHook::default(),
         });
         state.hook.ink = material.ink.as_ref().map_or(ptr::null(), PaintHandle::raw);
@@ -542,11 +568,34 @@ impl Tree {
         state.hook.origin = material.origin;
         state.hook.centers = material.centers;
         state.hook.repaint_us = material.repaint_us;
+        state.hook.index = material.index;
+        state.hook.index_step = material.index_step;
+        state.hook.fill_index_step = material.fill_index_step;
+        state.hook.ink_composite = state
+            .ink_composite
+            .as_ref()
+            .map_or(ptr::null(), ptr::from_ref);
+        state.hook.fill_composite = state
+            .fill_composite
+            .as_ref()
+            .map_or(ptr::null(), ptr::from_ref);
+        state.hook.ink_effects = slice_ptr(&state.ink_effects);
+        state.hook.ink_effect_count = state.ink_effects.len();
+        state.hook.fill_effects = slice_ptr(&state.fill_effects);
+        state.hook.fill_effect_count = state.fill_effects.len();
         let hook = unsafe { raw::nt_material_hook(&mut state.hook) };
         self.call_with(node, |tree, id| unsafe {
             raw::nt_tree_set_paint_hook(tree, id, &hook)
         })?;
         self.keep(node, Kept::Hook, state);
         Ok(())
+    }
+}
+
+fn slice_ptr<T>(items: &[T]) -> *const T {
+    if items.is_empty() {
+        ptr::null()
+    } else {
+        items.as_ptr()
     }
 }

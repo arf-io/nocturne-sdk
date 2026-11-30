@@ -47,9 +47,8 @@ Each tile is reduced by the SDK sampler. The default averaging rule is
 `--average linear` selects the stock linear-light rule instead: the glyphs
 stay the same, and cells with mixed dot colours change by a few RGB units.
 
-`--stars 150` adds the default starfield through `<nocturne/backdrop.h>`.
-Its lattice and look are shared with `examples/camera-sky`
-(`../camera-sky/source/default_stars.c`); the stars project through this
+`--stars 150` adds the SDK's study starfield (`<nocturne/sky.h>`) through
+`<nocturne/backdrop.h>`, its stars and look the SDK's; the stars project through this
 landscape's own fixed-point raster, `nt_backdrop_render_over` depth-tests
 them against the canvas depth plane and resolves the cells they own
 through the layer raster, and every other cell is unchanged.

@@ -44,6 +44,9 @@ mounts at the tree root, which holds one element), `role`, `enabled`,
 `focusable`, `hitTestable`, `paintHook` (a registered paint hook) and
 `material` (a material resource, exclusive with `paintHook`).
 `{"op":"remove","id":...}` removes an element and its descendants.
+`{"op":"focus","id":...}` moves focus to an element at the next render:
+to its node, or, when that node takes no focus, to the first node inside
+it that does (a prompt with a `look` focuses its input row).
 
 A later command for an existing element updates the node through the
 component's setter: node, focus and pressed state are kept. A node is
@@ -101,7 +104,27 @@ expressions, so restored scenes keep moving
 (`tests/consumer/scene_motion.c`).
 
 Data and art are kept apart. Glyph ramps, patterns, border sets, marks,
-colors, averaging rules and chart options are fields. Formulas are
+colors, averaging rules and chart options are fields, and so are the SDK's
+stock effects: a `text-effect` names one of its 36 transitions with
+`transition` and its parameters with `transitionOptions`, and a
+`panel-mesh` item names one of its 43 window transitions the same way, a
+`shade` names one of its 15 window backgrounds or draws its glass, a
+`backdrop` flies its warp starfield over a window background (in the
+workspace or observatory variant), a backdrop layer names one of its 6 sky
+fields with `field.sky` or one of its 2 sky starfields with `stars.sky`, and
+`skyOptions`, wherever backdrop layers are taken, and a
+`layer-view` draw or paint item names one of its 28 weathers with `weather`
+and `weatherOptions` or one of its 4 surface fields with `surfaceField` and
+`surfaceFieldOptions`, in place of a `formula`, and a `prompt` names one of
+its 16 prompt materials with `look` and changes its members with
+`lookOptions` (the element becomes a prompt surface; focus on it reaches
+the input row), and a `material` resource names one of its 24 stock
+materials with `stock` and its parameters and pattern members with
+`stockOptions` (a `paint` resource takes the same two fields for the
+stock ink alone); the material's other fields, when present, then
+replace the stock's.
+The stock vocabulary registers one callback itself, `caret-breathe`
+(`nt_caret_breathe`), for a caret's `style`. Other formulas are
 callbacks that the application registers by name with
 `nt_scene_register_callback`: a paint hook (`NT_SCENE_CALLBACK_PAINT_HOOK`),
 a digits ink, or a `FUNCTION` with a signature string that another op
@@ -175,6 +198,26 @@ Each of these other paths runs one tick right away:
   `{slot, generation}`
 
 `batch` defers to one tick at its end.
+
+## Input and time as commands
+
+A host that speaks only JSON sends input through `nt_scene_command` too.
+These are top-level commands; each runs once its transaction has
+committed, in order, exactly as `nt_scene_dispatch` and `nt_scene_advance`
+would, and a failed transaction runs none of them.
+
+| Command | Fields |
+|---|---|
+| `pointer` | `kind` (`down`, `move`, `up`, `cancel`), `x`, `y` in cells of the last rendered frame, `button`, `held` (a move with the button held is a drag), `modifiers`, `id` |
+| `wheel` | `x`, `y`, `dx`, `dy`, `modifiers` |
+| `key` | `key` (a name such as `backspace`, or one character), `modifiers`, `state` (`press`, `repeat`, `release`), `text` (what the key types, if anything) |
+| `text`, `paste` | `text`, at most 512 bytes a command |
+| `time` | `us`, the scene time to advance to; `motion` (`full`, `reduced`) |
+
+```json
+[{"op": "pointer", "kind": "down", "x": 4, "y": 1}, {"op": "pointer", "kind": "up", "x": 4, "y": 1},
+ {"op": "text", "text": "hello"}, {"op": "key", "key": "enter"}, {"op": "time", "us": 1500000}]
+```
 
 ## Style rules
 
@@ -317,7 +360,14 @@ What an op can use from its context:
 | Reset equals a new scene; a chunked advance keeps committed chunks | `scene_layer.c` (reset, chunks) |
 | Hover and pressed selectors follow the pointer; editor text survives a snapshot; host intents are delivered | `scene_layer.c` |
 | Every public mount function has an op; help lists every op and field | `tests/consumer/scene_vocabulary.c` |
-| The scene documents in `examples/scene-json/scenes` render the same cells as the C examples they describe | `tools/scenes/check_documents.py` (22 documents) |
+| The scene documents in `examples/scene-json/scenes` render the same cells as the C examples they describe | `tools/scenes/check_documents.py` (47 documents) |
+| A text-effect's `transition` field paints the frames `nt_text_transition_create` does, for every option | `tests/consumer/text_transition.c` |
+| A panel-mesh item's `transition` field draws the frames `nt_window_transition_mesh` does, for every option | `tests/consumer/window_transition.c` |
+| A shade's `background` and `glass` and a backdrop's `windowBackground` draw the frames the C calls do | `tests/consumer/window_background.c` |
+| A backdrop layer's `sky` and `skyOptions`, and a window background's `variant` and `cellInk`, draw the frames `nt_sky_layers` and `nt_window_background_warp` do | `tests/consumer/sky.c` |
+| A layer-view item's `weather` and `surfaceField` draw the frames `nt_weather_draw`, `nt_weather_paint` and the surface field calls do | `tests/consumer/weather.c` |
+| A material or paint resource's `stock` and `stockOptions` draw the frames `nt_material_stock` does | `tests/consumer/pattern_material.c` |
+| A prompt's `look` and `lookOptions` draw the frames `nt_prompt_surface_mount` does, update in place, switch between a look and a plain prompt, and take typing through focus | `tests/consumer/prompt_look.c` |
 | A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly | `tests/consumer/simulation_view.c` |
 | Op override, unregister and op composition | `scene.c` |
 | A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back | `scene.c` |

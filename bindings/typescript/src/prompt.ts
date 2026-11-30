@@ -1,4 +1,5 @@
-import type { BorderGlyphs, Color, KeyChord, Motion, Point, Tint, Utf8 } from "./index.js";
+import type { BorderGlyphs, Color, KeyChord, Motion, PaintSource, Point, Tint, Utf8 } from "./index.js";
+import type { CellStars } from "./twinkle.js";
 import type { RawArena, RawCallbackFrame } from "./raw.js";
 import { guarded, motionOf, readByteView, Registration, type HookHost } from "./hooks.js";
 import { writeMixRules, type MixRules } from "./charts.js";
@@ -110,6 +111,21 @@ export interface PromptLook {
   readonly submitOnEnter?: boolean;
   readonly effects?: InputEffectOptions;
   readonly repaintUs?: bigint;
+  /** Under the scalar unit, store a lone combining mark alone in its cell instead of on a dotted circle. */
+  readonly bareMarks?: boolean;
+  /** The prompt as a material, with no callback. Each paint is sampled at paintOrigin plus the cell, in place of
+   * fill's, selection's or the text's color. With fillIndexRows the fill's sample index is each row's distance
+   * from the caret's row; the ink's cluster n samples at inkIndex + inkIndexStep * n when there is no ink
+   * callback. stars draws stock twinkling cells over the fill and beneath the text. With any of these and no
+   * repaintUs the prompt repaints 30 times a second. */
+  readonly fillPaint?: PaintSource;
+  readonly selectionPaint?: PaintSource;
+  readonly inkPaint?: PaintSource;
+  readonly fillIndexRows?: boolean;
+  readonly inkIndex?: number;
+  readonly inkIndexStep?: number;
+  readonly stars?: CellStars;
+  readonly paintOrigin?: Point;
 }
 
 function choice(arena: RawArena, names: readonly string[], value: string | undefined): number | undefined {
@@ -246,6 +262,11 @@ export function writePromptLook(host: HookHost, arena: RawArena, options: number
     setNativeField(arena, effects, kind, "submissions", look.effects.submissions ? 1 : 0);
   }
   if (look.repaintUs !== undefined) setNativeField(arena, options, type, "repaint_us", toU64(look.repaintUs));
+  flag("bare_marks", look.bareMarks);
+  flag("fill_index_rows", look.fillIndexRows);
+  if (look.inkIndex !== undefined) arena.setFloat64(at(arena, options, type, "ink_index"), look.inkIndex);
+  if (look.inkIndexStep !== undefined) arena.setFloat64(at(arena, options, type, "ink_index_step"), look.inkIndexStep);
+  if (look.paintOrigin) writeCellPoint(arena, at(arena, options, type, "paint_origin"), look.paintOrigin);
   const ink = look.ink;
   if (ink) {
     const callbacks = host.raw.callbacks({

@@ -8,7 +8,7 @@ key space
 key home
 click 8 9
 wait 400
-click 8 33
+click 8 35
 wait 400
 drag 78 22 78 26 500
 wait 400

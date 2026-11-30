@@ -38,6 +38,8 @@ add_library(nocturne STATIC
     src/editor_input.c
     src/frame.c
     src/color.c
+    src/color_effect.c
+    src/twinkle.c
     src/paint_sample.c
     src/panel_transform.c
     src/panel_mesh.c
@@ -50,6 +52,9 @@ add_library(nocturne STATIC
     src/content.c
     src/text_paint.c
     src/text_effect.c
+    src/text_transition.c
+    src/window_transition.c
+    src/window_background.c
     src/present.c
     src/present_diff.c
     src/component.c
@@ -93,6 +98,9 @@ add_library(nocturne STATIC
     src/editor_view.c
     src/paint_mix.c
     src/prompt.c
+    src/prompt_material.c
+    src/prompt_surface.c
+    src/pattern_material.c
     src/status_area.c
     src/modal_edit.c
     src/json.c
@@ -114,7 +122,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
                  APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    set_property(SOURCE src/field.c src/panel_transform.c src/numeric.c src/cell_layer.c src/particle_layer.c src/particle_step.c src/panel_mesh.c src/particle.c src/particle_effect.c src/particle_view.c src/plot_geometry.c src/spring.c src/spring_range.c src/surface.c
+    set_property(SOURCE src/field.c src/panel_transform.c src/numeric.c src/cell_layer.c src/particle_layer.c src/particle_step.c src/panel_mesh.c src/window_transition.c src/window_background.c src/particle.c src/particle_effect.c src/particle_view.c src/plot_geometry.c src/spring.c src/spring_range.c src/surface.c
                  APPEND PROPERTY COMPILE_OPTIONS -frounding-math)
 endif()
 target_include_directories(nocturne PUBLIC
@@ -182,6 +190,9 @@ if(NOCTURNE_BUILD_SPATIAL)
                 src/spatial_mesh.c src/spatial_obj.c src/spatial_polygon.c src/spatial_raster.c src/model_view.c
                 src/spatial_surface_pose.c src/spatial_contact.c
                 src/camera_rig.c src/camera_flight.c src/backdrop.c src/backdrop_view.c src/layer_raster.c src/spatial_ribbon.c
+                src/window_background_warp.c src/weather.c src/weather_kinetic.c src/weather_atelier.c
+                src/weather_observatory.c src/weather_studio.c src/weather_world.c src/weather_thermal.c
+                src/weather_volume.c src/weather_field.c src/weather_arc.c src/sky.c
                 src/graph_spatial_layout.c src/graph_spatial_view.c src/layer_view.c src/scene_spatial.c)
     add_library(Nocturne::spatial ALIAS nocturne_spatial)
     target_link_libraries(nocturne_spatial PUBLIC Nocturne::nocturne)
@@ -195,15 +206,19 @@ if(NOCTURNE_BUILD_SPATIAL)
         target_compile_options(nocturne_spatial PRIVATE -frounding-math)
     endif()
     if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-        # Camera poses and backdrop cells must not depend on FMA contraction.
-        set_property(SOURCE src/camera_rig.c src/camera_flight.c src/backdrop.c
+        # Camera poses, backdrop cells and weather must not depend on FMA contraction.
+        set_property(SOURCE src/camera_rig.c src/camera_flight.c src/backdrop.c src/window_background_warp.c
+                     src/weather.c src/weather_kinetic.c src/weather_atelier.c src/weather_observatory.c
+                     src/weather_studio.c src/weather_world.c src/weather_thermal.c src/weather_volume.c
+                     src/weather_field.c src/weather_arc.c src/sky.c
                      APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
     endif()
     install(TARGETS nocturne_spatial EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(FILES include/nocturne/spatial.h include/nocturne/spatial_mesh.h include/nocturne/spatial_surface.h
             include/nocturne/model_view.h include/nocturne/camera_rig.h include/nocturne/backdrop.h
             include/nocturne/layer_raster.h include/nocturne/spatial_ribbon.h include/nocturne/graph_spatial.h
-            include/nocturne/layer_view.h include/nocturne/scene_spatial.h
+            include/nocturne/layer_view.h include/nocturne/scene_spatial.h include/nocturne/window_background_warp.h
+            include/nocturne/weather.h include/nocturne/sky.h
             DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
 endif()
 
@@ -263,6 +278,21 @@ if(BUILD_TESTING)
     add_executable(nocturne_material tests/consumer/material.c)
     target_link_libraries(nocturne_material PRIVATE Nocturne::nocturne)
     add_test(NAME material COMMAND nocturne_material)
+    add_executable(nocturne_component_color tests/consumer/component_color.c)
+    target_link_libraries(nocturne_component_color PRIVATE Nocturne::nocturne)
+    add_test(NAME component_color COMMAND nocturne_component_color)
+    add_executable(nocturne_prompt_material tests/consumer/prompt_material.c)
+    target_link_libraries(nocturne_prompt_material PRIVATE Nocturne::nocturne)
+    add_test(NAME prompt_material COMMAND nocturne_prompt_material)
+    add_executable(nocturne_pattern_material tests/consumer/pattern_material.c)
+    target_link_libraries(nocturne_pattern_material PRIVATE Nocturne::nocturne)
+    add_test(NAME pattern_material COMMAND nocturne_pattern_material)
+    add_executable(nocturne_prompt_pointer tests/consumer/prompt_pointer.c)
+    target_link_libraries(nocturne_prompt_pointer PRIVATE Nocturne::nocturne)
+    add_test(NAME prompt_pointer COMMAND nocturne_prompt_pointer)
+    add_executable(nocturne_scene_input tests/consumer/scene_input.c)
+    target_link_libraries(nocturne_scene_input PRIVATE Nocturne::nocturne)
+    add_test(NAME scene_input COMMAND nocturne_scene_input)
     add_executable(nocturne_palette tests/consumer/palette.c)
     target_link_libraries(nocturne_palette PRIVATE Nocturne::nocturne)
     add_test(NAME palette COMMAND nocturne_palette)
@@ -341,6 +371,15 @@ if(BUILD_TESTING)
         add_executable(nocturne_backdrop_contract tests/consumer/backdrop.c)
         target_link_libraries(nocturne_backdrop_contract PRIVATE Nocturne::spatial)
         add_test(NAME backdrop COMMAND nocturne_backdrop_contract)
+        add_executable(nocturne_window_background tests/consumer/window_background.c)
+        target_link_libraries(nocturne_window_background PRIVATE Nocturne::spatial)
+        add_test(NAME window_background COMMAND nocturne_window_background)
+        add_executable(nocturne_weather tests/consumer/weather.c)
+        target_link_libraries(nocturne_weather PRIVATE Nocturne::spatial)
+        add_test(NAME weather COMMAND nocturne_weather)
+        add_executable(nocturne_sky tests/consumer/sky.c)
+        target_link_libraries(nocturne_sky PRIVATE Nocturne::spatial)
+        add_test(NAME sky COMMAND nocturne_sky)
         add_executable(nocturne_graph_spatial tests/consumer/graph_spatial.c)
         target_link_libraries(nocturne_graph_spatial PRIVATE Nocturne::spatial)
         add_test(NAME graph_spatial COMMAND nocturne_graph_spatial)
@@ -350,6 +389,9 @@ if(BUILD_TESTING)
         add_executable(nocturne_scene_model_view tests/consumer/scene_model_view.c)
         target_link_libraries(nocturne_scene_model_view PRIVATE Nocturne::spatial)
         add_test(NAME scene_model_view COMMAND nocturne_scene_model_view)
+        add_executable(nocturne_sky_motion tests/consumer/sky_motion.c)
+        target_link_libraries(nocturne_sky_motion PRIVATE Nocturne::spatial)
+        add_test(NAME sky_motion COMMAND nocturne_sky_motion)
     endif()
     add_executable(nocturne_particles tests/consumer/particles.c)
     target_link_libraries(nocturne_particles PRIVATE Nocturne::nocturne)
@@ -422,6 +464,15 @@ if(BUILD_TESTING)
     add_executable(nocturne_text_effect_options tests/consumer/text_effect_options.c)
     target_link_libraries(nocturne_text_effect_options PRIVATE Nocturne::nocturne)
     add_test(NAME text_effect_options COMMAND nocturne_text_effect_options)
+    add_executable(nocturne_prompt_look tests/consumer/prompt_look.c)
+    target_link_libraries(nocturne_prompt_look PRIVATE Nocturne::nocturne)
+    add_test(NAME prompt_look COMMAND nocturne_prompt_look)
+    add_executable(nocturne_text_transition tests/consumer/text_transition.c)
+    target_link_libraries(nocturne_text_transition PRIVATE Nocturne::nocturne)
+    add_test(NAME text_transition COMMAND nocturne_text_transition)
+    add_executable(nocturne_window_transition tests/consumer/window_transition.c)
+    target_link_libraries(nocturne_window_transition PRIVATE Nocturne::nocturne)
+    add_test(NAME window_transition COMMAND nocturne_window_transition)
     add_executable(nocturne_timeline tests/consumer/timeline.c)
     target_link_libraries(nocturne_timeline PRIVATE Nocturne::nocturne)
     add_test(NAME timeline COMMAND nocturne_timeline)
@@ -700,6 +751,9 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         PATTERN "spatial_ribbon.h" EXCLUDE
         PATTERN "layer_view.h" EXCLUDE
         PATTERN "scene_spatial.h" EXCLUDE
+        PATTERN "window_background_warp.h" EXCLUDE
+        PATTERN "weather.h" EXCLUDE
+        PATTERN "sky.h" EXCLUDE
         PATTERN "scene_simulation.h" EXCLUDE
         PATTERN "simulation_view.h" EXCLUDE
         PATTERN "simulation.h" EXCLUDE)

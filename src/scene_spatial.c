@@ -6,10 +6,16 @@
 #include <nocturne/scene_spatial.h>
 
 #include "scene_backdrop.h"
+#include "weather_internal.h"
+#include "window_background_internal.h"
+#include "sky_internal.h"
+
+#include <nocturne/window_background_warp.h>
 
 #include <nocturne/graph_spatial.h>
 #include <nocturne/layer_view.h>
 #include <nocturne/model_view.h>
+#include <nocturne/text.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -671,13 +677,14 @@ static const NtSceneField rig_fields[] = {
     VEC3("chaseOffset", NULL), VEC3("chaseReference", NULL), BOOL("chaseFreeAim", NULL), BOOL("anchored", NULL), VEC3("anchor", NULL),
 };
 static const NtSceneField view_camera_fields[] = {
-    OBJ("pose", pose_fields, "A fixed camera."), OBJ("flight", flight_fields, "A flight plan sampled at the scene time minus startUs."),
+    OBJ("pose", pose_fields, "A fixed camera."), OBJ("flight", flight_fields, "A flight plan, sampled at every paint at the tree time minus startUs: the camera flies by itself."),
     OBJ("rig", rig_fields, "A rig composed from its body pose and target."),
     INT("startUs", 0, US, NULL), INT("exposureUs", 0, US, "Trails: the previous pose is this much earlier."),
     CBK("math", "camera-math", 0, "Trigonometry provider for flights and rigs."),
 };
 
-/* A camera description kept with the realization; flights resolve at paint. */
+/* A camera description kept with the realization. A flight is borrowed by
+ * the view and sampled at every paint; a rig is composed once. */
 typedef struct CameraPlan {
     int kind;                      /* 0 pose, 1 flight, 2 rig */
     NtCameraPose pose;
@@ -778,25 +785,138 @@ static NtMixRules rules_of(NtSceneArg o)
     static const NtFlatten flattens[] = {NT_FLATTEN_HALF_BLOCKS, NT_FLATTEN_COVERAGE, NT_FLATTEN_BACKGROUND};
     return (NtMixRules){.rounding = mixes[choice(o, "mix")], .flatten = flattens[choice(o, "flatten")]};
 }
+#define UNIT(n, help) FLD(n, NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, help)
+#define COLORS(n, help_) {.name = n, .type = NT_SCENE_COLOR, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 256, .property = 0}
+static const NtSceneField twinkle_fields[] = {
+    CHOICE("shape", "none sine pulse envelope", "How brightness varies with time; none is a steady light."),
+    INT("periodUs", 0, US, "The shortest period."), INT("periodRangeUs", 0, US, "Each light adds its own share of this to its period."),
+    UNIT("floor", "Brightness at rest."), UNIT("peak", "Brightness at the top; zero is 1."),
+    FLD("exponent", NT_SCENE_NUMBER, B, 0, 1024, NULL, NULL, "Pulse: how brief the flare is; zero is 8."),
+    UNIT("duty", "Envelope: the share of the period spent lit; zero is 0.5."),
+    UNIT("attack", "Envelope: the share of the lit time spent rising; zero is 0.35."),
+};
+static NtTwinkle twinkle_of(NtSceneArg o)
+{
+    return (NtTwinkle){.shape = (NtTwinkleShape)choice(o, "shape"), .period_us = (NtTimeUs)integer(o, "periodUs"),
+                       .period_range_us = (NtTimeUs)integer(o, "periodRangeUs"), .floor = num(o, "floor"), .peak = num(o, "peak"),
+                       .exponent = num(o, "exponent"), .duty = num(o, "duty"), .attack = num(o, "attack")};
+}
+static NtResult colors_of(NtSceneContext *c, NtSceneArg list, const NtRgba **out, size_t *count)
+{
+    NtRgba *colors = NULL;
+    *count = nt_scene_items(list);
+    const NtResult r = *count ? nt_scene_context_keep(c, *count * sizeof *colors, (void **)&colors) : NT_RESULT_OK;
+    for (size_t i = 0; !r && i < *count; i++) colors[i] = nt_scene_color(nt_scene_item(list, i));
+    *out = colors;
+    return r;
+}
+static const NtSceneField star_style_fields[] = {
+    COLOR("color", "A star's color; absent is a pale white."), COLORS("palette", "A star takes one of these by its hue, instead of color."),
+    COLOR("peak", "The color a star moves toward as its twinkle rises."),
+    FLD("glyph", NT_SCENE_GLYPH, 0, 0, 0, NULL, NULL, "Glyph layers: the star's glyph; absent is a middle dot."),
+    UNIT("alpha", "Scales every star; zero is 1."), UNIT("trailAlpha", "Trail strength under a camera with exposureUs; zero is no trail."),
+    OBJ("twinkle", twinkle_fields, NULL),
+};
+static const NtSceneField cell_stars_fields[] = {
+    INT("seed", 0, 4294967295.0, NULL), UNIT("density", "The share of cells holding a star; zero is 0.03."),
+    FLD("glyphs", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, "One character per kind of star; absent is a middle dot, a period, a plus and an asterisk."),
+    COLORS("palette", "A star takes one of these."), COLOR("color", "Every star's color when there is no palette."),
+    UNIT("alpha", "Scales every star; zero is 1."), OBJ("twinkle", twinkle_fields, NULL),
+};
+
+static const NtSceneField drift_fields[] = {
+    VEC3("velocity", "World units a second."), NUM("wrap", "Stars wrap in a cube of this half-size around the camera; zero is the radius."),
+    INT("trailUs", 0, US, "Streak length in time, drawn when the style has a trailAlpha."),
+};
+
+/* A stock sky (<nocturne/sky.h>) in place of a layer's formula. */
+#define SKY_FIELDS "solid linear plasma wave caustic contours"
+#define NULLABLE_CHOICE(n, ch, help_) {.name = n, .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = ch, \
+    .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
+static const NtSceneField sky_option_fields[] = {
+    COLOR("background", "The field's background; absent: #111018."), CHOICE("sampling", SAMPLINGS, "How cells reduce the field; absent: hybrid."),
+    INT("seed", 0, 4294967295.0, "Absent: 2030."),
+    INT("starCount", 0, 1000000, "Study stars: a lattice cell holds 1 + starCount / 125; absent: 150."),
+    FLD("starFar", NT_SCENE_NUMBER, B, 1, 100000, NULL, NULL, "Study stars: how far they reach in world units; absent: 150."),
+    OBJ("viewport", size_fields, "Study stars: the cells they project over; absent: the view's columns and its rows less four."),
+    INT("density", 1, 1024, "Source stars a lattice cell; absent: 9."),
+    FLD("radius", NT_SCENE_NUMBER, B, 1, 100000, NULL, NULL, "Source stars: how far they reach; absent: 280."),
+    FLD("exposure", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Source stars: brightness by luminance and distance; absent: 6500."),
+    FLD("trailMs", NT_SCENE_NUMBER, B, 0, 10000, NULL, NULL, "Source stars: zero draws no trails; absent: 100. Trails need a camera with exposureUs."),
+    FLD("textLightness", NT_SCENE_NUMBER, B, 0, 1, NULL, NULL, "Source stars: the ink wheel's OKLCH lightness; absent: 0.83."),
+    FLD("textChroma", NT_SCENE_NUMBER, B, 0, .4, NULL, NULL, "Source stars: the ink wheel's chroma; absent: 0.1."),
+};
+
 static const NtSceneField field_layer_fields[] = {
     CBK("formula", "backdrop-field", 0, "Provider of scalar, color, threshold and contrast."),
+    NULLABLE_CHOICE("sky", SKY_FIELDS, "A stock sky field (<nocturne/sky.h>) in place of a formula; the layer is the sky's, "
+                    "so its other members are refused and skyOptions says the rest."),
+    OBJ("skyOptions", sky_option_fields, "The stock sky's background, sampling and seed."),
     CHOICE("grid", "samples half vertical cell dither", NULL), CHOICE("sampling", SAMPLINGS, NULL),
     CHOICE("average", AVERAGES, NULL), COLOR("background", "Dither cell background."),
 };
 static const NtSceneField stars_layer_fields[] = {
     CBK("formula", "backdrop-stars", 0, "Provider of star, look, project and visible; absent ones are stock."),
+    NULLABLE_CHOICE("sky", "study source", "A stock sky starfield (<nocturne/sky.h>) in place of a formula: the study stars (braille dots "
+                    "over a 50-unit lattice) or the source stars (glyphs and trails over an 80-unit lattice). The layer is the sky's, "
+                    "so its other members are refused and skyOptions says the rest."),
+    OBJ("skyOptions", sky_option_fields, "The stock starfield's seed and its own options."),
     CHOICE("source", "lattice list", NULL), NUM("cellSize", NULL), NUM("radius", NULL), INT("perCell", 0, 4294967295.0, NULL),
     INT("maxExtent", 0, 4294967295.0, NULL), CHOICE("cull", "sphere cube", NULL), BOOL("mirrorZ", NULL),
     INT("count", 0, 1048576, NULL), CHOICE("output", "glyphs dots", NULL), NUM("trailLimit", NULL),
     INT("hashSeed", 0, 4294967295.0, "Stock lattice stars from nt_star_hash with this seed when no formula gives a star."),
     OBJ("paint", rules_fields, NULL), OBJ("tag", tag_fields, NULL),
+    OBJ("style", star_style_fields, "The stock look as data: color, glyph, trail and twinkle. The twinkle also scales a formula's look."),
+    OBJ("drift", drift_fields, "Stars that move under a still camera."),
 };
-static const NtSceneField cells_layer_fields[] = { CBK("formula", "backdrop-cells", R, NULL), OBJ("paint", rules_fields, NULL) };
+static const NtSceneField cells_layer_fields[] = {
+    CBK("formula", "backdrop-cells", 0, "Provider of a cell callback; absent draws the stock twinkling cells of `stars`."),
+    OBJ("paint", rules_fields, NULL), OBJ("stars", cell_stars_fields, "Stock twinkling cells, used without a formula."),
+};
 static const NtSceneField paint_layer_fields[] = { CBK("formula", "backdrop-paint", R, NULL) };
 const NtSceneField scene_backdrop_layer_fields[5] = {
     CHOICE("kind", "field stars cells paint", NULL), OBJ("field", field_layer_fields, NULL), OBJ("stars", stars_layer_fields, NULL),
     OBJ("cells", cells_layer_fields, NULL), OBJ("paint", paint_layer_fields, NULL),
 };
+
+/* A layer object's stock sky: the sky in kept memory, and its field (stars
+ * NONE) or its starfield as the layer. Every other member of the object
+ * must be absent. */
+static NtResult stock_sky(NtSceneContext *c, NtSceneArg object, const NtSceneField *table, size_t entries, const char *name,
+                          NtSkyStars stars, NtBackdropLayer *layer)
+{
+    for (size_t i = 0; i < entries; i++)
+        if (strcmp(table[i].name, "sky") && strcmp(table[i].name, "skyOptions") && nt_scene_present(nt_scene_member(object, table[i].name)))
+            return nt_scene_context_fail(c, "layers", "A layer with a stock sky takes no other members than sky and skyOptions");
+    const NtSceneArg o = nt_scene_member(object, "skyOptions");
+    NtSkyOptions so;
+    memset(&so, 0, sizeof so);
+    so.stars = stars;
+#define SET(member_name, bit, member, read) \
+    if (nt_scene_present(nt_scene_member(o, member_name))) { so.member = read(nt_scene_member(o, member_name)); so.set |= bit; }
+    SET("background", NT_SKY_SET_BACKGROUND, background, nt_scene_color)
+    SET("sampling", NT_SKY_SET_SAMPLING, sampling, (NtSamplingMode)nt_scene_choice)
+    SET("seed", NT_SKY_SET_SEED, seed, (uint32_t)nt_scene_integer)
+    SET("starCount", NT_SKY_SET_STAR_COUNT, star_count, (uint32_t)nt_scene_integer)
+    SET("starFar", NT_SKY_SET_STAR_FAR, star_far, nt_scene_number)
+    SET("density", NT_SKY_SET_DENSITY, density, (uint32_t)nt_scene_integer)
+    SET("radius", NT_SKY_SET_RADIUS, radius, nt_scene_number)
+    SET("exposure", NT_SKY_SET_EXPOSURE, exposure, nt_scene_number)
+    SET("trailMs", NT_SKY_SET_TRAIL, trail_ms, nt_scene_number)
+    SET("textLightness", NT_SKY_SET_TEXT_LIGHTNESS, text_lightness, nt_scene_number)
+    SET("textChroma", NT_SKY_SET_TEXT_CHROMA, text_chroma, nt_scene_number)
+#undef SET
+    so.viewport = cells_of(nt_scene_member(o, "viewport"));
+    void *memory;
+    NtBackdropLayer layers[NT_SKY_LAYERS];
+    size_t count = 0;
+    NtResult r = nt_scene_context_keep(c, nt_sky_size_(), &memory);
+    if (!r && (r = nt_sky_init_(memory, name, &so)))
+        return nt_scene_context_fail(c, "layers", r == NT_RESULT_OUT_OF_RANGE ? "Sky option out of range" : "Invalid sky");
+    if (!r) r = nt_sky_layers(memory, layers, &count);
+    if (!r) *layer = layers[stars == NT_SKY_NO_STARS ? 0 : 1];
+    return r;
+}
 
 NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLayer **out, size_t *count)
 {
@@ -810,6 +930,28 @@ NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLay
         l->kind = (NtBackdropLayerKind)choice(o, "kind");
         const NtSceneArg f = nt_scene_member(o, "field"), s = nt_scene_member(o, "stars");
         const NtSceneArg k = nt_scene_member(o, "cells"), p = nt_scene_member(o, "paint");
+        const NtSceneArg field_sky = nt_scene_member(f, "sky"), stars_sky = nt_scene_member(s, "sky");
+        if ((!nt_scene_present(field_sky) && nt_scene_present(nt_scene_member(f, "skyOptions"))) ||
+            (!nt_scene_present(stars_sky) && nt_scene_present(nt_scene_member(s, "skyOptions")))) {
+            r = nt_scene_context_fail(c, "layers", "skyOptions requires sky");
+            break;
+        }
+        if (nt_scene_present(field_sky) || nt_scene_present(stars_sky)) {
+            NtSkyInfo info;
+            if (nt_scene_present(field_sky) ? l->kind != NT_BACKDROP_LAYER_FIELD : l->kind != NT_BACKDROP_LAYER_STARS) {
+                r = nt_scene_context_fail(c, "layers", "A stock sky must match the layer's kind: field.sky for a field, stars.sky for stars");
+                break;
+            }
+            if (nt_scene_present(field_sky)) {
+                if ((r = nt_sky_info(nt_scene_choice(field_sky), &info))) break;
+                r = stock_sky(c, f, field_layer_fields, COUNT(field_layer_fields), info.name, NT_SKY_NO_STARS, l);
+            } else {
+                r = stock_sky(c, s, stars_layer_fields, COUNT(stars_layer_fields), "solid",
+                              nt_scene_choice(stars_sky) ? NT_SKY_SOURCE_STARS : NT_SKY_STUDY_STARS, l);
+            }
+            if (r) break;
+            continue;
+        }
         if ((r = provide(c, nt_scene_member(f, "formula"), &l->field))) break;
         l->field.grid = (NtBackdropGrid)choice(f, "grid");
         l->field.sampling = (NtSamplingMode)choice(f, "sampling");
@@ -835,8 +977,35 @@ NtResult scene_backdrop_layers(NtSceneContext *c, NtSceneArg list, NtBackdropLay
         l->stars.trail_limit = num(s, "trailLimit");
         l->stars.paint = rules_of(nt_scene_member(s, "paint"));
         l->stars.tag = tag_of(nt_scene_member(s, "tag"));
+        const NtSceneArg style = nt_scene_member(s, "style"), sky = nt_scene_member(k, "stars");
+        NtGlyph glyph = nt_scene_glyph(nt_scene_member(style, "glyph"));
+        size_t at = 0;
+        uint32_t scalar = 0;
+        if (glyph.length && nt_utf8_decode((NtByteView){glyph.utf8, glyph.length}, &at, &scalar)) scalar = 0;
+        l->stars.style = (NtStarStyle){.color = color(style, "color"), .peak = color(style, "peak"), .glyph = scalar, .alpha = num(style, "alpha"),
+                                       .trail_alpha = num(style, "trailAlpha"), .twinkle = twinkle_of(nt_scene_member(style, "twinkle"))};
+        if ((r = colors_of(c, nt_scene_member(style, "palette"), &l->stars.style.palette, &l->stars.style.palette_count))) break;
+        const NtSceneArg drift = nt_scene_member(s, "drift");
+        l->stars.drift = (NtStarDrift){.velocity = vec3_of(nt_scene_member(drift, "velocity")), .wrap = num(drift, "wrap"),
+                                       .trail_us = (NtTimeUs)integer(drift, "trailUs")};
         if ((r = provide(c, nt_scene_member(k, "formula"), &l->cells))) break;
         l->cells.paint = rules_of(nt_scene_member(k, "paint"));
+        l->cells.stars = (NtCellStars){.seed = (uint32_t)integer(sky, "seed"), .density = num(sky, "density"), .color = color(sky, "color"),
+                                       .alpha = num(sky, "alpha"), .twinkle = twinkle_of(nt_scene_member(sky, "twinkle"))};
+        if ((r = colors_of(c, nt_scene_member(sky, "palette"), &l->cells.stars.palette, &l->cells.stars.palette_count))) break;
+        const NtByteView kinds = nt_scene_text(nt_scene_member(sky, "glyphs"));
+        if (kinds.count) {
+            uint32_t *scalars;
+            if ((r = nt_scene_context_keep(c, kinds.count * sizeof *scalars, (void **)&scalars))) break;
+            size_t n = 0;
+            for (size_t offset = 0; offset < kinds.count;) {
+                if (nt_utf8_decode(kinds, &offset, &scalars[n]) || scalars[n] < 32) { r = nt_scene_context_fail(c, "layers", "stars.glyphs holds a character that cannot be drawn"); break; }
+                n++;
+            }
+            if (r) break;
+            l->cells.stars.glyphs = scalars;
+            l->cells.stars.glyph_count = n;
+        }
         if ((r = provide(c, nt_scene_member(p, "formula"), &l->paint))) break;
     }
     return r;
@@ -869,14 +1038,26 @@ static NtResult view_of(NtSceneContext *c, NtSceneArg o, NtBackdropView *view, C
     NtResult r = camera_plan(c, nt_scene_member(o, "camera"), plan);
     if (r) return r;
     if ((*plan)->has_math) view->math = &(*plan)->math;
+    /* A flight is handed to the view, which samples it at every paint. */
+    if ((*plan)->kind == 1) {
+        view->flight = &(*plan)->flight;
+        view->flight_start_us = (*plan)->start;
+        view->exposure_us = (*plan)->exposure;
+    }
     return camera_at(*plan, nt_scene_context_time(c), &view->camera, &view->previous, &view->has_previous);
 }
 
 static const NtSceneField backdrop_fields[] = {
     LST("layers", scene_backdrop_layer_fields, 0, 64, "Sample-stage layers first."), OBJ("view", view_fields, NULL),
-    INT("frameUs", 0, US, "Repaint cadence under full motion."), OBJ("preferred", size_fields, "Cells wanted on an unbounded axis."),
+    {.name = "windowBackground", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = WINDOW_BACKGROUNDS,
+     .fallback = NULL, .help = "A stock window background drawn under `layers` with the warp's starfield flying over it "
+                               "(nt_window_background_warp); the view's background is the paper.",
+     .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
+    OBJ("windowBackgroundOptions", scene_window_background_fields, "The window background's sampling, motion, stars and palette."),
+    INT("frameUs", 0, US, "Repaint cadence under full motion. Zero repaints 30 times a second when the camera flies or a layer twinkles, and otherwise only with the tree."),
+    OBJ("preferred", size_fields, "Cells wanted on an unbounded axis."),
     FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle, "
-        "so a flight or rig camera follows the scene time."),
+        "for fields that are themselves expressions of time. A flight and a twinkle need none."),
 };
 
 static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
@@ -889,6 +1070,20 @@ static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
     NtResult r = scene_backdrop_layers(c, nt_scene_get(a, "layers"), &layers, &o.count);
     if (!r) r = view_of(c, nt_scene_get(a, "view"), &o.view, &plan);
     if (r) return r;
+    const NtSceneArg window = nt_scene_get(a, "windowBackground");
+    if (!nt_scene_present(window) && nt_scene_present(nt_scene_get(a, "windowBackgroundOptions")))
+        return nt_scene_context_fail(c, "windowBackgroundOptions", "windowBackgroundOptions requires windowBackground");
+    if (nt_scene_present(window)) {
+        /* The warp's two layers first, then the document's own. */
+        NtWindowBackground *background;
+        NtBackdropLayer *all;
+        if ((r = scene_window_background(c, "windowBackground", window, nt_scene_get(a, "windowBackgroundOptions"), &background))) return r;
+        if ((r = nt_scene_context_keep(c, (o.count + NT_WINDOW_WARP_LAYERS) * sizeof *all, (void **)&all))) return r;
+        if ((r = nt_window_background_warp(background, all))) return r;
+        for (size_t i = 0; i < o.count; i++) all[NT_WINDOW_WARP_LAYERS + i] = layers[i];
+        layers = all;
+        o.count += NT_WINDOW_WARP_LAYERS;
+    }
     o.layers = layers;
     o.view.size = cells_of(nt_scene_get(a, "preferred"));
     o.repaint_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
@@ -901,8 +1096,190 @@ static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
 
 /* ---- layer view ---- */
 
-static const NtSceneField draw_fields[] = { CBK("formula", "layer-draw", R, "Provider of a sample-stage draw.") };
-static const NtSceneField paint_fields[] = { CBK("formula", "layer-paint", R, "Provider of a cell-stage paint.") };
+/* A stock weather or surface field in place of a formula (<nocturne/weather.h>). */
+static const NtSceneField weather_camera_fields[] = {
+    VEC3("position", NULL), NUM("yaw", NULL), NUM("pitch", NULL), NUM("roll", NULL), NUM("fov", "Degrees."), NUM("near", NULL),
+    NUM("far", NULL), NUM("span", "Orthographic: world units across the screen."), BOOL("orthographic", NULL),
+};
+static const NtSceneField weather_reemit_fields[] = {
+    INT("atUs", 1, US, NULL), INT("tile", 0, 4294967295.0, NULL), INT("count", 1, 4096, NULL), VEC3("velocity", NULL),
+};
+static const NtSceneField weather_option_fields[] = {
+    INT("seed", 0, 4294967295.0, NULL), VEC3("emitter", "World position; stock is the weather's."),
+    VEC3("orientation", "Degrees about X, Y, Z."), NUM("durationMs", "1..600000: the event's life."),
+    NUM("speed", "0..1000 a second."), NUM("intensity", "0..4."), NUM("width", "0.05..100 cells."), NUM("gravity", "-1000..1000."),
+    NUM("scale", "0.01..100."), NUM("opacity", "0..1."), NUM("strength", "0..1."), INT("count", 1, 4096, NULL),
+    INT("rings", 1, 16, NULL), NUM("lifetimeMinMs", "Stepped: with lifetimeMaxMs."), NUM("lifetimeMaxMs", NULL),
+    NUM("runningMs", "Stepped: births spread over it."), VEC3("velocity", "Stepped: the birth velocity."),
+    NUM("drag", "Stepped: 0..100."), INT("deposits", 1, 4096, "Stepped: the floor's individual deposits."),
+    OBJ("reemit", weather_reemit_fields, "Stepped: release count particles of a floor tile at atUs."),
+    OBJ("camera", weather_camera_fields, "Stock: at (24, 16, 36), yaw -33, pitch -12, fov 67, depths 0.15 to 500."),
+    INT("viewportRows", 0, 1048576, "Rows the camera projects into; stock is the rows less four."),
+    INT("repeatUs", 1, US, "The weather's clock is the time modulo it."),
+};
+static const NtSceneField field_surface_fields[] = { NUM("x", NULL), NUM("y", NULL), NUM("width", NULL), NUM("height", NULL) };
+static const NtSceneField field_velocity_items[] = { NUM("x", NULL), NUM("y", NULL) };
+static const NtSceneField surface_field_option_fields[] = {
+    CHOICE("mode", "band optics paint", "Stock: band in draws, paint in paints."), NUM("x", "Cells."), NUM("y", NULL),
+    NUM("width", NULL), NUM("speed", NULL), NUM("strength", NULL), INT("atUs", 0, US, "Birth time."), INT("lifeUs", 0, US, NULL),
+    BOOL("continuous", NULL), INT("falloff", 0, 8, NULL), NUM("frequency", NULL), NUM("phase", "Degrees."),
+    NUM("interference", NULL), TUP("velocity", field_velocity_items, 0, 0, 0, "Cells a second."), INT("rings", 0, 16, NULL),
+    OBJ("surface", field_surface_fields, "Clip to this rectangle of cells."), INT("id", 0, 4294967295.0, NULL),
+    INT("seed", 0, 4294967295.0, NULL),
+};
+#define WEATHER_FIELDS \
+    {.name = "weather", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = WEATHER_NAMES, \
+     .fallback = NULL, .help = "A stock weather (nt_weather_draw, nt_weather_paint) in place of formula.", .fields = NULL, \
+     .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}, \
+    OBJ("weatherOptions", weather_option_fields, "The weather's parameters; a weather refuses those it does not take."), \
+    {.name = "surfaceField", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, \
+     .choices = SURFACE_FIELD_NAMES, .fallback = NULL, .help = "A stock surface field (nt_surface_field_blend, " \
+     "nt_surface_field_paint) in place of formula.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}, \
+    OBJ("surfaceFieldOptions", surface_field_option_fields, "The field record over its mode's stock.")
+static const NtSceneField draw_fields[] = { CBK("formula", "layer-draw", 0, "Provider of a sample-stage draw."), WEATHER_FIELDS };
+static const NtSceneField paint_fields[] = { CBK("formula", "layer-paint", 0, "Provider of a cell-stage paint."), WEATHER_FIELDS };
+
+/* The weather options a document gives, as the record's set members. */
+static NtResult weather_options_of(NtSceneContext *c, NtSceneArg o, NtWeatherOptions *out)
+{
+    memset(out, 0, sizeof *out);
+#define SET(name, bit, member, read) \
+    if (nt_scene_present(nt_scene_member(o, name))) { out->member = read(nt_scene_member(o, name)); out->set |= bit; }
+    SET("seed", NT_WEATHER_SET_SEED, seed, (uint32_t)nt_scene_integer)
+    SET("emitter", NT_WEATHER_SET_EMITTER, emitter, vec3_of)
+    SET("orientation", NT_WEATHER_SET_ORIENTATION, orientation, vec3_of)
+    SET("durationMs", NT_WEATHER_SET_DURATION, duration_ms, nt_scene_number)
+    SET("speed", NT_WEATHER_SET_SPEED, speed, nt_scene_number)
+    SET("intensity", NT_WEATHER_SET_INTENSITY, intensity, nt_scene_number)
+    SET("width", NT_WEATHER_SET_WIDTH, width, nt_scene_number)
+    SET("gravity", NT_WEATHER_SET_GRAVITY, gravity, nt_scene_number)
+    SET("scale", NT_WEATHER_SET_SCALE, scale, nt_scene_number)
+    SET("opacity", NT_WEATHER_SET_OPACITY, opacity, nt_scene_number)
+    SET("strength", NT_WEATHER_SET_STRENGTH, strength, nt_scene_number)
+    SET("count", NT_WEATHER_SET_COUNT, count, (uint32_t)nt_scene_integer)
+    SET("rings", NT_WEATHER_SET_RINGS, rings, (uint32_t)nt_scene_integer)
+    SET("runningMs", NT_WEATHER_SET_RUNNING, running_ms, nt_scene_number)
+    SET("velocity", NT_WEATHER_SET_VELOCITY, velocity, vec3_of)
+    SET("drag", NT_WEATHER_SET_DRAG, drag, nt_scene_number)
+    SET("deposits", NT_WEATHER_SET_DEPOSITS, deposits, (uint32_t)nt_scene_integer)
+    SET("viewportRows", NT_WEATHER_SET_VIEWPORT, viewport_rows, (int32_t)nt_scene_integer)
+    SET("repeatUs", NT_WEATHER_SET_REPEAT, repeat_us, (NtTimeUs)nt_scene_integer)
+#undef SET
+    const bool lmin = nt_scene_present(nt_scene_member(o, "lifetimeMinMs")), lmax = nt_scene_present(nt_scene_member(o, "lifetimeMaxMs"));
+    if (lmin != lmax) return nt_scene_context_fail(c, "weatherOptions", "lifetimeMinMs and lifetimeMaxMs go together");
+    if (lmin) {
+        out->set |= NT_WEATHER_SET_LIFETIME;
+        out->lifetime_min_ms = num(o, "lifetimeMinMs");
+        out->lifetime_max_ms = num(o, "lifetimeMaxMs");
+    }
+    const NtSceneArg re = nt_scene_member(o, "reemit");
+    if (nt_scene_present(re)) {
+        if (!nt_scene_present(nt_scene_member(re, "atUs")) || !nt_scene_present(nt_scene_member(re, "count")))
+            return nt_scene_context_fail(c, "weatherOptions", "reemit takes atUs and count");
+        out->set |= NT_WEATHER_SET_REEMIT;
+        out->reemit = (NtWeatherReemit){.at_us = (NtTimeUs)integer(re, "atUs"), .tile = (uint32_t)integer(re, "tile"),
+                                        .count = (uint32_t)integer(re, "count"), .velocity = vec3_of(nt_scene_member(re, "velocity"))};
+    }
+    const NtSceneArg cam = nt_scene_member(o, "camera");
+    if (nt_scene_present(cam)) {
+        /* Members the camera leaves out keep the stock camera's. */
+        NtWeatherCamera k = nt_weather_camera_default();
+        if (nt_scene_present(nt_scene_member(cam, "position"))) k.pose.position = vec3_of(nt_scene_member(cam, "position"));
+        if (nt_scene_present(nt_scene_member(cam, "yaw"))) k.pose.yaw = num(cam, "yaw");
+        if (nt_scene_present(nt_scene_member(cam, "pitch"))) k.pose.pitch = num(cam, "pitch");
+        if (nt_scene_present(nt_scene_member(cam, "roll"))) k.pose.roll = num(cam, "roll");
+        if (nt_scene_present(nt_scene_member(cam, "fov"))) k.fov_degrees = num(cam, "fov");
+        if (nt_scene_present(nt_scene_member(cam, "near"))) k.near_depth = num(cam, "near");
+        if (nt_scene_present(nt_scene_member(cam, "far"))) k.far_depth = num(cam, "far");
+        if (nt_scene_present(nt_scene_member(cam, "span"))) k.span = num(cam, "span");
+        k.orthographic = flag(cam, "orthographic");
+        out->camera = k;
+        out->set |= NT_WEATHER_SET_CAMERA;
+    }
+    return NT_RESULT_OK;
+}
+
+/* A surface field: its name's stock in the mode, with the members a
+ * document gives. */
+static NtResult surface_field_of(NtSceneContext *c, NtSceneArg name, NtSceneArg o, bool paints, NtSurfaceField *out)
+{
+    static const char *const names[] = {"silk-tide", "satin-rings", "opal-fronts", "interference-tide"};
+    const NtSceneArg mode_arg = nt_scene_member(o, "mode");
+    const NtSurfaceFieldMode mode = nt_scene_present(mode_arg) ? (NtSurfaceFieldMode)nt_scene_choice(mode_arg) :
+                                    paints ? NT_SURFACE_FIELD_PAINT : NT_SURFACE_FIELD_BAND;
+    if ((mode == NT_SURFACE_FIELD_PAINT) != paints)
+        return nt_scene_context_fail(c, "surfaceFieldOptions", paints ? "A painted field paints; band and optics fields draw"
+                                                                       : "A band or optics field draws; a painted field paints");
+    const size_t index = nt_scene_choice(name);
+    if (index >= 4 || nt_surface_field_stock(names[index], mode, out)) return nt_scene_context_fail(c, "surfaceField", "Unknown surface field");
+#define SET(key, member, read) if (nt_scene_present(nt_scene_member(o, key))) out->member = read(nt_scene_member(o, key));
+    SET("x", x, nt_scene_number)
+    SET("y", y, nt_scene_number)
+    SET("width", width, nt_scene_number)
+    SET("speed", speed, nt_scene_number)
+    SET("strength", strength, nt_scene_number)
+    SET("atUs", at_us, (NtTimeUs)nt_scene_integer)
+    SET("lifeUs", life_us, (NtTimeUs)nt_scene_integer)
+    SET("continuous", continuous, nt_scene_bool)
+    SET("falloff", falloff, (uint32_t)nt_scene_integer)
+    SET("frequency", frequency, nt_scene_number)
+    SET("phase", phase, nt_scene_number)
+    SET("interference", interference, nt_scene_number)
+    SET("rings", rings, (uint32_t)nt_scene_integer)
+    SET("id", id, (uint32_t)nt_scene_integer)
+    SET("seed", seed, (uint32_t)nt_scene_integer)
+#undef SET
+    const NtSceneArg v = nt_scene_member(o, "velocity"), surface = nt_scene_member(o, "surface");
+    if (nt_scene_present(v)) {
+        out->vx = nt_scene_number(nt_scene_item(v, 0));
+        out->vy = nt_scene_number(nt_scene_item(v, 1));
+    }
+    if (nt_scene_present(surface)) {
+        out->surface = true;
+        out->surface_x = num(surface, "x");
+        out->surface_y = num(surface, "y");
+        out->surface_width = num(surface, "width");
+        out->surface_height = num(surface, "height");
+    }
+    bool live;
+    return nt_surface_field_live(out, 0, &live) ? nt_scene_context_fail(c, "surfaceFieldOptions", "Invalid surface field") : NT_RESULT_OK;
+}
+
+/* One draw or paint item: a formula, a stock weather or a surface field,
+ * kept for this realization. */
+static NtResult layer_item(NtSceneContext *c, NtSceneArg item, bool paints, void *record)
+{
+    const NtSceneArg formula = nt_scene_member(item, "formula"), weather = nt_scene_member(item, "weather");
+    const NtSceneArg field = nt_scene_member(item, "surfaceField");
+    const char *list = paints ? "paints" : "draws";
+    if (nt_scene_present(formula) + nt_scene_present(weather) + nt_scene_present(field) != 1)
+        return nt_scene_context_fail(c, list, "Each item takes one of formula, weather and surfaceField");
+    if (!nt_scene_present(weather) && nt_scene_present(nt_scene_member(item, "weatherOptions")))
+        return nt_scene_context_fail(c, "weatherOptions", "weatherOptions requires weather");
+    if (!nt_scene_present(field) && nt_scene_present(nt_scene_member(item, "surfaceFieldOptions")))
+        return nt_scene_context_fail(c, "surfaceFieldOptions", "surfaceFieldOptions requires surfaceField");
+    if (nt_scene_present(formula)) return provide(c, formula, record);
+    NtResult r;
+    if (nt_scene_present(weather)) {
+        NtWeatherOptions o;
+        void *memory;
+        if ((r = weather_options_of(c, nt_scene_member(item, "weatherOptions"), &o))) return r;
+        if ((r = nt_scene_context_keep(c, nt_weather_size_(), &memory))) return r;
+        NtWeatherInfo info;
+        if (nt_weather_info(nt_scene_choice(weather), &info)) return nt_scene_context_fail(c, "weather", "Unknown weather");
+        if (nt_weather_init_(memory, info.name, &o))
+            return nt_scene_context_fail(c, "weatherOptions", "Invalid weather options: out of range, or a parameter the weather does not take");
+        if (paints) *(NtLayerViewPaint *)record = (NtLayerViewPaint){.paint = nt_weather_paint, .user = memory};
+        else *(NtLayerViewDraw *)record = (NtLayerViewDraw){.draw = nt_weather_draw, .user = memory};
+        return NT_RESULT_OK;
+    }
+    NtSurfaceField *f;
+    if ((r = nt_scene_context_keep(c, sizeof *f, (void **)&f))) return r;
+    if ((r = surface_field_of(c, field, nt_scene_member(item, "surfaceFieldOptions"), paints, f))) return r;
+    if (paints) *(NtLayerViewPaint *)record = (NtLayerViewPaint){.paint = nt_surface_field_paint_layer, .user = f};
+    else *(NtLayerViewDraw *)record = (NtLayerViewDraw){.draw = nt_surface_field_draw_layer, .user = f};
+    return NT_RESULT_OK;
+}
 static const NtSceneField layer_view_fields[] = {
     OBJ("raster", raster_fields, NULL), COLOR("background", NULL),
     LST("backdrop", scene_backdrop_layer_fields, 0, 64, "Sample-stage backdrop layers drawn into the raster first."),
@@ -931,8 +1308,8 @@ static NtResult op_layer_view(NtSceneContext *c, const NtSceneArgs *a, void *use
     o.paint_count = nt_scene_items(paints);
     if (!r && o.draw_count) r = nt_scene_context_keep(c, o.draw_count * sizeof *d, (void **)&d);
     if (!r && o.paint_count) r = nt_scene_context_keep(c, o.paint_count * sizeof *p, (void **)&p);
-    for (size_t i = 0; !r && i < o.draw_count; i++) r = provide(c, nt_scene_member(nt_scene_item(draws, i), "formula"), &d[i]);
-    for (size_t i = 0; !r && i < o.paint_count; i++) r = provide(c, nt_scene_member(nt_scene_item(paints, i), "formula"), &p[i]);
+    for (size_t i = 0; !r && i < o.draw_count; i++) r = layer_item(c, nt_scene_item(draws, i), false, &d[i]);
+    for (size_t i = 0; !r && i < o.paint_count; i++) r = layer_item(c, nt_scene_item(paints, i), true, &p[i]);
     if (r) return r;
     o.draws = d;
     o.paints = p;
@@ -959,10 +1336,11 @@ NtResult nt_scene_register_spatial(NtScene *scene)
            "nt_model_view_mount nt_model_view_set"),
         OP("graph-scene", NT_SCENE_OP_ELEMENT, "A graph laid out and drawn in world space with cards.", graph_scene_fields,
            op_graph_scene, "nt_graph_scene_mount nt_graph_scene_set"),
-        OP("backdrop", NT_SCENE_OP_ELEMENT, "Backdrop layers (fields, starfields, cells) under a camera from a pose, flight or rig.",
-           backdrop_fields, op_backdrop, "nt_backdrop_mount nt_backdrop_set nt_flight_pose nt_camera_rig_compose"),
-        OP("layer-view", NT_SCENE_OP_ELEMENT, "A layer raster drawn by formulas and backdrop layers, resolved and painted in cells.",
-           layer_view_fields, op_layer_view, "nt_layer_view_mount nt_layer_view_set"),
+        OP("backdrop", NT_SCENE_OP_ELEMENT, "Backdrop layers (fields, starfields, cells, stock skies, a stock window background) under a camera from a pose, flight or rig.",
+           backdrop_fields, op_backdrop, "nt_backdrop_mount nt_backdrop_set nt_flight_pose nt_camera_rig_compose nt_window_background_warp nt_sky_layers"),
+        OP("layer-view", NT_SCENE_OP_ELEMENT, "A layer raster drawn by formulas, stock weathers, surface fields and backdrop layers, "
+           "resolved and painted in cells.", layer_view_fields, op_layer_view,
+           "nt_layer_view_mount nt_layer_view_set nt_weather_draw nt_weather_paint nt_surface_field_blend nt_surface_field_paint"),
     };
     for (size_t i = 0; i < COUNT(ops); i++) {
         const NtResult r = nt_scene_register(scene, &ops[i]);

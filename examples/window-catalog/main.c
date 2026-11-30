@@ -1,6 +1,8 @@
 /* Window Catalog: window transitions, backdrops, chrome and modal layers,
- * drawn with the stock SDK. Every named look here is example data:
- * transition formulas, the window blend, palettes and chrome glyphs.
+ * drawn with the stock SDK. The transitions, backgrounds, palette and glass
+ * are the SDK's (<nocturne/window_transition.h>,
+ * <nocturne/window_background.h>); the screens, scripts and chrome glyphs
+ * are this example's.
  *
  *   window_catalog transition <name> <native|source> <enter|exit> <time_us> [axis|posed|pair] [--dump PATH]
  *   window_catalog background <style> <time_us> [half|vertical|braille|cell] [--dump PATH]
@@ -13,13 +15,10 @@
  *
  * A transition draws one 30 x 14 window carrying a 24 x 10 texture, seen
  * from 40 units by a 60 degree camera on an 80 x 30 screen, entering or
- * leaving over one second. The SDK's panel mesh places the window grid
- * through the named formula and rasterizes it; the shade callback carries
- * the blend.
+ * leaving over one second: the SDK's stock window transition by name, drawn
+ * as the panel mesh it fills (formula, camera, pose and blend).
  */
 #include "look_math.h"
-#include "transitions.h"
-#include "backdrop.h"
 #include "atlas.h"
 #include "content.h"
 #include "atelier.h"
@@ -31,6 +30,9 @@
 #include <nocturne/widgets.h>
 #include <nocturne/window.h>
 #include <nocturne/window_chrome.h>
+#include <nocturne/window_transition.h>
+#include <nocturne/window_background.h>
+#include <nocturne/window_background_warp.h>
 #include <nocturne/shade.h>
 
 #include <math.h>
@@ -100,44 +102,13 @@ static NtResult paint_backdrop(NtFrame *frame)
     return NT_RESULT_OK;
 }
 
-/* An interface panel: a translucent fill over whatever is beneath, then a
- * blank ink plane, with a line of text on each row. */
-typedef struct Glass {
-    uint32_t color;
-    double alpha;
-    const char *lines[4];
-    uint32_t ink[4];
-    int32_t indent;
-    char glyph[4];
-} Glass;
-
-static NtResult glass(void *context, const NtShadeSample *sample, NtShadeCell *out, bool *keep)
-{
-    Glass *g = context;
-    (void)keep;
-    const uint32_t below = decode(sample->below.glyph);
-    uint32_t fg = packed(sample->below.style.foreground);
-    const uint32_t bg = look_lerp(packed(sample->below.style.background), g->color, g->alpha);
-    if (below == 0x2580 || below == 0x2584 || (below >= 0x2800 && below <= 0x28ff)) fg = look_lerp(fg, g->color, g->alpha);
-    const uint32_t flat = look_flattened(below, fg, bg);
-    const int32_t row = sample->position.y, column = sample->position.x - g->indent;
-    const char *line = row < 4 ? g->lines[row] : NULL;
-    if (line && column >= 0 && column < (int32_t)strlen(line) && column < (int32_t)sample->size.columns - 2 * g->indent) {
-        g->glyph[0] = line[column];
-        *out = (NtShadeCell){.glyph = {g->glyph, 1}, .columns = 1, .style = {.foreground = RGB(g->ink[row]), .background = RGB(flat)}};
-    } else {
-        *out = (NtShadeCell){.glyph = {" ", 1}, .columns = 1, .style = {.foreground = RGB(flat), .background = RGB(flat)}};
-    }
-    return NT_RESULT_OK;
-}
-
 /* One dock slot per untitled window: 18 x 2 tabs two rows above the bottom. */
 static NtResult paint_dock(const NtSurfaceView *root, int slot)
 {
-    Glass tab = {.color = 0x1b2830u, .alpha = .95, .lines = {"", "F6: full reader"},
-                 .ink = {0xbad9cdu, 0x8ba5b0u}, .indent = 1};
+    const NtWindowGlass tab = {.color = RGB(0x1b2830u), .alpha = .95, .lines = {{"", 0}, {"F6: full reader", 15}},
+                               .ink = {RGB(0xbad9cdu), RGB(0x8ba5b0u)}, .indent = 1};
     return nt_surface_shade(root, (NtCellRect){{2 + slot * 19, SCREEN_H - 2}, {18, 2}}, 0, NT_MOTION_FULL,
-                            glass, &tab, 0);
+                            nt_window_glass_shade, (void *)&tab, 0);
 }
 
 /* ---- Transitions ---- */
@@ -166,99 +137,6 @@ static NtResult paint_texture(NtFrame *frame)
     return NT_RESULT_OK;
 }
 
-typedef struct Camera {
-    Vec3 position, right, up, forward;
-    double near_plane, far_plane, cx, cy, focal;
-} Camera;
-
-/* The perspective works in a 2 x 4 subcell grid of the screen. */
-static Camera camera(Vec3 position, double yaw, double pitch, double roll, double fov, int width, int height)
-{
-    Camera c = {.position = position, .near_plane = .1, .far_plane = 1000};
-    look_basis(yaw, pitch, roll, &c.right, &c.up, &c.forward);
-    c.cx = width;
-    c.cy = height * 2;
-    c.focal = height * 2 * look_cos(fov * .5) / look_sin(fov * .5);
-    return c;
-}
-
-typedef struct Placed {
-    TransitionWindow window;
-    bool source, iris;
-    double visibility, alpha;
-    Vec3 position, right, up, forward;
-    const Camera *camera;
-    char glyph[4];
-} Placed;
-
-static NtResult place(void *context, NtPoint uv, NtMeshVertex *out, bool *visible)
-{
-    const Placed *p = context;
-    double opacity;
-    const Vec3 local = p->source ? transition_source_point(&p->window, uv.x, uv.y, p->visibility, &opacity)
-                                 : transition_native_point(&p->window, uv.x, uv.y, p->visibility, &opacity);
-    const Vec3 world = v3_add(p->position, v3_add(v3_scale(p->right, local.x),
-                                                  v3_add(v3_scale(p->up, local.y), v3_scale(p->forward, -local.z))));
-    const Camera *c = p->camera;
-    const Vec3 d = v3_sub(world, c->position);
-    const double z = v3_dot(d, c->forward);
-    if (z < c->near_plane || z > c->far_plane) {
-        *visible = false;
-        return NT_RESULT_OK;
-    }
-    const double f = c->focal / z;
-    out->position = (NtPoint){(c->cx + v3_dot(d, c->right) * f) / 2, (c->cy - v3_dot(d, c->up) * f) / 4};
-    out->depth = z;
-    out->opacity = opacity * p->alpha;
-    return NT_RESULT_OK;
-}
-
-static uint32_t flattened(const NtShadeCell *cell)
-{
-    const uint32_t g = decode(cell->glyph);
-    if (g == 0x2580 || g == 0x2584 || g == 0x258c || g == 0x2590)
-        return look_mix(packed(cell->style.foreground), packed(cell->style.background), .5);
-    return packed(cell->style.background);
-}
-
-/* The window blend: background mixed in encoded sRGB bytes, ink
- * at 1.2x opacity, a blank texel letting the glyph beneath show through,
- * and a dot on the rim of shaped windows. */
-static NtResult shade(void *context, const NtMeshFragment *f, NtShadeCell *out, bool *keep)
-{
-    Placed *p = context;
-    const double u = f->uv.x, v = f->uv.y;
-    const int shape = p->window.shape;
-    if (!transition_shape_contains(shape, u, v)) { *keep = false; return NT_RESULT_OK; }
-    if (p->iris) {
-        const double dx = (u - .5) * 2, dy = (v - .5) * 2;
-        if (look_texture_sqrt(dx * dx + dy * dy) > p->visibility * 1.4142135623730950488) {
-            *keep = false;
-            return NT_RESULT_OK;
-        }
-    }
-    const double opacity = f->opacity < 0 ? 0 : f->opacity > 1 ? 1 : f->opacity;
-    if (opacity < .005) { *keep = false; return NT_RESULT_OK; }
-    const uint32_t below = decode(f->destination.glyph), below_ink = packed(f->destination.style.foreground);
-    const uint32_t source = decode(f->source.glyph);
-    const uint32_t source_ink = packed(f->source.style.foreground);
-    const uint32_t background = look_mix(flattened(&f->destination), packed(f->source.style.background), opacity);
-    uint32_t glyph = source, ink = look_mix(background, source_ink, opacity * 1.2 > 1 ? 1 : opacity * 1.2);
-    if (source == 32 && opacity < .995 && below > 32) {
-        glyph = below;
-        ink = look_mix(background, below_ink, 1 - opacity);
-    }
-    const double tw = f->region_size.columns, th = f->region_size.rows;
-    if (shape != 0 && shape != 1 &&
-        (!transition_shape_contains(shape, u - 1.0 / tw, v) || !transition_shape_contains(shape, u + 1.0 / tw, v) ||
-         !transition_shape_contains(shape, u, v - 1.0 / th) || !transition_shape_contains(shape, u, v + 1.0 / th))) {
-        glyph = 0x2219;
-        ink = look_mix(background, source_ink, opacity * 1.6 > 1 ? 1 : opacity * 1.6);
-    }
-    *out = (NtShadeCell){.glyph = {p->glyph, encode(glyph, p->glyph)}, .columns = 1, .style = {.foreground = RGB(ink), .background = RGB(background)}};
-    return NT_RESULT_OK;
-}
-
 /* Where the windows sit: on the camera axis, or posed in 3D under a
  * pitched camera, optionally with a second still window farther back. */
 typedef struct Scene {
@@ -278,37 +156,26 @@ static const Scene scenes[] = {
     {"pair", {0, 12, 48}, -9, {6, 2, -4}, 25, -10, 5, true, {-6, 6, -14}, -30, 8, -4},
 };
 
-static NtPanelMesh window_mesh(const NtFrame *texture, Placed *placed, bool source, const TransitionInfo *info)
+/* A stock 30 x 14 window posed in the scene, under the scene's camera:
+ * 60 degrees across the screen's height. */
+static NtResult scene_window(const char *name, bool source, const Scene *scene, bool second, NtWindowTransition **out)
 {
-    const bool explosion = source && info->profile == 0 && info->algorithm == 15;
-    const uint32_t rows = explosion ? 4 : (placed->window.folds * 2 > 12 ? (uint32_t)placed->window.folds * 2 : 12);
-    return (NtPanelMesh){
-        .source = texture, .region = {{0, 0}, {TEXTURE_W, TEXTURE_H}},
-        .viewport = {{0, 0}, {SCREEN_W, SCREEN_H}},
-        .columns = source ? (explosion ? 6 : 8) : 12, .rows = source ? rows : 8,
-        .seam = explosion ? 1e-6 : 0,
-        .place = place, .place_context = placed, .shade = shade, .shade_context = placed, .owner = 1
-    };
-}
-
-static Placed placed_window(const TransitionInfo *info, bool source, double visibility, Vec3 position,
-                            double yaw, double pitch, double roll, const Camera *view)
-{
-    Placed p = {
-        .window = {.width = 30, .height = 14, .overshoot = .18, .bend = 9, .scatter = 32, .anchor_x = .5,
-                   .anchor_y = 1.15, .folds = 6, .shape = 0, .seed = 2030,
-                   .profile = info->profile, .algorithm = info->algorithm},
-        .source = source, .iris = info->profile == 0 && info->algorithm == 14,
-        .visibility = visibility, .alpha = .8, .position = position, .camera = view
-    };
-    look_basis(yaw, pitch, roll, &p.right, &p.up, &p.forward);
-    return p;
+    const NtWindowTransitionOptions o = {
+        .geometry = source ? NT_WINDOW_GEOMETRY_SOURCE : NT_WINDOW_GEOMETRY_NATIVE,
+        .position = second ? (NtVec3){scene->second_window.x, scene->second_window.y, scene->second_window.z}
+                           : (NtVec3){scene->window.x, scene->window.y, scene->window.z},
+        .yaw = second ? scene->second_yaw : scene->yaw, .pitch = second ? scene->second_pitch : scene->pitch,
+        .roll = second ? scene->second_roll : scene->roll,
+        .camera = {.position = {scene->camera.x, scene->camera.y, scene->camera.z}, .pitch = scene->camera_pitch,
+                   .fov_degrees = 60, .projection = NT_WINDOW_PROJECTION_VERTICAL}};
+    return nt_window_transition_create(NULL, name, 2030, &o, out);
 }
 
 static int run_transition(NtFrame *screen, int argc, char **argv)
 {
     if (argc < 6) return 2;
-    const TransitionInfo *info = transition_find(argv[2]);
+    size_t index;
+    const bool known = nt_window_transition_find(argv[2], &index) == NT_RESULT_OK;
     const bool source = !strcmp(argv[3], "source"), enter = !strcmp(argv[4], "enter");
     const Scene *scene = &scenes[0];
     if (argc >= 7) {
@@ -316,27 +183,36 @@ static int run_transition(NtFrame *screen, int argc, char **argv)
         for (size_t i = 0; i < sizeof(scenes) / sizeof(*scenes); ++i)
             if (!strcmp(argv[6], scenes[i].name)) scene = &scenes[i];
     }
-    if (!info || !scene || (!source && strcmp(argv[3], "native")) || (!enter && strcmp(argv[4], "exit"))) return 2;
+    if (!known || !scene || (!source && strcmp(argv[3], "native")) || (!enter && strcmp(argv[4], "exit"))) return 2;
     const double t = look_clamp(strtod(argv[5], NULL) / 1e6, 0, 1), eased = t * t * (3 - 2 * t);
     const double visibility = enter ? eased : 1 - eased;
 
-    const Camera view = camera(scene->camera, 0, scene->camera_pitch, 0, 60, SCREEN_W, SCREEN_H);
-    Placed moving = placed_window(info, source, visibility, scene->window, scene->yaw, scene->pitch, scene->roll, &view);
-    Placed still = placed_window(transition_find("glass-dissolve"), source, 1, scene->second_window,
-                                 scene->second_yaw, scene->second_pitch, scene->second_roll, &view);
-    NtFrame *texture;
+    NtWindowTransition *moving = NULL, *still = NULL;
+    NtFrame *texture = NULL;
     NtSurfaceView root;
     if (failed(paint_backdrop(screen), "backdrop") ||
-        failed(nt_frame_create(NULL, (NtCellSize){TEXTURE_W, TEXTURE_H}, &texture), "texture")) return 1;
+        failed(scene_window(argv[2], source, scene, false, &moving), "transition") ||
+        failed(scene_window("glass-dissolve", source, scene, true, &still), "transition") ||
+        failed(nt_frame_create(NULL, (NtCellSize){TEXTURE_W, TEXTURE_H}, &texture), "texture")) {
+        nt_window_transition_destroy(moving);
+        nt_window_transition_destroy(still);
+        return 1;
+    }
     int status = failed(paint_texture(texture), "texture") || failed(nt_surface_root(screen, &root), "root");
     /* Windows draw far to near along the camera's view, sharing one depth buffer. */
+    Vec3 right, up, forward;
+    look_basis(0, scene->camera_pitch, 0, &right, &up, &forward);
+    const double near_depth = v3_dot(v3_sub(scene->window, scene->camera), forward);
+    const double far_depth = v3_dot(v3_sub(scene->second_window, scene->camera), forward);
+    const NtCellRect region = {{0, 0}, {TEXTURE_W, TEXTURE_H}}, viewport = {{0, 0}, {SCREEN_W, SCREEN_H}};
     NtPanelMesh meshes[2];
     size_t count = 0;
-    const double near_depth = v3_dot(v3_sub(scene->window, view.position), view.forward);
-    const double far_depth = v3_dot(v3_sub(scene->second_window, view.position), view.forward);
-    if (scene->second && far_depth > near_depth) meshes[count++] = window_mesh(texture, &still, source, transition_find("glass-dissolve"));
-    if (visibility >= .001) meshes[count++] = window_mesh(texture, &moving, source, info);
-    if (scene->second && far_depth <= near_depth) meshes[count++] = window_mesh(texture, &still, source, transition_find("glass-dissolve"));
+    if (!status && scene->second && far_depth > near_depth)
+        status = failed(nt_window_transition_mesh(still, 1, texture, region, viewport, &meshes[count++]), "mesh");
+    if (!status && visibility >= .001)
+        status = failed(nt_window_transition_mesh(moving, visibility, texture, region, viewport, &meshes[count++]), "mesh");
+    if (!status && scene->second && far_depth <= near_depth)
+        status = failed(nt_window_transition_mesh(still, 1, texture, region, viewport, &meshes[count++]), "mesh");
     if (!status && count) {
         static double depth_values[SCREEN_W * SCREEN_H];
         for (size_t i = 0; i < SCREEN_W * SCREEN_H; ++i) depth_values[i] = INFINITY;
@@ -345,6 +221,8 @@ static int run_transition(NtFrame *screen, int argc, char **argv)
     }
     for (int tab = 0; !status && tab < (scene->second ? 2 : 1); ++tab) status = failed(paint_dock(&root, tab), "dock");
     nt_frame_destroy(texture);
+    nt_window_transition_destroy(moving);
+    nt_window_transition_destroy(still);
     return status;
 }
 
@@ -361,36 +239,41 @@ static int copy_frame(const NtFrame *frame, NtFrame **screen)
 static int run_background(NtFrame **screen, int argc, char **argv)
 {
     if (argc < 4) return 2;
-    const int style = backdrop_style(argv[2]);
+    size_t style;
     static const char *const layouts[] = {"half", "vertical", "braille", "cell"};
     int layout = 0;
     if (argc >= 5) for (layout = 0; layout < 4 && strcmp(layouts[layout], argv[4]); ++layout) {}
-    if (style < 0 || layout > 3) return 2;
-    static Palette palette;
-    const PaletteConfig config = palette_defaults();
-    palette_prepare(&config, &palette);
-    Backdrop backdrop = backdrop_defaults(style, &palette, &config);
-    static const NtSubcellLayout map[] = {NT_SUBCELL_UPPER_LOWER, NT_SUBCELL_LEFT_RIGHT, NT_SUBCELL_BRAILLE, NT_SUBCELL_CELL};
-    backdrop.layout = map[layout];
+    if (nt_window_background_find(argv[2], &style) != NT_RESULT_OK || layout > 3) return 2;
+    /* The SDK's stock background in the chosen sampling, on the stock palette. */
+    const NtWindowBackgroundOptions options = {.sampling = (NtWindowBackgroundSampling)layout};
+    NtWindowBackground *background;
+    if (failed(nt_window_background_create(NULL, argv[2], &options, &background), "background")) return 1;
     const NtTimeUs now = strtoull(argv[3], NULL, 10);
-    if (style == 14) {
-        /* Warp flies a starfield over the field: the SDK backdrop renderer, the
-         * scene's stock camera at (0, 10, 48) pitched -8, 65 degrees. */
-        backdrop.now_us = now;
-        const NtCameraPose camera = {.position = {0, 10, 48}, .yaw = 0, .pitch = -8, .roll = 0};
-        return failed(nt_frame_create(NULL, (NtCellSize){100, 40}, screen), "screen") ||
-               failed(backdrop_render_warp(&backdrop, camera, 65, .15, 500, *screen), "warp");
+    int status;
+    if (!strcmp(argv[2], "warp")) {
+        /* Warp flies the SDK's starfield over the field: the scene's stock
+         * camera at (0, 10, 48) pitched -8, 65 degrees. */
+        NtBackdropLayer layers[NT_WINDOW_WARP_LAYERS];
+        const NtBackdropView view = {.size = {100, 40}, .time = now, .background = nt_window_background_palette(background)->background,
+                                     .camera = {.position = {0, 10, 48}, .yaw = 0, .pitch = -8, .roll = 0},
+                                     .fov_degrees = 65, .near_depth = .15, .far_depth = 500};
+        status = failed(nt_frame_create(NULL, (NtCellSize){100, 40}, screen), "screen") ||
+                 failed(nt_window_background_warp(background, layers), "warp") ||
+                 failed(nt_backdrop_render(layers, NT_WINDOW_WARP_LAYERS, &view, *screen), "warp");
+        nt_window_background_destroy(background);
+        return status;
     }
     /* A stock panel whose background is the animated backdrop, on tree time. */
-    const NtPanelOptions panel = {.background = {.shade = backdrop_shade, .context = &backdrop}};
+    const NtPanelOptions panel = {.background = {.shade = nt_window_background_shade, .context = background}};
     NtTree *tree;
     NtNodeId node;
-    if (failed(nt_tree_create(NULL, &tree), "tree")) return 1;
-    int status = failed(nt_panel_mount(tree, (NtNodeId){0}, (NtMountOptions){.enabled = true, .focusable = false, .hit_testable = false}, &panel, &node), "panel") ||
-                 failed(nt_tree_tick(tree, now, NT_MOTION_FULL), "tick") ||
-                 failed(nt_tree_publish(tree, (NtCellSize){100, 40}), "publish") ||
-                 copy_frame(nt_tree_frame(tree), screen);
+    if (failed(nt_tree_create(NULL, &tree), "tree")) { nt_window_background_destroy(background); return 1; }
+    status = failed(nt_panel_mount(tree, (NtNodeId){0}, (NtMountOptions){.enabled = true, .focusable = false, .hit_testable = false}, &panel, &node), "panel") ||
+             failed(nt_tree_tick(tree, now, NT_MOTION_FULL), "tick") ||
+             failed(nt_tree_publish(tree, (NtCellSize){100, 40}), "publish") ||
+             copy_frame(nt_tree_frame(tree), screen);
     nt_tree_destroy(tree);
+    nt_window_background_destroy(background);
     return status;
 }
 
@@ -645,16 +528,15 @@ static int run_chrome(NtFrame **screen, int argc, char **argv)
     if (custom && argc >= 8 && !parse_glyphs(argv[7], p.glyphs)) return 2;
     if (!width || !height) return 2;
 
-    /* The backdrop the toolbar sits on. */
-    static Palette palette;
-    const PaletteConfig config = palette_defaults();
-    palette_prepare(&config, &palette);
-    Backdrop backdrop = backdrop_defaults(1, &palette, &config);
+    /* The backdrop the toolbar sits on: the SDK's double-axis background. */
+    NtWindowBackground *background = NULL;
     NtSurfaceView root;
-    int status = failed(nt_frame_create(NULL, (NtCellSize){100, 40}, screen), "screen") ||
+    int status = failed(nt_window_background_create(NULL, "double-axis", NULL, &background), "background") ||
+                 failed(nt_frame_create(NULL, (NtCellSize){100, 40}, screen), "screen") ||
                  failed(nt_surface_root(*screen, &root), "root") ||
                  failed(nt_surface_shade(&root, (NtCellRect){{0, 0}, {100, 40}}, 0, NT_MOTION_FULL,
-                                         backdrop_shade, &backdrop, 0), "backdrop");
+                                         nt_window_background_shade, background, 0), "backdrop");
+    nt_window_background_destroy(background);
     NtTree *bar = NULL;
     if (!status) status = failed(toolbar_tree(&p, custom, width, height, 100, &bar), "chrome");
     const UiTarget target = {.view = &root};

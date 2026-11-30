@@ -1,12 +1,14 @@
 //! The prompt: a mounted, styled view of an editor with a caret, labels,
 //! per-cluster ink and "typing weather" input effects, and the owned editor
-//! it draws.
+//! it draws. Its field, selection and ink can be paints, with stock twinkling
+//! stars beneath the text, and no closure.
 
 use crate::component::{callback, CallbackFailures, CallbackPhase};
 use crate::tree::Kept;
+use crate::twinkle::{CellStars, NativeCellStars};
 use crate::{
     bytes, ensure_abi, native_error, raw, status, view_str, CallError, MountOptions, NativeError,
-    Node, Rgba, Tree,
+    Node, PaintHandle, Point, Rgba, Tree,
 };
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
@@ -98,6 +100,17 @@ pub struct PromptOptions<'a> {
     /// Bind the conventional key map ([`stock_editor_keys`]); without it the
     /// prompt enables no key commands.
     pub stock_keys: bool,
+    /// The field behind the prompt, cell by cell, in place of `fill`'s color
+    /// (`fill.alpha` scales it; zero is 1). Sampled at `paint_origin` plus
+    /// the cell, by row distance from the caret with [`Self::fill_index_rows`].
+    pub fill_paint: Option<PaintHandle>,
+    /// The selection, in place of `selection`'s color.
+    pub selection_paint: Option<PaintHandle>,
+    /// The text ink, cluster by cluster, when there is no `ink` closure:
+    /// cluster n samples at `ink_index + ink_index_step * n`.
+    pub ink_paint: Option<PaintHandle>,
+    /// Stock twinkling cells drawn over the fill and beneath the text.
+    pub stars: Option<CellStars>,
 }
 
 impl PromptOptions<'_> {
@@ -117,7 +130,34 @@ impl PromptOptions<'_> {
             caret_style: None,
             ink: None,
             stock_keys: false,
+            fill_paint: None,
+            selection_paint: None,
+            ink_paint: None,
+            stars: None,
         }
+    }
+
+    /// Sample the fill paint at each row's distance from the caret's row, so
+    /// a per-index paint dims or shifts away from the row being typed on
+    /// (`options.fill_index_rows`).
+    pub fn fill_index_rows(mut self, rows: bool) -> Self {
+        self.options.fill_index_rows = rows;
+        self
+    }
+
+    /// The ink paint's first index and its step per cluster
+    /// (`options.ink_index`, `options.ink_index_step`).
+    pub fn ink_index(mut self, index: f64, step: f64) -> Self {
+        self.options.ink_index = index;
+        self.options.ink_index_step = step;
+        self
+    }
+
+    /// Where the prompt's local (0, 0) lies in its paints' space
+    /// (`options.paint_origin`).
+    pub fn paint_origin(mut self, origin: Point) -> Self {
+        self.options.paint_origin = origin;
+        self
     }
 }
 
@@ -126,6 +166,8 @@ struct State {
     caret: Option<Box<CaretStyleFn>>,
     ink: Option<Box<PromptInkFn>>,
     failures: CallbackFailures,
+    _paints: [Option<PaintHandle>; 3],
+    stars: Option<NativeCellStars>,
 }
 
 unsafe extern "C" fn caret_trampoline(
@@ -166,11 +208,17 @@ impl PromptOptions<'_> {
         if self.labels.len() > raw::NT_PROMPT_MAX_LABELS as usize {
             return Err(native_error(raw::NT_RESULT_OUT_OF_RANGE));
         }
+        let paints = [self.fill_paint, self.selection_paint, self.ink_paint];
+        for paint in paints.iter().flatten() {
+            paint.bind_failures(failures.clone());
+        }
         let mut state = Box::new(State {
             _editor: self.editor.clone(),
             caret: self.caret_style,
             ink: self.ink,
             failures,
+            _paints: paints,
+            stars: self.stars.as_ref().map(CellStars::native),
         });
         let user: *mut c_void = ptr::from_mut(&mut *state).cast();
         let mut native = self.options;
@@ -190,6 +238,15 @@ impl PromptOptions<'_> {
         native.caret.user = user;
         native.ink = state.ink.is_some().then_some(ink_trampoline as _);
         native.ink_user = user;
+        let paint =
+            |slot: &Option<PaintHandle>| slot.as_ref().map_or(ptr::null(), PaintHandle::raw);
+        native.fill_paint = paint(&state._paints[0]);
+        native.selection_paint = paint(&state._paints[1]);
+        native.ink_paint = paint(&state._paints[2]);
+        native.stars = state
+            .stars
+            .as_ref()
+            .map_or(ptr::null(), |stars| &stars.record);
         Ok((native, state))
     }
 }

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "nt_math.h"
+#include "component_internal.h"
 
 enum { STOCK_STEPS = 120, STOCK_VALUES = 64, STOCK_TRIGGERS = 32, STOCK_SCHEDULES = 32, STOCK_INTENTS = 64,
        STOCK_ELEMENTS = 4096, STOCK_ITEMS = 4096 };
@@ -2191,7 +2192,24 @@ NtResult nt_scene_command(NtScene *scene, NtByteView text)
         }
     } else r = scene_run(scene, t, j, 0, "$", false);
     nt_json_destroy(j);
-    return finish(scene, t, r);
+    r = finish(scene, t, r);
+    /* Input and time commands run once their transaction has committed. */
+    const size_t pending = scene->input_count;
+    scene->input_count = 0;
+    for (size_t i = 0; !r && i < pending; i++) {
+        SceneInput *in = &scene->inputs[i];
+        if (in->time) { r = nt_scene_advance(scene, in->now, in->motion); continue; }
+        NtDispatchResult routed;
+        NtByteView text = {in->text, in->text_bytes};
+        in->event.at = scene->model->time;
+        if (in->event.kind == NT_EVENT_TEXT || in->event.kind == NT_EVENT_PASTE) {
+            in->event.data.text = text;
+            text = (NtByteView){0};
+        }
+        r = nt_scene_dispatch(scene, &in->event, text, NULL, &routed);
+        if (r && !scene->error[0]) scene_fail(scene, "$", "The input was refused");
+    }
+    return r;
 }
 
 /* ---- clock, input ---- */
@@ -2250,6 +2268,18 @@ NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion)
 
 NtTimeUs nt_scene_time(const NtScene *scene) { return scene ? scene->model->time : 0; }
 
+/* Focus an element: its node, or, when that node takes no focus, the first
+ * node inside it that does (the input row of a prompt with a look). */
+static NtResult focus_element(NtTree *tree, NtNodeId node)
+{
+    if (!nt_tree_set_focus(tree, node)) return NT_RESULT_OK;
+    if (!node.tree) return NT_RESULT_INVALID_ARGUMENT;
+    for (uint32_t slot = nt_tree_preorder(tree, node.slot, node.slot, true); slot != NT_NO_SLOT;
+         slot = nt_tree_preorder(tree, node.slot, slot, true))
+        if (!nt_tree_set_focus(tree, nt_node_ref(tree, slot))) return NT_RESULT_OK;
+    return NT_RESULT_INVALID_ARGUMENT;
+}
+
 NtResult nt_scene_render(NtScene *scene, NtCellSize size, const NtFrame **out)
 {
     if (!scene || !out) return NT_RESULT_INVALID_ARGUMENT;
@@ -2258,7 +2288,7 @@ NtResult nt_scene_render(NtScene *scene, NtCellSize size, const NtFrame **out)
         /* A restored focus needs published geometry, then a repaint. */
         const Element *e = scene_element(scene->model, scene->focus);
         scene->focus[0] = 0;
-        if (e && !nt_tree_set_focus(scene->tree, e->node)) r = nt_tree_publish(scene->tree, size);
+        if (e && !focus_element(scene->tree, e->node)) r = nt_tree_publish(scene->tree, size);
     }
     if (!r) *out = nt_tree_frame(scene->tree);
     return r;
@@ -2304,7 +2334,7 @@ NtResult nt_scene_dispatch(NtScene *scene, const NtEvent *event, NtByteView key_
             r = parse(scene, (NtByteView){payload, strlen(payload)}, &node);
         }
         scene->deferred = true;
-        if (!r) r = scene_intent_raise(scene, t, path, value, node, 0);
+        if (!r) r = scene_intent_emit(scene, t, path, value, node, 0);
         scene->deferred = false;
         nt_json_destroy(node);
         nt_tree_pop_intent(scene->tree);
@@ -2332,7 +2362,7 @@ NtResult nt_scene_context_emit(NtSceneContext *c, const char *what, double value
     snprintf(path, sizeof path, "/element/%s/%s", c->element->id, what);
     NtJson *json = NULL;
     if (payload.count && parse(c->scene, payload, &json)) return nt_scene_context_fail(c, NULL, "Event payload is not JSON");
-    const NtResult r = scene_intent_raise(c->scene, c->model, path, value, json, 0);
+    const NtResult r = scene_intent_emit(c->scene, c->model, path, value, json, 0);
     nt_json_destroy(json);
     return r;
 }
@@ -2640,6 +2670,7 @@ void nt_scene_destroy(NtScene *scene)
     scene->tree = NULL;
     scene_model_destroy(scene, scene->trial);
     scene_model_destroy(scene, scene->model);
+    nt_heap_free(&a, scene->inputs);
     for (size_t i = 0; i < scene->op_count; i++) nt_heap_free(&a, scene->ops[i].name);
     for (size_t i = 0; i < scene->callback_count; i++) nt_heap_free(&a, scene->callbacks[i].name);
     nt_heap_free(&a, scene->ops);

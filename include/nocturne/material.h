@@ -1,6 +1,7 @@
 #ifndef NOCTURNE_MATERIAL_H
 #define NOCTURNE_MATERIAL_H
 
+#include <nocturne/blend.h>
 #include <nocturne/paint.h>
 #include <nocturne/paint_mix.h>
 #include <nocturne/paint_sample.h>
@@ -26,6 +27,26 @@ extern "C" {
  *   mix       Optional: the node's fills and glyphs are written by the
  *             encoded-sRGB rule of <nocturne/paint_mix.h> instead of the
  *             surface's linear-light blend (see NtMaterialMix).
+ *   index_step  Steps the ink's sample index along the node's glyphs:
+ *             glyph number n of a paint (in the order written) samples
+ *             at index + index_step * n, so a hue or a palette walks
+ *             along a label's characters.
+ *   fill_index_step  The same for the fill paint, by cell in row order.
+ *   ink_composite, fill_composite  How the node's writes combine with
+ *             what is beneath: a blend mode, a Porter-Duff operator and
+ *             the space they mix in. With either set, every fill the node
+ *             writes (and the fill paint) composites over the cell's
+ *             background by fill_composite, and every glyph's ink over
+ *             the cell's resulting background by ink_composite; a NULL
+ *             one is normal source-over. A glyph beneath a fill takes
+ *             the fill's composite too. A glyph written with a
+ *             background of its own composites that background as a fill.
+ *             Dissolve varies by cell. Not combined with mix: a record
+ *             with both fails the frame.
+ *   ink_effects, fill_effects  Color effects applied, in order, to every
+ *             glyph's ink (after the ink paint, or to the node's own ink
+ *             without one) and to every fill color, a glyph's own
+ *             background included. An invalid list fails the frame.
  *   painting  Set by the hook while its node paints; leave it zero.
  * The record and the paints it points to are borrowed for as long as the
  * hook is installed, and the record is written while the node paints. */
@@ -55,13 +76,18 @@ typedef struct NtMaterialHook {
     NtTimeUs repaint_us;
     const NtMaterialMix *mix;
     NtPaintContext *painting;
+    double index_step, fill_index_step;
+    const NtCompositeOptions *ink_composite, *fill_composite;
+    const NtColorEffect *ink_effects, *fill_effects;
+    size_t ink_effect_count, fill_effect_count;
 } NtMaterialHook;
 
 /* The paint hook for a material record. Invalid paints or mix options fail
  * the frame. */
 NtPaintHook nt_material_hook(NtMaterialHook *material);
 
-/* One sample of a paint as RGBA at a cell, through a material record. */
+/* One sample of a paint as RGBA at a cell, through a material record, at
+ * the record's index. */
 NtResult nt_material_sample(const NtMaterialHook *material, const NtPaint *paint,
                             NtCellPoint local, NtTimeUs now, NtMotionPolicy motion, NtRgba *out);
 

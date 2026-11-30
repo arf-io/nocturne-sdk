@@ -99,7 +99,7 @@ static NtResult ground_shade(void *context, const NtShadeSample *s, NtShadeCell 
     Application *app = g->app;
     NtShadeSample at = *s;
     at.now = app->now;
-    NtResult r = backdrop_shade(&app->backdrop, &at, out, keep);
+    NtResult r = nt_window_background_shade(app->background, &at, out, keep);
     const int32_t x = s->position.x, y = s->position.y;
     if (r || y < 4 || y >= (int32_t)s->size.rows - 6 || !app->star_glyph_count) return r;
     const uint32_t seed = coordinate_hash((uint32_t)x, (uint32_t)y);
@@ -113,15 +113,15 @@ static NtResult ground_shade(void *context, const NtShadeSample *s, NtShadeCell 
     alpha *= alpha;
     alpha *= .7;
     UiCell c = cell_of(out);
-    put(&c, app->star_glyphs[seed % app->star_glyph_count], palette_ink(app->backdrop.palette, seed % 360), alpha);
+    put(&c, app->star_glyphs[seed % app->star_glyph_count], palette_ink(nt_window_background_palette(app->background), seed % 360), alpha);
     *out = (NtShadeCell){.glyph = {g->glyph, ui_encode(c.glyph, g->glyph)}, .columns = 1, .style = {.foreground = RGB(c.fg), .background = RGB(c.bg)}};
     return NT_RESULT_OK;
 }
 
 NtResult application_backdrop(const UiTarget *target, Application *app, NtCellSize screen)
 {
-    /* The application's own stars replace the field's twinkle. */
-    app->backdrop.star_density = -1;
+    /* The application's own stars replace the field's twinkle: the
+     * background is made with NT_WINDOW_BACKGROUND_NO_STARS. */
     Ground g = {app, {0}};
     return ui_shade(target, (NtCellRect){{0, 0}, screen}, ground_shade, &g);
 }
@@ -156,7 +156,7 @@ static NtResult chrome_shade(void *context, const NtShadeSample *s, NtShadeCell 
 {
     Chrome *ch = context;
     (void)keep;
-    const Palette *p = ch->app->backdrop.palette;
+    const Palette *p = nt_window_background_palette(ch->app->background);
     const NtCellPoint at = s->position;
     const int32_t W = (int32_t)s->size.columns, H = (int32_t)s->size.rows;
     UiCell c = {ui_decode(s->below.glyph), packed(s->below.style.foreground), packed(s->below.style.background)};

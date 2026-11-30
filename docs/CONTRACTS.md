@@ -2851,6 +2851,102 @@ background only. The same callback shape serves a frame (`nt_surface_shade`,
 layer (`nt_cell_layer_shade`). `nt_shade_tint` and `nt_shade_glyph` mix by
 the rules of `<nocturne/mix.h>` and produce opaque results.
 
+`<nocturne/window_transition.h>` gives 43 stock window transitions by name.
+A transition copies its options and validates them: a zero record is a
+NATIVE 30 x 14 rectangle under the stock camera, a member with a bit in
+`set` replaces its stock value even when zero, and out-of-range or
+non-finite values are `NT_RESULT_OUT_OF_RANGE`. `nt_window_transition_mesh`
+fills a panel mesh (NATIVE and SOURCE) and `nt_window_transition_splat` a
+splat panel (TEXEL) at a visibility in [0, 1]; the record borrows the
+transition. Below a visibility of 0.001 a mesh draws nothing, at 0 a splat
+draws nothing, and at 1 every NATIVE and SOURCE transition draws exactly the
+frame of its kind's dissolve. The place and shade callbacks are public so a
+caller can wrap them.
+
+`<nocturne/window_background.h>` builds the window palette, a plain record,
+from validated options, and gives 15 stock backgrounds and glass as cell
+shades. A background copies its options and palette; its shade draws at the
+sample's time and writes the background's scratch, so it is drawn by one
+thread at a time. Out-of-range or non-finite options are
+`NT_RESULT_OUT_OF_RANGE`. `<nocturne/window_background_warp.h>` (spatial)
+returns the background and a flying starfield as two backdrop layers that
+borrow the background.
+
+## Stock materials and the pattern material
+
+Include `<nocturne/pattern_material.h>` and link `Nocturne::nocturne`. The
+header names 24 stock materials (`nt_material_stock_count`, `_info`,
+`_find`): 12 channel materials and 12 pattern materials, one per pattern
+kind, each over a palette of its own. `nt_material_stock` fills a complete
+`NtStockMaterial` (the ink paint, the material hook with its conversion,
+the pattern record, the arrays a channel paint reads) and binds it; it
+refuses an unknown name, a palette longer than the material takes (32 for a
+pattern material, 8 for `indexed`, none for the other channel materials),
+a period or base for a channel material and an invalid result with
+`NT_RESULT_INVALID_ARGUMENT`, leaving `*out` unchanged. The record points
+into itself: after a copy, or after replacing its ink, call
+`nt_material_stock_bind` (or `nt_material_stock_hook`, which binds) on the
+copy. The installed hook borrows the record.
+
+`NtPatternMaterial` is a plain record; `nt_pattern_material_defaults` gives
+the stock values and `nt_pattern_material_valid` checks every member against
+the ranges the header lists. `nt_pattern_material_field`, `_palette` and
+`_color` and the three samplers refuse an invalid record with
+`NT_RESULT_INVALID_ARGUMENT`, so a material hook drawing one fails its frame.
+A field or palette hook replaces the stock formula and may call it; its
+failure fails the sample. The arithmetic is integer (Q8 positions,
+thousandths, whole milliseconds, a pinned 1024-step sine and an integer
+square root) and calls no libm, so a record draws the same cells on every
+platform; the consumer pins frames. With `motion` false, or under reduced
+motion, the pattern's clock reads zero. The channel materials are
+`NtPaintChannels` tracks with the table trigonometry; under reduced motion
+they sample at time zero.
+
+## Stock prompt materials and the prompt surface
+
+Include `<nocturne/prompt_material.h>` and link `Nocturne::nocturne`. The
+header names 16 stock prompt materials (`nt_prompt_material_count`,
+`_info`, `_find`); `nt_prompt_material_stock` fills a complete
+`NtPromptMaterial` for a name, and any member may then change.
+`nt_prompt_material_valid` checks every member against the ranges the
+header lists; `nt_prompt_material_field`, `_star`, `_hue` and
+`nt_prompt_surface_mount` and `_set` refuse an invalid record with
+`NT_RESULT_INVALID_ARGUMENT`, as `nt_prompt_material_shade` refuses a NULL
+context. The arithmetic is integer (a pinned 1024-step sine, thousandths,
+whole milliseconds, an integer square root and `nt_hash32`) and calls no
+libm, so a record draws the same cells on every platform; the consumer
+pins the 16 stock frames. With `motion` false or under reduced motion
+every clock reads zero, so the frame holds still.
+
+A field, star or hue hook replaces the stock formula of that name and may
+call it; `paint` replaces the effect with any `NtPaint`, sampled in cells
+from the origin; `graph` and `wave` replace the layouts' interference graph
+and ribbon wave, whose stock shades `nt_prompt_material_graph` and
+`nt_prompt_material_wave` are public. Every caption a layout draws is a
+member (`captions`, valid UTF-8, copied by the surface); an empty one draws
+nothing. A hook's failure fails the drawing with
+`NT_RESULT_CALLBACK_FAILED`, which fails the publish and keeps the last
+frame. A star hook's glyph is drawn when it is ASCII, box drawing, a block
+element, braille or one of the stock star dots, and as `?` otherwise.
+
+`nt_prompt_surface_mount` copies the record and its text and borrows the
+editor (required by the prompt, controls and ribbon layouts) and the key
+map. The surface paints the field and the layout at the size it is given,
+so a resize lays it out again; its input row is a stock prompt, focusable
+and hit-testable, placed on the layout's row with the material's options
+and then the `row` hook's changes. `nt_prompt_surface_set` replaces the
+material in place, mounting or removing the input row when the layout
+gains or loses one; a refused set leaves the surface as it was.
+`nt_prompt_surface_row` returns the row's node for drafting, focus and
+input effects, or a zero id. The surface repaints every 16 ms under full
+motion while `motion` is set.
+
+`nt_caret_breathe` is a caret style (`NtCaretOptions.style`): with a NULL
+user it breathes the tint at 0.25 + 0.15 sin(360 t / 4.32 s degrees) under
+full motion and holds 0.4 otherwise; an `NtCaretBreath` sets the base,
+amplitude, period and still value, and a zero period is
+`NT_RESULT_INVALID_ARGUMENT`. Its sine is `nt_sin`.
+
 ## Notifications and persistent status cards
 
 Include `<nocturne/notification.h>` and link `Nocturne::nocturne`. A notification
@@ -3181,6 +3277,56 @@ An active field reports an unscheduled deadline when its next time lies
 beyond the unsigned clock range.
 See the [installed field consumer](../tests/consumer/fields.c) for a
 palette sampled into a clipped background behind a glyph.
+
+## Stock weathers, surface fields and electrical arcs
+
+Include `<nocturne/weather.h>` and link `Nocturne::spatial`. The header
+names 28 stock weathers (`nt_weather_count`, `_info`, `_find`) and 4
+surface fields (`nt_surface_field_count`, `_info`, `_find`).
+`nt_weather_create` copies its options and inks into one block; it refuses
+an out-of-range or non-finite option, an unknown `set` bit and any formula
+parameter the weather's info does not list with `NT_RESULT_INVALID_ARGUMENT`.
+`nt_weather_draw` and `nt_weather_paint` have the signatures of
+`NtLayerViewDraw.draw` and `NtLayerViewPaint.paint` with the weather as user,
+and draw the frame's time (modulo `repeat_us` when set). A painted weather
+draws nothing in the sample stage and a stepped one paints nothing in the
+cell stage. A stepped weather runs its simulation from the start on every
+draw; a weather created with `nt_weather_create` keeps the emitter and the
+floor's deposits of the last run readable (`nt_weather_emitter`,
+`nt_weather_deposits`) until the next run or `nt_weather_destroy`. A
+re-emission whose tile does not exist when it runs fails the draw with
+`NT_RESULT_OUT_OF_RANGE`. One weather is drawn by one thread at a time.
+
+`NtSurfaceField` is a plain record that `nt_surface_field_stock` fills for a
+name and mode; `nt_surface_field_blend` (a band or optics field, into a
+raster's sample backgrounds) and `nt_surface_field_paint` (a painted field,
+on cells) validate it on every call and refuse a bad record with
+`NT_RESULT_INVALID_ARGUMENT`; each draws nothing for the other kind and
+outside the field's life. `nt_weather_arc_draw` draws an `NtWeatherArc`
+through a view, refusing a bad tree (a parent that is not an earlier point,
+a zero-length segment) or out-of-range timing. Nothing in the header calls
+the platform's libm: every result is the same on every platform.
+
+## Stock skies
+
+Include `<nocturne/sky.h>` and link `Nocturne::spatial`. The header names 6
+sky fields (`nt_sky_count`, `_info`, `_find`). `nt_sky_create` copies its
+options; it refuses an unknown name, an unknown `set` bit, a starfield or
+sampling outside its enumeration with `NT_RESULT_INVALID_ARGUMENT`, and an
+out-of-range or non-finite option with `NT_RESULT_OUT_OF_RANGE`.
+`nt_sky_layers` fills one or two backdrop layers whose callbacks are the
+header's public formulas with the sky as user; the layers borrow the sky,
+which must outlive them. The field keeps a palette for the last time drawn,
+so one sky is drawn by one thread at a time. A source starfield draws trails
+only under a view with a previous camera. Nothing in the header calls the
+platform's libm: every result is the same on every platform.
+
+`NtWindowBackgroundOptions.variant` and `.cell_ink` are zero for the
+workspace variant and the palette ink; `nt_window_background_create` refuses
+any other value outside their enumerations with
+`NT_RESULT_INVALID_ARGUMENT`. The observatory variant's sines are `nt_sin`
+and `nt_cos`, and `nt_window_background_warp` gives it the observatory
+starfield (`nt_sin`, `nt_cos`, `nt_tan`).
 
 ## Spatial transforms, paths and cameras
 

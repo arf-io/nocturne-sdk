@@ -50,7 +50,7 @@
 #endif
 
 #include "sdk_raster.h"
-#include "../camera-sky/source/default_stars.h"
+#include <nocturne/sky.h>
 #include "source/scenic_art.h"
 #include "source/scenic_source_raster.h"
 
@@ -93,12 +93,14 @@ static void cover(void *user, int32_t x, int32_t y, int32_t depth, uint32_t rgb,
  * NT_AVERAGE_SRGB_FLOOR; the stock rule averages in linear light. */
 typedef struct Model { int32_t (*records)[10]; size_t count; } Model;
 
-/* The example's starfield over a landscape: lattice and look from
- * render.c (DefaultStars), projected through the landscape's own fixed-point
+/* The SDK's study starfield (<nocturne/sky.h>) over a landscape, its stars
+ * and look the SDK's, projected through the landscape's own fixed-point
  * raster and depth-tested against its depth plane, as nrProject and
  * nrSourceFragmentVisible did. */
 typedef struct SceneStars {
-    DefaultStars stars;                /* First: the star callbacks read it. */
+    uint32_t seed;
+    double far;
+    NtSky *sky;
     unsigned count;
     double far_plane;
     NrScenicSourceRaster raster;
@@ -108,6 +110,17 @@ typedef struct SceneStars {
 } SceneStars;
 
 static double floor_q8(double v) { const double q = v * 256 + .5; return q < 0 && q != (int64_t)q ? (double)(int64_t)q - 1 : (double)(int64_t)q; }
+
+static NtResult star_cell(void *user, const NtBackdropView *view, int32_t x, int32_t y, int32_t z, uint32_t k, NtStar *out)
+{
+    return nt_sky_study_star(((const SceneStars *)user)->sky, view, x, y, z, k, out);
+}
+
+static NtResult star_look(void *user, const NtBackdropView *view, const NtStar *star, double distance, double depth,
+                          NtStarLook *out)
+{
+    return nt_sky_study_look(((const SceneStars *)user)->sky, view, star, distance, depth, out);
+}
 
 static NtResult star_project(void *user, const NtBackdropView *view, const NtCameraPose *camera, NtVec3 world,
                              bool *visible, double *x, double *y, double *depth)
@@ -170,13 +183,21 @@ static int draw_stars(const NrScenicArtConfig *config, uint64_t time_ms, SceneSt
     view.far_depth = stars->far_plane;
     /* The fragment store: six layers, three kept, 1/1024 depth units. */
     view.raster = (NtLayerRasterOptions){.layers = 6, .kept_layers = 3, .depth_scale = 1024, .merge_depth = 2};
-    NtBackdropLayer layer = {0};
-    layer.kind = NT_BACKDROP_LAYER_STARS;
-    layer.stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 50, .radius = stars->stars.far,
-                                .per_cell = 1 + stars->count / 125, .max_extent = 8, .cull = NT_STARS_CUBE,
-                                .output = NT_STARS_DOTS, .star = default_star_cell, .look = default_star_look,
-                                .project = star_project, .visible = star_visible, .user = stars,
-                                .tag = {.owner = 0x10000000u, .role = NT_LAYER_DETAIL, .priority = 2, .sampling = NT_SAMPLE_BRAILLE}};
+    const NtSkyOptions o = {.set = NT_SKY_SET_SEED | NT_SKY_SET_STAR_COUNT | NT_SKY_SET_STAR_FAR, .stars = NT_SKY_STUDY_STARS,
+                            .seed = stars->seed, .star_count = stars->count, .star_far = stars->far};
+    NtBackdropLayer layers[NT_SKY_LAYERS];
+    size_t count = 0;
+    nt_sky_destroy(stars->sky);
+    stars->sky = NULL;
+    if (nt_sky_create(NULL, "solid", &o, &stars->sky) != NT_RESULT_OK || nt_sky_layers(stars->sky, layers, &count) != NT_RESULT_OK)
+        return 0;
+    /* The study starfield alone, its stars and look forwarded to the sky. */
+    NtBackdropLayer layer = layers[1];
+    layer.stars.star = star_cell;
+    layer.stars.look = star_look;
+    layer.stars.project = star_project;
+    layer.stars.visible = star_visible;
+    layer.stars.user = stars;
     return nt_backdrop_render_over(&layer, 1, &view, canvas, options, frame) == NT_RESULT_OK;
 }
 
@@ -275,7 +296,7 @@ int main(int argc, char **argv)
     const char *dump_path = NULL;
     double animate = 0;
     Model model = {0};
-    SceneStars stars = {{2030, 150, 0, 0, 0}, 0, 500, {0}, NULL, false, 16};
+    SceneStars stars = {2030, 150, NULL, 0, 500, {0}, NULL, false, 16};
     for (int i = 2; i < argc; i += 2) {
         const char *next = i + 1 < argc ? argv[i + 1] : NULL;
         if (!next) usage();
@@ -314,9 +335,9 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--stars")) {
             stars.count = (unsigned)strtoul(next, NULL, 10);
         } else if (!strcmp(argv[i], "--star-far")) {
-            stars.stars.far = atof(next);
+            stars.far = atof(next);
         } else if (!strcmp(argv[i], "--seed")) {
-            stars.stars.seed = (uint32_t)strtoul(next, NULL, 10);
+            stars.seed = (uint32_t)strtoul(next, NULL, 10);
         } else if (!strcmp(argv[i], "--far-plane")) {
             stars.far_plane = atof(next);
         } else if (!strcmp(argv[i], "--world")) {
@@ -370,6 +391,7 @@ int main(int argc, char **argv)
     }
     nt_frame_destroy(frame);
     nt_canvas_destroy(canvas);
+    nt_sky_destroy(stars.sky);
     free(model.records);
     if (!ok) fputs("scenic_art: render failed\n", stderr);
     return ok ? 0 : 1;

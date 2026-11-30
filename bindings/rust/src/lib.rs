@@ -49,6 +49,7 @@ mod spatial;
 mod text;
 mod text_effect;
 mod tree;
+mod twinkle;
 
 pub use assets::{
     art_cell_valid, cp437_scalar, nearest_palette_index, parse_hex_color, xterm_color,
@@ -57,9 +58,10 @@ pub use assets::{
 };
 #[cfg(feature = "spatial")]
 pub use camera::{
-    render_field, wrap_degrees, BackdropRawView, BackdropSample, BackdropView, CameraAxis,
-    CameraLimits, CameraPose, CameraRig, CameraRigInput, FieldColorFn, FieldLayer, FieldScalarFn,
-    FieldThresholdFn, FlightOrbit, FlightPlan, FlightStep,
+    backdrop_animates, render_backdrop, render_field, wrap_degrees, BackdropFlight, BackdropLayer,
+    BackdropOptions, BackdropRawView, BackdropSample, BackdropView, CameraAxis, CameraLimits,
+    CameraPose, CameraRig, CameraRigInput, FieldColorFn, FieldLayer, FieldScalarFn,
+    FieldThresholdFn, FlightOrbit, FlightPlan, FlightStep, StarDrift, StarLayer, StarStyle,
 };
 pub use canvas::{
     parse_sampling_mode, sample_cell, sample_cell_rule, BlendFn, Canvas, CanvasFragment,
@@ -67,7 +69,7 @@ pub use canvas::{
     SampleOptions, SampledCell,
 };
 pub use cell_layer::{CellCompositeOptions, CellLayer, LayerCell, PlacementFn};
-pub use color::Color;
+pub use color::{apply_effects, color_effects_valid, parse_color_effect, Color, ColorEffect};
 pub use component::{
     CallbackCause, CallbackFailure, CallbackPanic, CallbackPhase, CellStyle, Component,
     Constraints, Event, Layout, Measure, MountOptions, Paint,
@@ -155,6 +157,7 @@ pub use text_effect::{
     TextPose, TextSlot,
 };
 pub use tree::{CallError, Dispatch, Geometry, Intent, Node, Tree};
+pub use twinkle::{twinkle_level, CellStar, CellStars, Twinkle};
 
 use std::ffi::CStr;
 use std::fmt;

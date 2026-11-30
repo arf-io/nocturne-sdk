@@ -95,7 +95,8 @@ static NtResult measure_layer(const void *value, NtMeasureContext *context, NtCo
 
 static NtResult update_layer(void *value, NtUpdateInfo info, NtUpdateReply *reply)
 {
-    cadence(info, ((const LayerView *)value)->options.frame_us, reply);
+    const NtLayerViewOptions *o = &((const LayerView *)value)->options;
+    cadence(info, o->frame_us ? o->frame_us : nt_backdrop_animates(o->backdrop, o->backdrop_count, &o->backdrop_view) ? 33333 : 0, reply);
     return NT_RESULT_OK;
 }
 

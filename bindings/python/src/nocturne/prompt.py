@@ -5,6 +5,8 @@ the text, the selection and the caret. The caret has a shape (tint, glyph, glyph
 pulsing or cycling ink, a blink, and an optional `style(CaretState)` callback that may change any member before it
 is drawn. Accepted input can be reported as effect records ("typing weather") with `Tree.prompt_input_effects`.
 
+Its field, selection and ink can be paints, with stock twinkling stars beneath the text, and no callback.
+
 Every field of `PromptOptions` left as None keeps the SDK's default (`nt_prompt_options_default`: stock text and
 caret colors, one marquee row, no chrome). A tint is a (color, alpha) pair. The tree keeps the editor alive for
 as long as the node is mounted; closing it before the node is removed raises.
@@ -166,7 +168,14 @@ class InputEffects:
 
 @dataclass(frozen=True)
 class PromptOptions:
-    """`editor` (an `Editor`) is required and `keys` an optional `EditorKeys` (None enables no key commands)."""
+    """`editor` (an `Editor`) is required and `keys` an optional `EditorKeys` (None enables no key commands).
+
+    The prompt as a material, with no callback: `fill_paint`, `selection_paint` and `ink_paint` are
+    `material.Paint` values sampled at `paint_origin` plus the cell, in place of the fill, selection and text
+    colors. With `fill_index_rows` the fill's sample index is each row's distance from the caret's row; the ink's
+    cluster n samples at `ink_index + ink_index_step * n` when there is no `ink` callback. `stars` (a
+    `twinkle.CellStars`) draws stock twinkling cells over the fill and beneath the text. With any of these and no
+    `repaint_us` the prompt repaints 30 times a second. `bare_marks` stores a combining mark alone in its cell."""
 
     editor: object = None
     keys: object = None
@@ -198,6 +207,15 @@ class PromptOptions:
     submit_on_enter: bool | None = None
     effects: InputEffects | None = None
     repaint_us: int | None = None
+    bare_marks: bool | None = None
+    fill_paint: object = None
+    selection_paint: object = None
+    ink_paint: object = None
+    fill_index_rows: bool | None = None
+    ink_index: float | None = None
+    ink_index_step: float | None = None
+    stars: object = None
+    paint_origin: tuple | None = None
 
     def _native(self, owner, keep):
         if self.editor is None:
@@ -207,7 +225,8 @@ class PromptOptions:
         native.editor = self.editor._handle()
         native.keys = self.keys._native if self.keys is not None else ffi.NULL
         for name in ("flow", "unit", "min_rows", "max_rows", "extra_rows", "size_by_text_rows", "overhang_rows",
-                     "framed", "show", "center", "selection_above", "submit_on_enter", "repaint_us"):
+                     "framed", "show", "center", "selection_above", "submit_on_enter", "repaint_us", "bare_marks",
+                     "fill_index_rows", "ink_index", "ink_index_step"):
             if getattr(self, name) is not None:
                 setattr(native, name, getattr(self, name))
         if self.insets is not None:
@@ -250,6 +269,13 @@ class PromptOptions:
                 setattr(caret, name, rgba(getattr(self.caret, name)))
         if self.caret.style is not None:
             caret.style, caret.user = lib.nocturne_py_caret_style, hooks.handle
+        for name in ("fill_paint", "selection_paint", "ink_paint"):
+            if getattr(self, name) is not None:
+                setattr(native, name, getattr(self, name)._native(owner, keep))
+        if self.stars is not None:
+            native.stars = self.stars._native(keep)
+        if self.paint_origin is not None:
+            native.paint_origin = cell_point(self.paint_origin)
         if self.effects is not None:
             native.effects = {name: getattr(self.effects, name) for name in
                               (f.name for f in fields(InputEffects))}

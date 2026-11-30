@@ -1,4 +1,4 @@
-"""Color conversion with a deterministic math source."""
+"""Color conversion with a deterministic math source, and color effects."""
 
 from dataclasses import dataclass
 from enum import IntEnum
@@ -58,6 +58,61 @@ def to_rgba(space, channels, alpha=1.0, conversion=RgbaConversion()):
 
 def oklch(lightness, chroma, hue, alpha=1.0, conversion=RgbaConversion()):
     return to_rgba(ColorSpace.OKLCH, (lightness, chroma, hue), alpha, conversion)
+
+
+class ColorEffectKind(IntEnum):
+    """INVERT, OPACITY, GRAYSCALE and THRESHOLD take 0 to 1; EXPOSURE is in stops; CONTRAST, SATURATE and
+    BRIGHTNESS are not negative (1 is unchanged); GAMMA is positive; POSTERIZE is 2 to 256 levels; HUE is degrees
+    in OKLCH. Only OPACITY changes alpha."""
+
+    INVERT = lib.NT_EFFECT_INVERT
+    OPACITY = lib.NT_EFFECT_OPACITY
+    GRAYSCALE = lib.NT_EFFECT_GRAYSCALE
+    EXPOSURE = lib.NT_EFFECT_EXPOSURE
+    CONTRAST = lib.NT_EFFECT_CONTRAST
+    GAMMA = lib.NT_EFFECT_GAMMA
+    POSTERIZE = lib.NT_EFFECT_POSTERIZE
+    THRESHOLD = lib.NT_EFFECT_THRESHOLD
+    HUE = lib.NT_EFFECT_HUE
+    SATURATE = lib.NT_EFFECT_SATURATE
+    BRIGHTNESS = lib.NT_EFFECT_BRIGHTNESS
+
+
+@dataclass(frozen=True)
+class ColorEffect:
+    """One adjustment of a color; a list applies in order."""
+
+    kind: int
+    amount: float = 1.0
+
+
+def effects_array(effects, keep):
+    """A kept NtColorEffect[] for a list of `ColorEffect` (NULL when empty) and its count."""
+    if not effects:
+        return ffi.NULL, 0
+    native = ffi.new("NtColorEffect[]", [{"kind": e.kind, "amount": e.amount} for e in effects])
+    keep.append(native)
+    return native, len(effects)
+
+
+def apply_effects(color, effects):
+    """The color after every effect in order (`nt_rgba_apply_effects`); an invalid list returns it unchanged."""
+    keep = []
+    native, count = effects_array(effects, keep)
+    return rgba_tuple(lib.nt_rgba_apply_effects(rgba(color), native, count))
+
+
+def color_effects_valid(effects):
+    keep = []
+    native, count = effects_array(effects, keep)
+    return bool(lib.nt_color_effects_valid(native, count))
+
+
+def parse_color_effect(name):
+    """The `ColorEffectKind` of a lowercase name; an unknown name raises `NativeError`."""
+    out = ffi.new("NtColorEffectKind *")
+    check(lib.nt_color_effect_parse(name.encode("ascii"), out))
+    return ColorEffectKind(out[0])
 
 
 def nearest_encoded(palette, color):

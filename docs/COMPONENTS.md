@@ -28,6 +28,8 @@ to discover the targets available for the selected profile and platform.
 | `particle-effect-recipes` | `visual-effects` | implemented |
 | `visual-branches` | `visual-effects` | implemented |
 | `optical-and-wave-fields` | `visual-effects` | implemented |
+| `stock-weather` | `visual-effects` | implemented |
+| `stock-sky` | `visual-effects` | implemented |
 | `retargetable-spring` | `motion` | implemented |
 | `track-modifiers` | `motion` | implemented |
 | `timeline` | `motion` | implemented |
@@ -58,6 +60,10 @@ to discover the targets available for the selected profile and platform.
 | `offscreen-surfaces` | `paint` | implemented |
 | `panel-transforms` | `transitions` | implemented |
 | `panel-meshes` | `transitions` | implemented |
+| `window-transitions` | `transitions` | implemented |
+| `window-backgrounds` | `paint` | implemented |
+| `prompt-materials` | `paint` | implemented |
+| `stock-materials` | `paint` | implemented |
 | `cell-shades` | `paint` | implemented |
 | `modal-stack` | `data-views` | implemented |
 | `window-chrome` | `data-views` | implemented |
@@ -65,6 +71,7 @@ to discover the targets available for the selected profile and platform.
 | `subcell-canvas` | `paint` | implemented |
 | `styled-text-paint` | `paint` | implemented |
 | `animated-text` | `paint` | implemented |
+| `text-transitions` | `paint` | implemented |
 | `consumer-content` | `paint` | implemented |
 | `frame-sink` | `paint` | implemented |
 | `posix-terminal-host` | `terminal-host` | implemented |
@@ -96,9 +103,12 @@ exported CMake target that supplies each API.
 | Mixed paint, materials and mounted paint views | `paint_mix.h`, `material.h`, `paint_view.h` | `Nocturne::nocturne` | [Mixed paint and views](../tests/consumer/paint_mix.c) and [material hooks](../tests/consumer/material.c) |
 | Cell art, palettes and font rendering | `cell_art.h`, `palette.h`, `tdf.h`, `outline_font.h` | `Nocturne::nocturne` | [Cell art](../tests/consumer/cell_art.c), [palettes](../tests/consumer/palette.c), [TheDraw fonts](../tests/consumer/tdf.c) and [outline fonts](../tests/consumer/outline_font.c) |
 | Prompt and modal editor | `prompt.h`, `modal_edit.h` | `Nocturne::nocturne` | [Prompt fixture](../tests/consumer/prompt.c) and [modal editing](../tests/consumer/modal_edit.c) |
+| Stock materials and the pattern material | `pattern_material.h` | `Nocturne::nocturne` | [Stock materials](CONTRACTS.md#stock-materials-and-the-pattern-material) and [pattern material fixture](../tests/consumer/pattern_material.c) |
+| Stock prompt materials and the prompt surface | `prompt_material.h` | `Nocturne::nocturne` | [Prompt materials](CONTRACTS.md#stock-prompt-materials-and-the-prompt-surface) and [prompt look fixture](../tests/consumer/prompt_look.c) |
 | JSON scene commands, values and rules | `json.h`, `expression.h`, `scene.h` | `Nocturne::nocturne` | [Scene guide](SCENE.md), [JSON fixture](../tests/consumer/json.c) and [expressions](../tests/consumer/expression.c) |
 | Graph scene vocabulary | `scene_graph.h` | `Nocturne::graph` | [Register vocabulary](SCENE.md#adding-vocabulary) and [graph scene fixture](../tests/consumer/scene_graph.c) |
 | Camera rigs, flight and backdrops | `camera_rig.h`, `backdrop.h` | `Nocturne::spatial` | [Camera rig fixture](../tests/consumer/camera_rig.c) and [mounted backdrops](../tests/consumer/backdrop_view.c) |
+| Stock skies | `sky.h` | `Nocturne::spatial` | [Sky contract](CONTRACTS.md#stock-skies) and [sky fixture](../tests/consumer/sky.c) |
 | Spatial layers, models, graphs and ribbons | `layer_raster.h`, `layer_view.h`, `model_view.h`, `graph_spatial.h`, `spatial_ribbon.h` | `Nocturne::spatial` | [Raster layers](../tests/consumer/layer_raster.c), [model view](../tests/consumer/model_view.c), [spatial graph](../tests/consumer/graph_scene.c) and [ribbons](../tests/consumer/spatial_ribbon.c) |
 | Spatial scene vocabulary | `scene_spatial.h` | `Nocturne::spatial` | [Register vocabulary](SCENE.md#adding-vocabulary) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |
 | Mounted simulations and simulation scene vocabulary | `simulation_view.h`, `scene_simulation.h` | `Nocturne::simulation` | [Simulation view](../tests/consumer/simulation_view.c) and [vocabulary fixture](../tests/consumer/scene_vocabulary.c) |

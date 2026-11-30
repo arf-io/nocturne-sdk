@@ -30,6 +30,24 @@ export const DOCS = [
     {name: 'Applications', pages: [
         {slug: 'exhibits', source: 'apps/exhibits/README.md', title: 'Writing an exhibit', line: 'A scene document and a feed: how a Gallery piece is made.'},
         {slug: 'catalogue', source: 'gallery/README.md', title: 'Catalogue and Workshop', line: 'The two single-file pages that play every catalogue entry.'},
+        {slug: 'workshop-projects', source: 'gallery/PROJECT.md', title: 'Workshop projects', line: 'The project format the Workshop saves, loads and exports.'},
+        {slug: 'catalog-vocabulary', source: 'catalog/README.md', title: 'Catalog command vocabulary', line: 'The catalogue\'s own commands over a scene, and how its documents replay.'},
+        {slug: 'player-go', source: 'apps/players/go/README.md', title: 'Go player', line: 'Run an exhibit from Go.'},
+        {slug: 'player-rust', source: 'apps/players/rust/README.md', title: 'Rust player', line: 'Run an exhibit from Rust.'},
+        {slug: 'player-python', source: 'apps/players/python/README.md', title: 'Python player', line: 'Run an exhibit from Python.'},
+    ]},
+    {name: 'Examples', pages: [
+        {slug: 'example-widget-sheet', source: 'examples/widget-sheet/README.md', title: 'Widget sheet', line: 'Every stock widget on one sheet.'},
+        {slug: 'example-stage-sheet', source: 'examples/stage-sheet/README.md', title: 'Stage sheet', line: 'Stage widgets, status areas and scene backgrounds.'},
+        {slug: 'example-mixed-materials', source: 'examples/mixed-materials/README.md', title: 'Mixed materials', line: 'Charts drawn over pattern materials.'},
+        {slug: 'example-scenic-art', source: 'examples/scenic-art/README.md', title: 'Scenic art', line: 'Landscapes on the depth canvas.'},
+        {slug: 'example-model-view', source: 'examples/model-view/README.md', title: 'Model view', line: 'A mesh from an OBJ file, lit and turning.'},
+        {slug: 'example-model-bench', source: 'examples/model-bench/README.md', title: 'Model bench', line: 'Timing the 3D raster.'},
+        {slug: 'example-camera-sky', source: 'examples/camera-sky/README.md', title: 'Camera and sky', line: 'Camera rigs, flight plans and skies.'},
+        {slug: 'example-graph-3d', source: 'examples/graph-3d/README.md', title: 'Graph in space', line: 'A graph laid out and drawn in three dimensions.'},
+        {slug: 'example-surface-flow-float', source: 'examples/surface-flow-float/README.md', title: 'Surface, flow and float', line: 'Water, flow, foam and floating bodies.'},
+        {slug: 'example-surface-lab', source: 'examples/surface-lab/README.md', title: 'Surface lab', line: 'Surface simulation experiments.'},
+        {slug: 'example-scene-gallery', source: 'examples/scene-gallery/README.md', title: 'Scene gallery', line: 'Composed screens from scene documents.'},
     ]},
     {name: 'By area', pages: [
         {slug: 'areas', source: 'docs/areas/README.md', title: 'Reference by area', line: 'One page per area: headers, options, the example and its tests.'},
@@ -54,7 +72,10 @@ export const DOCS = [
         {slug: 'abi', source: 'docs/ABI.md', title: 'C ABI', line: 'Discovery, ownership and callback lifetime for bindings.'},
         {slug: 'abi-2-renames', source: 'docs/ABI-2-RENAMES.md', title: 'ABI 2 renames', line: 'Identifiers renamed or removed in ABI 2.'},
         {slug: 'packages', source: 'docs/PACKAGE-DEPENDENCIES.md', title: 'Package dependencies', line: 'Which optional package needs which.'},
-        {slug: 'windows', source: 'docs/WINDOWS-HOST.md', title: 'Windows console host', line: 'The Windows adapter.'},
+        {slug: 'windows-host', source: 'docs/WINDOWS-HOST.md', title: 'Windows console host', line: 'The Windows adapter.'},
+        {slug: 'binding-replay', source: 'tests/consumer/binding_replay/README.md', title: 'Binding replay test', line: 'How an installed binding is replayed against recorded frames.'},
+        {slug: 'windows-console-test', source: 'tests/consumer/windows_attached_console/README.md', title: 'Windows console test', line: 'The attached-console test of the Windows host.'},
+        {slug: 'site', source: 'site/README.md', title: 'This site', line: 'How the site is built, tested and published.'},
     ]},
 ];
 

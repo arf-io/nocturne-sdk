@@ -3,6 +3,8 @@
 
 #include <nocturne/controls.h>
 #include <nocturne/paint_mix.h>
+#include <nocturne/paint_sample.h>
+#include <nocturne/twinkle.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -178,6 +180,30 @@ typedef struct NtPromptOptions {
      * Stock draws it on a dotted circle (U+25CC); this stores the mark
      * alone in its cell, and the presenter adds the base. */
     bool bare_marks;
+    /* The prompt as a material, with no callback. Each paint is optional
+     * and borrowed, and is sampled at paint_origin plus the cell.
+     *   fill_paint       The field behind the prompt, cell by cell, in
+     *                    place of fill's color. fill.alpha scales it (zero
+     *                    is 1). With fill_index_rows the sample index is
+     *                    each row's distance from the caret's row and the
+     *                    caret's row is y = 0 of the paint, so a per-index
+     *                    paint, or a paint with a row focus at 0, dims,
+     *                    desaturates or slows away from the row being
+     *                    typed on.
+     *   stars            Stock twinkling cells drawn over the fill and
+     *                    beneath the text.
+     *   selection_paint  The selection, in place of selection's color.
+     *   ink_paint        The text ink, cluster by cluster, when there is
+     *                    no ink callback: cluster n samples at index
+     *                    ink_index + ink_index_step * n, so a hue steps
+     *                    along what is typed.
+     * With any of these and a zero repaint_us the prompt repaints 30 times
+     * a second. */
+    const NtPaint *fill_paint, *selection_paint, *ink_paint;
+    bool fill_index_rows;
+    double ink_index, ink_index_step;
+    const NtCellStars *stars;
+    NtCellPoint paint_origin;
 } NtPromptOptions;
 
 /* Stock text and caret colors, one marquee row, no chrome. */

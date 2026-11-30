@@ -2,7 +2,8 @@
 
 A `CameraPose` is a position with yaw, pitch and roll in degrees. A `CameraRig` turns pointer and wheel input
 into pose changes for an orbit, head, dolly, crane, chase or spacecraft camera, with axis mappings and limits;
-`compose` yields the final pose. Every function takes an optional `Math` (see `nocturne.numeric`) as its source
+`compose` yields the final pose. A `FlightPlan` (steps, cruise or orbit) is a scripted path whose pose follows
+from the elapsed time. Every function takes an optional `Math` (see `nocturne.numeric`) as its source
 of sine, cosine and square root, so poses are the same on every platform. Poses and vectors are plain values.
 """
 
@@ -171,6 +172,131 @@ def dolly(pose, target, units, *, min_distance=0.0, max_distance=0.0, math=None)
     call._finish(lib.nt_camera_dolly(native, vec3(target), units, min_distance, max_distance,
                                      _math(math, call, keep)))
     return CameraPose._read(native)
+
+
+class FlightStepKind(IntEnum):
+    CRUISE = lib.NT_FLIGHT_CRUISE
+    TURN = lib.NT_FLIGHT_TURN
+    CLIMB = lib.NT_FLIGHT_CLIMB
+    DIVE = lib.NT_FLIGHT_DIVE
+    ROLL = lib.NT_FLIGHT_ROLL
+    ORBIT = lib.NT_FLIGHT_ORBIT
+
+
+class FlightPlanKind(IntEnum):
+    STEPS = lib.NT_FLIGHT_PLAN_STEPS
+    CRUISE = lib.NT_FLIGHT_PLAN_CRUISE
+    ORBIT = lib.NT_FLIGHT_PLAN_ORBIT
+
+
+class FlightProfile(IntEnum):
+    CONSTANT_RATE = lib.NT_FLIGHT_CONSTANT_RATE
+    EASED = lib.NT_FLIGHT_EASED
+
+
+class FlightOrbitLaw(IntEnum):
+    STABLE = lib.NT_FLIGHT_ORBIT_STABLE
+    ESCAPE = lib.NT_FLIGHT_ORBIT_ESCAPE
+    FALLING = lib.NT_FLIGHT_ORBIT_FALLING
+
+
+@dataclass(frozen=True)
+class FlightStep:
+    """One manoeuvre. `degrees` is the yaw change of a turn, the pitch change of a climb or dive, the roll of a
+    roll and the sweep of an orbit (zero: a full circle); a `coordinated` turn banks by `bank`. Orbit steps
+    circle `target` at `radius`, approaching at `approach_rate`, aiming at `aim_rate`, growing by `growth` and
+    bobbing by `bob` degrees."""
+
+    kind: int = FlightStepKind.CRUISE
+    duration_us: int = 0
+    speed: float = 0.0
+    degrees: float = 0.0
+    bank: float = 0.0
+    coordinated: bool = False
+    target: tuple = (0.0, 0.0, 0.0)
+    radius: float = 0.0
+    approach_rate: float = 0.0
+    aim_rate: float = 0.0
+    growth: float = 0.0
+    bob: float = 0.0
+
+    def _record(self):
+        return {"kind": self.kind, "duration_us": self.duration_us, "speed": self.speed, "degrees": self.degrees,
+                "bank": self.bank, "coordinated": self.coordinated, "target": vec3(self.target),
+                "radius": self.radius, "approach_rate": self.approach_rate, "aim_rate": self.aim_rate,
+                "growth": self.growth, "bob": self.bob}
+
+
+@dataclass(frozen=True)
+class FlightOrbit:
+    """An orbit plan circles `target` from the origin's position, looking at it, once per `period_seconds`."""
+
+    law: int = FlightOrbitLaw.STABLE
+    target: tuple = (0.0, 0.0, 0.0)
+    period_seconds: float = 0.0
+    radial_rate: float = 0.0
+    min_radius: float = 0.0
+    bank: float = 0.0
+    bank_seconds: float = 0.0
+
+
+@dataclass(frozen=True)
+class FlightPlan:
+    """A camera path as a value: the pose follows from `origin` and the elapsed time. STEPS runs `steps` in order
+    and holds the last pose; CRUISE travels at `cruise_speed` along the heading (the origin's unless `heading`);
+    ORBIT follows `orbit`. `look` is a head offset (yaw, pitch, roll) added after the plan."""
+
+    kind: int = FlightPlanKind.STEPS
+    origin: CameraPose = CameraPose()
+    steps: tuple = ()
+    profile: int = FlightProfile.CONSTANT_RATE
+    easing: int = 0
+    quadrature: int = 0
+    pitch_min: float = 0.0
+    pitch_max: float = 0.0
+    cruise_speed: float = 0.0
+    heading: bool = False
+    heading_yaw: float = 0.0
+    heading_pitch: float = 0.0
+    orbit: FlightOrbit = FlightOrbit()
+    target_offset: tuple = (0.0, 0.0, 0.0)
+    look: tuple = (0.0, 0.0, 0.0)
+    look_pitch_min: float = 0.0
+    look_pitch_max: float = 0.0
+
+    def _native(self, keep):
+        """The NtFlightPlan; it and its steps array are appended to keep, which must outlive every native read."""
+        steps = ffi.new("NtFlightStep[]", [s._record() for s in self.steps]) if self.steps else ffi.NULL
+        o = self.orbit
+        native = ffi.new("NtFlightPlan *", {
+            "kind": self.kind, "origin": self.origin._native()[0], "steps": steps, "step_count": len(self.steps),
+            "profile": self.profile, "easing": self.easing, "quadrature": self.quadrature,
+            "pitch_min": self.pitch_min, "pitch_max": self.pitch_max, "cruise_speed": self.cruise_speed,
+            "heading": self.heading, "heading_yaw": self.heading_yaw, "heading_pitch": self.heading_pitch,
+            "orbit": {"law": o.law, "target": vec3(o.target), "period_seconds": o.period_seconds,
+                      "radial_rate": o.radial_rate, "min_radius": o.min_radius, "bank": o.bank,
+                      "bank_seconds": o.bank_seconds},
+            "target_offset": vec3(self.target_offset), "look": vec3(self.look),
+            "look_pitch_min": self.look_pitch_min, "look_pitch_max": self.look_pitch_max})
+        keep.extend((steps, native))
+        return native
+
+    def pose(self, elapsed_us, math=None):
+        """The camera pose `elapsed_us` into the plan (`nt_flight_pose`)."""
+        call, keep = Call(), []
+        out = ffi.new("NtCameraPose *")
+        call._finish(lib.nt_flight_pose(self._native(keep), elapsed_us, _math(math, call, keep), out))
+        return CameraPose._read(out)
+
+    def duration(self):
+        """The scripted duration in microseconds; zero for cruise and orbit plans."""
+        keep, out = [], ffi.new("NtTimeUs *")
+        check(lib.nt_flight_duration(self._native(keep), out))
+        return int(out[0])
+
+
+def flight_pose(plan, elapsed_us, math=None):
+    return plan.pose(elapsed_us, math)
 
 
 def fit(pose, points, *, fov_degrees, width, height, padding=0.0, min_distance=0.0, math=None):

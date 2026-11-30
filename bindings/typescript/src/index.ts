@@ -18,7 +18,12 @@ import { cellLayerBindings, type CellLayers } from "./cell_layer.js";
 export type { CellCompositeOptions, CellLayer, CellLayers, LayerCell } from "./cell_layer.js";
 import { cameraPoses, deterministicMath, mathPointer, type CameraPoses, type DeterministicMath,
   type MathSource } from "./math.js";
-export type { CameraPose, CameraPoses, DeterministicMath, MathSource } from "./math.js";
+export type { CameraPose, CameraPoses, DeterministicMath, FlightPlan, FlightStep, MathSource } from "./math.js";
+import { twinkleBindings, writeCellStars, type CellStars, type Twinkles } from "./twinkle.js";
+export type { CellStar, CellStars, Twinkle, TwinkleLevel, TwinkleShape, Twinkles } from "./twinkle.js";
+import { backdropBindings, writeBackdropOptions, type BackdropOptions, type Backdrops } from "./backdrop.js";
+export type { BackdropLayer, BackdropOptions, BackdropView, Backdrops, CellStarsLayer, StarDrift, StarLayer,
+  StarStyle } from "./backdrop.js";
 import { assetBindings, cellArtOptions, type Assets, type CellArt, type CellArtOptions } from "./assets.js";
 export type { AnsiArtOptions, ArtCell, Assets, CellArt, CellArtOptions, NamedPalette } from "./assets.js";
 import { spatialGraphs, type SpatialGraphs } from "./graph3d.js";
@@ -723,6 +728,49 @@ export interface CompositeOptions {
   readonly sampleIndex?: bigint;
 }
 
+/** One adjustment of a color (<nocturne/color.h>). invert, opacity, grayscale and threshold take 0 to 1;
+ * exposure is in photographic stops; contrast, saturate and brightness are not negative (1 is unchanged); gamma
+ * is positive; posterize is 2 to 256 levels; hue is degrees in OKLCH. Only opacity changes alpha. */
+export const ColorEffectKind = Object.freeze({
+  invert: 0, opacity: 1, grayscale: 2, exposure: 3, contrast: 4, gamma: 5, posterize: 6, threshold: 7, hue: 8,
+  saturate: 9, brightness: 10,
+} as const);
+export type ColorEffectKind = typeof ColorEffectKind[keyof typeof ColorEffectKind];
+
+/** One effect and its amount; a list applies in order. */
+export interface ColorEffect {
+  readonly kind: ColorEffectKind;
+  readonly amount: number;
+}
+
+/** A channel that moves with time and index: initial plus step per index plus rate per second, bounded by
+ * minimum and maximum through boundary (0 clamp, 1 loop, 2 bounce, 3 random, 4 smooth random). Equal minimum
+ * and maximum (see paintTrackConstant) is a fixed value. */
+export interface PaintTrack {
+  readonly initial?: number;
+  readonly step?: number;
+  readonly rate?: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly periodUs?: bigint;
+  readonly boundary?: number;
+  readonly easing?: number;
+  readonly seed?: number;
+}
+
+/** A fixed track value. */
+export const paintTrackConstant = (value: number): PaintTrack => ({ initial: value, minimum: value, maximum: value });
+
+/** Channel tracks in a color space. With perIndex the tracks advance by the sample index, and hueStep turns the
+ * hue by that many degrees per index, so a material's index step walks a hue along a label. */
+export interface PaintChannels {
+  readonly space: ColorSpace;
+  readonly channel: readonly [PaintTrack, PaintTrack, PaintTrack, PaintTrack];
+  readonly alpha?: PaintTrack;
+  readonly perIndex?: boolean;
+  readonly hueStep?: number;
+}
+
 export const PaletteFilter = Object.freeze({ linear: 0, step: 1 } as const);
 export type PaletteFilter = typeof PaletteFilter[keyof typeof PaletteFilter];
 
@@ -815,7 +863,32 @@ export type PaintSource = {
   | { readonly kind: "solid"; readonly color: PaintColor }
   | { readonly kind: "gradient"; readonly gradient: Gradient; readonly field: PaintField }
   | { readonly kind: "palette"; readonly palette: PaletteRamp; readonly field: PaintField }
+  | { readonly kind: "channels"; readonly channels: PaintChannels; readonly field?: PaintField }
 );
+
+/** Paint a mounted node's colors from paint samples (<nocturne/material.h>): ink recolors every glyph the node
+ * writes, fill fills its area beneath its own output. origin is where the node's local (0, 0) lies in the paint's
+ * space; each cell samples at origin + local (plus a half with centers). indexStep walks the ink's sample index
+ * along the node's glyphs (glyph n samples at index + indexStep * n) and fillIndexStep the fill's along its cells
+ * in row order. inkComposite and fillComposite set how the node's ink and fills combine with what is beneath (a
+ * partial options object defaults as compositeRGBA's does); a glyph beneath a composited fill shows through the
+ * same composite. inkEffects and fillEffects apply in order to every glyph's ink and every fill color. */
+export interface Material {
+  readonly ink?: PaintSource;
+  readonly fill?: PaintSource;
+  readonly origin?: Point;
+  readonly centers?: boolean;
+  readonly index?: number;
+  readonly inkOpacity?: number;
+  readonly fillOpacity?: number;
+  readonly repaintUs?: bigint;
+  readonly indexStep?: number;
+  readonly fillIndexStep?: number;
+  readonly inkComposite?: CompositeOptions;
+  readonly fillComposite?: CompositeOptions;
+  readonly inkEffects?: readonly ColorEffect[];
+  readonly fillEffects?: readonly ColorEffect[];
+}
 
 export interface TextPaintStyle {
   readonly color: Style;
@@ -2262,6 +2335,13 @@ export interface Tree {
   setPostProcess(process?: (frame: LentFrame, now: bigint, motion: Motion) => void): void;
   /** Install, replace or clear (undefined) the paint hook of one node. */
   setPaintHook(node: Node, hook?: PaintHook): void;
+  /** Install a material as the node's paint hook, replacing any hook; undefined clears it. The node keeps the
+   * paints, composites and effect lists until it is removed or its hook is replaced. */
+  setMaterial(node: Node, material?: Material): void;
+  /** Mount a backdrop (spatial module): a leaf that renders data-only layers into its own cells at every paint,
+   * at the tree's time. The node keeps the palettes, glyph lists and flight plan until it is removed or set. */
+  mountBackdrop(backdrop: BackdropOptions, options?: MountOptions): Node;
+  setBackdrop(node: Node, backdrop: BackdropOptions): void;
   setRule(node: Node, rule: RuleOptions): void;
   mountLabel(value: Utf8, options?: MountOptions, style?: Style): Node;
   mountButton(label: Utf8, options?: MountOptions, style?: ControlStyle): Node;
@@ -2365,12 +2445,12 @@ export interface Tree {
 }
 
 export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, BodySimulation, CellLayers, Assets,
-  DepositStores {
+  DepositStores, Twinkles {
   readonly abiVersion: number;
   readonly unicodeVersion: string;
   readonly availableComponents: readonly NocturneModule[];
   readonly raw: RawAPI;
-  readonly spatial: SpatialGeometry & SpatialMeshes & CameraPoses & SpatialGraphs & LayerRasters;
+  readonly spatial: SpatialGeometry & SpatialMeshes & CameraPoses & SpatialGraphs & LayerRasters & Backdrops;
   /** Bundled deterministic math: the same bits on every host. */
   readonly math: DeterministicMath;
   createText(value: Utf8): Text;
@@ -2412,6 +2492,11 @@ export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, Bo
   parseCompositeOperator(name: string): CompositeOperator;
   compositeColor(backdrop: PaintColor, source: PaintColor, options?: CompositeOptions): PaintColor;
   compositeRGBA(backdrop: Color, source: Color, options?: CompositeOptions): Color;
+  /** The color after every effect in order; an invalid list returns it as given. */
+  applyColorEffects(color: Color, effects: readonly ColorEffect[]): Color;
+  colorEffectsValid(effects: readonly ColorEffect[]): boolean;
+  /** Lowercase names: invert opacity grayscale exposure contrast gamma posterize threshold hue saturate brightness. */
+  parseColorEffect(name: string): ColorEffectKind;
   lookupPalette(palette: readonly Color[], index: number): Color;
   nearestPalette(palette: readonly Color[], color: PaintColor, gamut?: GamutPolicy): number;
   sampleGradient(gradient: Gradient, coordinate: number): PaintColor;
@@ -2426,6 +2511,8 @@ export interface Nocturne extends FlowSimulation, SurfaceTransportSimulation, Bo
   paintCoordinate(field: PaintField, sample: PaintSample): number;
   samplePaint(paint: PaintSource, sample: PaintSample): PaintColor;
   samplePaintRGBA(paint: PaintSource, sample: PaintSample, gamut?: GamutPolicy): Color;
+  /** A paint's color at a sample and index (a channel paint per index), as RGBA by the stock conversion. */
+  samplePaintIndexRGBA(paint: PaintSource, sample: PaintSample, index: number): Color;
   textPoseMotion(sample: TextEffectSample, pose: TextPose, motion: TextMotion): TextPose;
   textPoseNoise(sample: TextEffectSample, pose: TextPose, extent: Point, intervalUs: bigint, smooth?: boolean): TextPose;
   createEditor(value: Utf8, options?: EditorOptions): Editor;
@@ -4672,6 +4759,27 @@ function writePaintField(arena: RawArena, address: number, field: PaintField): v
   }
 }
 
+function writePaintTrack(arena: RawArena, address: number, track: PaintTrack): void {
+  const type = "NtPaintTrack";
+  for (const name of ["initial", "step", "rate", "minimum", "maximum"] as const) {
+    arena.setFloat64(address + arena.api.field(type, name).offset, track[name] ?? 0);
+  }
+  setNativeField(arena, address, type, "period_us", toU64(track.periodUs ?? 0n));
+  setNativeField(arena, address, type, "boundary", toU32(track.boundary ?? 0));
+  setNativeField(arena, address, type, "easing", toU32(track.easing ?? 0));
+  setNativeField(arena, address, type, "seed", toU32(track.seed ?? 0));
+}
+
+function effectsArray(arena: RawArena, effects: readonly ColorEffect[] | undefined): number {
+  if (!effects?.length) return 0;
+  const type = "NtColorEffect", size = arena.api.size(type), base = arena.allocate(size * effects.length);
+  effects.forEach((effect, index) => {
+    setNativeField(arena, base + index * size, type, "kind", toU32(effect.kind));
+    arena.setFloat64(base + index * size + arena.api.field(type, "amount").offset, effect.amount);
+  });
+  return base;
+}
+
 function paintSourceAddress(runtime: Runtime, arena: RawArena, paint: PaintSource): number {
   const type = "NtPaint";
   const address = arena.value(type);
@@ -4690,6 +4798,22 @@ function paintSourceAddress(runtime: Runtime, arena: RawArena, paint: PaintSourc
       writePaletteRamp(arena, address + arena.api.field(type, "content.palette").offset, paint.palette);
       writePaintField(arena, address + arena.api.field(type, "field").offset, paint.field);
       break;
+    case "channels": {
+      setNativeField(arena, address, type, "kind", Number(arena.api.constant("NT_PAINT_CHANNELS")));
+      const channels = address + arena.api.field(type, "content.channels").offset, kind = "NtPaintChannels";
+      const trackSize = arena.api.size("NtPaintTrack"), base = channels + arena.api.field(kind, "channel").offset;
+      setNativeField(arena, channels, kind, "space", toU32(paint.channels.space));
+      paint.channels.channel.forEach((track, index) => writePaintTrack(arena, base + index * trackSize, track));
+      if (paint.channels.alpha) {
+        const alpha = arena.value("NtPaintTrack");
+        writePaintTrack(arena, alpha, paint.channels.alpha);
+        setNativeField(arena, channels, kind, "alpha", alpha);
+      }
+      setNativeField(arena, channels, kind, "per_index", paint.channels.perIndex ? 1 : 0);
+      arena.setFloat64(channels + arena.api.field(kind, "hue_step").offset, paint.channels.hueStep ?? 0);
+      if (paint.field) writePaintField(arena, address + arena.api.field(type, "field").offset, paint.field);
+      break;
+    }
     default:
       throw runtime.failure(1);
   }
@@ -5991,6 +6115,16 @@ type FrameSource = {
 
 const frameSources = new WeakMap<Frame, FrameSource>();
 
+function createOffscreen(runtime: Runtime, size: Size): OffscreenFrame {
+  return runtime.raw.withArena(arena => {
+    const nativeSize = arena.value("NtCellSize");
+    writeNativeSize(arena, nativeSize, size);
+    const out = arena.value("pointer");
+    arena.result("nt_frame_create", pointerSlot(arena, 0), nativeSize, pointerSlot(arena, out));
+    return new OwnedOffscreenFrame(runtime, arena.pointer(out));
+  });
+}
+
 function ansiOptions(runtime: Runtime, arena: RawArena, options: AnsiOptions): number {
   const type = "NtAnsiPresenter", address = arena.value(type);
   const capsType = "NtTerminalCapabilities", caps = address + arena.api.field(type, "capabilities").offset;
@@ -6948,6 +7082,74 @@ class OwnedTree implements Tree {
     });
   }
 
+  setMaterial(node: Node, material?: Material): void {
+    if (!material) {
+      this.setPaintHook(node, undefined);
+      return;
+    }
+    const runtime = this.runtime;
+    this.#withCallbacks("paintHook", (arena, keep) => {
+      // The hook reads and writes this record, and borrows its paints, composites and effect lists, while the
+      // node paints: they live in storage the node keeps.
+      const lasting = runtime.raw.openArena();
+      try {
+        const type = "NtMaterialHook", record = lasting.value(type);
+        const at = (name: string) => record + lasting.api.field(type, name).offset;
+        if (material.ink) setNativeField(lasting, record, type, "ink", paintSourceAddress(runtime, lasting, material.ink));
+        if (material.fill) setNativeField(lasting, record, type, "fill", paintSourceAddress(runtime, lasting, material.fill));
+        if (material.origin) writeCellPoint(lasting, at("origin"), material.origin);
+        setNativeField(lasting, record, type, "centers", material.centers ? 1 : 0);
+        for (const [key, name] of [["index", "index"], ["inkOpacity", "ink_opacity"], ["fillOpacity", "fill_opacity"],
+          ["indexStep", "index_step"], ["fillIndexStep", "fill_index_step"]] as const) {
+          lasting.setFloat64(at(name), material[key] ?? 0);
+        }
+        setNativeField(lasting, record, type, "repaint_us", toU64(material.repaintUs ?? 0n));
+        if (material.inkComposite) setNativeField(lasting, record, type, "ink_composite",
+          lasting.pointer(compositePointer(lasting, material.inkComposite)));
+        if (material.fillComposite) setNativeField(lasting, record, type, "fill_composite",
+          lasting.pointer(compositePointer(lasting, material.fillComposite)));
+        setNativeField(lasting, record, type, "ink_effects", effectsArray(lasting, material.inkEffects));
+        setNativeField(lasting, record, type, "ink_effect_count", material.inkEffects?.length ?? 0);
+        setNativeField(lasting, record, type, "fill_effects", effectsArray(lasting, material.fillEffects));
+        setNativeField(lasting, record, type, "fill_effect_count", material.fillEffects?.length ?? 0);
+        const hook = arena.value("NtPaintHook");
+        copyNativeValue(arena, "NtPaintHook", hook, arena.call("nt_material_hook", pointerSlot(arena, record)));
+        keep(new Registration(undefined, undefined, [], lasting));
+        return hook;
+      } catch (cause) {
+        lasting.close();
+        throw cause;
+      }
+    }, (scope, hook) => {
+      scope.arena.result("nt_tree_set_paint_hook", scope.handle(), scope.node(node), pointerSlot(scope.arena, hook));
+      return node;
+    });
+  }
+
+  #backdropRecord(backdrop: BackdropOptions, keep: (registration: Registration) => void): number {
+    requireSpatial(this.runtime);
+    const runtime = this.runtime, lasting = runtime.raw.openArena();
+    try {
+      // The node borrows the layers, their arrays and the flight plan until it is removed or set again.
+      const record = writeBackdropOptions(lasting, backdrop, code => runtime.failure(code));
+      keep(new Registration(undefined, undefined, [], lasting));
+      return record;
+    } catch (cause) {
+      lasting.close();
+      throw cause;
+    }
+  }
+
+  mountBackdrop(backdrop: BackdropOptions, options: MountOptions = {}): Node {
+    return this.#mountWithCallbacks("nt_backdrop_mount", "options", options, (arena, keep) =>
+      [pointerSlot(arena, this.#backdropRecord(backdrop, keep))]);
+  }
+
+  setBackdrop(node: Node, backdrop: BackdropOptions): void {
+    this.#setWithCallbacks("nt_backdrop_set", "options", node, (arena, keep) =>
+      [pointerSlot(arena, this.#backdropRecord(backdrop, keep))]);
+  }
+
   eventNode(arena: RawArena, node: Node): number {
     const out = arena.value("NtNodeId");
     this.#writeNativeNode(arena, out, this.#handle, this.#validated(node));
@@ -7551,6 +7753,26 @@ class OwnedTree implements Tree {
     else if (keys) setNativeField(arena, options, type, "keys",
       arena.pointer(editorKeyMap(arena, keys, keys.registers ? handles[handles.length - 1] : 0)));
     writePromptLook(this.hookHost, arena, options, prompt, keep);
+    if (prompt.fillPaint || prompt.selectionPaint || prompt.inkPaint || prompt.stars) {
+      // The prompt borrows its paints and stars until it is removed or set again.
+      const runtime = this.runtime, lasting = runtime.raw.openArena();
+      try {
+        for (const [key, name] of [["fillPaint", "fill_paint"], ["selectionPaint", "selection_paint"],
+          ["inkPaint", "ink_paint"]] as const) {
+          const paint = prompt[key];
+          if (paint) setNativeField(arena, options, type, name, paintSourceAddress(runtime, lasting, paint));
+        }
+        if (prompt.stars) {
+          const stars = lasting.value("NtCellStars");
+          writeCellStars(lasting, stars, prompt.stars, code => runtime.failure(code));
+          setNativeField(arena, options, type, "stars", stars);
+        }
+        keep(new Registration(undefined, undefined, [], lasting));
+      } catch (cause) {
+        lasting.close();
+        throw cause;
+      }
+    }
     return pointerSlot(arena, options);
   }
 
@@ -8878,7 +9100,16 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
     get raw() { return runtime.raw; },
     spatial: Object.freeze({ ...spatialGeometry(runtime.raw, code => runtime.failure(code)), ...runtime.spatialMeshes.methods,
       ...cameraPoses(runtime.raw, code => runtime.failure(code)), ...spatialGraphs(runtime.raw, code => runtime.failure(code)),
-      ...layerRasterBindings(runtime.raw, code => runtime.failure(code), handle => new OwnedOffscreenFrame(runtime, handle)) }),
+      ...layerRasterBindings(runtime.raw, code => runtime.failure(code), handle => new OwnedOffscreenFrame(runtime, handle)),
+      ...backdropBindings(runtime.raw, code => runtime.failure(code), size => createOffscreen(runtime, size), (frame, use) => {
+        const claim = frameSources.get(frame)!.claim();
+        try {
+          use(claim.handle);
+        } finally {
+          claim.release?.();
+        }
+      }) }),
+    ...twinkleBindings(runtime.raw, code => runtime.failure(code)),
     math: deterministicMath(runtime.raw, code => runtime.failure(code)),
     ...flowSimulation(runtime.raw, code => runtime.failure(code)),
     ...surfaceTransportSimulation(runtime.raw, code => runtime.failure(code)),
@@ -9051,6 +9282,25 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
         return readPaintColor(arena, out);
       });
     },
+    applyColorEffects(color, effects) {
+      return runtime.raw.withArena(arena => {
+        const count = arena.value("size_t");
+        arena.setUnsigned(count, arena.api.size("size_t"), BigInt(effects.length));
+        return readRGBA(arena, arena.call("nt_rgba_apply_effects", rgbaSlot(arena, color),
+          pointerSlot(arena, effectsArray(arena, effects)), count));
+      });
+    },
+    colorEffectsValid(effects) {
+      return runtime.raw.withArena(arena => {
+        const count = arena.value("size_t");
+        arena.setUnsigned(count, arena.api.size("size_t"), BigInt(effects.length));
+        const valid = arena.call("nt_color_effects_valid", pointerSlot(arena, effectsArray(arena, effects)), count);
+        return arena.unsigned(valid, arena.api.size("_Bool")) !== 0n;
+      });
+    },
+    parseColorEffect(name) {
+      return parseNativeName(runtime, name, "NtColorEffectKind", "nt_color_effect_parse") as ColorEffectKind;
+    },
     compositeRGBA(backdrop, source, options) {
       return runtime.raw.withArena(arena => {
         const out = arena.value("NtRgba");
@@ -9155,6 +9405,15 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
         arena.result("nt_paint_sample", pointerSlot(arena, descriptor), paintSampleSlot(runtime, arena, sample),
           pointerSlot(arena, out));
         return readPaintColor(arena, out);
+      });
+    },
+    samplePaintIndexRGBA(paint, sample, index) {
+      return runtime.raw.withArena(arena => {
+        const descriptor = paintSourceAddress(runtime, arena, paint);
+        const out = arena.value("NtRgba"), conversion = arena.value("NtRgbaConversion");
+        arena.result("nt_paint_sample_index_rgba", pointerSlot(arena, descriptor), paintSampleSlot(runtime, arena, sample),
+          floatSlot(arena, index), conversion, pointerSlot(arena, out));
+        return readRGBA(arena, out);
       });
     },
     samplePaintRGBA(paint, sample, gamut = GamutPolicy.clip) {
@@ -9272,13 +9531,7 @@ export async function loadNocturne(source: BufferSource | WebAssembly.Module): P
       return reduceCellSamples(runtime, pixels, background, mode, cellRule);
     },
     createOffscreenFrame(size) {
-      return runtime.raw.withArena(arena => {
-        const nativeSize = arena.value("NtCellSize");
-        writeNativeSize(arena, nativeSize, size);
-        const out = arena.value("pointer");
-        arena.result("nt_frame_create", pointerSlot(arena, 0), nativeSize, pointerSlot(arena, out));
-        return new OwnedOffscreenFrame(runtime, arena.pointer(out));
-      });
+      return createOffscreen(runtime, size);
     },
     frameFromCells(size, cells) {
       return runtime.raw.withArena(arena => {

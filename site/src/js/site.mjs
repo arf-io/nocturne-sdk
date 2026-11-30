@@ -96,7 +96,7 @@ const DEMOS = {
     // of that layout; apps/studio/test/demo.script runs the same steps.
     studio: [
         ['wait', 1400], ['key', 'space'], ['key', 'home'],
-        ['click', 8, 9], ['wait', 400], ['click', 8, 33], ['wait', 400],
+        ['click', 8, 9], ['wait', 400], ['click', 8, 35], ['wait', 400],
         ['drag', 78, 22, 78, 26, 500], ['wait', 900],
         ['click', 53, 43], ['wait', 100], ['click', 53, 43], ['text', '4'], ['key', 'enter'], ['wait', 600],
         ['click', 140, 15], ['wait', 600], ['key', 'k'], ['wait', 700],

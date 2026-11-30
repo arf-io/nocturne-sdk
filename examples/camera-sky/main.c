@@ -1,12 +1,12 @@
 /* camera-sky: the SDK's camera rigs, scripted flight and backdrop layers
- * with the example's camera presets and skies as data.
+ * with the example's camera presets, and skies composed from the SDK's.
  *
  *   camera_sky poses [SCRIPT]          run a pose script (see poses.c)
  *   camera_sky sky NAME [options]      render one sky
- *     NAME     solid linear plasma wave caustic contours (environment styles)
- *              stars (solid environment with the default starfield)
- *              source (the WorldStarfield sky; use --flight)
- *              app-STYLE (Kinetic application backgrounds: linear double-axis
+ *     NAME     solid linear plasma wave caustic contours (sky fields)
+ *              stars (the solid field under the study starfield)
+ *              source (the solid field under the source starfield; use --flight)
+ *              app-STYLE (window backgrounds: linear double-axis
  *              wave plasma caustics vortex contours aurora woven moire tunnel
  *              diamond bilinear checker warp)
  *     --app-sampling half|vertical|braille|cell  --app-scene windows|observatory

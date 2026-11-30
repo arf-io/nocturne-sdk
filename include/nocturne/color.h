@@ -90,6 +90,40 @@ NtResult nt_rgba_rotate_hue(NtRgba color, double degrees, NtColorSpace space, Nt
 NtResult nt_color_mix(NtColor a, NtColor b, double progress,
                       NtColorInterpolation interpolation, NtColor *out);
 
+/* ---- Color effects ------------------------------------------------- */
+
+/* One adjustment of a color. A list applies in order.
+ *   INVERT      toward the inverse color; amount 1 is the full inverse.
+ *   OPACITY     alpha times amount.
+ *   GRAYSCALE   toward the gray of equal luminance; amount 1 is gray.
+ *   EXPOSURE    linear light times 2^amount (photographic stops).
+ *   CONTRAST    encoded channels away from mid gray; amount 1 is unchanged.
+ *   GAMMA       encoded channels raised to 1 / amount; amount 1 is unchanged.
+ *   POSTERIZE   amount levels per encoded channel (2 or more, rounded).
+ *   THRESHOLD   white where luminance is at least amount, else black.
+ *   HUE         hue rotated by amount degrees in OKLCH.
+ *   SATURATE    OKLCH chroma times amount.
+ *   BRIGHTNESS  encoded channels times amount.
+ * Alpha is changed only by OPACITY. Results are clipped to sRGB. */
+typedef enum NtColorEffectKind {
+    NT_EFFECT_INVERT, NT_EFFECT_OPACITY, NT_EFFECT_GRAYSCALE, NT_EFFECT_EXPOSURE, NT_EFFECT_CONTRAST,
+    NT_EFFECT_GAMMA, NT_EFFECT_POSTERIZE, NT_EFFECT_THRESHOLD, NT_EFFECT_HUE, NT_EFFECT_SATURATE,
+    NT_EFFECT_BRIGHTNESS
+} NtColorEffectKind;
+typedef struct NtColorEffect {
+    NtColorEffectKind kind;
+    double amount;
+} NtColorEffect;
+/* Amounts must be finite; INVERT, OPACITY, GRAYSCALE and THRESHOLD take 0
+ * to 1; CONTRAST, SATURATE and BRIGHTNESS are not negative; GAMMA is
+ * positive; POSTERIZE is 2 to 256. An empty list is valid. */
+bool nt_color_effects_valid(const NtColorEffect *effects, size_t count);
+/* The color after every effect. An invalid list returns the color as given. */
+NtRgba nt_rgba_apply_effects(NtRgba color, const NtColorEffect *effects, size_t count);
+/* Lowercase names: invert opacity grayscale exposure contrast gamma
+ * posterize threshold hue saturate brightness. */
+NtResult nt_color_effect_parse(const char *name, NtColorEffectKind *out);
+
 typedef struct NtPaletteView {
     const NtRgba *colors;
     size_t count;

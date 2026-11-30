@@ -2,10 +2,11 @@
 
 Text effects reveal, hide, move and recolour laid-out text one grapheme
 cluster at a time, on a clock the caller supplies. The SDK provides the
-scheduling, sampling and painting. A named transition, such as `glyph-rain`
-or `station-board`, is a set of options and callbacks that the caller
-writes; [`examples/text-transitions`](../../examples/text-transitions/main.c)
-holds 36 of them.
+scheduling, sampling and painting, and 36 stock transitions, such as
+`glyph-rain` or `station-board`, selected by name with a seed and
+parameters from C, from a scene document or from the Studio. Every part of
+a stock transition can be replaced, and an effect of your own is a set of
+options and callbacks on the same record.
 
 ![glyph-rain (top) and comet-stitch (bottom) at 0.35, 1.1, 2.3 and 4 s, from the text-transitions example](../gallery/areas/text-transitions.png)
 
@@ -13,6 +14,7 @@ holds 36 of them.
 
 | Header | What it gives you |
 |---|---|
+| [`<nocturne/text_transition.h>`](../../include/nocturne/text_transition.h) | The stock transitions: `nt_text_transition_count`, `nt_text_transition_info` and `nt_text_transition_find` (names and descriptions), `nt_text_transition_create` and `nt_text_transition_effect` (a run over a text, as an `NtTextEffect`), `nt_text_transition_transform` and `nt_text_transition_schedule` (its callbacks, to wrap), `nt_text_transition_hue` and `nt_text_transition_wheel` (its inks) |
 | [`<nocturne/text_effect.h>`](../../include/nocturne/text_effect.h) | `NtTextEffect`, `nt_text_effect_paint` (onto a surface), `nt_paint_text_effect` (inside a component's paint callback), `nt_text_pose_motion` and `nt_text_pose_noise` (stock pose helpers) |
 | [`<nocturne/paint_view.h>`](../../include/nocturne/paint_view.h) | `nt_text_effect_view_mount` and `nt_text_effect_view_set`: a text effect as a mounted component on the tree clock |
 | [`<nocturne/text_layout.h>`](../../include/nocturne/text_layout.h) | The layout an effect paints: graphemes, wide glyphs, bidirectional text and wrapping |
@@ -21,7 +23,105 @@ holds 36 of them.
 The [animated text contract](../CONTRACTS.md#animated-text-effects) defines
 sampling, width, clipping and settlement.
 
-## Options
+## Stock transitions
+
+```c
+NtTextTransitionOptions options = {.position = {30, 18}, .width = 60, .screen = {120, 40}};
+options.set = NT_TEXT_TRANSITION_SET_DISTANCE;     /* replace the stock distance */
+options.distance = 6;
+NtTextTransition *run;
+nt_text_transition_create(NULL, "glyph-rain", 2030, text, &options, &run);
+NtTextEffect effect;
+nt_text_transition_effect(run, &effect);
+nt_text_effect_paint(&surface, options.position, layout, &paint, &effect);   /* at any elapsed time */
+nt_text_transition_destroy(run);
+```
+
+A run is one transition over one text, the text the layout was made from.
+`nt_text_transition_effect` returns the whole record: the schedule hook, the
+pose transform, the trails, flattened ink, rounding and mix rules.
+
+- **Parameters.** A zero `NtTextTransitionOptions` is the transition's
+  stock. Duration, stagger, jitter, distance, scatter, variation, wind,
+  overshoot, cycles, scramble rate, hue spread and trail length replace the
+  stock value when their bit is in `set`, so an explicit zero is a value.
+  Delay, batch size, easing, alphabet, order (`reverse_order`,
+  `random_order`), `hide` and `local` are plain fields. Out-of-range or
+  non-finite values are refused, as is an unknown name.
+- **Profiles.** Each transition is `SCATTERED` (seeded jitter and varied
+  durations, no trails until asked) or `SEQUENCED` (in order, two echo
+  trails, a sweep of hue); the profile sets the stock parameters.
+- **Placement models.** `CANONICAL` poses each cluster relative to its
+  settled cell. `SOURCE` lets `glyph-fall` and `ash-type` travel away from
+  their cells whether they reveal or hide. `SOURCE_PAINT` stamps glyphs at
+  absolute, floored cells with an ink that drifts around a hue wheel, lays a
+  sequenced run out by code point within `screen` and clips it to the
+  screen's middle rows.
+- **Replacing parts.** `ink_at` replaces the ink of every pose; it receives
+  the code point, the clock, the pose hue and the model, with the stock ink
+  already filled in. The transform and schedule hook are public functions,
+  so a transform of your own can call `nt_text_transition_transform` and
+  then change the pose.
+
+| Name | Profile | What it does |
+|---|---|---|
+| `direct-ink` | scattered | The whole text at once, settled, with no motion. |
+| `ink-dissolve` | scattered | Each glyph fades in on its own seeded schedule. |
+| `glyph-rain` | scattered | Glyphs fall into place from above with a seeded scatter and a sway of wind. Echo trails. |
+| `cipher-resolve` | scattered | Each glyph scrambles through the alphabet, then resolves. |
+| `station-board` | scattered | Each glyph flips through the alphabet like a split-flap board until it reaches its letter. |
+| `ribbon-left` | scattered | Glyphs strike on one at a time, left to right. |
+| `ribbon-right` | scattered | Glyphs strike on one at a time, right to left. |
+| `travelling-line` | scattered | Glyphs slide in from the right across the width of the run. |
+| `satellite-type` | scattered | Glyphs settle out of seeded orbits around their cells. Echo trails. |
+| `star-map-type` | scattered | Glyphs gather from a seeded ring around the middle of the run. Echo trails. |
+| `prism-stitch` | scattered | Alternate glyphs stitch in from opposite sides while their hue swings. |
+| `gravity-loom` | scattered | Glyphs weave sideways as they rise into place. |
+| `scanline-type` | scattered | A rule crosses each cell before its glyph appears, jittering sideways. |
+| `elastic-type` | scattered | Glyphs rise into place and wobble on an elastic overshoot. |
+| `keystep` | scattered | Glyphs strike on one at a time in typing order. |
+| `curtain-type` | scattered | The two halves of the run slide in from both edges like a curtain. |
+| `glyph-fall` | scattered | Glyphs drop under gravity with a drift of wind. |
+| `ash-type` | scattered | Glyphs drift, crumble into ash and fade. |
+| `instant-ink` | sequenced | The whole text at once, settled, with no motion. |
+| `velvet-dissolve` | sequenced | A smooth fade, glyph after glyph. |
+| `skyfall-type` | sequenced | Glyphs fall in from above in sequence, with scatter, wind and echoes. |
+| `static-resolve` | sequenced | Glyphs flicker as static through the alphabet, then resolve in sequence. |
+| `departure-board` | sequenced | A split-flap board: each glyph steps through the alphabet and lands on its letter. |
+| `weft-left` | sequenced | Glyphs slide in from the left as they fade in. |
+| `weft-right` | sequenced | Glyphs slide in from the right as they fade in, the last one first. |
+| `rising-ink` | sequenced | Glyphs rise into place from below. |
+| `falling-ink` | sequenced | Glyphs descend into place from above. |
+| `ticker-type` | sequenced | The text slides in from the right like a ticker. |
+| `iris-type` | sequenced | The text opens out from the middle of the run like an iris. |
+| `constellation-type` | sequenced | Glyphs spiral in from seeded orbits while their hue settles. Echo trails. |
+| `prism-weave` | sequenced | Glyphs weave in three phases above and below, with a spread of hue. Echo trails. |
+| `ink-tide` | sequenced | A wave carries the glyphs in on the wind. |
+| `comet-stitch` | sequenced | Glyphs arc in from the left like comets, trailing echoes and hue. |
+| `orbital-type` | sequenced | Glyphs circle into place on a shared orbit. Echo trails. |
+| `folded-type` | sequenced | Alternate glyphs unfold from opposite sides and drop into place. |
+| `zipper-type` | sequenced | Alternate glyphs close in from above and below like a zipper. |
+
+In a scene document, a `text-effect` element names one with `transition`
+and gives its parameters in `transitionOptions` (`seed`, `phase`, `model`,
+`durationUs`, `staggerUs`, `jitterUs`, `delayUs`, `batchSize`, `distance`,
+`scatter`, `variation`, `wind`, `overshoot`, `cycles`, `scrambleHz`,
+`hueSpread`, `trailLength`, `easing`, `alphabet`, `reverseOrder`,
+`randomOrder`, `local`, `screen`). An absent member is the stock. The
+element's `layout.columns.max` is the width, `position` the origin,
+`foreground` the ink and `startUs` the clock. `transition` replaces
+`effect`; a command with both is refused.
+
+```json
+{"op": "text-effect", "id": "title", "text": "Nocturne Ink 2030",
+ "layout": {"columns": {"max": 60, "bounded": true}, "wrap": "cluster"},
+ "position": {"x": 30, "y": 18}, "foreground": "#71c2bc",
+ "transition": "comet-stitch", "transitionOptions": {"trailLength": 8, "seed": 7}}
+```
+
+The Studio's TRANSITIONS shelf has six of them ready to place.
+
+## Options of an effect of your own
 
 All fields of `NtTextEffect` are zero for the stock behaviour.
 
@@ -47,13 +147,14 @@ All fields of `NtTextEffect` are zero for the stock behaviour.
   down.
 
 [Text effect recipes](../TEXT-RECIPES.md) has a worked reveal and the
-per-transition formulas.
+formula of every stock transition.
 
 ## The example
 
-`examples/text-transitions` plays the 36 named transitions with only public
-API calls. Each transition is a profile, a pose formula and its parameter
-defaults; the alphabets, palette and seeded unit are example data.
+`examples/text-transitions` plays the stock transitions from the command
+line: it parses its keys into `NtTextTransitionOptions`, picks one of four
+material colours for the ink, and paints the effect the SDK returns over a
+backdrop.
 
 ```sh
 cmake -S examples/text-transitions -B build-text -DCMAKE_PREFIX_PATH="$PWD/install"
@@ -73,4 +174,5 @@ run, `--run` adds another run, and `--reduced` applies reduced motion.
 |---|---|
 | `text_effect` ([`tests/consumer/text_effect.c`](../../tests/consumer/text_effect.c)) | Glyph substitution, bidirectional text and settlement, transforms, trails and atomic failure, motion sampling, travel, and the mounted component's measure, layout, update and paint |
 | `text_effect_options` ([`tests/consumer/text_effect_options.c`](../../tests/consumer/text_effect_options.c)) | The schedule hook, all-phase transforms, echo and rising-echo trails, rounding, flattened ink, OKLab hue with quantization, easings, recolouring and validation; each case also shows the stock path behaving differently |
-| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `examples/scene-json/scenes/text-glyph-rain.json` renders the same cells as `text_transitions glyph-rain` at 300, 600 and 1100 ms |
+| `text_transition` ([`tests/consumer/text_transition.c`](../../tests/consumer/text_transition.c)) | Every name resolves and is described; every transition, revealing and hiding in both placements, changes cells during its run and ends settled or empty; `local` and reduced motion settle; parameters, the ink hook, hue and wheel change frames; unknown names and out-of-range options are refused; the scene's `transition` field paints the same frames as the C call for one case per option; help lists all 36 names in order |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `text-glyph-rain.json` (the `text-transition` callback), `text-comet-stitch.json` and `text-glyph-fall-paint.json` (the `transition` field) in `examples/scene-json/scenes` render the same cells as `text_transitions` at 300, 600 and 1100 ms |

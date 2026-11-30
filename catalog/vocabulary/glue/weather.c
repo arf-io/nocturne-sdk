@@ -1,6 +1,8 @@
 /* The catalog vocabulary's world: the weather-catalog example's environment
- * (its background styles and default starfield) under the catalog camera,
- * compiled from the example's main.c where it is.
+ * (the SDK's sky fields and study starfield, <nocturne/sky.h>, as the
+ * example composes them) under the catalog camera,
+ * compiled from the example's main.c where it is, and the SDK's electrical
+ * arcs and surface fields (<nocturne/weather.h>).
  *
  * "catalog-environment" provides a layer view's draw. Params: camera
  * {position, yaw, pitch, roll, fov, near, far, span, orthographic}, sceneSeed, background,
@@ -20,8 +22,8 @@ typedef struct World {
     int32_t viewport_rows;
     double floor_height, floor_alpha;
     NtSamplingMode floor_sampling;
-    ElectricalArc arc;
-    SurfaceField field;
+    NtWeatherArc arc;
+    NtSurfaceField field;
     NtJson *camera;              /* The camera params: a pose or a flight, sampled per frame. */
 } World;
 
@@ -72,34 +74,36 @@ static NtResult make_world(void *user, const NtSceneArgs *element, const NtJson 
     w->floor_sampling = sampling == 0 ? NT_SAMPLE_CELL : sampling == 2 ? NT_SAMPLE_BRAILLE : NT_SAMPLE_HALF_BLOCK;
     const uint32_t arc = nt_json_field(params, at, "arc");
     if (arc != NT_JSON_NONE) {
-        ElectricalArc *a = &w->arc;
+        NtWeatherArc *a = &w->arc;
         a->id = (uint32_t)at_number(params, arc, "id", 1);
         a->seed = (uint32_t)at_number(params, arc, "seed", 0);
-        a->color = (uint32_t)at_number(params, arc, "color", 0x71c2bc);
+        a->color = rgb((uint32_t)at_number(params, arc, "color", 0x71c2bc));
         a->speed = at_number(params, arc, "speed", 30);
         a->jitter = at_number(params, arc, "jitter", .15);
         a->alpha = at_number(params, arc, "alpha", .8);
         a->flicker = at_number(params, arc, "flicker", .15);
-        a->delay_us = (uint64_t)(at_number(params, arc, "delayMs", 0) * 1000);
-        a->hold_us = (uint64_t)(at_number(params, arc, "holdMs", 100) * 1000);
-        a->fade_us = (uint64_t)(at_number(params, arc, "fadeMs", 150) * 1000);
-        a->period_us = (uint64_t)(at_number(params, arc, "repeatMs", 0) * 1000);
+        a->delay_us = (NtTimeUs)(uint64_t)(at_number(params, arc, "delayMs", 0) * 1000);
+        a->hold_us = (NtTimeUs)(uint64_t)(at_number(params, arc, "holdMs", 100) * 1000);
+        a->fade_us = (NtTimeUs)(uint64_t)(at_number(params, arc, "fadeMs", 150) * 1000);
+        a->period_us = (NtTimeUs)(uint64_t)(at_number(params, arc, "repeatMs", 0) * 1000);
         a->start_us = (NtTimeUs)at_number(params, arc, "startUs", 0);
         const uint32_t points = nt_json_field(params, arc, "points");
         for (uint32_t p = points == NT_JSON_NONE ? NT_JSON_NONE : nt_json_first(params, points); p != NT_JSON_NONE && a->count < 32;
              p = nt_json_after(params, points, p)) {
-            ElectricalPoint *q = &a->points[a->count++];
+            NtWeatherArcPoint *q = &a->points[a->count++];
             uint32_t v = nt_json_first(params, p);
             for (int k = 0; k < 4 && v != NT_JSON_NONE; k++, v = nt_json_after(params, p, v)) {
                 const double x = nt_json_token(params, v)->number;
-                if (k < 3) q->position[k] = x;
-                else q->parent = (int)x;
+                if (k == 0) q->position.x = x;
+                else if (k == 1) q->position.y = x;
+                else if (k == 2) q->position.z = x;
+                else q->parent = (int32_t)x;
             }
         }
     }
     const uint32_t field = nt_json_field(params, at, "field");
     if (field != NT_JSON_NONE) {
-        SurfaceField *f = &w->field;
+        NtSurfaceField *f = &w->field;
         f->id = (uint32_t)at_number(params, field, "id", 1);
         f->seed = (uint32_t)at_number(params, field, "seed", 0);
         f->x = at_number(params, field, "x", 0);
@@ -109,11 +113,11 @@ static NtResult make_world(void *user, const NtSceneArgs *element, const NtJson 
         f->strength = at_number(params, field, "strength", .65);
         f->at_us = (NtTimeUs)at_number(params, field, "atUs", 0);
         f->life_us = (NtTimeUs)at_number(params, field, "lifeUs", 3000000);
-        f->algorithm = (int)at_number(params, field, "algorithm", 0);
-        f->optics = (int)at_number(params, field, "optics", 0);
+        f->algorithm = (uint32_t)at_number(params, field, "algorithm", 0);
+        f->optics = (uint32_t)at_number(params, field, "optics", 0);
         f->paint = at_number(params, field, "paint", 0) != 0;
         f->continuous = at_number(params, field, "continuous", 0) != 0;
-        f->falloff = (int)at_number(params, field, "falloff", 2);
+        f->falloff = (uint32_t)at_number(params, field, "falloff", 2);
         f->frequency = at_number(params, field, "frequency", 100);
         f->phase = at_number(params, field, "phase", 0);
         f->interference = at_number(params, field, "interference", 0);
@@ -175,8 +179,8 @@ static NtResult draw_arc(void *user, NtLayerRaster *raster, const NtLayerViewFra
 {
     World *w = user;
     frame_world(w, raster, frame);
-    const NtLayerCamera view = scene_layer_view(&w->scene);
-    return electrical_arc_draw(&w->scene, &view, &w->arc);
+    const NtWeatherView view = scene_view(&w->scene);
+    return nt_weather_arc_draw(&view, &w->arc, raster);
 }
 
 static NtResult fill_arc(void *instance, void *record)
@@ -189,14 +193,14 @@ static NtResult draw_field(void *user, NtLayerRaster *raster, const NtLayerViewF
 {
     World *w = user;
     frame_world(w, raster, frame);
-    return surface_field_blend(&w->scene, &w->field);
+    return nt_surface_field_blend(&w->field, w->scene.now, raster);
 }
 
 static NtResult paint_field(void *user, NtCellLayer *cells, const NtLayerViewFrame *frame)
 {
     World *w = user;
     frame_world(w, w->scene.raster, frame);
-    return surface_field_paint(&w->scene, &w->field, cells);
+    return nt_surface_field_paint(&w->field, w->scene.now, cells);
 }
 
 static NtResult fill_field_draw(void *instance, void *record)

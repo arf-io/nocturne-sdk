@@ -727,15 +727,26 @@ type MaterialMix struct {
 // Material colors a mounted node from paint samples: Ink recolors every
 // glyph, Fill fills the node beneath its own output. Origin is where the
 // node's local origin lies in the paint's space.
+//
+// IndexStep walks the ink's sample index along the node's glyphs (glyph n
+// samples at Index + IndexStep*n) and FillIndexStep the fill's along its
+// cells in row order. InkComposite and FillComposite set how the node's glyph
+// ink and fills combine with what is beneath (nil is source-over); a glyph
+// beneath a composited fill shows through the same composite. They are not
+// combined with Mix. InkEffects and FillEffects apply in order to every
+// glyph's ink and every fill color.
 type Material struct {
-	Ink, Fill               *PaintSource
-	Origin                  Point
-	Centers                 bool
-	Index                   float64
-	InkOpacity, FillOpacity float64
-	Conversion              RGBAConversion
-	RepaintUs               uint64
-	Mix                     *MaterialMix
+	Ink, Fill                   *PaintSource
+	Origin                      Point
+	Centers                     bool
+	Index                       float64
+	InkOpacity, FillOpacity     float64
+	Conversion                  RGBAConversion
+	RepaintUs                   uint64
+	Mix                         *MaterialMix
+	IndexStep, FillIndexStep    float64
+	InkComposite, FillComposite *CompositeOptions
+	InkEffects, FillEffects     []ColorEffect
 }
 
 // SetMaterial installs a material as the node's paint hook, replacing any
@@ -767,6 +778,30 @@ func (tree *Tree) SetMaterial(node Node, material Material) error {
 			held.release()
 			return nativeStatus(err)
 		}
+		if err == nil {
+			hook.ink_effects, hook.ink_effect_count, err = arenaEffects(arena, material.InkEffects)
+		}
+		if err == nil {
+			hook.fill_effects, hook.fill_effect_count, err = arenaEffects(arena, material.FillEffects)
+		}
+		for _, composite := range []struct {
+			options *CompositeOptions
+			out     **C.NtCompositeOptions
+		}{{material.InkComposite, &hook.ink_composite}, {material.FillComposite, &hook.fill_composite}} {
+			if err != nil || composite.options == nil {
+				continue
+			}
+			record, allocated := nativeSlice[C.NtCompositeOptions](arena, 1)
+			if err = allocated; err == nil {
+				record[0] = *composite.options.native()
+				*composite.out = &record[0]
+			}
+		}
+		if err != nil {
+			held.release()
+			return nativeStatus(err)
+		}
+		hook.index_step, hook.fill_index_step = C.double(material.IndexStep), C.double(material.FillIndexStep)
 		hook.origin, hook.centers, hook.index = material.Origin.native(), C.bool(material.Centers), C.double(material.Index)
 		hook.ink_opacity, hook.fill_opacity = C.double(material.InkOpacity), C.double(material.FillOpacity)
 		hook.repaint_us = C.NtTimeUs(material.RepaintUs)

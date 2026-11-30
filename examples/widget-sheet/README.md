@@ -26,8 +26,8 @@ edge) take the plot options: `--sampling cell|half|braille|hybrid|inherit`,
 0.38), `--pulse` (the `active` flag's breathing fill), `--selected`,
 `--change MS` (the active state's value and data arrive mid-reveal),
 `--replay` (the change restarts the reveal), `--pattern KIND:PALETTE
---palettes FILE` (a pattern material, dot by dot; builds
-`../asset-lab/source_pattern.c` in), `--plus` (scatter's plus marker),
+--palettes FILE` (a pattern material of `<nocturne/pattern_material.h>`,
+dot by dot), `--plus` (scatter's plus marker),
 `--start DEG --sweep DEG` (pie and donut) and `--border` (a rounded
 border with one cell of padding).
 

@@ -405,4 +405,32 @@ documented ownership order.
 TrueType or OpenType CFF font for measuring and drawing canvas text.
 `DecodePalettes` returns copies of authored palettes. Use `CellLayer` for
 compositing resolved cells and `Tree.SetMaterial` for sampled node ink
-and fills.
+and fills. A `Material` can step its sample index along a node's glyphs
+(`IndexStep`) and fill cells (`FillIndexStep`), composite its ink and
+fills over what lies beneath (`InkComposite`, `FillComposite`) and apply
+`ColorEffect` lists (`InkEffects`, `FillEffects`). `ApplyEffects`,
+`ColorEffectsValid` and `ParseColorEffect` evaluate the same effects on
+one color.
+
+`Twinkle` and `TwinkleLevel` give a light's brightness over time.
+`CellStars` is a sky of stock twinkling cells; `CellStars.Sample` is the
+pure function that places and lights them.
+
+`Tree.MountPrompt` and `SetPrompt` draw an `Editor` with stock options,
+the flow, rows, insets and fill, text and selection tints. Its fill,
+selection and ink can be `PaintSource` values (`FillPaint`,
+`SelectionPaint`, `InkPaint`) sampled at `PaintOrigin`, the fill banded
+by row distance from the caret (`FillIndexRows`), the ink stepping by
+cluster (`InkIndex`, `InkIndexStep`), with `Stars` beneath the text and
+`BareMarks`. The node keeps the editor, paints and stars. Labels, chrome,
+key maps, the caret and input effects remain in `NativeAPI`.
+
+With the spatial component, `RenderBackdrop`, `Tree.MountBackdrop` and
+`SetBackdrop` draw data-only `BackdropLayer`s: a stock `StarLayer` with a
+`StarStyle` (color, palette, peak, glyph, alpha, trail and twinkle) and a
+`StarDrift`, or `CellStars`. A `BackdropView` with a `Flight` samples its
+`FlightPlan` (steps, cruise or orbit; `Pose` and `Duration`) at every
+render, with `ExposureUs` for trails, so a mounted backdrop with a zero
+`RepaintUs` that flies, twinkles or drifts repaints 30 times a second
+(`BackdropAnimates`). The node keeps its palettes, glyph lists and plan.
+Field layers and callback starfields remain in `NativeAPI`.

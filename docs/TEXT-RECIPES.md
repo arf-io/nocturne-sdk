@@ -39,28 +39,29 @@ which draws history layers 16 ms apart.
 
 ## The 36 named transitions
 
-The source checkout's `examples/text-transitions` plays 36 named text
-transitions. Their formulas, defaults, alphabets and palette are example
-data. The effect record that carries them uses only public options:
+`<nocturne/text_transition.h>` holds 36 stock transitions, selected by
+name. Each is an ordinary effect record over public options, which is what
+`nt_text_transition_effect` returns:
 
 ```c
 const NtTextEffect effect = {
     .visibility = hide ? NT_TEXT_HIDE : NT_TEXT_REVEAL,
     .seed = seed,
     .trails = {.count = trail_length, .decay = 1, .mode = NT_TEXT_TRAIL_ECHO},
-    .transform = transform,          /* the per-identity pose formula */
+    .transform = nt_text_transition_transform,   /* the per-transition pose formula */
     .context = run,
-    .schedule_hook = schedule,       /* delay and duration per cluster, unquantized */
+    .schedule_hook = nt_text_transition_schedule, /* delay and duration per cluster, unquantized */
     .transform_all = true,           /* poses before onset and after settling too */
     .ink = NT_TEXT_INK_FLATTEN,      /* opaque encoded-sRGB ink over the cell's apparent color */
     .rounding = NT_TEXT_ROUND_HALF_UP,
 };
 ```
 
-How the example builds them:
+How they are built (profile 0 is `NT_TEXT_TRANSITION_SCATTERED`, profile 1
+`NT_TEXT_TRANSITION_SEQUENCED`):
 
 - **Clock.** The schedule hook returns `start_us` and `duration_us` from the
-  example's formula. That is `delay + floor(rank / batch) * stagger`, plus a
+  transition's formula. That is `delay + floor(rank / batch) * stagger`, plus a
   seeded jitter for profile 0, and the duration divided (profile 0) or
   multiplied (profile 1) by a seeded variation. The transform reads
   `sample->progress` as raw progress and `sample->age_us` as the time since
@@ -77,8 +78,8 @@ How the example builds them:
 - **Echo trails.** For skyfall, constellation, prism-weave, comet-stitch
   and orbital, layer n moves by `(-wind * .15 * n, -/+ .45 * n)` and its
   opacity is multiplied by `away / (n + 2)`.
-- **Color.** The base foreground is the material color, for example
-  OKLCH(.76, .08, 190) for material 2, which is `0x71c2bc`. The hue shift
+- **Color.** The base foreground is the options' ink, stock
+  OKLCH(.76, .08, 190), which is `0x71c2bc`. The hue shift
   rotates OKLab a/b by a table sine and cosine, and the transform
   passes the result as the pose's `recolor` color. Opacity then mixes that
   color into the backdrop.

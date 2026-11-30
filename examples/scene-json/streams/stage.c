@@ -61,15 +61,13 @@ static void release(void *user, void *instance)
 NtResult register_stage_stream(NtScene *scene)
 {
     tables();
-    source_pattern_init();
     for (size_t i = 0; i <= MATERIAL_SLOTS; ++i)
         materials[i].alpha = (NtPaintTrack){.initial = 1, .maximum = 1, .period_us = 1000000, .boundary = NT_PAINT_CLAMP,
                                             .easing = NT_LINEAR, .seed = 1};
-    SourcePattern palette;
-    source_pattern_defaults(&palette);
+    NtPatternMaterial palette = nt_pattern_material_defaults();
     static const uint32_t stock[] = {0x28304f, 0x785c89, 0x367876, 0xae7357, 0x504565};
     palette.palette_count = 5;
-    memcpy(palette.palette, stock, sizeof stock);
+    for (size_t i = 0; i < 5; ++i) palette.palette[i] = rgba(stock[i]);
     material_define(MATERIAL_SLOTS, &palette);
     const NtSceneCallback ink = {.name = "stage-ink", .kind = NT_SCENE_CALLBACK_PAINT_HOOK,
                                  .paint = {.glyph = stage_glyph, .blend = stage_blend, .repaint_us = 20000},

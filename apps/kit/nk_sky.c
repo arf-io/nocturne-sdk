@@ -25,6 +25,9 @@ struct NkSky {
     int lut_story;
     float level[GRID_H + 1][GRID_W + 1], hue[GRID_H + 1][GRID_W + 1];
     double energy;
+    NtVec3 stream;
+    double haze, haze_turn, roam;
+    bool lut_haze;
     NkSpring energy_spring;
     NtTimeUs now;
 };
@@ -33,11 +36,20 @@ static void build_lut(NkSky *sky)
 {
     const NkStory *story = nk_now();
     for (int h = 0; h < HUES; ++h) {
-        const NtRgba tint = nk_ramp(story, (double)h / HUES);
+        NtRgba tint = nk_ramp(story, (double)h / HUES);
+        double cover = 0.62;
+        if (sky->haze > 0.0) {
+            /* The whole hue wheel at one deep lightness; the level is the
+             * haze's alpha over the dark sky. */
+            const NtColor deep = {.space = NT_COLOR_OKLCH, .channel = {0.47, 0.19, 360.0 * h / HUES}, .alpha = 1.0};
+            if (nt_color_to_rgba(deep, NT_GAMUT_REDUCE_CHROMA, &tint) != NT_RESULT_OK) tint = story->b;
+            cover = sky->haze;
+        }
         for (int l = 0; l < LEVELS; ++l)
-            sky->lut[h][l] = nk_mix(story->ink, tint, 0.62 * (double)l / (LEVELS - 1));
+            sky->lut[h][l] = nk_mix(story->ink, tint, cover * (double)l / (LEVELS - 1));
     }
     sky->lut_ink = story->ink;
+    sky->lut_haze = sky->haze > 0.0;
 }
 
 static NtResult field_scalar(void *user, const NtBackdropView *view, NtBackdropSample sample, double *out)
@@ -88,21 +100,26 @@ static NtResult star_look(void *user, const NtBackdropView *view, const NtStar *
     const NkSky *sky = user;
     (void)depth;
     const NkStory *story = nk_now();
-    const double t = (double)view->time / 1e6;
-    const double twinkle = 0.72 + 0.28 * sin(t * (0.6 + star->phase * 1.7) + star->phase * 40.0);
+    (void)view;
+    /* The twinkle is the layer's (NtStarfield.style.twinkle): the SDK scales
+     * these marks, and the streak, by each star's own light. */
     const double near = 1.0 - nk_clamp(distance / 90.0, 0.0, 1.0);
-    const double alpha = nk_clamp((0.25 + 0.75 * star->luminance * star->luminance) * (0.3 + 0.7 * near) * twinkle, 0.0, 1.0);
-    const NtRgba tint = nk_mix(story->bright, nk_ramp(story, star->hue), 0.55);
+    const double alpha = nk_clamp((0.7 + 0.6 * star->luminance * star->luminance) * (0.8 + 0.5 * near), 0.0, 1.0);
+    const NtRgba tint = nk_mix(story->bright, nk_ramp(story, star->hue), 0.32);
     memset(out, 0, sizeof *out);
     out->color = tint;
     out->mark_count = 1;
     out->marks[0] = (NtStarMark){0, 0, alpha * (0.55 + 0.45 * sky->energy), 0, true, NT_STAR_MARK_ALWAYS};
-    if (star->luminance > 0.93 && near > 0.45) {
-        /* A few bright ones get a glyph instead of a dot. */
+    if (star->luminance > 0.62 && near > 0.12) {
+        /* The brighter ones get a glyph instead of a dot: a point, a star,
+         * and for the few brightest and nearest a four-pointed one. */
         out->marks[0].dot = false;
-        out->marks[0].scalar = star->luminance > 0.975 ? 0x22c6 : 0x00b7;
+        out->marks[0].scalar = star->luminance > 0.965 && near > 0.4 ? 0x2726 : star->luminance > 0.88 ? 0x22c6 : 0x00b7;
         out->marks[0].alpha = nk_clamp(alpha * 1.3, 0.0, 1.0);
     }
+    /* A streak behind a star that is streaming: longer and brighter the
+     * nearer it passes. */
+    if (sky->layers[1].stars.drift.trail_us) out->trail_alpha = nk_clamp(alpha * (0.35 + 0.65 * near), 0.0, 1.0);
     return NT_RESULT_OK;
 }
 
@@ -121,6 +138,16 @@ static void refresh_grid(NkSky *sky, double t)
     for (int y = 0; y <= GRID_H; ++y)
         for (int x = 0; x <= GRID_W; ++x) {
             const double u = (double)x / GRID_W, v = (double)y / GRID_H;
+            if (sky->haze > 0.0) {
+                /* Clouds with clear sky between them, turning slowly through the hues. */
+                const double flow = nk_noise(u * 1.6 + sky->heading * 0.01, v * 1.2, t * 0.04);
+                const double cloud = nk_noise(u * 3.4 + flow * 1.4 + t * 0.02, v * 2.6 - t * 0.015, t * 0.07);
+                const double fine = nk_noise(u * 7.0 - t * 0.03, v * 5.0, t * 0.1);
+                const double density = nk_smooth(nk_clamp((0.72 * cloud + 0.28 * fine - 0.3) / 0.42, 0.0, 1.0));
+                sky->level[y][x] = (float)nk_clamp(density * (0.5 + 0.5 * sky->energy), 0.0, 1.0);
+                sky->hue[y][x] = (float)fmod(flow * 0.42 + u * 0.2 + v * 0.1 + t / sky->haze_turn, 1.0);
+                continue;
+            }
             /* Curtains: stretched along x, flowing slowly, brighter in a band that wanders. */
             const double flow = nk_noise(u * 2.2 + sky->heading * 0.01, v * 1.1, t * 0.05);
             const double curtain = nk_noise(u * 5.0 + flow * 1.6 + t * 0.03, v * 1.8 - t * 0.02, t * 0.09);
@@ -141,6 +168,8 @@ NkSky *nk_sky_mount(NtTree *tree, NtNodeId parent, NtNodeId *out)
     sky->far_hash.seed = 2030;
     sky->near_hash.seed = 77;
     sky->energy = 1.0;
+    sky->roam = 1.0;
+    sky->haze_turn = 90.0;
     sky->lut_story = -1;
     nk_spring_set(&sky->yaw, 0.0, 0.9, 0);
     nk_spring_set(&sky->pitch, 0.0, 0.9, 0);
@@ -154,6 +183,12 @@ NkSky *nk_sky_mount(NtTree *tree, NtNodeId parent, NtNodeId *out)
     sky->layers[1].kind = NT_BACKDROP_LAYER_STARS;
     sky->layers[1].stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 22, .radius = 95, .per_cell = 2,
                                          .output = NT_STARS_GLYPHS, .star = star_at, .look = star_look, .user = sky};
+    /* Every star keeps its own time: a swell and fade, 1.4 to 4.2 seconds a
+     * turn, down to a fifth of its light. */
+    sky->layers[1].stars.style.twinkle = (NtTwinkle){.shape = NT_TWINKLE_SINE, .period_us = 1400000,
+                                                     .period_range_us = 2800000, .floor = 0.2, .peak = 1.0,
+                                                     .exponent = 1.6};
+    sky->layers[1].stars.trail_limit = 26;
     sky->options.layers = sky->layers;
     sky->options.count = 2;
     sky->options.view.background = nk_now()->ink;
@@ -177,6 +212,28 @@ void nk_sky_turn(NkSky *sky, double yaw_degrees, double pitch_degrees, NtTimeUs 
     nk_spring_to(&sky->pitch, pitch_degrees, now);
 }
 
+void nk_sky_stream(NkSky *sky, double yaw_degrees, double pitch_degrees, double speed, NtTimeUs trail_us)
+{
+    const double yaw = yaw_degrees * 3.14159265358979323846 / 180.0, pitch = pitch_degrees * 3.14159265358979323846 / 180.0;
+    /* The camera looks along +z; stars heading for it travel toward -z. */
+    sky->stream = (NtVec3){sin(yaw) * cos(pitch) * speed, sin(pitch) * speed, -cos(yaw) * cos(pitch) * speed};
+    sky->layers[1].stars.drift.trail_us = speed > 0.0 ? trail_us : 0;
+}
+
+void nk_sky_stars(NkSky *sky, double cell_size, uint32_t per_cell)
+{
+    sky->layers[1].stars.cell_size = cell_size >= 8.0 ? cell_size : 8.0;
+    sky->layers[1].stars.per_cell = per_cell ? (per_cell < 8 ? per_cell : 8) : 1;
+}
+
+void nk_sky_haze(NkSky *sky, double depth, double turn_seconds)
+{
+    sky->haze = nk_clamp(depth, 0.0, 1.0);
+    sky->haze_turn = turn_seconds > 1.0 ? turn_seconds : 90.0;
+}
+
+void nk_sky_roam(NkSky *sky, double amount) { sky->roam = amount > 0.0 ? amount : 0.0; }
+
 void nk_sky_energy(NkSky *sky, double energy, NtTimeUs now) { nk_spring_to(&sky->energy_spring, energy, now); }
 
 void nk_sky_update(NkSky *sky, NtTimeUs now)
@@ -185,7 +242,8 @@ void nk_sky_update(NkSky *sky, NtTimeUs now)
     sky->now = now;
     sky->energy = nk_spring_at(&sky->energy_spring, now);
     const NkStory *story = nk_now();
-    if (memcmp(&sky->lut_ink, &story->ink, sizeof story->ink) || sky->lut_story != nk_story_index()) {
+    if (memcmp(&sky->lut_ink, &story->ink, sizeof story->ink) || sky->lut_story != nk_story_index() ||
+        sky->lut_haze != (sky->haze > 0.0)) {
         build_lut(sky);
         sky->lut_story = nk_story_index();
     }
@@ -194,9 +252,12 @@ void nk_sky_update(NkSky *sky, NtTimeUs now)
     NtBackdropView *view = &sky->options.view;
     view->background = story->ink;
     const double drift = nk_app_reduced() ? 0.0 : t;
+    /* A camera that roams further also turns faster, up to twice as fast. */
+    const double r = sky->roam, pace = drift * (r > 1.0 ? (r < 4.0 ? 1.0 + (r - 1.0) / 3.0 : 2.0) : 1.0);
     view->camera.position = (NtVec3){sin(drift * 0.021) * 6.0, cos(drift * 0.017) * 2.0, drift * 0.35};
-    view->camera.yaw = sky->heading + sin(drift * 0.05) * 1.5;
-    view->camera.pitch = nk_spring_at(&sky->pitch, now) + cos(drift * 0.04) * 1.0;
-    view->camera.roll = sin(drift * 0.03) * 1.2;
+    view->camera.yaw = sky->heading + sin(pace * 0.05) * 1.5 * r;
+    view->camera.pitch = nk_spring_at(&sky->pitch, now) + cos(pace * 0.04) * 1.0 * (1.0 + (r - 1.0) * 0.5);
+    view->camera.roll = sin(pace * 0.03) * 1.2 * (1.0 + (r - 1.0) * 0.5);
+    sky->layers[1].stars.drift.velocity = nk_app_reduced() ? (NtVec3){0, 0, 0} : sky->stream;
     (void)nt_backdrop_set(sky->tree, sky->node, &sky->options);
 }

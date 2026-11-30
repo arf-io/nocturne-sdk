@@ -31,12 +31,13 @@ int atelier_shape(const char *name);
 typedef struct AtelierView { NtCellSize screen; ContentCamera camera; bool exact; NtTimeUs now; } AtelierView;
 
 /* One Atelier window: id (its hue and, for 1, the
- * live scope), title and focus, pose and size, alpha, the transition and
- * its warp parameters, the tween values in [0,1], tool strip and colors,
+ * live scope), title and focus, pose and size, alpha, the transition (drawn
+ * by the SDK as a TEXEL splat panel) and its parameters, the tween values in [0,1], tool strip and colors,
  * palette, shape and polygon (UV points), and the genie's dock anchor
  * (Atelier windows, and this one's rank by source index). */
 typedef struct AtelierWindow {
-    int id, algorithm, shape;
+    int id, shape;
+    const char *effect;             /* A stock window transition. */
     const char *title;
     bool selected;
     Vec3 position;

@@ -61,7 +61,7 @@ define status areas and messages, pattern materials, the scene background
 (`kind=scene`), the environment sky, the header bar, the prompt and wait
 indicators. The comment at the top of
 [`main.c`](../../examples/stage-sheet/main.c) lists every key. The example
-compiles the pattern material of `examples/asset-lab` and the skies of
+draws its pattern materials with `<nocturne/pattern_material.h>` and the skies of
 `examples/camera-sky`, and needs the `spatial` component.
 
 ## Tests

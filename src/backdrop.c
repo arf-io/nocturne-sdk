@@ -54,13 +54,58 @@ NtResult nt_star_hash(void *user, const NtBackdropView *view, int32_t cx, int32_
     return NT_RESULT_OK;
 }
 
+static bool share(double v) { return v >= 0 && v <= 1; }
+
+static double wrap_unit(double v)
+{
+    if (!isfinite(v)) return 0;
+    v -= floor(v);
+    return v < 1 ? v : 0;
+}
+
+static bool twinkles(const NtTwinkle *t)
+{
+    return t->shape != NT_TWINKLE_NONE && (t->period_us || t->period_range_us);
+}
+
+static const NtRgba PALE = {235, 235, 245, 255};
+
+static NtRgba pick(const NtRgba *palette, size_t count, double at, NtRgba fallback)
+{
+    if (!count) return fallback;
+    size_t i = (size_t)(wrap_unit(at) * (double)count);
+    return palette[i < count ? i : count - 1];
+}
+
+static bool style_valid(const NtStarStyle *s)
+{
+    return (s->palette || !s->palette_count) && share(s->alpha) && share(s->trail_alpha) && nt_twinkle_valid(&s->twinkle) &&
+           (!s->glyph || (s->glyph >= 32 && s->glyph <= 0x10ffff));
+}
+
 static NtResult stock_look(const NtStarfield *layer, const NtStar *star, double distance, NtStarLook *out)
 {
+    const NtStarStyle *style = &layer->style;
     const double reach = layer->radius > 0 ? layer->radius : STOCK_RADIUS;
-    const double alpha = (1 - distance / reach) * (.35 + .65 * star->luminance);
-    *out = (NtStarLook){.color = {235, 235, 245, 255}, .mark_count = alpha > 0, .trail_alpha = 0};
-    out->marks[0] = (NtStarMark){.alpha = alpha, .scalar = layer->output == NT_STARS_DOTS ? 0 : 0xb7};
+    double alpha = (1 - distance / reach) * (.35 + .65 * star->luminance);
+    if (style->alpha) alpha *= style->alpha;
+    *out = (NtStarLook){.color = pick(style->palette, style->palette_count, star->hue, style->color.alpha ? style->color : PALE),
+                        .mark_count = alpha > 0, .trail_alpha = style->trail_alpha};
+    out->marks[0] = (NtStarMark){.alpha = alpha, .scalar = layer->output == NT_STARS_DOTS ? 0 : style->glyph ? style->glyph : 0xb7};
     return NT_RESULT_OK;
+}
+
+/* The style's twinkle on a look, stock or custom. */
+static void twinkle_look(const NtStarfield *layer, const NtBackdropView *view, const NtStar *star, NtStarLook *look)
+{
+    const NtStarStyle *style = &layer->style;
+    if (!twinkles(&style->twinkle)) return;
+    const double variation = mix32((uint32_t)(wrap_unit(star->phase) * 4294967295.0) ^ star->seed * 0x9e3779b1u) / 4294967296.0;
+    double rise;
+    const double level = nt_twinkle_level(&style->twinkle, view->time, star->phase, variation, &rise);
+    for (size_t i = 0; i < look->mark_count && i < NT_STAR_MARKS; ++i) look->marks[i].alpha *= level;
+    look->trail_alpha *= level;
+    if (style->peak.alpha) look->color = nt_rgba_mix(look->color, style->peak, rise, NULL);
 }
 
 /* ---- Sample stage: field samples, then star fragments in a layer raster ------- */
@@ -192,6 +237,8 @@ static bool stars_valid(const NtStarfield *s)
 {
     if (s->source < NT_STARS_LATTICE || s->source > NT_STARS_LIST || s->output < NT_STARS_GLYPHS ||
         s->output > NT_STARS_DOTS || !isfinite(s->trail_limit) || s->trail_limit < 0 || !paint_valid(s->paint) ||
+        !style_valid(&s->style) || !isfinite(s->drift.velocity.x) || !isfinite(s->drift.velocity.y) ||
+        !isfinite(s->drift.velocity.z) || !isfinite(s->drift.wrap) || s->drift.wrap < 0 ||
         s->tag.role < NT_LAYER_FILL || s->tag.role > NT_LAYER_BLADE || s->tag.sampling < NT_SAMPLE_CELL ||
         s->tag.sampling > NT_SAMPLE_HYBRID) return false;
     if (s->source == NT_STARS_LIST) return s->count <= 1000000;
@@ -338,6 +385,7 @@ static NtResult draw_star(const StarRun *run, const NtStar *star)
     r = l->look ? l->look(l->user, v, star, distance, depth, &look) : stock_look(l, star, distance, &look);
     if (r != NT_RESULT_OK || look.mark_count > NT_STAR_MARKS) return NT_RESULT_CALLBACK_FAILED;
     if (!look.mark_count) return NT_RESULT_OK;
+    twinkle_look(l, v, star, &look);
     bool trail = false;
     if (!dots && look.trail_alpha > 0 && (star->has_previous || v->has_previous)) {
         double px, py, pz;
@@ -377,8 +425,47 @@ static NtResult draw_star(const StarRun *run, const NtStar *star)
     return NT_RESULT_OK;
 }
 
+static bool drifts(const NtStarDrift *d) { return d->velocity.x != 0 || d->velocity.y != 0 || d->velocity.z != 0; }
+
+static double wrap_axis(double value, double center, double half)
+{
+    const double span = 2 * half, local = value - center + half;
+    return center - half + (local - span * floor(local / span));
+}
+
+static NtVec3 drifted(const NtStarfield *l, const NtBackdropView *v, NtVec3 at, double seconds)
+{
+    const double half = l->drift.wrap > 0 ? l->drift.wrap : l->radius > 0 ? l->radius : STOCK_RADIUS;
+    const NtVec3 c = v->camera.position, moved = v_add(at, v_scale(l->drift.velocity, seconds));
+    return (NtVec3){wrap_axis(moved.x, c.x, half), wrap_axis(moved.y, c.y, half), wrap_axis(moved.z, c.z, half)};
+}
+
+static NtResult generate_still(const NtStarfield *l, const NtBackdropView *v, int32_t x, int32_t y, int32_t z, uint32_t i,
+                               NtStar *out);
+
+/* A star where its layer's drift has carried it by the view's time. */
 static NtResult generate(const NtStarfield *l, const NtBackdropView *v, int32_t x, int32_t y, int32_t z, uint32_t i,
                          NtStar *out)
+{
+    const NtResult r = generate_still(l, v, x, y, z, i, out);
+    if (r != NT_RESULT_OK || !drifts(&l->drift)) return r;
+    const NtVec3 home = out->position;
+    const double now = (double)v->time / 1e6, half = l->drift.wrap > 0 ? l->drift.wrap : l->radius > 0 ? l->radius : STOCK_RADIUS;
+    out->position = drifted(l, v, home, now);
+    if (l->drift.trail_us) {
+        const double before = v->time > l->drift.trail_us ? (double)(v->time - l->drift.trail_us) / 1e6 : 0;
+        const NtVec3 was = drifted(l, v, home, before), d = v_sub(out->position, was);
+        /* A star that wrapped during the exposure has no streak across the box. */
+        if (fabs(d.x) < half && fabs(d.y) < half && fabs(d.z) < half) {
+            out->previous = was;
+            out->has_previous = true;
+        }
+    }
+    return NT_RESULT_OK;
+}
+
+static NtResult generate_still(const NtStarfield *l, const NtBackdropView *v, int32_t x, int32_t y, int32_t z, uint32_t i,
+                               NtStar *out)
 {
     if (!l->star) {
         const NtResult r = nt_star_hash(NULL, v, x, y, z, i, out);
@@ -442,8 +529,9 @@ static NtResult run_cells(const NtBackdropCells *c, const NtBackdropView *view, 
         uint32_t scalar = ' ';
         NtRgba color = {0};
         double alpha = 0;
-        if (c->cell(c->user, view, (int32_t)x, (int32_t)y, &visible, &scalar, &color, &alpha) != NT_RESULT_OK ||
-            (visible && (scalar < 32 || scalar > 0x10ffff || isnan(alpha)))) return NT_RESULT_CALLBACK_FAILED;
+        const NtResult got = c->cell ? c->cell(c->user, view, (int32_t)x, (int32_t)y, &visible, &scalar, &color, &alpha) :
+                                       nt_cell_stars_sample(&c->stars, view->time, (int32_t)x, (int32_t)y, &visible, &scalar, &color, &alpha);
+        if (got != NT_RESULT_OK || (visible && (scalar < 32 || scalar > 0x10ffff || isnan(alpha)))) return NT_RESULT_CALLBACK_FAILED;
         if (!visible) continue;
         const NtResult r = nt_cell_layer_glyph(cells, (NtCellPoint){(int32_t)x, (int32_t)y}, scalar, color,
                                                unit_alpha(alpha), c->paint);
@@ -472,6 +560,14 @@ static NtResult render(const NtBackdropLayer *layers, size_t count, const NtBack
         resolved.near_depth = .1;
         resolved.far_depth = 1000;
     }
+    if (resolved.flight) {
+        const NtTimeUs elapsed = resolved.time > resolved.flight_start_us ? resolved.time - resolved.flight_start_us : 0;
+        const NtTimeUs before = elapsed > resolved.exposure_us ? elapsed - resolved.exposure_us : 0;
+        if (nt_flight_pose(resolved.flight, elapsed, resolved.math, &resolved.camera) != NT_RESULT_OK ||
+            nt_flight_pose(resolved.flight, before, resolved.math, &resolved.previous) != NT_RESULT_OK)
+            return NT_RESULT_INVALID_ARGUMENT;
+        resolved.has_previous = resolved.exposure_us > 0;
+    }
     const NtBackdropView *view = &resolved;
     if (!view_valid(view) || size.columns != view->size.columns || size.rows != view->size.rows)
         return NT_RESULT_INVALID_ARGUMENT;
@@ -491,7 +587,8 @@ static NtResult render(const NtBackdropLayer *layers, size_t count, const NtBack
         if (l->kind < NT_BACKDROP_LAYER_FIELD || l->kind > NT_BACKDROP_LAYER_PAINT ||
             (l->kind == NT_BACKDROP_LAYER_FIELD && !field_valid(&l->field)) ||
             (l->kind == NT_BACKDROP_LAYER_STARS && !stars_valid(&l->stars)) ||
-            (l->kind == NT_BACKDROP_LAYER_CELLS && (!l->cells.cell || !paint_valid(l->cells.paint))) ||
+            (l->kind == NT_BACKDROP_LAYER_CELLS && (!paint_valid(l->cells.paint) ||
+                                                    (!l->cells.cell && !nt_cell_stars_valid(&l->cells.stars)))) ||
             (l->kind == NT_BACKDROP_LAYER_PAINT && !l->paint.paint)) return NT_RESULT_INVALID_ARGUMENT;
         if (sample_stage(l)) {
             if (cell_stage) return NT_RESULT_INVALID_ARGUMENT;
@@ -557,6 +654,17 @@ static NtResult render(const NtBackdropLayer *layers, size_t count, const NtBack
     if (!target) nt_layer_raster_destroy(s.raster);
     nt_release(&heap, s.base, n * sizeof(*s.base), NT_ALIGNMENT(NtRgba));
     return result;
+}
+
+bool nt_backdrop_animates(const NtBackdropLayer *layers, size_t count, const NtBackdropView *view)
+{
+    if (view && view->flight) return true;
+    for (size_t i = 0; layers && i < count; ++i) {
+        const NtBackdropLayer *l = &layers[i];
+        if (l->kind == NT_BACKDROP_LAYER_STARS && (twinkles(&l->stars.style.twinkle) || drifts(&l->stars.drift))) return true;
+        if (l->kind == NT_BACKDROP_LAYER_CELLS && !l->cells.cell && twinkles(&l->cells.stars.twinkle)) return true;
+    }
+    return false;
 }
 
 NtResult nt_backdrop_render(const NtBackdropLayer *layers, size_t count, const NtBackdropView *view, NtFrame *frame)

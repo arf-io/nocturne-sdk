@@ -1,6 +1,7 @@
 /* The catalog vocabulary's ops whose art is the window family's: windows
  * with generated content, drawn by the window-catalog example's
- * renderer (examples/scene-json/streams/window.c "window-scene").
+ * renderer (examples/scene-json/streams/window.c "window-scene") through the
+ * SDK's stock window transitions.
  *
  * A catalog window is more than its authored fields: commands and actions
  * move its clocks, pose and selection at the time they run. Each window
@@ -15,9 +16,8 @@
  * draws the application around the windows, over the prompt and header. */
 #include "vocabulary.h"
 
-#include "../../../examples/window-catalog/transitions.h"
-
 #include <nocturne/layout.h>
+#include <nocturne/window_transition.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -128,14 +128,16 @@ static long scalars(NtByteView t, long cap, bool controls)
     return n;
 }
 
-static const TransitionInfo *transition_of(NtByteView effect)
+/* "window-transition/<name>" names one of the SDK's stock window transitions. */
+static bool transition_of(NtByteView effect)
 {
     static const char prefix[] = "window-transition/";
     char name[96];
-    if (effect.count <= sizeof prefix - 1 || effect.count >= sizeof name || memcmp(effect.data, prefix, sizeof prefix - 1)) return NULL;
+    size_t index;
+    if (effect.count <= sizeof prefix - 1 || effect.count >= sizeof name || memcmp(effect.data, prefix, sizeof prefix - 1)) return false;
     memcpy(name, effect.data + sizeof prefix - 1, effect.count - (sizeof prefix - 1));
     name[effect.count - (sizeof prefix - 1)] = 0;
-    return transition_find(name);
+    return nt_window_transition_find(name, &index) == NT_RESULT_OK;
 }
 
 static NtResult effect_in(NtSceneContext *c, const NtSceneArgs *a)

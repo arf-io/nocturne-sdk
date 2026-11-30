@@ -2,7 +2,8 @@
 
 A `Paint` is solid or a sampler callback `sampler(PaintSample, index) -> (r, g, b, a)` evaluated at a point in
 cells and a clock. A `Material` recolors every glyph a node writes (`ink`) and fills the node's area (`fill`)
-from paints, so a pattern lines up across nodes through `origin`. Install it on any stock component with
+from paints, so a pattern lines up across nodes through `origin`; its index can step along the glyphs and cells,
+its writes can blend with what is beneath, and color effects can adjust them. Install it on any stock component with
 `Tree.set_material`; sampler failures fail the frame and arrive as `CallError` from `publish`.
 """
 
@@ -10,7 +11,8 @@ from dataclasses import dataclass
 
 from ._bridge import Call, Hooks, run
 from ._values import cell_point, rgba_tuple, rgba_tuple_of
-from .color import RgbaConversion
+from .blend import Composite
+from .color import RgbaConversion, effects_array
 from .raw import ffi, lib
 
 
@@ -84,7 +86,13 @@ def sample_paint(paint, x, y, elapsed_us=0, motion=lib.NT_MOTION_FULL, gamut=0):
 class Material:
     """`origin` is where the node's local (0, 0) lies in the paint's space (normally its screen position);
     each cell samples at origin + local, plus one half when `centers` is set. `ink_opacity` and `fill_opacity`
-    multiply the sampled alpha (zero is opaque). `repaint_us` zero repaints every 20 ms under full motion."""
+    multiply the sampled alpha (zero is opaque). `repaint_us` zero repaints every 20 ms under full motion.
+
+    `index_step` walks the ink's sample index along the node's glyphs (glyph n samples at index + index_step * n)
+    and `fill_index_step` the fill's along its cells in row order. `ink_composite` and `fill_composite` (each a
+    `blend.Composite`) set how the node's glyph ink and fills combine with what is beneath; a glyph beneath a
+    composited fill shows through the same composite. They are not combined with a mix rule. `ink_effects` and
+    `fill_effects` are lists of `color.ColorEffect` applied in order to every glyph's ink and every fill."""
 
     ink: Paint | None = None
     fill: Paint | None = None
@@ -95,17 +103,30 @@ class Material:
     fill_opacity: float = 0.0
     conversion: RgbaConversion = RgbaConversion()
     repaint_us: int = 0
+    index_step: float = 0.0
+    fill_index_step: float = 0.0
+    ink_composite: Composite | None = None
+    fill_composite: Composite | None = None
+    ink_effects: tuple = ()
+    fill_effects: tuple = ()
 
     def _native(self, owner, keep):
         ink = self.ink._native(owner, keep) if self.ink is not None else ffi.NULL
         fill = self.fill._native(owner, keep) if self.fill is not None else ffi.NULL
         math = self.conversion.math._native(owner, keep) if self.conversion.math is not None else ffi.NULL
+        ink_effects, ink_effect_count = effects_array(self.ink_effects, keep)
+        fill_effects, fill_effect_count = effects_array(self.fill_effects, keep)
         record = ffi.new("NtMaterialHook *", {
             "ink": ink, "fill": fill, "origin": cell_point(self.origin), "centers": self.centers,
             "index": self.index, "ink_opacity": self.ink_opacity, "fill_opacity": self.fill_opacity,
             "conversion": {"gamut": self.conversion.gamut, "rounding": self.conversion.rounding,
                            "chroma_steps": self.conversion.chroma_steps, "math": math},
-            "repaint_us": self.repaint_us})
+            "repaint_us": self.repaint_us, "index_step": self.index_step,
+            "fill_index_step": self.fill_index_step,
+            "ink_composite": self.ink_composite._native(keep) if self.ink_composite is not None else ffi.NULL,
+            "fill_composite": self.fill_composite._native(keep) if self.fill_composite is not None else ffi.NULL,
+            "ink_effects": ink_effects, "ink_effect_count": ink_effect_count,
+            "fill_effects": fill_effects, "fill_effect_count": fill_effect_count})
         keep.append(record)
         return record
 

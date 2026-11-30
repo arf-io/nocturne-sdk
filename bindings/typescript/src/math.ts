@@ -54,9 +54,124 @@ export interface CameraPoses {
   /** Recover yaw, pitch and roll from right and forward; a vertical forward keeps the previous yaw. */
   cameraPoseOrient(previous: CameraPose, right: Vec3, forward: Vec3, math?: MathSource): CameraPose;
   wrapDegrees(degrees: number): number;
+  /** The camera pose elapsedUs into a flight plan. */
+  flightPose(plan: FlightPlan, elapsedUs: bigint, math?: MathSource): CameraPose;
+  /** The scripted duration; zero for cruise and orbit plans. */
+  flightDuration(plan: FlightPlan): bigint;
+}
+
+const stepKinds = ["cruise", "turn", "climb", "dive", "roll", "orbit"] as const;
+const planKinds = ["steps", "cruise", "orbit"] as const;
+const orbitLaws = ["stable", "escape", "falling"] as const;
+
+/** One manoeuvre. degrees is the yaw change of a turn, the pitch change of a climb or dive, the roll of a roll
+ * and the sweep of an orbit (zero: a full circle); a coordinated turn banks by bank degrees. */
+export interface FlightStep {
+  readonly kind: typeof stepKinds[number];
+  readonly durationUs: bigint;
+  readonly speed?: number;
+  readonly degrees?: number;
+  readonly bank?: number;
+  readonly coordinated?: boolean;
+  readonly target?: Vec3;
+  readonly radius?: number;
+  readonly approachRate?: number;
+  readonly aimRate?: number;
+  readonly growth?: number;
+  readonly bob?: number;
+}
+
+/** A camera path as a value: the pose follows from origin and the elapsed time. Steps run in order and the
+ * last pose holds after them; a cruise travels at cruiseSpeed along the heading (the origin's unless heading
+ * is set); an orbit circles orbit.target from the origin's position, looking at it. look is a head offset
+ * (yaw, pitch, roll as x, y, z). */
+export interface FlightPlan {
+  readonly kind: typeof planKinds[number];
+  readonly origin?: CameraPose;
+  readonly steps?: readonly FlightStep[];
+  readonly eased?: boolean;
+  readonly easing?: number;
+  readonly quadrature?: number;
+  readonly pitchMin?: number;
+  readonly pitchMax?: number;
+  readonly cruiseSpeed?: number;
+  readonly heading?: { readonly yaw: number; readonly pitch: number };
+  readonly orbit?: {
+    readonly law?: typeof orbitLaws[number];
+    readonly target?: Vec3;
+    readonly periodSeconds?: number;
+    readonly radialRate?: number;
+    readonly minRadius?: number;
+    readonly bank?: number;
+    readonly bankSeconds?: number;
+  };
+  readonly targetOffset?: Vec3;
+  readonly look?: Vec3;
+  readonly lookPitchMin?: number;
+  readonly lookPitchMax?: number;
 }
 
 type Failure = (code: number) => Error;
+
+function choiceOf(names: readonly string[], value: string, failure: Failure): number {
+  const index = names.indexOf(value);
+  if (index < 0) throw failure(1);
+  return index;
+}
+
+/** An NtFlightPlan record with its steps in arena, which must outlive every native read of the plan. */
+export function writeFlightPlan(arena: RawArena, plan: FlightPlan, failure: Failure): number {
+  const type = "NtFlightPlan", out = arena.value(type), stepType = "NtFlightStep";
+  const steps = plan.steps ?? [], size = arena.api.size(stepType);
+  const base = steps.length ? arena.allocate(size * steps.length) : 0;
+  steps.forEach((step, index) => {
+    const record = base + index * size;
+    setNativeField(arena, record, stepType, "kind", choiceOf(stepKinds, step.kind, failure));
+    setNativeField(arena, record, stepType, "duration_us", step.durationUs);
+    for (const [key, name] of [["speed", "speed"], ["degrees", "degrees"], ["bank", "bank"], ["radius", "radius"],
+      ["approachRate", "approach_rate"], ["aimRate", "aim_rate"], ["growth", "growth"], ["bob", "bob"]] as const) {
+      arena.setFloat64(field(arena, record, stepType, name), step[key] ?? 0);
+    }
+    setNativeField(arena, record, stepType, "coordinated", step.coordinated ? 1 : 0);
+    if (step.target) writeVector(arena, field(arena, record, stepType, "target"), step.target);
+  });
+  setNativeField(arena, out, type, "kind", choiceOf(planKinds, plan.kind, failure));
+  if (plan.origin) arena.write(field(arena, out, type, "origin"), arena.read(posePointer(arena, plan.origin), arena.api.size("NtCameraPose")));
+  setNativeField(arena, out, type, "steps", base);
+  setNativeField(arena, out, type, "step_count", steps.length);
+  setNativeField(arena, out, type, "profile", plan.eased ? 1 : 0);
+  setNativeField(arena, out, type, "easing", plan.easing ?? 0);
+  setNativeField(arena, out, type, "quadrature", plan.quadrature ?? 0);
+  const real = (name: string, value: number | undefined) => arena.setFloat64(field(arena, out, type, name), value ?? 0);
+  real("pitch_min", plan.pitchMin);
+  real("pitch_max", plan.pitchMax);
+  real("cruise_speed", plan.cruiseSpeed);
+  if (plan.heading) {
+    setNativeField(arena, out, type, "heading", 1);
+    real("heading_yaw", plan.heading.yaw);
+    real("heading_pitch", plan.heading.pitch);
+  }
+  if (plan.orbit) {
+    const orbit = field(arena, out, type, "orbit"), orbitType = "NtFlightOrbit";
+    setNativeField(arena, orbit, orbitType, "law", choiceOf(orbitLaws, plan.orbit.law ?? "stable", failure));
+    if (plan.orbit.target) writeVector(arena, field(arena, orbit, orbitType, "target"), plan.orbit.target);
+    for (const [key, name] of [["periodSeconds", "period_seconds"], ["radialRate", "radial_rate"], ["minRadius", "min_radius"],
+      ["bank", "bank"], ["bankSeconds", "bank_seconds"]] as const) {
+      arena.setFloat64(field(arena, orbit, orbitType, name), plan.orbit[key] ?? 0);
+    }
+  }
+  if (plan.targetOffset) writeVector(arena, field(arena, out, type, "target_offset"), plan.targetOffset);
+  if (plan.look) writeVector(arena, field(arena, out, type, "look"), plan.look);
+  real("look_pitch_min", plan.lookPitchMin);
+  real("look_pitch_max", plan.lookPitchMax);
+  return out;
+}
+
+export function readPose(arena: RawArena, pose: number): CameraPose {
+  const type = "NtCameraPose";
+  return { position: readVector(arena, field(arena, pose, type, "position")), yaw: arena.float64(field(arena, pose, type, "yaw")),
+    pitch: arena.float64(field(arena, pose, type, "pitch")), roll: arena.float64(field(arena, pose, type, "roll")) };
+}
 
 export function mathPointer(arena: RawArena, math: MathSource | undefined, failure: Failure): number {
   if (!math) return pointerSlot(arena, 0);
@@ -97,7 +212,7 @@ export function deterministicMath(raw: RawAPI, failure: Failure): DeterministicM
   });
 }
 
-function posePointer(arena: RawArena, pose: CameraPose): number {
+export function posePointer(arena: RawArena, pose: CameraPose): number {
   const type = "NtCameraPose", out = arena.value(type);
   writeVector(arena, field(arena, out, type, "position"), pose.position);
   for (const angle of ["yaw", "pitch", "roll"] as const) arena.setFloat64(field(arena, out, type, angle), pose[angle]);
@@ -142,6 +257,20 @@ export function cameraPoses(raw: RawAPI, failure: Failure): CameraPoses {
     wrapDegrees: (degrees: number) => raw.withArena(arena => {
       spatial();
       return arena.float64(arena.call("nt_camera_wrap_degrees", real(arena, degrees)));
+    }),
+    flightPose: (plan: FlightPlan, elapsedUs: bigint, math?: MathSource) => raw.withArena(arena => {
+      spatial();
+      const out = arena.value("NtCameraPose"), elapsed = arena.value("uint64_t");
+      arena.setUnsigned(elapsed, 8, elapsedUs);
+      arena.result("nt_flight_pose", pointerSlot(arena, writeFlightPlan(arena, plan, failure)), elapsed,
+        mathPointer(arena, math, failure), pointerSlot(arena, out));
+      return readPose(arena, out);
+    }),
+    flightDuration: (plan: FlightPlan) => raw.withArena(arena => {
+      spatial();
+      const out = arena.value("uint64_t");
+      arena.result("nt_flight_duration", pointerSlot(arena, writeFlightPlan(arena, plan, failure)), pointerSlot(arena, out));
+      return arena.unsigned(out, 8);
     }),
   });
 }

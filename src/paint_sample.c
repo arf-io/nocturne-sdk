@@ -309,11 +309,40 @@ NtResult nt_paint_sample(const NtPaint *paint, NtPaintSample sample, NtColor *ou
     return nt_paint_sample_index(paint, sample, 0, out);
 }
 
+static bool focus_valid(const NtPaintFocus *f)
+{
+    return f->mode >= NT_PAINT_FOCUS_NONE && f->mode <= NT_PAINT_FOCUS_DIAGONAL && isfinite(f->center_x) && isfinite(f->center_y) &&
+           nt_unit_interval(f->speed_falloff) && nt_unit_interval(f->saturation_falloff) &&
+           nt_unit_interval(f->brightness_falloff) && isfinite(f->reach) && f->reach >= 0;
+}
+
+/* A sample's distance from the focus, in cells. */
+static double focus_distance(const NtPaintFocus *f, NtPaintSample sample)
+{
+    const double dx = sample.x - f->center_x, dy = sample.y - f->center_y;
+    double d = 0;
+    switch (f->mode) {
+    case NT_PAINT_FOCUS_ROW: d = fabs(dy); break;
+    case NT_PAINT_FOCUS_COLUMN: d = fabs(dx); break;
+    case NT_PAINT_FOCUS_RADIAL: d = sqrt(dx * dx + 4 * dy * dy); break;
+    case NT_PAINT_FOCUS_DIAGONAL: d = fabs(dx + 2 * dy) / sqrt(2.0); break;
+    case NT_PAINT_FOCUS_NONE: break;
+    }
+    if (!isfinite(d)) return 0;
+    return f->reach > 0 && d > f->reach ? f->reach : d;
+}
+
 NtResult nt_paint_sample_index(const NtPaint *paint, NtPaintSample sample, double index, NtColor *out)
 {
     if (!paint || !out || !valid_sample(sample) || !nt_unit_interval(paint->opacity) ||
-        paint->kind < NT_PAINT_SOLID || paint->kind > NT_PAINT_SAMPLER)
+        paint->kind < NT_PAINT_SOLID || paint->kind > NT_PAINT_SAMPLER || !focus_valid(&paint->focus))
         return NT_RESULT_INVALID_ARGUMENT;
+    const NtPaintFocus *focus = &paint->focus;
+    const bool focused = focus->mode != NT_PAINT_FOCUS_NONE &&
+                         (focus->speed_falloff > 0 || focus->saturation_falloff > 0 || focus->brightness_falloff > 0);
+    const double distance = focused ? focus_distance(focus, sample) : 0;
+    if (focused && focus->speed_falloff > 0)
+        sample.elapsed_us = (NtTimeUs)((double)sample.elapsed_us * nt_pow(1 - focus->speed_falloff, distance));
     double opacity;
     NtResult result = sample_opacity(paint, sample, &opacity);
     if (result != NT_RESULT_OK) return result;
@@ -334,6 +363,14 @@ NtResult nt_paint_sample_index(const NtPaint *paint, NtPaintSample sample, doubl
             nt_palette_sample(&paint->content.palette, coordinate, &color);
     }
     if (result != NT_RESULT_OK) return result;
+    if (focused && distance > 0 && (focus->saturation_falloff > 0 || focus->brightness_falloff > 0)) {
+        NtColor lch;
+        result = nt_color_convert(color, NT_COLOR_OKLCH, NT_GAMUT_CLIP, &lch);
+        if (result != NT_RESULT_OK) return result;
+        lch.channel[0] *= nt_pow(1 - focus->brightness_falloff, distance);
+        lch.channel[1] *= nt_pow(1 - focus->saturation_falloff, distance);
+        color = lch;
+    }
     color.alpha *= opacity;
     *out = color;
     return NT_RESULT_OK;

@@ -1,8 +1,11 @@
-/* The window-catalog example's formulas, compiled from its own source
- * (main.c, with its entry point renamed): the transition placement and
- * blend of a panel mesh, and the glass of an interface panel.
+/* The window-catalog example's scenes, compiled from its own source
+ * (main.c, with its entry point renamed): a stock window transition placed
+ * in one of the example's scenes, and the SDK's glass. The panel-mesh op's
+ * own "transition" field and the shade op's "glass" and "background" fields
+ * select the stock looks without a callback.
  *
- * "window-transition" provides a panel-mesh's place and shade. Params:
+ * "window-transition" provides a panel-mesh's place and shade (the SDK's
+ * nt_window_transition_place and _shade). Params:
  * transition (a name), source (bool: the source-profile mesh), enter
  * (bool), scene (axis, posed or pair) and window (moving or still). The
  * time comes from the element's clock field, in microseconds, as the
@@ -45,23 +48,20 @@
 
 #include <float.h>
 
-typedef struct Transition { Camera view; Placed placed; bool hidden; } Transition;
-
-static NtResult hidden_place(void *context, NtPoint uv, NtMeshVertex *out, bool *visible)
-{
-    (void)context; (void)uv; (void)out;
-    *visible = false;
-    return NT_RESULT_OK;
-}
+/* A stock window transition (<nocturne/window_transition.h>) placed as the
+ * example's scene places it, at the visibility of the element's clock. */
+typedef struct Transition { NtWindowTransition *transition; double visibility; } Transition;
 
 static NtResult fill_mesh(void *instance, void *record)
 {
     Transition *t = instance;
-    NtPanelMesh *mesh = record;
-    mesh->place = t->hidden ? hidden_place : place;
-    mesh->place_context = &t->placed;
-    mesh->shade = shade;
-    mesh->shade_context = &t->placed;
+    NtPanelMesh *mesh = record, program;
+    const NtResult r = nt_window_transition_mesh(t->transition, t->visibility, mesh->source, mesh->region, mesh->viewport, &program);
+    if (r) return r;
+    mesh->place = program.place;
+    mesh->place_context = program.place_context;
+    mesh->shade = program.shade;
+    mesh->shade_context = program.shade_context;
     return NT_RESULT_OK;
 }
 
@@ -71,34 +71,49 @@ static bool param_flag(const NtJson *params, uint32_t at, const char *name)
     return field != NT_JSON_NONE && nt_json_token(params, field)->type == NT_JSON_TRUE;
 }
 
+/* A stock transition's name, without the catalogue's "window-transition/"
+ * prefix, as the SDK's own string; NULL when it names none. */
+static const char *transition_name(const char *name)
+{
+    size_t index;
+    NtWindowTransitionInfo info;
+    if (!strncmp(name, "window-transition/", 18)) name += 18;
+    return nt_window_transition_find(name, &index) || nt_window_transition_info(index, &info) ? NULL : info.name;
+}
+
 static NtResult make_transition(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
 {
     (void)user;
     char name[64], which[16], scene_name[16];
     if (!params) return NT_RESULT_INVALID_ARGUMENT;
-    const TransitionInfo *info = transition_find(param_text(params, at, "transition", name, sizeof name));
+    const char *transition = transition_name(param_text(params, at, "transition", name, sizeof name));
     const bool source = param_flag(params, at, "source"), enter = param_flag(params, at, "enter");
     param_text(params, at, "scene", scene_name, sizeof scene_name);
     const Scene *scene = NULL;
     for (size_t i = 0; i < sizeof(scenes) / sizeof(*scenes); ++i) if (!strcmp(scene_name, scenes[i].name)) scene = &scenes[i];
-    if (!info || !scene) return NT_RESULT_INVALID_ARGUMENT;
+    if (!transition || !scene) return NT_RESULT_INVALID_ARGUMENT;
     const bool still = !strcmp(param_text(params, at, "window", which, sizeof which), "still");
     const double t = look_clamp(nt_scene_number(nt_scene_get(element, "clock")) / 1e6, 0, 1), eased = t * t * (3 - 2 * t);
-    const double visibility = enter ? eased : 1 - eased;
     Transition *x = calloc(1, sizeof *x);
     if (!x) return NT_RESULT_ALLOCATION_FAILED;
-    x->view = camera(scene->camera, 0, scene->camera_pitch, 0, 60, SCREEN_W, SCREEN_H);
-    x->placed = still ? placed_window(transition_find("glass-dissolve"), source, 1, scene->second_window, scene->second_yaw,
-                                      scene->second_pitch, scene->second_roll, &x->view)
-                      : placed_window(info, source, visibility, scene->window, scene->yaw, scene->pitch, scene->roll, &x->view);
-    x->placed.camera = &x->view;
-    /* The example leaves a nearly invisible moving window out of the batch. */
-    x->hidden = !still && visibility < .001;
+    /* The still window of the pair is a whole glass-dissolve. */
+    x->visibility = still ? 1 : enter ? eased : 1 - eased;
+    const NtResult r = scene_window(still ? "glass-dissolve" : transition, source, scene, still, &x->transition);
+    if (r) { free(x); return r; }
     *instance = x;
     return NT_RESULT_OK;
 }
 
-typedef struct GlassPanel { Glass glass; char lines[4][128]; } GlassPanel;
+static void release_transition(void *user, void *instance)
+{
+    (void)user;
+    Transition *t = instance;
+    if (t) nt_window_transition_destroy(t->transition);
+    free(t);
+}
+
+/* The SDK's glass (nt_window_glass_shade) with the lines it borrows. */
+typedef struct GlassPanel { NtWindowGlass glass; char lines[4][128]; } GlassPanel;
 
 static NtResult make_glass(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
 {
@@ -107,7 +122,7 @@ static NtResult make_glass(void *user, const NtSceneArgs *element, const NtJson 
     GlassPanel *g = calloc(1, sizeof *g);
     if (!g) return NT_RESULT_ALLOCATION_FAILED;
     double v;
-    if (param_number(params, at, "color", &v)) g->glass.color = (uint32_t)v;
+    if (param_number(params, at, "color", &v)) g->glass.color = RGB((uint32_t)v);
     if (param_number(params, at, "alpha", &v)) g->glass.alpha = v;
     if (param_number(params, at, "indent", &v)) g->glass.indent = (int32_t)v;
     const uint32_t lines = nt_json_field(params, at, "lines"), ink = nt_json_field(params, at, "ink");
@@ -115,12 +130,12 @@ static NtResult make_glass(void *user, const NtSceneArgs *element, const NtJson 
     for (uint32_t i = lines != NT_JSON_NONE ? nt_json_first(params, lines) : NT_JSON_NONE; i != NT_JSON_NONE && k < 4;
          i = nt_json_after(params, lines, i), k++) {
         nt_json_string(params, i, g->lines[k], sizeof g->lines[k], NULL);
-        g->glass.lines[k] = g->lines[k];
+        g->glass.lines[k] = (NtByteView){g->lines[k], strlen(g->lines[k])};
     }
     k = 0;
     for (uint32_t i = ink != NT_JSON_NONE ? nt_json_first(params, ink) : NT_JSON_NONE; i != NT_JSON_NONE && k < 4;
          i = nt_json_after(params, ink, i), k++)
-        g->glass.ink[k] = (uint32_t)nt_json_token(params, i)->number;
+        g->glass.ink[k] = RGB((uint32_t)nt_json_token(params, i)->number);
     *instance = g;
     return NT_RESULT_OK;
 }
@@ -128,18 +143,19 @@ static NtResult make_glass(void *user, const NtSceneArgs *element, const NtJson 
 static void release(void *user, void *instance) { (void)user; free(instance); }
 
 /* The catalogue's dock tab glass, as caller-drawn content. */
-static Glass dock_glass = {.color = 0x1b2830u, .alpha = .95, .lines = {"", "F6: full reader"}, .ink = {0xbad9cdu, 0x8ba5b0u}, .indent = 1};
+static const NtWindowGlass dock_glass = {.color = RGB(0x1b2830u), .alpha = .95, .lines = {{"", 0}, {"F6: full reader", 15}},
+                                         .ink = {RGB(0xbad9cdu), RGB(0x8ba5b0u)}, .indent = 1};
 
 static NtResult paint_glass_content(const void *context, NtPaintContext *paint, NtCellSize assigned)
 {
-    return nt_paint_shade(paint, (NtCellRect){{0, 0}, assigned}, glass, (void *)context);
+    return nt_paint_shade(paint, (NtCellRect){{0, 0}, assigned}, nt_window_glass_shade, (void *)context);
 }
 
 static const NtPanelContentProvider *glass_content(void *user, const char *element)
 {
     (void)user; (void)element;
     static NtPanelContentProvider provider;
-    provider = (NtPanelContentProvider){.context = &dock_glass, .preferred = {18, 2}, .paint = paint_glass_content};
+    provider = (NtPanelContentProvider){.context = (void *)&dock_glass, .preferred = {18, 2}, .paint = paint_glass_content};
     return &provider;
 }
 /* ---- window-scene ---- */
@@ -153,7 +169,7 @@ typedef struct SceneWindow {
     AtelierChrome chrome;
     Tween fade, body;
     double polygon[32][2];
-    const TransitionInfo *effect;
+    const char *effect;             /* The SDK's name string. */
     Tween visibility, maximize;
     double order, depth;
     bool undrawn;
@@ -167,6 +183,7 @@ typedef struct WindowScene {
     bool exact, application;
     Application app;
     Palette app_palette;
+    NtWindowBackground *background;
     double app_at_us, app_motion_ms, nova_regularity;
     uint32_t star_glyphs[64];
     char *draft;
@@ -247,37 +264,61 @@ static void scene_free(WindowScene *s)
     free(s->dock);
     free(s->depth);
     if (s->toolbar) nt_tree_destroy(s->toolbar);
+    nt_window_background_destroy(s->background);
     free(s);
 }
 
 static void release_scene(void *user, void *instance) { (void)user; scene_free(instance); }
 
-static PaletteConfig read_palette(const NtJson *j, uint32_t p)
+/* A palette document as the SDK's palette options, into storage that holds
+ * the arrays it points at. */
+typedef struct PaletteReading { NtWindowPaletteOptions options; NtRgba colors[32]; double weights[32]; } PaletteReading;
+
+static void read_palette(const NtJson *j, uint32_t p, PaletteReading *out)
 {
-    PaletteConfig config = palette_defaults();
-    if (p == NT_JSON_NONE) return config;
+    memset(out, 0, sizeof *out);
+    NtWindowPaletteOptions *o = &out->options;
+    if (p == NT_JSON_NONE) return;
     double v[32];
     const size_t n = json_numbers(j, p, "colors", v, 32);
-    if (n) { config.count = (uint32_t)n; for (size_t k = 0; k < n; k++) config.colors[k] = (uint32_t)v[k]; }
-    if (nt_json_field(j, p, "stopWidths") != NT_JSON_NONE)
-        config.weight_count = (uint32_t)json_numbers(j, p, "stopWidths", config.weights, 32);
-    config.background = (uint32_t)json_number(j, p, "background", config.background);
-    config.ink = (uint32_t)json_number(j, p, "ink", config.ink);
-    config.lightness = json_number(j, p, "lightness", config.lightness);
-    config.chroma = json_number(j, p, "chroma", config.chroma);
-    config.brightness = json_number(j, p, "brightness", config.brightness);
-    config.hue_offset = json_number(j, p, "hueOffset", config.hue_offset);
-    config.feather = json_number(j, p, "feather", config.feather);
-    config.text_lightness = json_number(j, p, "textLightness", config.text_lightness);
-    config.text_chroma = json_number(j, p, "textChroma", config.text_chroma);
-    if (nt_json_field(j, p, "lockLightness") != NT_JSON_NONE) config.lock_lightness = json_flag(j, p, "lockLightness");
-    return config;
+    for (size_t k = 0; k < n; k++) out->colors[k] = RGB((uint32_t)v[k]);
+    if (n) { o->colors = out->colors; o->color_count = n; }
+    if (nt_json_field(j, p, "stopWidths") != NT_JSON_NONE) {
+        o->weight_count = json_numbers(j, p, "stopWidths", out->weights, 32);
+        o->weights = out->weights;
+    }
+#define READ(name, bit, member, stock) \
+    if (nt_json_field(j, p, name) != NT_JSON_NONE) { o->member = json_number(j, p, name, stock); o->set |= bit; }
+    READ("lightness", NT_WINDOW_PALETTE_SET_LIGHTNESS, lightness, .62)
+    READ("chroma", NT_WINDOW_PALETTE_SET_CHROMA, chroma, .14)
+    READ("brightness", NT_WINDOW_PALETTE_SET_BRIGHTNESS, brightness, .28)
+    READ("feather", NT_WINDOW_PALETTE_SET_FEATHER, feather, 1)
+    READ("textLightness", NT_WINDOW_PALETTE_SET_TEXT_LIGHTNESS, text_lightness, .83)
+    READ("textChroma", NT_WINDOW_PALETTE_SET_TEXT_CHROMA, text_chroma, .10)
+#undef READ
+    o->hue_offset = json_number(j, p, "hueOffset", 0);
+    if (nt_json_field(j, p, "background") != NT_JSON_NONE) {
+        o->background = RGB((uint32_t)json_number(j, p, "background", 0x101319));
+        o->set |= NT_WINDOW_PALETTE_SET_BACKGROUND;
+    }
+    if (nt_json_field(j, p, "ink") != NT_JSON_NONE) {
+        o->ink = RGB((uint32_t)json_number(j, p, "ink", 0xdfd8cc));
+        o->set |= NT_WINDOW_PALETTE_SET_INK;
+    }
+    if (nt_json_field(j, p, "lockLightness") != NT_JSON_NONE) {
+        o->lock_lightness = json_flag(j, p, "lockLightness");
+        o->set |= NT_WINDOW_PALETTE_SET_LOCK_LIGHTNESS;
+    }
 }
+
+static uint32_t packed_rgb(NtRgba c) { return ((uint32_t)c.red << 16) | ((uint32_t)c.green << 8) | c.blue; }
 
 static NtResult read_atelier(const NtJson *j, uint32_t at, SceneWindow *w)
 {
-    const PaletteConfig config = read_palette(j, nt_json_field(j, at, "palette"));
-    palette_prepare(&config, &w->palette);
+    PaletteReading config;
+    read_palette(j, nt_json_field(j, at, "palette"), &config);
+    const NtResult made = nt_window_palette_prepare(&config.options, &w->palette);
+    if (made) return made;
     w->fade = json_tween(j, at, "fade", 1);
     w->body = json_tween(j, at, "body", 1);
     w->maximize = json_tween(j, at, "maximize", 0);
@@ -304,13 +345,13 @@ static NtResult read_atelier(const NtJson *j, uint32_t at, SceneWindow *w)
     double position[3] = {0, 0, 0};
     json_numbers(j, at, "position", position, 3);
     w->studio = (AtelierWindow){
-        .id = (int)json_number(j, at, "id", 1), .algorithm = w->effect->algorithm, .shape = (int)json_number(j, at, "shape", 0),
+        .id = (int)json_number(j, at, "id", 1), .effect = w->effect, .shape = (int)json_number(j, at, "shape", 0),
         .title = w->title, .selected = json_flag(j, at, "selected"), .position = {position[0], position[1], position[2]},
         .width = json_number(j, at, "width", 28), .height = json_number(j, at, "height", 22), .yaw = json_number(j, at, "yaw", 0),
         .pitch = json_number(j, at, "pitch", 0), .roll = json_number(j, at, "roll", 0), .alpha = json_number(j, at, "alpha", .8),
         .overshoot = json_number(j, at, "overshoot", .18), .bend = json_number(j, at, "bend", 9),
         .scatter = json_number(j, at, "scatter", 32), .seed = (uint32_t)json_number(j, at, "seed", 2030), .chrome = &w->chrome,
-        .palette = &w->palette, .background = config.background, .ink = config.ink,
+        .palette = &w->palette, .background = packed_rgb(w->palette.background), .ink = packed_rgb(w->palette.ink),
         .polygon = (const double (*)[2])w->polygon, .polygon_count = points,
         .windows = (int)json_number(j, at, "windows", 1), .index = (int)json_number(j, at, "index", 0)};
     for (int k = 0; k < 4; k++) w->studio.tool_colors[k] = (uint32_t)colors[k];
@@ -323,11 +364,13 @@ static NtResult read_window(const NtJson *j, uint32_t at, SceneWindow *w)
     char name[64];
     w->visibility = json_tween(j, at, "visibility", 1);
     if ((w->undrawn = json_flag(j, at, "undrawn"))) return NT_RESULT_OK;
-    w->effect = transition_find(param_text(j, at, "effect", name, sizeof name));
+    w->effect = transition_name(param_text(j, at, "effect", name, sizeof name));
     if (!w->effect) return NT_RESULT_INVALID_ARGUMENT;
     if ((w->atelier = json_flag(j, at, "atelier"))) return read_atelier(j, at, w);
-    const PaletteConfig config = read_palette(j, nt_json_field(j, at, "palette"));
-    palette_prepare(&config, &w->palette);
+    PaletteReading config;
+    read_palette(j, nt_json_field(j, at, "palette"), &config);
+    const NtResult made = nt_window_palette_prepare(&config.options, &w->palette);
+    if (made) return made;
     json_numbers(j, at, "waveform", w->waveform, 128);
     double position[3] = {0, 0, 0};
     json_numbers(j, at, "position", position, 3);
@@ -338,17 +381,16 @@ static NtResult read_window(const NtJson *j, uint32_t at, SceneWindow *w)
     w->label = json_dup(j, at, "label");
     if (!w->title || !w->text || !w->label) return NT_RESULT_ALLOCATION_FAILED;
     w->content = (ContentWindow){
-        .window = {.width = json_number(j, at, "width", 28), .height = json_number(j, at, "height", 22),
+        .window = {.effect = w->effect, .width = json_number(j, at, "width", 28), .height = json_number(j, at, "height", 22),
                    .overshoot = json_number(j, at, "overshoot", .18), .bend = json_number(j, at, "bend", 9),
                    .scatter = json_number(j, at, "scatter", 32), .anchor_x = json_number(j, at, "anchorX", .5),
                    .anchor_y = json_number(j, at, "anchorY", 1.15), .folds = (int)json_number(j, at, "folds", 6),
-                   .shape = (int)json_number(j, at, "shape", 0), .seed = (uint32_t)json_number(j, at, "seed", 2030),
-                   .profile = w->effect->profile, .algorithm = w->effect->algorithm},
+                   .shape = (int)json_number(j, at, "shape", 0), .seed = (uint32_t)json_number(j, at, "seed", 2030)},
         .position = {position[0], position[1], position[2]},
         .yaw = json_number(j, at, "yaw", 0), .pitch = json_number(j, at, "pitch", 0), .roll = json_number(j, at, "roll", 0),
         .opacity = json_number(j, at, "opacity", .8),
         .title = w->title, .text = w->text, .label = w->label, .palette = &w->palette,
-        .background = config.background, .ink = config.ink,
+        .background = packed_rgb(w->palette.background), .ink = packed_rgb(w->palette.ink),
         .accent = palette_ink(&w->palette, json_number(j, at, "accentHue", 180)), .waveform = w->waveform};
     return NT_RESULT_OK;
 }
@@ -395,26 +437,31 @@ static NtResult make_scene(void *user, const NtSceneArgs *element, const NtJson 
     const uint32_t app = nt_json_field(params, at, "application");
     if (!r && app != NT_JSON_NONE) {
         s->application = true;
-        const PaletteConfig config = read_palette(params, nt_json_field(params, app, "palette"));
-        palette_prepare(&config, &s->app_palette);
+        PaletteReading config;
+        read_palette(params, nt_json_field(params, app, "palette"), &config);
+        r = nt_window_palette_prepare(&config.options, &s->app_palette);
         char style[32], sampling[16];
-        const int k = backdrop_style(param_text(params, app, "style", style, sizeof style));
-        Backdrop b = backdrop_defaults(k < 0 ? 1 : k, &s->app_palette, &config);
+        param_text(params, app, "style", style, sizeof style);
+        size_t found;
         static const char *const samplings[4] = {"half", "vertical", "braille", "cell"};
-        static const NtSubcellLayout layouts[4] = {NT_SUBCELL_UPPER_LOWER, NT_SUBCELL_LEFT_RIGHT, NT_SUBCELL_BRAILLE, NT_SUBCELL_CELL};
+        NtWindowBackgroundOptions b = {.stars = NT_WINDOW_BACKGROUND_NO_STARS, .palette = &s->app_palette};
         param_text(params, app, "sampling", sampling, sizeof sampling);
-        for (int m = 0; m < 4; m++) if (!strcmp(sampling, samplings[m])) b.layout = layouts[m];
-        b.gradient_screens = json_number(params, app, "gradientScreens", b.gradient_screens);
-        b.gradient_angle = json_number(params, app, "gradientAngle", b.gradient_angle);
-        b.gradient_speed = json_number(params, app, "gradientSpeed", b.gradient_speed);
-        b.gradient_phase = json_number(params, app, "gradientPhase", b.gradient_phase);
-        b.pivot_x = json_number(params, app, "pivotX", b.pivot_x);
-        b.pivot_y = json_number(params, app, "pivotY", b.pivot_y);
-        b.axis_pitch = json_number(params, app, "axisPitch", b.axis_pitch);
-        b.rotation_speed = json_number(params, app, "rotationSpeed", b.rotation_speed);
-        b.second_axis_speed = json_number(params, app, "secondAxisSpeed", b.second_axis_speed);
-        s->app = (Application){.backdrop = b, .star_density = json_number(params, app, "starDensity", .035),
-                               .fps = json_number(params, app, "fps", 60), .hue_offset = config.hue_offset,
+        for (int m = 0; m < 4; m++) if (!strcmp(sampling, samplings[m])) b.sampling = (NtWindowBackgroundSampling)m;
+#define READ(name, bit, member, stock) \
+        if (nt_json_field(params, app, name) != NT_JSON_NONE) { b.member = json_number(params, app, name, stock); b.set |= bit; }
+        READ("gradientScreens", NT_WINDOW_BACKGROUND_SET_SCREENS, gradient_screens, .75)
+        READ("gradientAngle", NT_WINDOW_BACKGROUND_SET_ANGLE, gradient_angle, -18)
+        READ("gradientSpeed", NT_WINDOW_BACKGROUND_SET_SPEED, gradient_speed, .06)
+        READ("pivotX", NT_WINDOW_BACKGROUND_SET_PIVOT_X, pivot_x, .5)
+        READ("pivotY", NT_WINDOW_BACKGROUND_SET_PIVOT_Y, pivot_y, .5)
+        READ("axisPitch", NT_WINDOW_BACKGROUND_SET_AXIS_PITCH, axis_pitch, 20)
+        READ("rotationSpeed", NT_WINDOW_BACKGROUND_SET_ROTATION, rotation_speed, 4)
+        READ("secondAxisSpeed", NT_WINDOW_BACKGROUND_SET_SECOND_AXIS, second_axis_speed, 2)
+#undef READ
+        b.gradient_phase = json_number(params, app, "gradientPhase", 0);
+        if (!r) r = nt_window_background_create(NULL, nt_window_background_find(style, &found) ? "double-axis" : style, &b, &s->background);
+        s->app = (Application){.background = s->background, .star_density = json_number(params, app, "starDensity", .035),
+                               .fps = json_number(params, app, "fps", 60), .hue_offset = config.options.hue_offset,
                                .star_glyphs = s->star_glyphs};
         double glyphs[64];
         const size_t n = json_numbers(params, app, "starGlyphs", glyphs, 64);
@@ -508,10 +555,10 @@ NtResult register_window_stream(NtScene *scene)
     look_math_init();
     const NtSceneCallback transition = {
         .name = "window-transition", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))fill_mesh,
-        .signature = "panel-mesh", .make = make_transition, .release = release,
-        .help = "The window catalogue's transition placement and blend: params {transition, source, enter, scene, window}."};
+        .signature = "panel-mesh", .make = make_transition, .release = release_transition,
+        .help = "A stock window transition placed in one of the window catalogue's scenes: params {transition, source, enter, scene, window}."};
     const NtSceneCallback glass_shade = {
-        .name = "window-glass", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))glass,
+        .name = "window-glass", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))nt_window_glass_shade,
         .signature = "cell-shade", .make = make_glass, .release = release,
         .help = "Translucent interface glass with a line of text per row: params {color, alpha, lines, ink, indent}."};
     const NtSceneCallback glass_panel = {

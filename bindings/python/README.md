@@ -92,10 +92,11 @@ option and the getters read state back.
 | `spatial` | transforms, cameras, projection, owned `Mesh` (colors, OBJ options), lines, points, light, `rasterize`, mounted model view and hit |
 | `scene` | `Scene`: JSON commands, advance, render, dispatch, info, snapshot, Python ops and named callbacks, resources |
 | `strict_json` | strict bounded reader and writer |
-| `text_effect`, `window`, `status`, `prompt`, `editor` | text transitions, window chrome and the modal stack, status areas, the prompt, the editor and its stock key map |
+| `text_effect`, `window`, `status`, `prompt`, `editor` | text transitions, window chrome and the modal stack, status areas, the prompt (with fill, selection and ink paints, ink stepping by cluster, fill bands by row, stars beneath the text and bare marks), the editor and its stock key map |
 | `particle`, `deposit`, `cell_layer` | emitters with stepped programs, the deposit store, cell layers |
-| `camera`, `backdrop`, `graph3d`, `simulation_view` | camera rigs, backdrop field layers, 3D graph layout, the simulation scene |
-| `assets`, `material`, `numeric`, `color` | palettes, TheDraw and outline fonts, cell art, materials, deterministic math, color conversion |
+| `twinkle` | `Twinkle` and `twinkle_level`, stock twinkling `CellStars` and their `sample` |
+| `camera`, `backdrop`, `graph3d`, `simulation_view` | camera rigs and `FlightPlan` (steps, cruise, orbit) with `flight_pose`; backdrop field layers, data-only `StarLayer` (`StarStyle`, `StarDrift`), `CellStarsLayer`, a view that flies a plan with an exposure, and `backdrop_animates`; 3D graph layout; the simulation scene |
+| `assets`, `material`, `numeric`, `color` | palettes, TheDraw and outline fonts, cell art, materials (index steps, ink and fill composites, ink and fill effects), deterministic math, color conversion and `ColorEffect` lists (`apply_effects`, `color_effects_valid`, `parse_color_effect`) |
 
 Python callbacks run synchronously inside the native call. Their records are
 plain mutable values (change a field to change what is drawn), failures

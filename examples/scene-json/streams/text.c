@@ -1,8 +1,10 @@
-/* The text-transitions example's formulas as one callback: "text-transition"
- * provides the transform and schedule hook of a text-effect element. Its
- * parameters are the run keys (identity, seed, durationMs, staggerMs,
- * ...), as numbers, booleans or strings; the run's text, width and place
- * come from the element itself, as the example takes them from its run. */
+/* The SDK's text transitions as one callback: "text-transition" provides the
+ * transform and schedule hook of a text-effect element. Its parameters are
+ * the text-transitions example's run keys (identity, seed, durationMs,
+ * staggerMs, ...), as numbers, booleans or strings; the run's text, width
+ * and place come from the element itself, as the example takes them from
+ * its run. The text-effect op's own "transition" field selects the same
+ * transitions without a callback. */
 #include "streams.h"
 
 #include "../../text-transitions/transitions.h"
@@ -13,32 +15,38 @@
 
 static NtResult fill(void *instance, void *record)
 {
+    const Run *q = instance;
     NtTextEffect *effect = record;
-    effect->transform = tt_transform;
-    effect->schedule_hook = tt_schedule;
-    effect->context = instance;
+    effect->transform = nt_text_transition_transform;
+    effect->schedule_hook = nt_text_transition_schedule;
+    effect->context = q->transition;
     return NT_RESULT_OK;
+}
+
+static void release(void *user, void *instance)
+{
+    (void)user;
+    if (instance) tt_stop(instance);
+    free(instance);
 }
 
 static NtResult make(void *user, const NtSceneArgs *element, const NtJson *params, uint32_t at, void **instance)
 {
-    (void)user;
     char name[64];
-    const Identity *identity = params ? tt_find_identity(param_text(params, at, "identity", name, sizeof name)) : NULL;
-    if (!identity) return NT_RESULT_INVALID_ARGUMENT;
-    Run *q = calloc(1, sizeof *q);
+    Run *q = params ? calloc(1, sizeof *q) : NULL;
+    if (!params) return NT_RESULT_INVALID_ARGUMENT;
     if (!q) return NT_RESULT_ALLOCATION_FAILED;
     double seed = 2030;
     param_number(params, at, "seed", &seed);
-    tt_defaults(q, identity, (uint32_t)seed);
+    if (!tt_defaults(q, param_text(params, at, "identity", name, sizeof name), (uint32_t)seed)) { free(q); return NT_RESULT_INVALID_ARGUMENT; }
     const NtByteView text = nt_scene_text(nt_scene_get(element, "text"));
     if (text.count >= sizeof q->text) { free(q); return NT_RESULT_OUT_OF_RANGE; }
     memcpy(q->text, text.data, text.count);
     q->text[text.count] = 0;
     const NtSceneArg layout = nt_scene_get(element, "layout"), position = nt_scene_get(element, "position");
-    q->width = (int)nt_scene_integer(nt_scene_member(nt_scene_member(layout, "columns"), "max"));
-    q->x = (int)nt_scene_integer(nt_scene_member(position, "x"));
-    q->y = (int)nt_scene_integer(nt_scene_member(position, "y"));
+    q->options.width = (uint32_t)nt_scene_integer(nt_scene_member(nt_scene_member(layout, "columns"), "max"));
+    q->options.position = (NtCellPoint){(int32_t)nt_scene_integer(nt_scene_member(position, "x")),
+                                        (int32_t)nt_scene_integer(nt_scene_member(position, "y"))};
     for (uint32_t key = nt_json_first(params, at); key != NT_JSON_NONE; key = nt_json_after(params, at, key)) {
         char k[64], value[MAX_TEXT * 4 + 1];
         nt_json_string(params, key, k, sizeof k, NULL);
@@ -50,21 +58,17 @@ static NtResult make(void *user, const NtSceneArgs *element, const NtJson *param
         else { free(q); return NT_RESULT_INVALID_ARGUMENT; }
         if (!tt_set_param(q, k, value)) { free(q); return NT_RESULT_INVALID_ARGUMENT; }
     }
-    const uint32_t ink = tt_palette[q->material >= 0 && q->material < 4 ? q->material : 0];
-    q->ink = (NtRgba){(uint8_t)(ink >> 16), (uint8_t)(ink >> 8), (uint8_t)ink, 255};
-    tt_prepare(q);
+    const NtResult r = tt_start(q);
+    if (r) { release(user, q); return r; }
     *instance = q;
     return NT_RESULT_OK;
 }
 
-static void release(void *user, void *instance) { (void)user; free(instance); }
-
 NtResult register_text_stream(NtScene *scene)
 {
-    tt_build_sine_table();
     const NtSceneCallback transition = {
         .name = "text-transition", .kind = NT_SCENE_CALLBACK_FUNCTION, .function = (void (*)(void))fill,
         .signature = "text-effect", .make = make, .release = release,
-        .help = "The text-transitions example's named transitions: params {identity, seed, and any run key}."};
+        .help = "A stock text transition with the text-transitions example's keys: params {identity, seed, and any run key}."};
     return nt_scene_register_callback(scene, &transition);
 }

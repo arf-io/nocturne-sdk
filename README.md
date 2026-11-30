@@ -75,14 +75,14 @@ plays them.
 | [stage-sheet](examples/stage-sheet/README.md) | 14 stage node kinds, status areas, a patterned background and 16- or 256-colour reduction |
 | [scenic-art](examples/scenic-art/README.md) | Five landscapes from world-space art, drawn into the depth canvas or the SDK's own 3D raster |
 | [model-view](examples/model-view/README.md) | Any OBJ model in one call, in four draw modes |
-| [text-transitions](examples/text-transitions/main.c) | 36 named text transitions as pose formulas and schedules |
-| [window-catalog](examples/window-catalog/main.c) | 43 window transitions, 15 backdrops, title-bar chrome and a modal layer |
-| [weather-catalog](examples/weather-catalog/main.c) | 28 weather identities and 4 surface fields as emitter programs and painters |
-| [camera-sky](examples/camera-sky/README.md) | Camera rigs, flight plans, 6 environment styles and 15 application backgrounds |
-| [prompt-catalog](examples/prompt-catalog/main.c) | Prompt presets, caret styles, typing effects, status areas and vim-style editing |
+| [text-transitions](examples/text-transitions/main.c) | The SDK's 36 stock text transitions, every parameter on the command line |
+| [window-catalog](examples/window-catalog/main.c) | The SDK's 43 stock window transitions in three scenes, its 15 window backgrounds, title-bar chrome and a modal layer |
+| [weather-catalog](examples/weather-catalog/main.c) | The SDK's 28 stock weathers and 4 surface fields in the catalogue study, with electrical-arc studies |
+| [camera-sky](examples/camera-sky/README.md) | Camera rigs, flight plans, and skies composed from the SDK's 6 sky fields, 2 starfields and 15 window backgrounds |
+| [prompt-catalog](examples/prompt-catalog/main.c) | Prompt presentations, caret styles, typing effects, status areas, vim-style editing and the SDK's 16 stock prompt materials |
 | [surface-flow-float](examples/surface-flow-float/README.md) | Floating bodies, waves, flow, foam and deposits, each scene one simulation view |
 | [graph-3d](examples/graph-3d/README.md) | A work graph laid out and drawn in 3D with cards, an inspector and stars |
-| [asset-lab](examples/asset-lab/main.c) | TheDraw and TrueType lettering, cell art, materials and palettes |
+| [asset-lab](examples/asset-lab/main.c) | TheDraw and TrueType lettering, cell art, palettes and the SDK's 24 stock materials |
 | [scene-json](examples/scene-json/main.c) | 22 of the example screens and 36 widget states as JSON documents |
 
 The same donut, with `--sampling cell`, `half` and `braille`:
@@ -195,7 +195,8 @@ if (nt_text_layout_create_borrowed(NULL, (NtByteView){source, sizeof(source) - 1
 [Layout and caret contracts](docs/CONTRACTS.md#terminal-text-layout-and-caret-mapping)
 
 Use `nocturne/text_effect.h` to reveal, move and substitute whole graphemes
-with an explicit clock. [Animated text contract](docs/CONTRACTS.md#animated-text-effects) ·
+with an explicit clock, and `nocturne/text_transition.h` for 36 stock
+transitions by name. [Animated text contract](docs/CONTRACTS.md#animated-text-effects) ·
 [Text effect recipes](docs/TEXT-RECIPES.md)
 
 Use `<nocturne/tdf.h>` to read TheDraw `.tdf` fonts (colour, block and
@@ -204,8 +205,12 @@ outline) and draw their lettering as cell art, and
 The TDF reader follows the font layout documented by
 [tdfiglet](https://github.com/arf-io/tdfiglet), the SDK author's fork of
 the tdfiglet figlet for TheDraw fonts. It renders all three font types, lists the fonts in a multi-font file with `-L`, and documents the
-format in `docs/TDF-CLASSIC.md`. It is a quick way to look through a font
-collection before loading a font here.
+format in `docs/TDF-CLASSIC.md`. Its repository carries a font collection:
+1198 TheDraw files holding 3711 fonts, in
+[`fonts/`](https://github.com/arf-io/tdfiglet/tree/master/fonts) and
+[`unused-fonts/`](https://github.com/arf-io/tdfiglet/tree/master/unused-fonts).
+`nt_tdf_decode` reads 1182 of the files (3606 fonts); tdfiglet is a quick
+way to look through the collection before loading a font here.
 [Assets](docs/areas/assets.md)
 
 Use `nocturne/panel_transform.h` to move, scale and rotate offscreen content
@@ -263,9 +268,26 @@ view supports pinning, Unicode labels and selection by stable ID.
 Use `<nocturne/window.h>` for floating, docked and animated panels, and
 `<nocturne/notification.h>` for expiring notifications and persistent
 status cards. Windows can host ordinary components or a caller-authored
-panel content provider.
+panel content provider, and `<nocturne/window_transition.h>` gives 43 stock
+transitions by name for a window to enter and leave, and
+`<nocturne/window_background.h>` 15 animated backgrounds, a palette and glass.
 [Window contract](docs/CONTRACTS.md#window-workspace-and-panel-content-providers) ·
 [Notification contract](docs/CONTRACTS.md#notifications-and-persistent-status-cards)
+
+Use `<nocturne/pattern_material.h>` for 24 stock materials by name, ready
+to install on any node: colours that move as channels in OKLCH, OKLab, HSL,
+HSV, RGB or CMYK, and 12 integer pattern fields (plasma, aurora, moire,
+chevrons, rings and more) each over a palette of its own.
+[Stock material contract](docs/CONTRACTS.md#stock-materials-and-the-pattern-material) ·
+[Installed pattern material consumer](tests/consumer/pattern_material.c)
+
+Use `<nocturne/prompt_material.h>` for 16 stock prompt materials by name:
+a whole prompt surface as data, from a prompt under twinkling stars to a
+playground of menu, bars and an interference graph, with animated fields
+at cell, half-block, shade or braille resolution, cursors and per-character
+hue, laid out at any size around a typeable input row.
+[Prompt material contract](docs/CONTRACTS.md#stock-prompt-materials-and-the-prompt-surface) ·
+[Installed prompt look consumer](tests/consumer/prompt_look.c)
 
 Use `<nocturne/particle.h>` for seeded emission, explicit-time particle
 motion, bounded trails, and a mounted view with reduced-motion support.
@@ -283,11 +305,24 @@ motion or palette color, or draw the result into clipped cell backgrounds.
 [Field contract](docs/CONTRACTS.md#optical-fields-ripple-trains-and-analytic-waves) ·
 [Installed field consumer](tests/consumer/fields.c)
 
-Use `<nocturne/particle_deposits.h>` to aggregate timed contacts into
+Use `<nocturne/weather.h>` (spatial) for 28 stock weathers by name, from
+embers, sparks and rain to simulated snow that settles on a floor, 4 surface
+fields and electrical arcs, each drawn by a layer view.
+[Weather contract](docs/CONTRACTS.md#stock-weathers-surface-fields-and-electrical-arcs) ·
+[Installed weather consumer](tests/consumer/weather.c)
+
+Use `<nocturne/sky.h>` (spatial) for 6 stock sky fields by name, from a flat
+background to plasma, caustics and contours, under a twinkling study
+starfield or glyph stars that streak behind a moving camera, as backdrop
+layers.
+[Sky contract](docs/CONTRACTS.md#stock-skies) ·
+[Installed sky consumer](tests/consumer/sky.c)
+
+Use `<nocturne/deposit.h>` to aggregate timed contacts into
 cell piles and release seeded particles from them. The Aurora Survey
 consumer composes fields, particles and moving Unicode text with an
 editor, a selectable graph and a plot in a live terminal.
-[Deposit contract](docs/CONTRACTS.md#deposits-piles-and-re-emission) ·
+[Deposit contract](docs/CONTRACTS.md#deposits-tiles-and-re-emission) ·
 [Composed consumer](tests/consumer/visual_terminal.c)
 
 ## Install and consume

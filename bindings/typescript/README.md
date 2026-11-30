@@ -399,6 +399,35 @@ mounts the stock simulation scene: its options are plain data written
 member by member from the compiled C layouts, with camelCase names for
 the C members and C constant names for enumerations.
 
+`tree.setMaterial` paints a mounted node's ink and fill from paint
+sources. Its `indexStep` and `fillIndexStep` walk the sample index along
+the node's glyphs and fill cells, so a `channels` paint (tracks built
+with `paintTrackConstant`, `perIndex` and `hueStep`) steps a hue along a
+label. `inkComposite` and `fillComposite` blend the node's writes with
+what lies beneath, and `inkEffects` and `fillEffects` apply
+`ColorEffectKind` lists. `sdk.applyColorEffects`, `colorEffectsValid`
+and `parseColorEffect` evaluate the same effects on one color, and
+`sdk.samplePaintIndexRGBA` samples a paint at an index. The node keeps
+the paints, composites and effect lists.
+
+`tree.mountPrompt` and `setPrompt` also take `fillPaint`,
+`selectionPaint` and `inkPaint` sampled at `paintOrigin`, `fillIndexRows`,
+`inkIndex` and `inkIndexStep`, `stars` beneath the text and `bareMarks`.
+`sdk.twinkleLevel` and `twinkleValid` evaluate a twinkle;
+`sdk.sampleCellStars` and `cellStarsValid` are the stock twinkling cells
+a prompt and a backdrop draw.
+
+With the spatial component, `sdk.spatial.flightPose` and
+`flightDuration` evaluate a steps, cruise or orbit flight plan.
+`sdk.spatial.renderBackdrop` renders data-only backdrop layers (a stock
+starfield with a style and a drift, or stock cell stars) into a new
+offscreen frame, and `tree.mountBackdrop` and `setBackdrop` mount them.
+A view with a `flight` samples its plan at every render, with
+`exposureUs` for trails, so a mounted backdrop with no `repaintUs` that
+flies, twinkles or drifts repaints 30 times a second
+(`sdk.spatial.backdropAnimates`). Field layers, callback starfields and
+paint layers remain in `sdk.raw`.
+
 Run `node examples/signal.mjs` after building. Enter `+` or `-` to
 change the level and `q` to quit. The host supplies the input, clock
 and output pipe.

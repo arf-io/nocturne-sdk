@@ -21,14 +21,9 @@
  * reverse-show, source-paint), and screenWidth, screenHeight, startUs (the
  * screen and clock that source paint wraps, clips and colors by).
  *
- * Everything that gives these their look lives here as data and callbacks: the per-identity formulas, parameter defaults, alphabets,
- * the material palette and the seeded unit hash. The SDK schedules each
- * cluster from the schedule hook, samples every cluster in every phase,
- * substitutes glyphs and per-glyph colors, places sub-cell offsets with
- * half-up rounding, draws same-time trail echoes before their cluster,
- * converts through OKLab with linear-light quantization and flattens ink
- * onto the cell backdrop. The hue angle uses the sine table, so the
- * example rotates OKLab a/b itself instead of using NT_TEXT_HUE_OKLAB.
+ * The transitions are the SDK's own (<nocturne/text_transition.h>): this
+ * program parses the command keys into a transition's options, paints the
+ * effect the SDK returns over a backdrop, and dumps or prints the frame.
  */
 #include "transitions.h"
 
@@ -44,7 +39,6 @@
 
 #define RGB(v) ((NtRgba){(uint8_t)((v) >> 16), (uint8_t)((v) >> 8), (uint8_t)(v), 255})
 #define MAX_RUNS 8
-#define PI 3.14159265358979323846
 
 static int check(NtResult result, const char *what)
 {
@@ -59,17 +53,39 @@ static NtResult paint_run(NtFrame *frame, Run *q, NtTimeUs elapsed, NtMotionPoli
     if (result != NT_RESULT_OK) return result;
     const NtTextLayoutOptions options = {
         .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
-        .bounds = {.columns = {.min = 0, .max = (uint32_t)q->width, .bounded = true}, .rows = {.min = 0, .max = UINT32_MAX, .bounded = false}},
+        .bounds = {.columns = {.min = 0, .max = q->options.width, .bounded = true}, .rows = {.min = 0, .max = UINT32_MAX, .bounded = false}},
         .wrap = NT_WRAP_CLUSTER, .tab_stop = 8};
     NtTextLayout *layout;
-    result = nt_text_layout_create_borrowed(NULL, (NtByteView){q->text, q->bytes}, &options, &layout);
+    result = nt_text_layout_create_borrowed(NULL, (NtByteView){q->text, strlen(q->text)}, &options, &layout);
     if (result != NT_RESULT_OK) return result;
-    q->ink = RGB(tt_palette[q->material >= 0 && q->material < 4 ? q->material : 0]);
-    const NtTextPaintOptions paint = {.base = {.color = {.foreground = q->ink, .background = {0}}}, .elapsed_us = elapsed, .motion = motion};
-    const NtTextEffect effect = tt_effect(q);
-    result = nt_text_effect_paint(&root, (NtCellPoint){q->x, q->y}, layout, &paint, &effect);
+    NtTextEffect effect;
+    result = tt_start(q);
+    if (result == NT_RESULT_OK) result = nt_text_transition_effect(q->transition, &effect);
+    if (result == NT_RESULT_OK) {
+        const NtTextPaintOptions paint = {.base = {.color = {.foreground = q->options.ink, .background = {0}}}, .elapsed_us = elapsed, .motion = motion};
+        result = nt_text_effect_paint(&root, q->options.position, layout, &paint, &effect);
+    }
+    tt_stop(q);
     nt_text_layout_destroy(layout);
     return result;
+}
+
+/* A backdrop cell's glyph: the UTF-8 of its scalar. */
+typedef struct Glyph { char bytes[4]; uint8_t count; } Glyph;
+
+static Glyph tt_encode(uint32_t c)
+{
+    Glyph g = {{0}, 0};
+    if (c < 0x80) { g.bytes[0] = (char)c; g.count = 1; }
+    else if (c < 0x800) { g.bytes[0] = (char)(0xc0 | c >> 6); g.bytes[1] = (char)(0x80 | (c & 63)); g.count = 2; }
+    else if (c < 0x10000) {
+        g.bytes[0] = (char)(0xe0 | c >> 12); g.bytes[1] = (char)(0x80 | ((c >> 6) & 63));
+        g.bytes[2] = (char)(0x80 | (c & 63)); g.count = 3;
+    } else {
+        g.bytes[0] = (char)(0xf0 | c >> 18); g.bytes[1] = (char)(0x80 | ((c >> 12) & 63));
+        g.bytes[2] = (char)(0x80 | ((c >> 6) & 63)); g.bytes[3] = (char)(0x80 | (c & 63)); g.count = 4;
+    }
+    return g;
 }
 
 static NtFrame *backdrop(const char *path, NtCellSize size, uint32_t background)
@@ -122,9 +138,7 @@ static int usage(void)
 static int parse_spec(Run *q, char *spec)
 {
     char *name = strtok(spec, ";");
-    const Identity *identity = name ? tt_find_identity(name) : NULL;
-    if (!identity) return 0;
-    tt_defaults(q, identity, 2030);
+    if (!name || !tt_defaults(q, name, 2030)) return 0;
     snprintf(q->text, sizeof(q->text), "Nocturne Ink 2030");
     for (char *kv; (kv = strtok(NULL, ";"));) {
         char *eq = strchr(kv, '=');
@@ -147,14 +161,13 @@ int main(int argc, char **argv)
     if (argc < 2) return usage();
     int first = 1;
     if (argv[1][0] != '-') {
-        const Identity *identity = tt_find_identity(argv[1]);
-        if (!identity) {
+        if (!tt_defaults(&runs[0], argv[1], 2030)) {
             fprintf(stderr, "text_transitions: unknown transition %s\n", argv[1]);
             return 2;
         }
-        tt_defaults(&runs[0], identity, 2030);
         snprintf(runs[0].text, sizeof(runs[0].text), "Nocturne Ink 2030");
-        runs[0].x = 30; runs[0].y = 18; runs[0].width = 60;
+        runs[0].options.position = (NtCellPoint){30, 18};
+        runs[0].options.width = 60;
         run_count = 1;
         first = 2;
     }
@@ -194,15 +207,13 @@ int main(int argc, char **argv)
         } else return usage();
     }
     if (!run_count) return usage();
-    tt_build_sine_table();
     NtFrame *frame = backdrop(backdrop_path, size, background);
     if (!frame) return 1;
     const NtTimeUs elapsed = (NtTimeUs)llround(time_ms * 1000);
     for (int r = 0; r < run_count; ++r) {
-        if (!runs[r].screen_columns) runs[r].screen_columns = (int)size.columns;
-        if (!runs[r].screen_rows) runs[r].screen_rows = (int)size.rows;
-        tt_prepare(&runs[r]);
-        if (check(paint_run(frame, &runs[r], elapsed, motion), runs[r].identity->name)) return 1;
+        if (!runs[r].options.screen.columns) runs[r].options.screen.columns = size.columns;
+        if (!runs[r].options.screen.rows) runs[r].options.screen.rows = size.rows;
+        if (check(paint_run(frame, &runs[r], elapsed, motion), runs[r].name)) return 1;
     }
     int ok = 1;
     if (dump) {

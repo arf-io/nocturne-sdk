@@ -68,8 +68,6 @@ double look_cos(double d) { return nt_table_cos(d); }
 
 double look_sqrt(double v) { return nt_newton_sqrt(v); }
 
-double look_pow_positive(double x, double power) { return nt_series_pow(x, power); }
-
 uint32_t look_hash(uint32_t x) { return nt_hash32(x); }
 
 double look_random(uint32_t s, uint32_t i, uint32_t p)
@@ -77,60 +75,9 @@ double look_random(uint32_t s, uint32_t i, uint32_t p)
     return (look_hash(s ^ (i * 0x9e3779b9u) ^ (p * 0x85ebca6bu)) >> 8) / 16777216.0;
 }
 
-double look_source_sin_precise(double radians)
-{
-    const double pi_low = 1.2246467991473532072e-16;
-    const double turns = look_floor(radians / (2 * LOOK_PI) + .5);
-    radians = (radians - turns * (2 * LOOK_PI)) - turns * (2 * pi_low);
-    if (radians > LOOK_PI / 2) radians = (LOOK_PI - radians) + pi_low;
-    else if (radians < -LOOK_PI / 2) radians = (-LOOK_PI - radians) - pi_low;
-    double square = radians * radians, term = radians, sum = radians, error = 0;
-    for (int i = 1; i <= 12; i++) {
-        term *= -square / ((2 * i) * (2 * i + 1));
-        const double add = term - error, next = sum + add;
-        error = (next - sum) - add;
-        sum = next;
-    }
-    return sum;
-}
-
 double look_source_sin(double radians) { return nt_series_sin(radians); }
 
 double look_source_cos(double radians) { return nt_series_cos(radians); }
-
-double look_texture_sqrt(double value)
-{
-    if (value <= 0.0) return 0.0;
-    double estimate = value >= 1.0 ? value : 1.0;
-    for (int i = 0; i < 24; ++i) estimate = (estimate + value / estimate) * 0.5;
-    return estimate;
-}
-
-static double texture_floor(double value)
-{
-    const int64_t integer = (int64_t)value;
-    return (double)(integer - (value < (double)integer));
-}
-
-double look_texture_sin(double value)
-{
-    const double tau = 6.28318530717958647692528676655900576;
-    const double turns = texture_floor(value / tau + 0.5);
-    const double x = value - turns * tau, x2 = x * x;
-    double term = x, sum = term;
-    for (int k = 1; k <= 9; ++k) { term *= -x2 / ((2.0 * k) * (2.0 * k + 1.0)); sum += term; }
-    return sum;
-}
-
-double look_texture_cos(double value)
-{
-    const double tau = 6.28318530717958647692528676655900576;
-    const double turns = texture_floor(value / tau + 0.5);
-    const double x = value - turns * tau, x2 = x * x;
-    double term = 1.0, sum = term;
-    for (int k = 1; k <= 10; ++k) { term *= -x2 / ((2.0 * k - 1.0) * (2.0 * k)); sum += term; }
-    return sum;
-}
 
 Vec3 v3(double x, double y, double z) { return (Vec3){x, y, z}; }
 Vec3 v3_add(Vec3 a, Vec3 b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
@@ -148,11 +95,6 @@ void look_basis(double yaw, double pitch, double roll, Vec3 *r, Vec3 *u, Vec3 *f
     *u = v3_add(v3_scale(b, cr), v3_scale(a, -sr));
 }
 
-
-uint32_t look_mix(uint32_t a, uint32_t b, double amount)
-{
-    return packed(nt_rgba_mix(rgba(a), rgba(b), amount,&(NtMixRules){.rounding = NT_MIX_ROUND_WEIGHTED}));
-}
 
 uint32_t look_lerp(uint32_t a, uint32_t b, double t)
 {

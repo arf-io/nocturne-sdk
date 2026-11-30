@@ -1,14 +1,14 @@
 /* Asset Lab: TheDraw lettering, TrueType type on the sample grid, named
- * palettes, the example's materials and its cell-art composition,
+ * palettes, the SDK's stock materials and the example's cell-art composition,
  * all through the public SDK.
  *
  *   asset_lab                                 everything, to the terminal
  *   asset_lab cell-art OPACITY [--dump PATH]  art over half blocks, braille and text
- *   asset_lab material NAME TIME_US [--palettes FILE] [--dump PATH]
+ *   asset_lab material NAME TIME_US [--palettes FILE] [--widget rule|text] [--data] [--dump PATH]
  *   asset_lab tdf TEXT [--dump PATH]          TheDraw color lettering
  *   asset_lab ttf TEXT [--dump PATH]          TrueType text, braille samples
  *   asset_lab palettes FILE [--dump PATH]     swatches of a palettes.json
- *   asset_lab materials                       the material names
+ *   asset_lab materials                       the SDK's stock material names
  *   asset_lab old SCENE ARGS...               a scene as catalog vocabulary commands, as JSON
  *   asset_lab write-tdf PATH | write-ttf PATH the example's own font files
  *   asset_lab coverage TEXT                   per-sample TrueType coverage (x y share)
@@ -25,6 +25,7 @@
 #include <nocturne/material.h>
 #include <nocturne/outline_font.h>
 #include <nocturne/palette.h>
+#include <nocturne/pattern_material.h>
 #include <nocturne/present.h>
 #include <nocturne/prompt.h>
 #include <nocturne/editor.h>
@@ -354,132 +355,110 @@ done:
 
 /* --- Materials --------------------------------------------------------- */
 
-typedef struct Track { double initial, rate, min, max, step; uint32_t period_ms; int boundary, easing; uint32_t seed; } Track;
-static const char *const boundaries[] = {"clamp", "loop", "reverse", "random", "smooth-random"};
-static const char *const easings[] = {"linear", "ease-in", "ease-out", "smooth", "smoother", "sine", "step"};
-static const NtEasing sdk_easing[] = {NT_LINEAR, NT_EASE_IN, NT_EASE_OUT, NT_SMOOTH, NT_SMOOTHER, NT_SINE, NT_STEP_END};
-
-typedef struct Material {
-    const char *name, *space;     /* The example's space name. */
-    NtColorSpace sdk_space;
-    const char *keys;             /* Channel names in order. */
-    Track channel[4];
-    int stop_count;
-    double stops[4][3];
-    Track index;
-    int color_count;
-    uint32_t colors[8];
-    int pattern;                  /* A pattern kind, or -1. */
-    const char *palette;          /* A palettes.json id for a pattern. */
-} Material;
-
-#define FIXED(v) {(v), 0, 0, 1, 0, 1000, 0, 0, 1}
-static const Material materials[] = {
-    {"oklch-hue", "oklch", NT_COLOR_OKLCH, "lch", {FIXED(.76), {.08, 0, 0, .5, 0, 1000, 0, 0, 1}, {190, 90, 0, 360, 0, 1000, 1, 0, 1}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"oklch-breathe", "oklch", NT_COLOR_OKLCH, "lch", {{.55, .3, .45, .9, 0, 1000, 2, 4, 1}, {.12, 0, 0, .5, 0, 1000, 0, 0, 1}, {300, 0, 0, 360, 0, 1000, 0, 0, 1}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"oklab", "oklab", NT_COLOR_OKLAB, "lab", {FIXED(.72), {-.1, .1, -.15, .15, 0, 1000, 2, 0, 1}, {.05, 0, -.5, .5, 0, 1000, 0, 0, 1}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"hsl", "hsl", NT_COLOR_HSL, "hsl", {{30, 120, 0, 360, 0, 1000, 1, 0, 1}, FIXED(.6), FIXED(.62)}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"hsv", "hsb", NT_COLOR_HSV, "hsv", {{200, -60, 0, 360, 0, 1000, 1, 3, 1}, FIXED(.5), FIXED(.9)}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"rgb", "rgb", NT_COLOR_SRGB, "rgb", {{.2, .5, 0, 1, 0, 1000, 2, 0, 1}, FIXED(.7), {.4, .25, .2, .9, 0, 2000, 1, 2, 1}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"linear-rgb", "linear-rgb", NT_COLOR_LINEAR_SRGB, "rgb", {{.05, .3, 0, 1, 0, 1000, 2, 0, 1}, FIXED(.35), FIXED(.6)}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"cmyk", "cmyk", NT_COLOR_CMYK, "cmyk", {FIXED(.1), {.2, .3, 0, 1, 0, 1000, 1, 0, 1}, FIXED(.5), FIXED(.1)}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"indexed", "indexed", NT_COLOR_SRGB, "i", {{0, 2, 0, 64, 0, 1000, 1, 0, 1}}, 0, {{0}}, {0}, 5, {0x693cc7, 0xec509d, 0xff9966, 0x42aebb, 0x8c67d8}, -1, NULL},
-    {"gradient", "oklch", NT_COLOR_OKLCH, "lch", {FIXED(.7), {.1, 0, 0, .5, 0, 1000, 0, 0, 1}, {0, 0, 0, 360, 0, 1000, 0, 0, 1}}, 3, {{.78, .12, 210}, {.7, .15, 310}, {.82, .09, 40}}, {0, .25, 0, 1, 0, 1000, 1, 0, 1}, 0, {0}, -1, NULL},
-    {"random", "oklch", NT_COLOR_OKLCH, "lch", {FIXED(.74), {.1, 0, 0, .5, 0, 1000, 0, 0, 1}, {0, 2, 0, 360, 0, 1000, 3, 0, 2030}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"smooth-random", "oklch", NT_COLOR_OKLCH, "lch", {FIXED(.74), {.1, 0, 0, .5, 0, 1000, 0, 0, 1}, {0, 2, 0, 360, 0, 1000, 4, 0, 7}}, 0, {{0}}, {0}, 0, {0}, -1, NULL},
-    {"pattern-solid", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_SOLID, "black-creme"},
-    {"pattern-linear", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_LINEAR, "neon-dreams"},
-    {"pattern-diagonal", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_DIAGONAL, "molten-lava"},
-    {"pattern-wave", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_WAVE, "saas-blue"},
-    {"pattern-rotating-linear", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_ROTATING_LINEAR, "rainbow-bright"},
-    {"pattern-plasma", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_PLASMA, "smart-dark"},
-    {"pattern-concentric", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_CONCENTRIC, "copper"},
-    {"pattern-moire", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_MOIRE, "lavender-hush"},
-    {"pattern-aurora", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_AURORA, "aurora"},
-    {"pattern-interference", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_INTERFERENCE, "vapor"},
-    {"pattern-chevrons", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_CHEVRONS, "primary-kitsch"},
-    {"pattern-diamond", NULL, 0, NULL, {{0}}, 0, {{0}}, {0}, 0, {0}, PATTERN_DIAMOND, "gold"},
-};
+/* The SDK's 24 stock materials (<nocturne/pattern_material.h>): 12 channel
+ * materials and 12 pattern materials, each over a palette of its own.
+ * --palettes FILE replaces a pattern material's palette and base with the
+ * named palette of the same id from a palettes.json. */
 static const char *const pattern_names[] = {"solid", "linear", "diagonal", "wave", "rotating-linear", "plasma",
                                             "concentric", "moire", "aurora", "interference", "chevrons", "diamond"};
+/* The palette each pattern material is drawn in, by palettes.json id. */
+static const char *const pattern_palettes[] = {"black-creme", "neon-dreams", "molten-lava", "saas-blue", "rainbow-bright",
+                                               "smart-dark", "copper", "lavender-hush", "aurora", "vapor",
+                                               "primary-kitsch", "gold"};
 
-static const Material *find_material(const char *name)
+static bool is_pattern(const char *name)
 {
-    for (size_t i = 0; i < sizeof materials / sizeof *materials; ++i)
-        if (!strcmp(materials[i].name, name)) return &materials[i];
-    return NULL;
+    size_t index;
+    NtStockMaterialInfo info;
+    return nt_material_stock_find(name, &index) == NT_RESULT_OK && nt_material_stock_info(index, &info) == NT_RESULT_OK &&
+           info.pattern;
 }
 
-static NtPaintTrack sdk_track(Track t)
+/* The stock material, its pattern palette and base replaced from FILE when given. */
+static int load_material(const char *name, const char *palettes_path, NtStockMaterial *out)
 {
-    return (NtPaintTrack){.initial = t.initial, .step = t.step, .rate = t.rate, .minimum = t.min, .maximum = t.max, .period_us = (NtTimeUs)t.period_ms * 1000,
-                          .boundary = (NtPaintBoundary)t.boundary, .easing = sdk_easing[t.easing], .seed = t.seed, .math = &table};
+    NtMaterialStockOptions options = {0};
+    NtPaletteSet *set = NULL;
+    static char text[1 << 20];
+    if (palettes_path && is_pattern(name)) {
+        NtStockMaterial stock;
+        if (check(nt_material_stock(name, NULL, &stock), name)) return 1;
+        FILE *file = fopen(palettes_path, "rb");
+        const size_t length = file ? fread(text, 1, sizeof text, file) : 0;
+        if (file) fclose(file);
+        const char *id = pattern_palettes[stock.pattern.kind];
+        NtNamedPalette palette;
+        if (check(nt_palette_set_decode_json((NtByteView){text, length}, NULL, NULL, &set), "palettes") ||
+            check(nt_palette_set_find(set, (NtByteView){id, strlen(id)}, &palette), id)) {
+            nt_palette_set_destroy(set);
+            return 1;
+        }
+        options.palette = (NtPaletteView){.colors = palette.colors.colors,
+                                          .count = palette.colors.count > 32 ? 32 : palette.colors.count};
+        options.base = palette.background;
+        options.base.alpha = 255;
+    }
+    const NtResult r = check(nt_material_stock(name, &options, out), name);
+    nt_palette_set_destroy(set);
+    return r != NT_RESULT_OK;
 }
 
-static void print_track(Track t)
+static const char *const boundaries[] = {"clamp", "loop", "reverse", "random", "smooth-random"};
+static const char *easing_name(NtEasing e)
+{
+    static const NtEasing sdk[] = {NT_LINEAR, NT_EASE_IN, NT_EASE_OUT, NT_SMOOTH, NT_SMOOTHER, NT_SINE, NT_STEP_END};
+    static const char *const names[] = {"linear", "ease-in", "ease-out", "smooth", "smoother", "sine", "step"};
+    for (size_t i = 0; i < sizeof sdk / sizeof *sdk; ++i) if (sdk[i] == e) return names[i];
+    return "linear";
+}
+
+static void print_track(const NtPaintTrack *t)
 {
     printf("{\"initial\": %.17g, \"rate\": %.17g, \"min\": %.17g, \"max\": %.17g, \"step\": %.17g, \"periodMs\": %u, "
-           "\"boundary\": \"%s\", \"easing\": \"%s\", \"seed\": %u}", t.initial, t.rate, t.min, t.max, t.step,
-           t.period_ms, boundaries[t.boundary], easings[t.easing], t.seed);
+           "\"boundary\": \"%s\", \"easing\": \"%s\", \"seed\": %u}", t->initial, t->rate, t->minimum, t->maximum, t->step,
+           (unsigned)(t->period_us / 1000), boundaries[t->boundary], easing_name(t->easing), t->seed);
 }
 
-/* A pattern's palette, base and ink from a named palette. */
-static int load_pattern(const Material *m, const char *palettes_path, SourcePattern *out)
+/* The catalog material command of a stock material: its space and channel
+ * names, tracks, stops and colors, or its pattern. */
+static void print_material_command(const NtStockMaterial *m)
 {
-    source_pattern_defaults(out);
-    out->kind = (uint32_t)m->pattern;
-    out->period_ms = 3000;
-    out->brightness_milli = 1000;
-    out->saturation_milli = 1000;
-    if (!palettes_path) {
-        fputs("asset_lab: pattern materials need --palettes FILE (a palettes.json)\n", stderr);
-        return 1;
-    }
-    FILE *file = fopen(palettes_path, "rb");
-    static char text[1 << 20];
-    const size_t length = file ? fread(text, 1, sizeof text, file) : 0;
-    if (file) fclose(file);
-    NtPaletteSet *set = NULL;
-    NtNamedPalette palette;
-    if (check(nt_palette_set_decode_json((NtByteView){text, length}, NULL, NULL, &set), "palettes") ||
-        check(nt_palette_set_find(set, (NtByteView){m->palette, strlen(m->palette)}, &palette), m->palette)) {
-        nt_palette_set_destroy(set);
-        return 1;
-    }
-    out->palette_count = (uint32_t)(palette.colors.count > 32 ? 32 : palette.colors.count);
-    for (uint32_t i = 0; i < out->palette_count; ++i) out->palette[i] = packed(palette.colors.colors[i]);
-    out->base_rgb = packed(palette.background);
-    nt_palette_set_destroy(set);
-    return 0;
-}
-
-static void print_material_command(const Material *m, const SourcePattern *pattern)
-{
-    if (m->pattern >= 0) {
+    if (m->ink.kind == NT_PAINT_SAMPLER) {
+        const NtPatternMaterial *p = &m->pattern;
         printf("{\"op\": \"material\", \"id\": 2, \"pattern\": {\"kind\": \"%s\", \"periodMs\": %u, \"baseRgb\": %u, "
-               "\"brightnessMilli\": %d, \"saturationMilli\": %d, \"palette\": [", pattern_names[m->pattern],
-               pattern->period_ms, pattern->base_rgb, pattern->brightness_milli, pattern->saturation_milli);
-        for (uint32_t i = 0; i < pattern->palette_count; ++i) printf("%s%u", i ? ", " : "", pattern->palette[i]);
+               "\"brightnessMilli\": %d, \"saturationMilli\": %d, \"palette\": [", pattern_names[p->kind],
+               p->period_ms, packed(p->base), p->brightness, p->saturation);
+        for (uint32_t i = 0; i < p->palette_count; ++i) printf("%s%u", i ? ", " : "", packed(p->palette[i]));
         printf("]}}");
         return;
     }
-    printf("{\"op\": \"material\", \"id\": 2, \"space\": \"%s\", \"channels\": {", m->space);
-    const size_t keys = strlen(m->keys);
-    for (size_t k = 0; k < keys; ++k) {
-        printf("%s\"%c\": ", k ? ", " : "", m->keys[k]);
-        print_track(m->channel[k]);
+    const NtPaintChannels *c = &m->ink.content.channels;
+    const char *space = "rgb", *keys = "rgb";
+    switch (c->space) {
+    case NT_COLOR_OKLCH: space = "oklch"; keys = "lch"; break;
+    case NT_COLOR_OKLAB: space = "oklab"; keys = "lab"; break;
+    case NT_COLOR_HSL: space = "hsl"; keys = "hsl"; break;
+    case NT_COLOR_HSV: space = "hsb"; keys = "hsv"; break;
+    case NT_COLOR_LINEAR_SRGB: space = "linear-rgb"; break;
+    case NT_COLOR_CMYK: space = "cmyk"; keys = "cmyk"; break;
+    default: if (c->palette.count) { space = "indexed"; keys = "i"; } break;
+    }
+    printf("{\"op\": \"material\", \"id\": 2, \"space\": \"%s\", \"channels\": {", space);
+    for (size_t k = 0; k < strlen(keys); ++k) {
+        printf("%s\"%c\": ", k ? ", " : "", keys[k]);
+        print_track(&c->channel[k]);
     }
     printf("}");
-    if (m->stop_count) {
+    if (c->stop_count) {
         printf(", \"gradient\": [");
-        for (int i = 0; i < m->stop_count; ++i)
-            printf("%s[%.17g, %.17g, %.17g]", i ? ", " : "", m->stops[i][0], m->stops[i][1], m->stops[i][2]);
+        for (size_t i = 0; i < c->stop_count; ++i)
+            printf("%s[%.17g, %.17g, %.17g]", i ? ", " : "", c->stops[i].channel[0], c->stops[i].channel[1], c->stops[i].channel[2]);
         printf("], \"index\": ");
-        print_track(m->index);
+        print_track(&c->stop_position);
     }
-    if (m->color_count) {
+    if (c->palette.count) {
         printf(", \"colors\": [");
-        for (int i = 0; i < m->color_count; ++i) printf("%s%u", i ? ", " : "", m->colors[i]);
+        for (size_t i = 0; i < c->palette.count; ++i) printf("%s%u", i ? ", " : "", packed(c->palette.colors[i]));
         printf("]");
     }
     printf("}");
@@ -495,70 +474,45 @@ static const char widget_screen[] =
  * concentric (radial), diamond and chevrons. Distances become cells per
  * cycle, the 1024-step phase a looping tween and the palette a repeating
  * smoothstep ramp in encoded sRGB. Returns false for the other kinds. */
-static bool pattern_as_data(const SourcePattern *c, NtPaint *paint, NtTween *phase, NtRgba colors[32])
+static bool pattern_as_data(const NtPatternMaterial *c, NtPaint *paint, NtTween *phase, NtRgba colors[32])
 {
-    static const int kinds[] = {PATTERN_LINEAR, PATTERN_CONCENTRIC, PATTERN_DIAMOND, PATTERN_CHEVRONS};
+    static const NtPatternKind kinds[] = {NT_PATTERN_LINEAR, NT_PATTERN_CONCENTRIC, NT_PATTERN_DIAMOND, NT_PATTERN_CHEVRONS};
     static const NtPaintPattern fields[] = {NT_PAINT_LINEAR, NT_PAINT_RADIAL, NT_PAINT_DIAMOND, NT_PAINT_CHEVRONS};
-    if (c->kind == PATTERN_SOLID) {
+    if (c->kind == NT_PATTERN_SOLID) {
         *paint = (NtPaint){.kind = NT_PAINT_SOLID, .opacity = 1};
-        paint->content.solid = nt_color_from_rgba(RGB(c->base_rgb));
+        paint->content.solid = nt_color_from_rgba((NtRgba){c->base.red, c->base.green, c->base.blue, 255});
         return true;
     }
     int k = -1;
-    for (int i = 0; i < 4; ++i) if ((int)c->kind == kinds[i]) k = i;
+    for (int i = 0; i < 4; ++i) if (c->kind == kinds[i]) k = i;
     if (k < 0) return false;
-    for (uint32_t i = 0; i < c->palette_count; ++i) colors[i] = RGB(c->palette[i]);
+    for (uint32_t i = 0; i < c->palette_count; ++i) colors[i] = (NtRgba){c->palette[i].red, c->palette[i].green, c->palette[i].blue, 255};
     *phase = (NtTween){.from = 0, .to = 1, .duration_us = (uint64_t)c->period_ms * 1000, .delay_us = 0, .easing = NT_LINEAR, .repeat = NT_LOOP};
-    const double cells = c->scale_q8 / 256.0, aspect = c->cell_aspect_milli / 1000.0;
+    const double cells = c->scale / 256.0, aspect = c->aspect / 1000.0;
     const bool focused = k == 1 || k == 2;
     *paint = (NtPaint){.kind = NT_PAINT_PALETTE, .opacity = 1};
-    paint->field = (NtPaintField){.pattern = fields[k], .origin_x = focused ? c->focus_x_q8 / 256.0 : -c->origin_x_cells,
-                                  .origin_y = focused ? c->focus_y_q8 / 256.0 : -c->origin_y_cells, .scale_x = cells, .scale_y = cells / aspect,
-                                  .angle_degrees = 0, .rotation = NT_PAINT_FIXED, .rotation_period_us = 0, .swing_degrees = 0, .reverse_rotation = false, .phase = c->phase_1024 / 1024.0, .wave_amplitude = 0, .phase_track = phase};
+    paint->field = (NtPaintField){.pattern = fields[k], .origin_x = focused ? c->focus_x / 256.0 : -c->origin_x,
+                                  .origin_y = focused ? c->focus_y / 256.0 : -c->origin_y, .scale_x = cells, .scale_y = cells / aspect,
+                                  .angle_degrees = 0, .rotation = NT_PAINT_FIXED, .rotation_period_us = 0, .swing_degrees = 0, .reverse_rotation = false, .phase = c->phase / 1024.0, .wave_amplitude = 0, .phase_track = phase};
     paint->content.palette = (NtPaletteRamp){.palette = {.colors = colors, .count = c->palette_count}, .filter = NT_PALETTE_LINEAR, .address = NT_PAINT_REPEAT,
         .interpolation = {.space = NT_COLOR_SRGB, .gamut = NT_GAMUT_CLIP, .hue = NT_HUE_SHORTER, .alpha = NT_ALPHA_STRAIGHT}, .easing = NT_SMOOTH};
     return true;
 }
 
-static int scene_material(const Material *m, bool rule, bool data, NtTimeUs now, const char *palettes,
+/* A material on a 60 x 3 widget at (8, 5): on a rule's travelling glyphs
+ * or on a label's text, sampled from the screen's origin. */
+static int scene_material(const char *name, bool rule, bool data, NtTimeUs now, const char *palettes,
                           const char *dump)
 {
-    static SourcePattern pattern;
+    static NtStockMaterial material;
     static NtTween phase;
     static NtRgba ramp[32];
-    NtPaint paint = {.opacity = 1};
-    NtColor stops[4];
-    NtRgba colors[8];
-    NtRgbaConversion conversion = {.gamut = NT_GAMUT_REDUCE_CHROMA, .rounding = NT_QUANTIZE_ENCODED, .chroma_steps = 16, .math = &table};
-    if (m->pattern >= 0) {
-        if (load_pattern(m, palettes, &pattern)) return 1;
-        paint.kind = NT_PAINT_SAMPLER;
-        paint.content.sampler = (NtPaintSampler){.sample = source_pattern_paint, .user = &pattern};
-        if (data && !pattern_as_data(&pattern, &paint, &phase, ramp)) {
-            fprintf(stderr, "asset_lab: %s has no SDK field of the same geometry\n", m->name);
-            return 2;
-        }
-    } else {
-        paint.kind = NT_PAINT_CHANNELS;
-        NtPaintChannels *c = &paint.content.channels;
-        c->space = m->sdk_space;
-        for (size_t k = 0; k < strlen(m->keys); ++k) c->channel[k] = sdk_track(m->channel[k]);
-        if (m->stop_count) {
-            for (int i = 0; i < m->stop_count; ++i)
-                stops[i] = (NtColor){.space = m->sdk_space, .channel = {m->stops[i][0], m->stops[i][1], m->stops[i][2], 0}, .alpha = 1};
-            c->stops = stops;
-            c->stop_count = (size_t)m->stop_count;
-            c->stop_position = sdk_track(m->index);
-        }
-        if (m->color_count) {
-            for (int i = 0; i < m->color_count; ++i) colors[i] = RGB(m->colors[i]);
-            c->palette = (NtPaletteView){.colors = colors, .count = (size_t)m->color_count};
-        }
-        /* The example rounds OKLab, OKLCH and linear light to the
-         * nearest byte in linear light, after 16 chroma bisection steps. */
-        if (m->sdk_space == NT_COLOR_OKLCH || m->sdk_space == NT_COLOR_OKLAB || m->sdk_space == NT_COLOR_LINEAR_SRGB)
-            conversion.rounding = NT_QUANTIZE_LINEAR;
+    if (load_material(name, palettes, &material)) return 1;
+    if (data && material.ink.kind == NT_PAINT_SAMPLER && !pattern_as_data(&material.pattern, &material.ink, &phase, ramp)) {
+        fprintf(stderr, "asset_lab: %s has no SDK field of the same geometry\n", name);
+        return 2;
     }
+    material.hook.origin = (NtCellPoint){8, 5};
     Screen s;
     NtNodeId place, slot, node;
     const NtRgba fill = RGB(0x11171e), ink = RGB(0x71c2bc);
@@ -570,11 +524,9 @@ static int scene_material(const Material *m, bool rule, bool data, NtTimeUs now,
     NtNodeId sized;
     if (check(nt_box_layout_mount(s.tree, place, plain, &box, &sized), "box") ||
         check(nt_panel_mount(s.tree, sized, plain, &panel, &slot), "slot")) return 1;
-    static NtMaterialHook hook;
-    hook = (NtMaterialHook){.ink = &paint, .origin = {8, 5}, .conversion = conversion};
+    const NtPaintHook paint_hook = nt_material_stock_hook(&material);
     if (rule) {
         const NtRuleOptions options = {.color = {.foreground = ink, .background = fill}, .pattern = nt_glyph_pattern("─·_‾-━", 150000)};
-        const NtPaintHook paint_hook = nt_material_hook(&hook);
         if (check(nt_rule_mount(s.tree, slot, plain, options, &node), "rule") ||
             check(nt_tree_set_paint_hook(s.tree, node, &paint_hook), "hook")) return 1;
     } else {
@@ -582,7 +534,6 @@ static int scene_material(const Material *m, bool rule, bool data, NtTimeUs now,
          * hook's repaint cadence: the label carries no color of its own. */
         const NtLabelOptions label = {.text = TEXT("Text"), .style = {.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .wrap = NT_WRAP_NONE, .align = NT_TEXT_ALIGN_START,
                                                      .direction = NT_DIRECTION_AUTO, .tab_stop = 4, .ellipsis = false, .color = {.foreground = ink, .background = fill}}};
-        const NtPaintHook paint_hook = nt_material_hook(&hook);
         if (check(nt_label_mount(s.tree, slot, plain, &label, &node), "label") ||
             check(nt_tree_set_paint_hook(s.tree, node, &paint_hook), "hook")) return 1;
     }
@@ -756,13 +707,12 @@ static int print_old(int argc, char **argv)
         return 0;
     }
     if (argc >= 4 && !strcmp(argv[2], "material")) {
-        const Material *m = find_material(argv[3]);
-        SourcePattern pattern;
+        NtStockMaterial m;
         const char *palettes = option(argc, argv, "--palettes"), *widget = option(argc, argv, "--widget");
-        const bool rule = widget ? !strcmp(widget, "rule") : m->pattern >= 0;
-        if (!m || (m->pattern >= 0 && load_pattern(m, palettes, &pattern))) return 2;
+        const bool rule = widget ? !strcmp(widget, "rule") : is_pattern(argv[3]);
+        if (load_material(argv[3], palettes, &m)) return 2;
         printf("[%s, ", widget_screen);
-        print_material_command(m, &pattern);
+        print_material_command(&m);
         printf(", {\"op\": \"widget\", \"id\": 1, \"kind\": \"%s\", \"x\": 8, \"y\": 5, \"width\": 60, \"height\": 3, "
                "\"text\": \"Text\", \"value\": 0.35, \"min\": 0, \"max\": 1, \"data\": [0.15, 0.8, 0.35, 0.65], "
                "\"alpha\": 0.3}]\n", rule ? "rule" : "text");
@@ -830,7 +780,6 @@ static const char *option(int argc, char **argv, const char *name)
 
 int main(int argc, char **argv)
 {
-    source_pattern_init();
     font_path = option(argc, argv, "--font");
     const char *dump = option(argc, argv, "--dump"), *palettes = option(argc, argv, "--palettes");
     const char *mode = argc > 1 ? argv[1] : "all";
@@ -839,13 +788,13 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "art-widget") && argc >= 3) return scene_art_widget(!strcmp(argv[2], "overlay"), dump);
     if (!strcmp(mode, "cell-art") && argc >= 3) return scene_cell_art(atof(argv[2]), dump);
     if (!strcmp(mode, "material") && argc >= 4) {
-        const Material *m = find_material(argv[2]);
-        if (!m) { fprintf(stderr, "asset_lab: unknown material %s\n", argv[2]); return 2; }
+        size_t index;
+        if (nt_material_stock_find(argv[2], &index)) { fprintf(stderr, "asset_lab: unknown material %s\n", argv[2]); return 2; }
         const char *widget = option(argc, argv, "--widget");
-        const bool rule = widget ? !strcmp(widget, "rule") : m->pattern >= 0;
+        const bool rule = widget ? !strcmp(widget, "rule") : is_pattern(argv[2]);
         bool data = false;
         for (int i = 4; i < argc; ++i) data |= !strcmp(argv[i], "--data");
-        return scene_material(m, rule, data, (NtTimeUs)strtoull(argv[3], NULL, 10), palettes, dump);
+        return scene_material(argv[2], rule, data, (NtTimeUs)strtoull(argv[3], NULL, 10), palettes, dump);
     }
     if ((!strcmp(mode, "tdf") || !strcmp(mode, "ttf")) && argc >= 3) {
         NtCellArt *art = NULL;
@@ -854,7 +803,10 @@ int main(int argc, char **argv)
     }
     if (!strcmp(mode, "palettes") && argc >= 3) return scene_palettes(argv[2], dump);
     if (!strcmp(mode, "materials")) {
-        for (size_t i = 0; i < sizeof materials / sizeof *materials; ++i) puts(materials[i].name);
+        for (size_t i = 0; i < nt_material_stock_count(); ++i) {
+            NtStockMaterialInfo info;
+            if (nt_material_stock_info(i, &info) == NT_RESULT_OK) puts(info.name);
+        }
         return 0;
     }
     if (!strcmp(mode, "old")) return print_old(argc, argv);
@@ -868,8 +820,11 @@ int main(int argc, char **argv)
         art = NULL;
         status |= ttf_art("ARF", NULL, &art) || scene_art(art, art_screen(art), NULL);
         status |= scene_cell_art(.5, NULL);
-        for (size_t i = 0; i < sizeof materials / sizeof *materials; ++i)
-            if (materials[i].pattern < 0 || palettes) status |= scene_material(&materials[i], materials[i].pattern >= 0, false, 1200000, palettes, NULL);
+        for (size_t i = 0; i < nt_material_stock_count(); ++i) {
+            NtStockMaterialInfo info;
+            status |= nt_material_stock_info(i, &info) != NT_RESULT_OK ||
+                      scene_material(info.name, info.pattern, false, 1200000, palettes, NULL);
+        }
         if (palettes) status |= scene_palettes(palettes, NULL);
         return status;
     }

@@ -3,10 +3,10 @@
 #define WINDOW_CATALOG_CONTENT_H
 
 #include <nocturne/frame.h>
+#include <nocturne/window_transition.h>
 
 #include "look_math.h"
 #include "palette.h"
-#include "transitions.h"
 #include "ui.h"
 
 typedef enum ContentAction {
@@ -25,13 +25,22 @@ int content_render(NtFrame *screen, const char *effect, const ContentStep *steps
  * degrees, cell aspect two, near and far planes. */
 typedef struct ContentCamera { Vec3 position; double yaw, pitch, roll, fov, near_plane, far_plane; } ContentCamera;
 
+/* A generated window's transition: a stock window transition by name, its
+ * size in world units, its parameters and shape (rectangle to wave). */
+typedef struct ContentGeometry {
+    const char *effect;
+    double width, height, overshoot, bend, scatter, anchor_x, anchor_y;
+    int folds, shape;
+    uint32_t seed;
+} ContentGeometry;
+
 /* One generated window: its pose and transition
  * geometry (window.width and height are world units), visibility and
  * maximize tween in [0,1], opacity (the window alpha after its source
  * presentation's depth fade), its document, footer label, palette and
  * accent, and 128 scope samples. */
 typedef struct ContentWindow {
-    TransitionWindow window;
+    ContentGeometry window;
     Vec3 position;
     double yaw, pitch, roll, visibility, maximized, opacity;
     const char *title, *text, *label;

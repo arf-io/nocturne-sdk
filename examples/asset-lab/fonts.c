@@ -4,6 +4,8 @@
  * quadratic blobs that merge into strokes. */
 #include "asset_lab.h"
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 
 static const char *const letters[26][5] = {

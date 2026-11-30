@@ -3,7 +3,9 @@
 The SDK reads TheDraw fonts and draws their lettering as cell art, reads
 TrueType and CFF fonts and draws text by coverage on the sample grid,
 decodes ANSI art, reads named palettes, and paints any node through a
-material: a colour that can vary with position, index and time. The
+material: a colour that can vary with position, index and time. 24 stock
+materials are selected by name, from moving OKLCH hues to integer pattern
+fields such as plasma, aurora and chevrons. The
 bundled math gives the same bits on every platform, so a frame drawn from
 the same inputs is the same everywhere.
 
@@ -18,6 +20,8 @@ the same inputs is the same everywhere.
 | [`<nocturne/cell_art.h>`](../../include/nocturne/cell_art.h) | `NtCellArt`, `nt_cell_art_decode_ansi`, `nt_cell_art_from_words`, `nt_surface_cell_art`, `nt_paint_cell_art`, and the component `nt_cell_art_mount` |
 | [`<nocturne/palette.h>`](../../include/nocturne/palette.h) | `nt_palette_set_decode_json` (the `palettes.json` format), `nt_palette_set_find`, `nt_color_parse_hex`, `nt_palette_xterm` |
 | [`<nocturne/material.h>`](../../include/nocturne/material.h), [`<nocturne/paint_sample.h>`](../../include/nocturne/paint_sample.h) | `nt_material_hook` paints everything a node writes, text included, from an `NtPaint`; `NtPaintTrack` and channel paints for colours that move |
+| [`<nocturne/pattern_material.h>`](../../include/nocturne/pattern_material.h) | The 24 stock materials (`nt_material_stock_count`, `_info`, `_find`, `nt_material_stock` with `NtMaterialStockOptions`, `nt_material_stock_bind`, `nt_material_stock_hook`) and the pattern material (`NtPatternMaterial`, `nt_pattern_material_defaults`, `_valid`, `_field`, `_palette`, `_color`, and the samplers `nt_pattern_material_paint`, `_point_paint`, `_palette_paint`) |
+| [`<nocturne/color.h>`](../../include/nocturne/color.h) | `NtColorEffect` and `nt_rgba_apply_effects`: invert, opacity, grayscale, exposure, contrast, gamma, posterize, threshold, hue, saturate and brightness, applied in order |
 | [`<nocturne/numeric.h>`](../../include/nocturne/numeric.h) | `nt_sin`, `nt_cos`, `nt_tan`, `nt_atan`, `nt_atan2`, `nt_exp`, `nt_log`, `nt_pow`, `nt_cbrt`, `nt_hypot` and more from fdlibm 5.3; table and series trigonometry; `NtMath` to choose a source per component |
 
 ## TheDraw fonts and tdfiglet
@@ -36,9 +40,85 @@ tdfiglet figlet for TheDraw fonts. It renders colour, block and outline
 fonts in the terminal, reads files that hold several fonts (`-L` lists
 them), decodes descenders, and documents the file format in its
 [`docs/TDF-CLASSIC.md`](https://github.com/arf-io/tdfiglet/blob/master/docs/TDF-CLASSIC.md).
-Both read the same font types and iCE colours. tdfiglet is the quick way to
-look through a collection of `.tdf` files and pick a font before loading
-it here.
+Both read the same font types and iCE colours. The tdfiglet repository
+carries a font collection of 1198 `.tdf` files holding 3711 fonts, in
+[`fonts/`](https://github.com/arf-io/tdfiglet/tree/master/fonts) (1071
+files) and [`unused-fonts/`](https://github.com/arf-io/tdfiglet/tree/master/unused-fonts)
+(127). `nt_tdf_decode` reads 1182 of the 1198 files, 3606 fonts in all,
+and `nt_tdf_font_info` gives each font's name, kind and height; it refuses
+the other 16 with `NT_RESULT_INVALID_ARGUMENT` (5 in `fonts/`:
+`fraktur`, `kevin1`, `keys`, `metal` and `smat`). tdfiglet is the quick
+way to look through the collection and pick a font before loading it here.
+
+## Stock materials
+
+`nt_material_stock(name, options, &material)` fills a record that is ready
+to install on any node:
+
+```c
+NtStockMaterial material;
+nt_material_stock("pattern-aurora", NULL, &material);
+material.hook.origin = (NtCellPoint){8, 5};   /* the node's place on screen */
+const NtPaintHook hook = nt_material_stock_hook(&material);
+nt_tree_set_paint_hook(tree, node, &hook);
+```
+
+The options are a seed (for the random tracks), a pattern period, a
+palette and a base colour; zero is stock. Every member of the record can
+then change: the ink paint, the hook's conversion, mixing and effects, and
+the pattern record, whose `field` and `palette_hook` replace the stock
+formulas. A record points into itself, so bind a copy before drawing it.
+
+The channel materials move colour channels over time; the pattern
+materials draw an integer field over cells (positions in 256ths of a cell,
+shares in thousandths, a pinned 1024-step sine), so a pattern draws the
+same cells on every platform. Its focus slows the clock and fades the
+colour with distance, measured by rows, columns, radially or across a
+diagonal band; its colour comes from its palette (looped, mirrored or in
+steps, linear or smoothstep), a hue wheel or three phase-shifted sines.
+The general `NtPaintField` patterns of `<nocturne/paint_sample.h>` share
+the geometry of some kinds but sample in floating point, so the pattern
+materials keep their own formula.
+
+| Name | Look | Kind |
+|---|---|---|
+| `oklch-hue` | OKLCH at lightness 0.76 and chroma 0.08, its hue turning 90 degrees a second. | channels in OKLCH |
+| `oklch-breathe` | OKLCH violet whose lightness breathes between 0.45 and 0.9. | channels in OKLCH |
+| `oklab` | OKLab at lightness 0.72 with its a axis swinging between green and red. | channels in OKLab |
+| `hsl` | HSL at saturation 0.6 and lightness 0.62, its hue turning 120 degrees a second. | channels in HSL |
+| `hsv` | HSV at saturation 0.5 and value 0.9, its hue turning backward 60 degrees a second, smoothed. | channels in HSV |
+| `rgb` | sRGB whose red bounces and blue loops on a two-second ease-out. | channels in sRGB |
+| `linear-rgb` | Linear-light RGB whose red bounces over teal. | channels in linear sRGB |
+| `cmyk` | CMYK whose magenta loops through its range each 3.3 seconds. | channels in CMYK |
+| `indexed` | Five neon colors stepped through twice a second. | channels in 5 indexed colours |
+| `gradient` | A loop through cyan, violet and amber in OKLCH, once every four seconds. | channels in OKLCH, 3 stops |
+| `random` | An OKLCH hue held at a seeded random level, drawing the next after three minutes. | channels in OKLCH |
+| `smooth-random` | An OKLCH hue easing between seeded random levels three minutes apart. | channels in OKLCH |
+| `pattern-solid` | The flat base color, warm black. | pattern `solid`, palette black-creme |
+| `pattern-linear` | Neon bands sliding across the columns. | pattern `linear`, palette neon-dreams |
+| `pattern-diagonal` | Lava colors running down a diagonal. | pattern `diagonal`, palette molten-lava |
+| `pattern-wave` | Blue bands bent by a travelling sine. | pattern `wave`, palette saas-blue |
+| `pattern-rotating-linear` | Rainbow bands turning about the pivot. | pattern `rotating-linear`, palette rainbow-bright |
+| `pattern-plasma` | Four sines in velvet colors. | pattern `plasma`, palette smart-dark |
+| `pattern-concentric` | Copper rings spreading from the focus. | pattern `concentric`, palette copper |
+| `pattern-moire` | Lavender interference of two close gratings. | pattern `moire`, palette lavender-hush |
+| `pattern-aurora` | Green and violet curtains rippling down the rows. | pattern `aurora`, palette aurora |
+| `pattern-interference` | Three crossing sines in vapor pastels. | pattern `interference`, palette vapor |
+| `pattern-chevrons` | Primary-colored chevrons marching down. | pattern `chevrons`, palette primary-kitsch |
+| `pattern-diamond` | Gold diamonds widening from the focus. | pattern `diamond`, palette gold |
+
+A scene document names one on the `material` resource:
+
+```json
+{"op": "material", "id": "ink", "stock": "pattern-plasma", "origin": {"x": 8, "y": 5},
+ "stockOptions": {"periodMs": 2000, "focus": "row", "focusY": 1280}}
+```
+
+`stockOptions` takes `seed`, `periodMs`, `palette` and `base` and every
+pattern member (`kind`, `focus`, `scale`, `rotation`, `wrap`, `color`, ...);
+the resource's other fields, when present, replace the stock's. A `paint`
+resource takes `stock` and `stockOptions` for the ink alone. The Studio's
+MATERIALS shelf has a starter for each.
 
 ## Options
 
@@ -49,6 +129,12 @@ it here.
 - **Materials.** The sample origin, the `NtRgbaConversion` (gamut policy,
   byte rounding, chroma steps), the repaint cadence, and mix rules for fills
   and glyphs.
+- **Colour on any component.** A material record also carries an index
+  step (a hue or palette walks along a label's characters, or a fill's
+  cells), composite options for ink and fill (27 blend modes and the
+  Porter-Duff operators, in a chosen space; glyphs beneath a blended fill
+  show through it) and colour-effect lists for ink and fill. No callback
+  is involved, and a scene document sets them as fields of `material`.
 - **Numerics.** The libraries build with `-ffp-contract=off -fno-fast-math`
   (`/fp:precise` on MSVC). Callers that carry their own formulas should use
   the same flags. `tools/use_bundled_math.py --check` reports any libm call
@@ -66,8 +152,9 @@ cmake --build build-asset
 ./build-asset/asset_lab tdf NOCTURNE --dump tdf.tsv
 ./build-asset/asset_lab ttf Nocturne
 ./build-asset/asset_lab cell-art 0.5
-./build-asset/asset_lab materials            # the material names
+./build-asset/asset_lab materials            # the SDK's stock material names
 ./build-asset/asset_lab material oklch-hue 1250000
+./build-asset/asset_lab material pattern-aurora 900000 --widget text
 ./build-asset/asset_lab write-tdf lab.tdf    # the example's font, for other tools
 ```
 
@@ -80,8 +167,10 @@ cmake --build build-asset
 | `cell_art` ([`tests/consumer/cell_art.c`](../../tests/consumer/cell_art.c)) | ANSI and word decoding, budgets, malformed input and composition inside a tree |
 | `palette` ([`tests/consumer/palette.c`](../../tests/consumer/palette.c)) | Decoding, lookup, malformed JSON and release |
 | `material` ([`tests/consumer/material.c`](../../tests/consumer/material.c)) | Math sources, tracks, channel colours, the material hook on a running tree and mixing |
+| `pattern_material` ([`tests/consumer/pattern_material.c`](../../tests/consumer/pattern_material.c)) | Every stock material by name, motion and stillness, pinned frames, parameters and refusals, replaceable formulas, copied records, and the scene resources drawing the C calls' frames |
+| `component_color` ([`tests/consumer/component_color.c`](../../tests/consumer/component_color.c)) | Colour effects, a material stepping along a label's characters, and blend modes on a stock component's fills, ink and fill paint, in C and from a scene document |
 | `numeric` ([`tests/consumer/numeric.c`](../../tests/consumer/numeric.c)) | Pinned result bits for every bundled function, and C99 Annex F special values |
-| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `tdf-text.json` and `material-label.json` render the same cells as `asset_lab tdf` and `asset_lab material` |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `tdf-text.json`, `material-label.json` and the five `material-stock-*.json` documents render the same cells as `asset_lab tdf` and `asset_lab material` |
 
 The decoder tests also feed truncated and bit-flipped input and fail
 allocations one at a time. Configure with `-DNOCTURNE_SANITIZE=ON` to run

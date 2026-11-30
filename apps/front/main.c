@@ -13,6 +13,10 @@
 #include "nk.h"
 #include "nk_sky.h"
 
+#include <nocturne/text_effect.h>
+#include <nocturne/text_layout.h>
+#include <nocturne/text_transition.h>
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +36,25 @@ static const Door doors[] = {
 };
 enum { DOOR_COUNT = sizeof doors / sizeof doors[0] };
 
+/* A line that keeps changing: what is in the SDK, each statement arriving
+ * by one of the SDK's stock text transitions and leaving by the same one.
+ * These six keep to their own row, so the lines above stay readable. */
+typedef struct Notice { const char *transition, *text; } Notice;
+static const Notice notices[] = {
+    {"departure-board", "36 text transitions, each one a name in the SDK"},
+    {"curtain-type", "43 window transitions and 15 window backgrounds"},
+    {"cipher-resolve", "28 kinds of weather, 6 skies and 2 starfields"},
+    {"iris-type", "16 prompt materials and 24 pattern materials"},
+    {"weft-left", "every one chosen by name, from C or from a scene document"},
+    {"static-resolve", "and every formula inside them can be replaced"},
+};
+enum { NOTICE_COUNT = sizeof notices / sizeof notices[0] };
+static const NtTimeUs NOTICE_FIRST_US = 4600000, NOTICE_TURN_US = 7200000, NOTICE_LEAVE_US = 5400000;
+
 typedef struct Front {
+    NtTextLayout *notice_layout;
+    NtTextTransition *notice_show, *notice_hide;
+    int notice_index, notice_x, notice_y, notice_w;
     NtTree *tree;
     NtNodeId node;
     NkSky *sky;
@@ -131,6 +153,67 @@ static int wordmark(Front *front, const char *word, int dots_w, int dots_h, doub
         if (drawn > 0.0 && drawn < 1.0 && moving < 8) { tips[moving][0] = tip_x; tips[moving][1] = tip_y; ++moving; }
     }
     return moving;
+}
+
+/* ---- the changing line ------------------------------------------------ */
+
+static void notice_free(Front *front)
+{
+    nt_text_transition_destroy(front->notice_show);
+    nt_text_transition_destroy(front->notice_hide);
+    nt_text_layout_destroy(front->notice_layout);
+    front->notice_show = front->notice_hide = NULL;
+    front->notice_layout = NULL;
+    front->notice_index = -1;
+}
+
+/* The statement of the moment at row y, centred, and under it the name of
+ * the transition that is carrying it. A failure leaves the row empty: the
+ * line is decoration, the page is not. */
+static void notice(Front *front, NkInk *ink, int w, int h, int y)
+{
+    const NkStory *s = nk_now();
+    if (ink->now < NOTICE_FIRST_US || y + 1 >= h - 2) return;
+    const NtTimeUs since = ink->now - NOTICE_FIRST_US, local = since % NOTICE_TURN_US;
+    const int index = ink->still ? 0 : (int)(since / NOTICE_TURN_US % NOTICE_COUNT);
+    const Notice *n = &notices[index];
+    const NtByteView text = {n->text, strlen(n->text)};
+    const int columns = nk_measure(n->text, 0), x = (w - columns) / 2;
+    if (x < 2) return;
+    if (index != front->notice_index || x != front->notice_x || y != front->notice_y || w != front->notice_w) {
+        notice_free(front);
+        const NtTextLayoutOptions lo = {
+            .width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO},
+            .bounds = {.columns = {.min = 0, .max = (uint32_t)columns, .bounded = true}, .rows = {.min = 0, .max = 1, .bounded = true}},
+            .wrap = NT_WRAP_CLUSTER, .tab_stop = 8};
+        NtTextTransitionOptions o = {.position = {ink->ox + x, ink->oy + y}, .width = (uint32_t)columns,
+                                     .screen = {(uint32_t)w, (uint32_t)h}, .ink = s->bright};
+        if (nt_text_layout_create_borrowed(NULL, text, &lo, &front->notice_layout) != NT_RESULT_OK ||
+            nt_text_transition_create(NULL, n->transition, 2030u + (uint32_t)index, text, &o, &front->notice_show) != NT_RESULT_OK) {
+            notice_free(front);
+            return;
+        }
+        o.hide = true;
+        if (nt_text_transition_create(NULL, n->transition, 2030u + (uint32_t)index, text, &o, &front->notice_hide) != NT_RESULT_OK) {
+            notice_free(front);
+            return;
+        }
+        front->notice_index = index; front->notice_x = x; front->notice_y = y; front->notice_w = w;
+    }
+    const bool leaving = !ink->still && local >= NOTICE_LEAVE_US;
+    NtTextEffect effect;
+    if (nt_text_transition_effect(leaving ? front->notice_hide : front->notice_show, &effect) != NT_RESULT_OK) return;
+    const NtTextPaintOptions paint = {.base = {.color = {.foreground = s->bright, .background = {0}}},
+                                      .elapsed_us = leaving ? local - NOTICE_LEAVE_US : local,
+                                      .motion = ink->still ? NT_MOTION_REDUCED : NT_MOTION_FULL};
+    (void)nt_paint_text_effect(ink->paint, (NtCellPoint){ink->ox + x, ink->oy + y}, front->notice_layout, &paint, &effect);
+    if (ink->still) return;
+    /* The caption fades with the turn: up as the line arrives, down as it leaves. */
+    const double turn = (double)local / 1e6, shown = nk_smooth(nk_clamp(turn / 0.8, 0.0, 1.0)) *
+                        (1.0 - nk_smooth(nk_clamp((turn - (double)NOTICE_LEAVE_US / 1e6) / 0.9, 0.0, 1.0)));
+    char caption[64];
+    snprintf(caption, sizeof caption, "text transition: %s", n->transition);
+    nk_text(ink, (w - nk_measure(caption, 0)) / 2, y + 1, caption, nk_alpha(s->dim, shown));
 }
 
 /* ---- layout ---------------------------------------------------------- */
@@ -234,6 +317,8 @@ static NtResult front_paint(const void *state, NtPaintContext *paint, NtCellSize
     const NkType detail = {.fg = nk_alpha(s->text, after), .max = w - 6, .align = NK_CENTER};
     if (after > 0.0) nk_type(&ink, 3, l.line_y + 1, w >= 96 ? "One C library. Bindings for Rust, Go, Python and TypeScript. The same frame in a terminal and on this page."
                                  : w >= 60 ? "One C library, five languages, a terminal or a page." : "A C SDK for the terminal.", &detail);
+
+    if (after >= 1.0 && l.panes) notice(front, &ink, w, h, l.line_y + 3);
 
     /* The top line: the name, and the doors. */
     const NkType mark = {.fg = s->c, .fg_to = s->b, .gradient = true, .spacing = 1};
@@ -396,10 +481,19 @@ int main(int argc, char **argv)
             }
     front.sky = nk_sky_mount(front.tree, shell, NULL);
     if (!front.sky) return 1;
+    /* A full volume of stars streaming past at a slant, 30 degrees to the
+     * side of the camera's axis and 26 above it, each leaving a short streak. */
+    nk_sky_stars(front.sky, 14.0, 3);
+    nk_sky_stream(front.sky, 30.0, 26.0, 7.0, 320000);
+    /* Behind them a haze of deep colours that turns through the hues once
+     * every 80 seconds, and a camera that pans and banks as it goes. */
+    nk_sky_haze(front.sky, 0.72, 80.0);
+    nk_sky_roam(front.sky, 7.0);
     if (nt_tree_mount(front.tree, shell, &front_ops, &front, (NtMountOptions){true, true, true}, &front.node) != NT_RESULT_OK) return 1;
     (void)nt_tree_set_focus(front.tree, front.node);
     nk_story_set(NK_STORY_VELVET, 0);
     front.hover_data = -1;
+    front.notice_index = -1;
     for (int i = 0; i < DOOR_COUNT; ++i) nk_spring_set(&front.door_glow[i], 0.0, 0.08, 0);
     for (int i = 0; i < MAX_PANES; ++i) nk_spring_set(&front.lift[i], 0.0, 0.10, 0);
 
@@ -410,5 +504,6 @@ int main(int argc, char **argv)
     nt_tree_destroy(front.tree);
     nk_sky_free(front.sky);
     nk_dots_free(&front.dots);
+    notice_free(&front);
     return status;
 }

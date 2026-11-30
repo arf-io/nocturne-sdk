@@ -163,6 +163,25 @@ typedef struct NtPaintSampler {
     void *user;
 } NtPaintSampler;
 
+/* Where a paint is strongest. A sample's distance from the focus is
+ * measured in cells by mode: ROW by rows from center_y, COLUMN by columns
+ * from center_x, RADIAL from the center with a row counted as two columns,
+ * DIAGONAL across the band through the center that falls one row every two
+ * columns. Distances beyond `reach` count as reach (zero: no limit). With
+ * distance d, the paint's clock runs at (1 - speed_falloff)^d of its rate,
+ * and the sampled color keeps (1 - saturation_falloff)^d of its chroma and
+ * (1 - brightness_falloff)^d of its lightness, in OKLCH. Falloffs are
+ * shares in [0, 1]; all zero, or mode NONE, leaves the paint as it is. */
+typedef enum NtPaintFocusMode {
+    NT_PAINT_FOCUS_NONE, NT_PAINT_FOCUS_ROW, NT_PAINT_FOCUS_COLUMN, NT_PAINT_FOCUS_RADIAL, NT_PAINT_FOCUS_DIAGONAL
+} NtPaintFocusMode;
+typedef struct NtPaintFocus {
+    NtPaintFocusMode mode;
+    double center_x, center_y;
+    double speed_falloff, saturation_falloff, brightness_falloff;
+    double reach;
+} NtPaintFocus;
+
 typedef enum NtPaintKind {
     NT_PAINT_SOLID, NT_PAINT_GRADIENT, NT_PAINT_PALETTE, NT_PAINT_CHANNELS, NT_PAINT_SAMPLER
 } NtPaintKind;
@@ -179,6 +198,7 @@ typedef struct NtPaint {
     } content;
     double opacity;
     const NtKeyframeTrack *opacity_track; /* Optional normalized factor. */
+    NtPaintFocus focus;                   /* Every kind; see NtPaintFocus. */
 } NtPaint;
 
 /* Descriptors and all arrays are borrowed through the call. Sampling is

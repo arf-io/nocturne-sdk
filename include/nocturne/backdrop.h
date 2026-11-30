@@ -6,6 +6,7 @@
 #include <nocturne/component.h>
 #include <nocturne/cell_layer.h>
 #include <nocturne/layer_raster.h>
+#include <nocturne/twinkle.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -15,7 +16,13 @@ extern "C" {
 
 /* What one backdrop render sees. fov is horizontal, in degrees; the stock
  * projection treats a cell as twice as tall as it is wide. previous is the
- * camera a trail's exposure earlier, used for star trails. Zero values are
+ * camera a trail's exposure earlier, used for star trails.
+ *
+ * With a `flight`, the camera moves by itself: every render samples the
+ * plan at time - flight_start_us into camera, and exposure_us earlier into
+ * previous (has_previous when exposure_us is nonzero), so a mounted backdrop
+ * flies and leaves trails with no per-frame work by the application. The
+ * plan and its steps are borrowed. Zero values are
  * stock: the frame's size, a 60 degree field of view and depths 0.1 to
  * 1000; callbacks receive the resolved view. Dot starfields draw into an
  * NtLayerRaster built from `raster` (its cells and sampling are the
@@ -41,6 +48,8 @@ typedef struct NtBackdropView {
     NtLayerRasterOptions raster;
     NtLayerRaster *target;
     NtLayerTag star_tag;
+    const NtFlightPlan *flight;
+    NtTimeUs flight_start_us, exposure_us;
 } NtBackdropView;
 
 /* A point of a field layer: the top-left corner and extent of the sample,
@@ -119,6 +128,37 @@ typedef struct NtStarLook {
 typedef NtResult (*NtStarProject)(void *user, const NtBackdropView *view, const NtCameraPose *camera,
                                   NtVec3 world, bool *visible, double *x, double *y, double *depth);
 
+/* The stock look as data, used when a starfield has no look callback. A
+ * star takes palette[floor(hue * palette_count)] when a palette is given,
+ * else color; its alpha fades toward the layer's radius, scaled by its
+ * luminance, by alpha and by the twinkle. As the twinkle rises the color
+ * moves toward peak. A nonzero trail_alpha draws the star's trail when the
+ * view or the star has a previous position. The twinkle also scales the
+ * marks a custom look returns. Zero fields are stock: a pale white, the
+ * glyph U+00B7, no trail, a steady light. The palette is borrowed. */
+typedef struct NtStarStyle {
+    NtRgba color;
+    const NtRgba *palette;
+    size_t palette_count;
+    NtRgba peak;                /* Zero alpha: the star keeps its color. */
+    uint32_t glyph;             /* Glyph layers only. */
+    double alpha;               /* Zero: 1. */
+    double trail_alpha;
+    NtTwinkle twinkle;
+} NtStarStyle;
+
+/* Stars that move under a still camera. Every star, stock or from a
+ * callback, is carried along velocity (world units a second) by the view's
+ * time and wrapped into the cube of half-size wrap around the camera (zero:
+ * the layer's radius), so the field never runs out. With trail_us the star
+ * also reports where it was that much earlier, which a look's trail (or
+ * the style's trail_alpha) draws as a streak. */
+typedef struct NtStarDrift {
+    NtVec3 velocity;
+    double wrap;
+    NtTimeUs trail_us;
+} NtStarDrift;
+
 typedef enum NtStarSource { NT_STARS_LATTICE, NT_STARS_LIST } NtStarSource;
 typedef enum NtStarCull {
     NT_STARS_SPHERE,           /* Lattice cells whose box meets the sphere of radius. */
@@ -149,7 +189,7 @@ typedef struct NtStarfield {
      * cube of half-size radius around the camera for a list. */
     NtResult (*star)(void *user, const NtBackdropView *view, int32_t cell_x, int32_t cell_y, int32_t cell_z,
                      uint32_t index, NtStar *out);
-    /* NULL: one dim dot or middle-dot glyph fading out toward radius. */
+    /* NULL: the stock look, one dot or glyph drawn as `style` says. */
     NtResult (*look)(void *user, const NtBackdropView *view, const NtStar *star, double distance, double depth,
                      NtStarLook *out);
     NtStarProject project;      /* NULL: nt_backdrop_project, scaled to samples for dots. */
@@ -157,15 +197,19 @@ typedef struct NtStarfield {
     void *user;
     NtMixRules paint;
     NtLayerTag tag;
+    NtStarStyle style;          /* The stock look as data; its twinkle also scales a custom look. */
+    NtStarDrift drift;
 } NtStarfield;
 
-/* A cell layer: one optional glyph per cell from a callback, stamped with
- * nt_cell_layer_glyph (a twinkling sky, a cell texture). */
+/* A cell layer: one optional glyph per cell, stamped with
+ * nt_cell_layer_glyph (a twinkling sky, a cell texture). The glyph comes
+ * from the callback, or from `stars` when there is none. */
 typedef struct NtBackdropCells {
     NtResult (*cell)(void *user, const NtBackdropView *view, int32_t x, int32_t y, bool *visible,
                      uint32_t *scalar, NtRgba *color, double *alpha);
     void *user;
     NtMixRules paint;
+    NtCellStars stars;
 } NtBackdropCells;
 
 /* The escape hatch: paint the resolved cells directly with <nocturne/cell_layer.h>. */
@@ -215,8 +259,11 @@ NtResult nt_backdrop_project(void *user, const NtBackdropView *view, const NtCam
  * time of the paint (under reduced motion, the time the motion stopped).
  * Every cell is written as rendered, glyph, foreground and background,
  * over whatever lies beneath. A nonzero repaint_us repaints on that
- * cadence under full motion. The layers, and everything their callbacks
- * and arrays reference, are borrowed for the life of the mount. */
+ * cadence under full motion; with a zero repaint_us a backdrop whose view
+ * has a flight or whose layers twinkle repaints 30 times a second, and
+ * any other backdrop only when the tree repaints it. The layers, and
+ * everything their callbacks and arrays reference, are borrowed for the
+ * life of the mount. */
 typedef struct NtBackdropOptions {
     const NtBackdropLayer *layers;
     size_t count;
@@ -226,6 +273,9 @@ typedef struct NtBackdropOptions {
 NtResult nt_backdrop_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount, const NtBackdropOptions *options,
                            NtNodeId *out);
 NtResult nt_backdrop_set(NtTree *tree, NtNodeId node, const NtBackdropOptions *options);
+/* Whether a render of these layers under this view changes with time by
+ * itself: the view flies, a stock layer twinkles or a starfield drifts. */
+bool nt_backdrop_animates(const NtBackdropLayer *layers, size_t count, const NtBackdropView *view);
 
 /* A stock lattice star: uniform position in the cell, luminance, hue and
  * phase in [0, 1), all from an integer hash of seed and the cell. */

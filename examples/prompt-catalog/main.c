@@ -20,6 +20,7 @@
 #include <nocturne/paint_view.h>
 #include <nocturne/present.h>
 #include <nocturne/prompt.h>
+#include <nocturne/prompt_material.h>
 #include <nocturne/viewport.h>
 #include <nocturne/widgets.h>
 
@@ -162,7 +163,7 @@ static NtPromptOptions compact(Catalog *c, Mode mode)
     o.fill_mix.ink = NT_MIX_INK_TINTED;
     o.text = (NtTint){.color = RGB(0xe4dacc), .alpha = 1};
     o.selection = (NtTint){.color = RGB(0x43637fu), .alpha = .8};
-    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = RGB(0xaaa0a2u), .style = prompt_breathe};
+    o.caret = (NtCaretOptions){.shape = NT_CARET_TINT, .color = RGB(0xaaa0a2u), .style = nt_caret_breathe};
     o.min_rows = 1;
     o.max_rows = mode == VIM_FULL ? H - 6 : 8 < H - 5 ? 8 : H - 5;
     o.labels[o.label_count++] = (NtPromptLabel){.text = TEXT(">"), .anchor = NT_PROMPT_TOP_LEFT, .offset = {0, 0}, .max_columns = 1, .ink = {.color = RGB(0xbbd7c5u), .alpha = 1}, .above = true, .source = NT_PROMPT_LABEL_TEXT};

@@ -22,16 +22,16 @@ pages were made that way.
 |---|---|---|
 | [Text transitions](text-transitions.md) | Grapheme-by-grapheme reveals, hides, poses, trails and hue on an explicit clock | `text-transitions` |
 | [Windows](windows.md) | Workspaces, docking, title-bar chrome, modal layers, panel meshes, splat panels and shades | `window-catalog` |
-| [Widgets and prompts](widgets-and-prompts.md) | Stock widgets and their skins, paint hooks, the prompt, modal editing and status areas | `widget-sheet`, `prompt-catalog` |
+| [Widgets and prompts](widgets-and-prompts.md) | Stock widgets and their skins, paint hooks, the prompt, 16 stock prompt materials and the prompt surface, a breathing cursor, modal editing and status areas | `widget-sheet`, `prompt-catalog` |
 | [Plots](plots.md) | Bars, pies, donuts, scatter, lines, edges and digits, with sampling, reveals and grounds | `mixed-materials` |
 | [Graphs](graphs.md) | Planar and 3D layouts, the graph view and the 3D graph scene | `graph-3d` |
 | [Spatial and 3D](spatial.md) | Transforms, cameras, projection, meshes, the model view, the depth canvas and the layer raster | `scenic-art`, `model-view` |
-| [Camera and backdrops](camera.md) | Camera rigs, flight plans and layered field and starfield backdrops | `camera-sky` |
+| [Camera and backdrops](camera.md) | Camera rigs, flight plans, layered field and starfield backdrops, and 6 stock sky fields and 2 stock starfields | `camera-sky` |
 | [Stage components](stage.md) | A screen of positioned nodes built from stock components, with compositing hooks and colour reduction | `stage-sheet` |
-| [Weather, particles and fields](weather.md) | Analytic and stepped emitters, deposits, optical fields and cell layers | `weather-catalog` |
+| [Weather, particles and fields](weather.md) | Analytic and stepped emitters, deposits, optical fields, cell layers and 28 stock weathers, 4 surface fields and electrical arcs | `weather-catalog` |
 | [Simulation](simulation.md) | Waves, flow, spray, wetness, foam, transport, hulls, floating bodies and contact | `surface-flow-float` |
 | [Simulation view](simulation-view.md) | A whole surface simulation as one component, redefinable, captured and restored | `surface-flow-float`, `scene-json` |
-| [Assets](assets.md) | TheDraw and TrueType fonts, cell art, palettes, materials and bundled math | `asset-lab` |
+| [Assets](assets.md) | TheDraw and TrueType fonts, cell art, palettes, 24 stock materials and the pattern material, and bundled math | `asset-lab` |
 | [Declarative scenes](scenes.md) | JSON commands, values, expressions, resources, snapshots, and the document check | `scene-json` |
 | [Catalogue screens](catalogue-screens.md) | The catalog command vocabulary and the 160 catalogue documents written in it | `catalog_run` |
 

@@ -1,6 +1,8 @@
-/* The camera-sky example's formulas, compiled from its own sky.c: the
- * environment field and the starfield of a backdrop layer, and the
- * table trigonometry for flights.
+/* The camera-sky example's skies, compiled from its own sky.c, which
+ * composes them from the SDK (<nocturne/sky.h>): the sky field and the
+ * starfield of a backdrop layer, and the example's table trigonometry for
+ * flights. A document can name the same skies directly with a layer's
+ * `sky` field instead.
  *
  * "camera-sky-field" and "camera-sky-stars" provide a backdrop layer's
  * callbacks and context. Params are the example's sky options: sky
@@ -11,6 +13,7 @@
 #include "streams.h"
 
 #include "../../camera-sky/sky.c"
+#include "../../camera-sky/source/look_math.h"
 
 static bool option(const NtJson *params, uint32_t at, const char *name, double *out) { return param_number(params, at, name, out); }
 
@@ -44,7 +47,7 @@ static NtResult make(void *user, const NtSceneArgs *element, const NtJson *param
     if (!camera_sky_scene(&o, &view, &sky)) return NT_RESULT_INVALID_ARGUMENT;
     double layer = 0;
     option(params, at, "layer", &layer);
-    if (layer < 0 || (size_t)layer >= sky->count) { free(sky); return NT_RESULT_OUT_OF_RANGE; }
+    if (layer < 0 || (size_t)layer >= sky->count) { camera_sky_free(sky); return NT_RESULT_OUT_OF_RANGE; }
     sky->count = (size_t)layer;   /* The provider's layer; the scene is otherwise the example's. */
     *instance = sky;
     return NT_RESULT_OK;

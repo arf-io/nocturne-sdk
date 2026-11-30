@@ -1,10 +1,15 @@
-//! Camera poses, rigs and flight plans, and backdrop layers painted from
-//! fields. Available with the `spatial` feature.
+//! Camera poses, rigs and flight plans, and backdrops: layers painted from
+//! fields, stock starfields and twinkling cells as data, and a view that
+//! flies a plan. Available with the `spatial` feature.
 
 use crate::component::{callback, resolve, CallbackFailures, CallbackPhase};
 use crate::spatial::SpatialCamera;
+use crate::tree::Kept;
+use crate::twinkle::{CellStars, NativeCellStars, Twinkle};
 use crate::Vec3;
-use crate::{raw, status, FrameMut, Math, NativeError, Rgba, Size};
+use crate::{
+    raw, status, CallError, FrameMut, Math, MountOptions, NativeError, Node, Rgba, Size, Tree,
+};
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
@@ -14,6 +19,7 @@ pub use raw::{
     NtBackdropSample as BackdropSample, NtBackdropView as BackdropRawView,
     NtCameraAxis as CameraAxis, NtCameraLimits as CameraLimits, NtCameraPose as CameraPose,
     NtCameraRigInput as CameraRigInput, NtFlightOrbit as FlightOrbit, NtFlightStep as FlightStep,
+    NtStarDrift as StarDrift,
 };
 
 fn math_ptr(math: Option<&Math>) -> *const raw::NtMath {
@@ -405,4 +411,290 @@ pub fn render_field(
     let view = view.native();
     let result = unsafe { raw::nt_backdrop_render(&native, 1, &view, frame.raw()) };
     resolve(&failures, result)
+}
+
+/// The stock star look as data. A star takes `palette[floor(hue * len)]`
+/// when a palette is given, else `color` (transparent: a pale white); its
+/// alpha fades toward the layer's radius, scaled by its luminance, by `alpha`
+/// (zero: 1) and by the twinkle, and as the twinkle rises the color moves
+/// toward `peak` (transparent: no change). `glyph` (`None`: U+00B7) is for
+/// glyph layers. A nonzero `trail_alpha` draws a trail when the view or the
+/// star has a previous position.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StarStyle {
+    pub color: Rgba,
+    pub palette: Vec<Rgba>,
+    pub peak: Rgba,
+    pub glyph: Option<char>,
+    pub alpha: f64,
+    pub trail_alpha: f64,
+    pub twinkle: Twinkle,
+}
+
+/// A stock starfield with no closures: a lattice or a list of stars drawn as
+/// glyphs or dots in a [`StarStyle`], optionally drifting under a still
+/// camera. Zero values are stock: a cell size of 10, a radius of 100, one
+/// star per cell. The layer's mix rules and dot tag are stock.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StarLayer {
+    /// `raw::NT_STARS_LATTICE` or `NT_STARS_LIST`.
+    pub source: raw::NtStarSource,
+    pub cell_size: f64,
+    pub radius: f64,
+    pub per_cell: u32,
+    pub max_extent: u32,
+    /// `raw::NT_STARS_SPHERE` or `NT_STARS_CUBE`.
+    pub cull: raw::NtStarCull,
+    pub mirror_z: bool,
+    /// The stars of a list layer.
+    pub count: usize,
+    /// `raw::NT_STARS_GLYPHS` or `NT_STARS_DOTS`.
+    pub output: raw::NtStarOutput,
+    /// The longest trail in cells (y counted twice); zero: no limit.
+    pub trail_limit: f64,
+    pub style: StarStyle,
+    /// Stars carried along a velocity by the view's time and wrapped around
+    /// the camera; `trail_us` reports where each was that much earlier.
+    pub drift: StarDrift,
+}
+
+impl StarLayer {
+    /// A lattice of `per_cell` stars in cells of `cell_size` within `radius`.
+    pub fn lattice(cell_size: f64, radius: f64, per_cell: u32) -> Self {
+        Self {
+            source: raw::NT_STARS_LATTICE,
+            cell_size,
+            radius,
+            per_cell,
+            ..Default::default()
+        }
+    }
+}
+
+/// A data-only backdrop layer. Field layers with closures render through
+/// [`render_field`]; callback starfields, cell callbacks and paint layers are
+/// in `raw`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BackdropLayer {
+    Stars(StarLayer),
+    /// A cell layer drawing stock twinkling cells fixed to the screen.
+    Cells(CellStars),
+}
+
+/// A view's flight: every render samples the plan at `time - start_us` into
+/// the camera, and `exposure_us` earlier into the previous pose (for
+/// trails), so a mounted backdrop flies by itself. The plan and its steps are
+/// copied, so the record owns everything native code reads.
+#[derive(Clone, Debug)]
+pub struct BackdropFlight {
+    plan: raw::NtFlightPlan,
+    steps: Vec<FlightStep>,
+    pub start_us: u64,
+    pub exposure_us: u64,
+}
+
+impl BackdropFlight {
+    pub fn new(plan: &FlightPlan<'_>, start_us: u64, exposure_us: u64) -> Self {
+        Self {
+            plan: plan.plan,
+            steps: plan.steps.to_vec(),
+            start_us,
+            exposure_us,
+        }
+    }
+}
+
+/// Layers seen through a view, optionally flying. A zero `repaint_us`
+/// repaints a mounted backdrop 30 times a second when the view flies or a
+/// layer twinkles or drifts ([`backdrop_animates`]), and otherwise only when
+/// the tree repaints it.
+#[derive(Clone, Debug)]
+pub struct BackdropOptions {
+    pub layers: Vec<BackdropLayer>,
+    pub view: BackdropView,
+    pub flight: Option<BackdropFlight>,
+    pub repaint_us: u64,
+}
+
+impl BackdropOptions {
+    pub fn new(layers: Vec<BackdropLayer>, view: BackdropView) -> Self {
+        Self {
+            layers,
+            view,
+            flight: None,
+            repaint_us: 0,
+        }
+    }
+
+    /// Fly `plan` from `start_us` with an exposure of `exposure_us`.
+    pub fn flying(mut self, plan: &FlightPlan<'_>, start_us: u64, exposure_us: u64) -> Self {
+        self.flight = Some(BackdropFlight::new(plan, start_us, exposure_us));
+        self
+    }
+}
+
+/// The native records of a [`BackdropOptions`] and every array they point
+/// at. Vectors keep their heap storage when the record moves, and the plan is
+/// boxed, so the pointers stay valid for as long as this lives.
+struct NativeBackdrop {
+    layers: Vec<raw::NtBackdropLayer>,
+    options: raw::NtBackdropOptions,
+    _stars: Vec<NativeCellStars>,
+    _palettes: Vec<Vec<Rgba>>,
+    _flight: Option<Box<(raw::NtFlightPlan, Vec<FlightStep>)>>,
+}
+
+impl BackdropOptions {
+    fn native(&self) -> NativeBackdrop {
+        let mut stars = Vec::new();
+        let mut palettes = Vec::new();
+        let layers: Vec<raw::NtBackdropLayer> = self
+            .layers
+            .iter()
+            .map(|layer| match layer {
+                BackdropLayer::Stars(star) => {
+                    let palette = star.style.palette.clone();
+                    let mut native = raw::NtBackdropLayer {
+                        kind: raw::NT_BACKDROP_LAYER_STARS,
+                        ..Default::default()
+                    };
+                    native.stars = raw::NtStarfield {
+                        source: star.source,
+                        cell_size: star.cell_size,
+                        radius: star.radius,
+                        per_cell: star.per_cell,
+                        max_extent: star.max_extent,
+                        cull: star.cull,
+                        mirror_z: star.mirror_z,
+                        count: star.count,
+                        output: star.output,
+                        trail_limit: star.trail_limit,
+                        style: raw::NtStarStyle {
+                            color: star.style.color,
+                            palette: if palette.is_empty() {
+                                ptr::null()
+                            } else {
+                                palette.as_ptr()
+                            },
+                            palette_count: palette.len(),
+                            peak: star.style.peak,
+                            glyph: star.style.glyph.map_or(0, u32::from),
+                            alpha: star.style.alpha,
+                            trail_alpha: star.style.trail_alpha,
+                            twinkle: star.style.twinkle,
+                        },
+                        drift: star.drift,
+                        ..Default::default()
+                    };
+                    palettes.push(palette);
+                    native
+                }
+                BackdropLayer::Cells(cells) => {
+                    let sky = cells.native();
+                    let mut native = raw::NtBackdropLayer {
+                        kind: raw::NT_BACKDROP_LAYER_CELLS,
+                        ..Default::default()
+                    };
+                    native.cells.stars = sky.record;
+                    stars.push(sky);
+                    native
+                }
+            })
+            .collect();
+        let flight = self.flight.as_ref().map(|flight| {
+            let mut plan = Box::new((flight.plan, flight.steps.clone()));
+            plan.0.steps = if plan.1.is_empty() {
+                ptr::null()
+            } else {
+                plan.1.as_ptr()
+            };
+            plan.0.step_count = plan.1.len();
+            plan
+        });
+        let mut view = self.view.native();
+        if let (Some(flight), Some(plan)) = (self.flight.as_ref(), flight.as_ref()) {
+            view.flight = &plan.0;
+            view.flight_start_us = flight.start_us;
+            view.exposure_us = flight.exposure_us;
+        }
+        let options = raw::NtBackdropOptions {
+            layers: if layers.is_empty() {
+                ptr::null()
+            } else {
+                layers.as_ptr()
+            },
+            count: layers.len(),
+            view,
+            repaint_us: self.repaint_us,
+        };
+        NativeBackdrop {
+            layers,
+            options,
+            _stars: stars,
+            _palettes: palettes,
+            _flight: flight,
+        }
+    }
+}
+
+/// Render the layers in order into a frame of the view's size.
+pub fn render_backdrop(
+    options: &BackdropOptions,
+    frame: &mut FrameMut<'_>,
+) -> Result<(), NativeError> {
+    let native = options.native();
+    status(unsafe {
+        raw::nt_backdrop_render(
+            native.options.layers,
+            native.layers.len(),
+            &native.options.view,
+            frame.raw(),
+        )
+    })
+}
+
+/// Whether a render of these layers under this view changes with time by
+/// itself: the view flies, a stock layer twinkles or a starfield drifts.
+pub fn backdrop_animates(options: &BackdropOptions) -> bool {
+    let native = options.native();
+    unsafe {
+        raw::nt_backdrop_animates(
+            native.options.layers,
+            native.layers.len(),
+            &native.options.view,
+        )
+    }
+}
+
+impl Tree {
+    /// Mount a leaf that renders the layers into its own cells at every
+    /// paint, at the tree's time. The tree keeps the palettes, glyph lists
+    /// and the flight plan until the node is removed or set again.
+    pub fn mount_backdrop(
+        &mut self,
+        parent: Option<&Node>,
+        mount: MountOptions,
+        options: &BackdropOptions,
+    ) -> Result<Node, CallError> {
+        let native = Box::new(options.native());
+        let node = self.mount_with(parent, |tree, parent, out| unsafe {
+            raw::nt_backdrop_mount(tree, parent, mount, &native.options, out)
+        })?;
+        self.keep(&node, Kept::Content, native);
+        Ok(node)
+    }
+
+    /// Replace every option of a mounted backdrop.
+    pub fn set_backdrop(
+        &mut self,
+        node: &Node,
+        options: &BackdropOptions,
+    ) -> Result<(), CallError> {
+        let native = Box::new(options.native());
+        self.call_with(node, |tree, id| unsafe {
+            raw::nt_backdrop_set(tree, id, &native.options)
+        })?;
+        self.keep(node, Kept::Content, native);
+        Ok(())
+    }
 }

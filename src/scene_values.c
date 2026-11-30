@@ -298,6 +298,24 @@ NtResult scene_intent_raise(NtScene *s, Model *m, const char *event, double valu
     return scene_evaluate_values(s, m);
 }
 
+/* An event a component produced. The host may not be acknowledging events
+ * at all (a viewer, a recording), and that must never stop input: when the
+ * queue is full the oldest event gives up its place. */
+NtResult scene_intent_emit(NtScene *s, Model *m, const char *event, double value, const NtJson *payload, uint32_t token)
+{
+    int oldest = -1;
+    bool room = false;
+    for (uint32_t i = 0; i < s->options.intents && !room; i++) {
+        if (!m->intents[i].used) room = true;
+        else if (oldest < 0 || m->intents[i].id < m->intents[oldest].id) oldest = (int)i;
+    }
+    if (!room && oldest >= 0) {
+        nt_json_destroy(m->intents[oldest].payload);
+        memset(&m->intents[oldest], 0, sizeof m->intents[oldest]);
+    }
+    return scene_intent_raise(s, m, event, value, payload, token);
+}
+
 /* ---- usage ---- */
 
 static bool field_equals(const NtJson *j, uint32_t at, const char *field, const char *path)
@@ -891,6 +909,134 @@ static NtResult op_focus(NtSceneContext *c, const NtSceneArgs *a, void *user)
     return NT_RESULT_OK;
 }
 
+/* ---- input and time as commands ---- */
+
+#define IN_MODIFIERS "shift alt control super hyper meta caps-lock num-lock"
+#define IN_FLD(n, t, fl, lo, hi, ch, help_) {.name = n, .type = t, .flags = fl, .minimum = lo, .maximum = hi, .choices = ch, .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
+#define IN_MODS {.name = "modifiers", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = IN_MODIFIERS, .fallback = NULL, .help = NULL, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 8, .property = 0}
+static const NtSceneField pointer_fields[] = {
+    IN_FLD("kind", NT_SCENE_CHOICE, NT_SCENE_REQUIRED, 0, 0, "down move up cancel", "A press, a move (a drag while a button is held), a release, or a cancelled gesture."),
+    IN_FLD("x", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Column, in cells of the last rendered frame."),
+    IN_FLD("y", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Row."),
+    IN_FLD("button", NT_SCENE_CHOICE, 0, 0, 0, "primary middle secondary", NULL),
+    IN_FLD("held", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, "A move with the button held is a drag; a down holds it and an up releases it."),
+    IN_FLD("id", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, 0, 4294967295.0, NULL, "Pointer identity; zero is one pointer."),
+    IN_MODS,
+};
+static const NtSceneField wheel_fields[] = {
+    IN_FLD("x", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL), IN_FLD("y", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL),
+    IN_FLD("dx", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL), IN_FLD("dy", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL),
+    IN_MODS,
+};
+static const NtSceneField key_input_fields[] = {
+    IN_FLD("key", NT_SCENE_STRING, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 1, 16, NULL, "escape enter tab backspace insert delete home end page-up page-down up down left right f1..f12, or one character."),
+    IN_MODS, IN_FLD("state", NT_SCENE_CHOICE, 0, 0, 0, "press repeat release", NULL),
+    IN_FLD("text", NT_SCENE_STRING, 0, 0, 0, NULL, "The text the key produces, when it produces any."),
+};
+static const NtSceneField text_input_fields[] = {
+    IN_FLD("text", NT_SCENE_STRING, NT_SCENE_REQUIRED, 0, 0, NULL, "UTF-8, at most 512 bytes a command."),
+};
+static const NtSceneField time_fields[] = {
+    IN_FLD("us", NT_SCENE_INTEGER, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 0, 86400000000.0, NULL, "The scene time to advance to, in microseconds; never earlier than now."),
+    IN_FLD("motion", NT_SCENE_CHOICE, 0, 0, 0, "full reduced", NULL),
+};
+
+static NtResult input_slot(NtSceneContext *c, SceneInput **out)
+{
+    NtScene *s = c->scene;
+    if (!s->inputs && !(s->inputs = nt_heap_alloc(&s->allocator, SCENE_INPUTS * sizeof *s->inputs))) return NT_RESULT_ALLOCATION_FAILED;
+    if (s->input_count == SCENE_INPUTS) return fail(c, NULL, "Too many input commands in one transaction");
+    *out = &s->inputs[s->input_count++];
+    memset(*out, 0, sizeof **out);
+    return NT_RESULT_OK;
+}
+
+static uint32_t input_modifiers(const NtSceneArgs *a)
+{
+    const NtSceneArg list = nt_scene_get(a, "modifiers");
+    uint32_t m = 0;
+    for (size_t i = 0; i < nt_scene_items(list); i++) m |= 1u << nt_scene_choice(nt_scene_item(list, i));
+    return m;
+}
+
+static NtResult input_text(NtSceneContext *c, const NtSceneArgs *a, SceneInput *in)
+{
+    const NtByteView text = nt_scene_text(nt_scene_get(a, "text"));
+    if (text.count > SCENE_INPUT_TEXT) return fail(c, "text", "Longer than 512 bytes; send it in several commands");
+    if (text.count) memcpy(in->text, text.data, text.count);
+    in->text_bytes = text.count;
+    return NT_RESULT_OK;
+}
+
+static NtResult op_pointer(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    SceneInput *in;
+    NtResult r = input_slot(c, &in);
+    if (r) return r;
+    static const NtEventKind kinds[] = {NT_EVENT_POINTER_DOWN, NT_EVENT_POINTER_MOVE, NT_EVENT_POINTER_UP, NT_EVENT_POINTER_CANCEL};
+    static const uint32_t buttons[] = {NT_BUTTON_PRIMARY, NT_BUTTON_MIDDLE, NT_BUTTON_SECONDARY};
+    const NtEventKind kind = kinds[nt_scene_choice(nt_scene_get(a, "kind"))];
+    const uint32_t button = buttons[nt_scene_choice(nt_scene_get(a, "button"))], id = (uint32_t)nt_scene_integer(nt_scene_get(a, "id"));
+    in->event.kind = kind;
+    if (kind == NT_EVENT_POINTER_CANCEL) {
+        in->event.data.pointer_cancel = (NtPointerCancel){.id = id ? id : 1, .reason = NT_CANCEL_HOST};
+        return NT_RESULT_OK;
+    }
+    const bool held = kind == NT_EVENT_POINTER_DOWN || (kind == NT_EVENT_POINTER_MOVE && nt_scene_bool(nt_scene_get(a, "held")));
+    in->event.data.pointer = (NtPointerInput){.id = id ? id : 1,
+        .position = {(int32_t)nt_scene_integer(nt_scene_get(a, "x")), (int32_t)nt_scene_integer(nt_scene_get(a, "y"))}, .has_position = true,
+        .button = kind == NT_EVENT_POINTER_MOVE ? 0 : button, .pressed = held ? button : 0, .modifiers = input_modifiers(a)};
+    return NT_RESULT_OK;
+}
+
+static NtResult op_wheel(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    SceneInput *in;
+    NtResult r = input_slot(c, &in);
+    if (r) return r;
+    in->event.kind = NT_EVENT_WHEEL;
+    in->event.data.wheel = (NtWheelInput){.position = {(int32_t)nt_scene_integer(nt_scene_get(a, "x")), (int32_t)nt_scene_integer(nt_scene_get(a, "y"))},
+                                          .dx = (int32_t)nt_scene_integer(nt_scene_get(a, "dx")), .dy = (int32_t)nt_scene_integer(nt_scene_get(a, "dy")),
+                                          .modifiers = input_modifiers(a)};
+    return NT_RESULT_OK;
+}
+
+static NtResult op_key(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    SceneInput *in;
+    NtResult r = input_slot(c, &in);
+    if (r) return r;
+    const uint32_t code = scene_key_of(nt_scene_text(nt_scene_get(a, "key")));
+    if (!code) return fail(c, "key", "Not a key name or one character");
+    in->event.kind = NT_EVENT_KEY;
+    in->event.data.key = (NtKeyInput){code, input_modifiers(a), (NtKeyState)nt_scene_choice(nt_scene_get(a, "state"))};
+    return input_text(c, a, in);
+}
+
+static NtResult op_text(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    SceneInput *in;
+    NtResult r = input_slot(c, &in);
+    if (r) return r;
+    in->event.kind = user ? NT_EVENT_PASTE : NT_EVENT_TEXT;
+    return input_text(c, a, in);
+}
+
+static NtResult op_time(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    SceneInput *in;
+    NtResult r = input_slot(c, &in);
+    if (r) return r;
+    in->time = true;
+    in->now = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "us"));
+    in->motion = nt_scene_choice(nt_scene_get(a, "motion")) ? NT_MOTION_REDUCED : NT_MOTION_FULL;
+    return NT_RESULT_OK;
+}
+
 static NtResult op_remove(NtSceneContext *c, const NtSceneArgs *a, void *user)
 {
     (void)user;
@@ -1342,6 +1488,13 @@ NtResult scene_register_values(NtScene *s)
         {.name = "remove", .help = "Remove an element and its descendants.", .kind = NT_SCENE_OP_COMMAND, .fields = remove_fields, .field_count = 1, .check = NULL, .apply = op_remove, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
         {.name = "focus", .help = "Move focus to an element at the next render.", .kind = NT_SCENE_OP_COMMAND, .fields = focus_fields, .field_count = 1, .check = NULL, .apply = op_focus, .user = NULL, .flags = 0,
          .realizes = "nt_tree_set_focus", .save = NULL, .load = NULL, .collect = NULL},
+#define INPUT_OP(name_, help_, fields_, apply_, user_) {.name = name_, .help = help_, .kind = NT_SCENE_OP_COMMAND, .fields = fields_, .field_count = sizeof fields_ / sizeof *fields_, .check = NULL, .apply = apply_, .user = user_, .flags = NT_SCENE_OP_TOP_LEVEL, .realizes = "nt_scene_dispatch", .save = NULL, .load = NULL, .collect = NULL}
+        INPUT_OP("pointer", "Pointer input, routed through the last rendered frame once the transaction commits.", pointer_fields, op_pointer, NULL),
+        INPUT_OP("wheel", "Wheel input at a cell.", wheel_fields, op_wheel, NULL),
+        INPUT_OP("key", "A key press, repeat or release, with the text it produces.", key_input_fields, op_key, NULL),
+        INPUT_OP("text", "Typed text for the focused element.", text_input_fields, op_text, NULL),
+        INPUT_OP("paste", "Pasted text for the focused element.", text_input_fields, op_text, (void *)1),
+        INPUT_OP("time", "Advance the scene clock to a time, as nt_scene_advance does.", time_fields, op_time, NULL),
         {.name = "remove-resource", .help = "Remove a resource no element or resource names.", .kind = NT_SCENE_OP_COMMAND, .fields = remove_resource_fields, .field_count = 1,
          .check = NULL, .apply = op_remove_resource, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
         {.name = "reset", .help = "Return to a full initial scene: no elements, values, rules, schedules, events or resources, time zero, a new tree.",

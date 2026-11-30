@@ -13,7 +13,7 @@ set(scene_libraries Nocturne::spatial Nocturne::graph)
 function(scene_runner name define)
     add_executable(${name} main.c streams/common.c ${ARGN})
     target_compile_definitions(${name} PRIVATE ${define})
-    target_include_directories(${name} PRIVATE ../asset-lab ../camera-sky ../stage-sheet)
+    target_include_directories(${name} PRIVATE ../camera-sky ../stage-sheet)
     target_link_libraries(${name} PRIVATE ${scene_libraries})
     set_target_properties(${name} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
@@ -21,31 +21,24 @@ function(scene_runner name define)
     endif()
 endfunction()
 
-set(CAMERA_SKY ../camera-sky/sky.c ../camera-sky/source/look_math.c ../camera-sky/source/default_stars.c
-    ../camera-sky/source/window_palette_source.c)
-if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(${CAMERA_SKY} PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
-endif()
+set(CAMERA_SKY ../camera-sky/sky.c)
 scene_runner(scene_json SCENE_JSON_CORE
              streams/text.c ../text-transitions/transitions.c
              streams/prompt.c ../prompt-catalog/looks.c
              streams/graph.c ../graph-3d/graph3d_art.c
-             streams/stage.c ../stage-sheet/stage_scene.c ../asset-lab/source_pattern.c ${CAMERA_SKY})
-set(WINDOW_CATALOG ../window-catalog/look_math.c ../window-catalog/transitions.c ../window-catalog/palette.c
-    ../window-catalog/backdrop.c ../window-catalog/atlas.c ../window-catalog/ui.c ../window-catalog/content.c
+             streams/stage.c ../stage-sheet/stage_scene.c ${CAMERA_SKY})
+set(WINDOW_CATALOG ../window-catalog/look_math.c ../window-catalog/palette.c
+    ../window-catalog/atlas.c ../window-catalog/ui.c ../window-catalog/content.c
     ../window-catalog/atelier.c ../window-catalog/application.c)
 scene_runner(scene_json_window SCENE_JSON_WINDOW streams/window.c ${WINDOW_CATALOG})
-# The sky glue compiles camera-sky's sky.c itself, so the rest of its sources join it.
-scene_runner(scene_json_sky SCENE_JSON_SKY streams/sky.c ../camera-sky/source/look_math.c ../camera-sky/source/default_stars.c
-             ../camera-sky/source/window_palette_source.c)
+# The sky glue compiles camera-sky's sky.c itself, and its camera math joins it.
+scene_runner(scene_json_sky SCENE_JSON_SKY streams/sky.c ../camera-sky/source/look_math.c)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(streams/sky.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+    set_source_files_properties(streams/sky.c ../camera-sky/source/look_math.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 endif()
 
 # The weather glue compiles the catalogue's main.c and chrome.c itself.
-set(WEATHER_CATALOG ../weather-catalog/scene.c ../weather-catalog/kinetic.c ../weather-catalog/atelier.c
-    ../weather-catalog/observatory.c ../weather-catalog/studio.c ../weather-catalog/world.c ../weather-catalog/thermal.c
-    ../weather-catalog/fields.c ../weather-catalog/volume.c ../weather-catalog/environment.c ../weather-catalog/electrical.c
+set(WEATHER_CATALOG ../weather-catalog/scene.c ../weather-catalog/environment.c ../weather-catalog/electrical.c
     ../weather-catalog/atlas.c ../weather-catalog/source/look_math.c)
 scene_runner(scene_json_weather SCENE_JSON_WEATHER streams/weather.c ${WEATHER_CATALOG})
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
