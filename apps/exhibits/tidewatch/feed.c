@@ -152,9 +152,8 @@ static bool read_memory(double *used, double *total, double *swap_used, double *
 /* The 1, 5 and 15 minute load averages and the number of processes. */
 static bool read_load(double load[3], int *processes)
 {
-#if defined(__APPLE__) || defined(__linux__)
-    if (getloadavg(load, 3) != 3) return false;
 #if defined(__APPLE__)
+    if (getloadavg(load, 3) != 3) return false;
     /* The first call only sizes the list: it over-counts, so list them and count what came back. */
     *processes = -1;
     const int room = proc_listallpids(NULL, 0) + 64;
@@ -164,16 +163,17 @@ static bool read_load(double load[3], int *processes)
         if (count > 0) *processes = count;
         free(pids);
     }
-#else
-    *processes = -1;
+    return true;
+#elif defined(__linux__)
+    /* One line holds the three averages and the process counts. getloadavg
+     * is outside POSIX, so it is not asked for here. */
     FILE *file = fopen("/proc/loadavg", "r");
-    if (file) {
-        double ignored[3];
-        int running, all;
-        if (fscanf(file, "%lf %lf %lf %d/%d", &ignored[0], &ignored[1], &ignored[2], &running, &all) == 5) *processes = all;
-        fclose(file);
-    }
-#endif
+    if (!file) return false;
+    int running = 0, all = 0;
+    const int read = fscanf(file, "%lf %lf %lf %d/%d", &load[0], &load[1], &load[2], &running, &all);
+    fclose(file);
+    if (read < 3) return false;
+    *processes = read == 5 ? all : -1;
     return true;
 #else
     (void)load; (void)processes;
