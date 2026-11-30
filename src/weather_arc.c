@@ -27,8 +27,7 @@ static bool finite(double v) { return v >= -1e300 && v <= 1e300; }
 static bool arc_valid(const NtWeatherArc *a)
 {
     if (a->count > 32 || !(a->speed > 0 && a->speed <= 1e12) || !(a->jitter >= 0 && a->jitter <= 1e6) ||
-        !(a->alpha >= 0 && a->alpha <= 1) || !(a->flicker >= 0 && a->flicker <= 1) || a->delay_us < 0 || a->hold_us < 0 ||
-        a->fade_us < 0 || a->period_us < 0)
+        !(a->alpha >= 0 && a->alpha <= 1) || !(a->flicker >= 0 && a->flicker <= 1))
         return false;
     for (uint32_t i = 0; i < a->count; ++i) {
         const NtVec3 p = a->points[i].position;

@@ -62,8 +62,11 @@ def main():
     build, raw = args.build, os.path.join(args.build, "profiles")
     if not args.keep:
         flags = "-fprofile-instr-generate -fcoverage-mapping"
-        run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_C_COMPILER=clang", "-DCMAKE_BUILD_TYPE=Debug",
-             f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_EXE_LINKER_FLAGS={flags}"], stdout=subprocess.DEVNULL)
+        # The linker flags reach every language the project enables, so the
+        # C++ compiler (used by one header test) must be clang's too.
+        compilers = ["-DCMAKE_C_COMPILER=clang"] + (["-DCMAKE_CXX_COMPILER=clang++"] if shutil.which("clang++") else [])
+        run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_BUILD_TYPE=Debug",
+             f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_EXE_LINKER_FLAGS={flags}"] + compilers, stdout=subprocess.DEVNULL)
         run(["cmake", "--build", build, "-j", args.jobs], stdout=subprocess.DEVNULL)
         shutil.rmtree(raw, ignore_errors=True)
         os.makedirs(raw)

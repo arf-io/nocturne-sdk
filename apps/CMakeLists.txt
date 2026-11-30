@@ -29,6 +29,11 @@ function(nocturne_app_target name)
     if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        # The applications cut display text to its field with snprintf on
+        # purpose; GCC reports every such call.
+        target_compile_options(${name} PRIVATE -Wno-format-truncation)
+    endif()
 endfunction()
 
 # An application: a terminal program, or a module for a page.

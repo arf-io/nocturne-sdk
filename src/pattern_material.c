@@ -299,6 +299,9 @@ NtResult nt_pattern_material_palette_paint(void *user, NtPaintSample sample, dou
 typedef struct Track { double initial, rate, min, max, step; uint32_t period_ms; NtPaintBoundary boundary; NtEasing easing; uint32_t seed; } Track;
 #define FIXED(v) {(v), 0, 0, 1, 0, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1}
 #define T(i, r, lo, hi, ms, b, e, s) {(i), (r), (lo), (hi), 0, (ms), (b), (e), (s)}
+/* A channel or an index a material does not use: every member named, so
+ * no compiler reads the record as partly initialized. */
+#define UNUSED {0, 0, 0, 0, 0, 0, NT_PAINT_CLAMP, NT_LINEAR, 0}
 
 typedef struct Stock {
     const char *name, *description;
@@ -318,44 +321,44 @@ typedef struct Stock {
 static const Stock STOCK[] = {
     {"oklch-hue", "OKLCH at lightness 0.76 and chroma 0.08, its hue turning 90 degrees a second.", NT_COLOR_OKLCH, 3,
      {FIXED(.76), T(.08, 0, 0, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1), T(190, 90, 0, 360, 1000, NT_PAINT_LOOP, NT_LINEAR, 1)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"oklch-breathe", "OKLCH violet whose lightness breathes between 0.45 and 0.9.", NT_COLOR_OKLCH, 3,
      {T(.55, .3, .45, .9, 1000, NT_PAINT_BOUNCE, NT_SMOOTHER, 1), T(.12, 0, 0, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1),
       T(300, 0, 0, 360, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"oklab", "OKLab at lightness 0.72 with its a axis swinging between green and red.", NT_COLOR_OKLAB, 3,
      {FIXED(.72), T(-.1, .1, -.15, .15, 1000, NT_PAINT_BOUNCE, NT_LINEAR, 1), T(.05, 0, -.5, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"hsl", "HSL at saturation 0.6 and lightness 0.62, its hue turning 120 degrees a second.", NT_COLOR_HSL, 3,
      {T(30, 120, 0, 360, 1000, NT_PAINT_LOOP, NT_LINEAR, 1), FIXED(.6), FIXED(.62)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"hsv", "HSV at saturation 0.5 and value 0.9, its hue turning backward 60 degrees a second, smoothed.", NT_COLOR_HSV, 3,
      {T(200, -60, 0, 360, 1000, NT_PAINT_LOOP, NT_SMOOTH, 1), FIXED(.5), FIXED(.9)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"rgb", "sRGB whose red bounces and blue loops on a two-second ease-out.", NT_COLOR_SRGB, 3,
      {T(.2, .5, 0, 1, 1000, NT_PAINT_BOUNCE, NT_LINEAR, 1), FIXED(.7), T(.4, .25, .2, .9, 2000, NT_PAINT_LOOP, NT_EASE_OUT, 1)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"linear-rgb", "Linear-light RGB whose red bounces over teal.", NT_COLOR_LINEAR_SRGB, 3,
      {T(.05, .3, 0, 1, 1000, NT_PAINT_BOUNCE, NT_LINEAR, 1), FIXED(.35), FIXED(.6)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"cmyk", "CMYK whose magenta loops through its range each 3.3 seconds.", NT_COLOR_CMYK, 4,
      {FIXED(.1), T(.2, .3, 0, 1, 1000, NT_PAINT_LOOP, NT_LINEAR, 1), FIXED(.5), FIXED(.1)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"indexed", "Five neon colors stepped through twice a second.", NT_COLOR_SRGB, 1,
      {T(0, 2, 0, 64, 1000, NT_PAINT_LOOP, NT_LINEAR, 1)},
-     0, {{0}}, {0}, 5, {0x693cc7, 0xec509d, 0xff9966, 0x42aebb, 0x8c67d8}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 5, {0x693cc7, 0xec509d, 0xff9966, 0x42aebb, 0x8c67d8}, -1, 0, {0}, 0},
     {"gradient", "A loop through cyan, violet and amber in OKLCH, once every four seconds.", NT_COLOR_OKLCH, 3,
      {FIXED(.7), T(.1, 0, 0, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1), T(0, 0, 0, 360, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1)},
      3, {{.78, .12, 210}, {.7, .15, 310}, {.82, .09, 40}}, T(0, .25, 0, 1, 1000, NT_PAINT_LOOP, NT_LINEAR, 1),
      0, {0}, -1, 0, {0}, 0},
     {"random", "An OKLCH hue held at a seeded random level, drawing the next after three minutes.", NT_COLOR_OKLCH, 3,
      {FIXED(.74), T(.1, 0, 0, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1), T(0, 2, 0, 360, 1000, NT_PAINT_RANDOM, NT_LINEAR, 2030)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
     {"smooth-random", "An OKLCH hue easing between seeded random levels three minutes apart.", NT_COLOR_OKLCH, 3,
      {FIXED(.74), T(.1, 0, 0, .5, 1000, NT_PAINT_CLAMP, NT_LINEAR, 1), T(0, 2, 0, 360, 1000, NT_PAINT_SMOOTH_RANDOM, NT_LINEAR, 7)},
-     0, {{0}}, {0}, 0, {0}, -1, 0, {0}, 0},
+     0, {{0}}, UNUSED, 0, {0}, -1, 0, {0}, 0},
 #define PATTERN(name, help, kind, base, n, ...) \
-    {name, help, NT_COLOR_SRGB, 0, {{0}}, 0, {{0}}, {0}, 0, {0}, kind, base, {__VA_ARGS__}, n}
+    {name, help, NT_COLOR_SRGB, 0, {UNUSED, UNUSED, UNUSED, UNUSED}, 0, {{0}}, UNUSED, 0, {0}, kind, base, {__VA_ARGS__}, n}
     PATTERN("pattern-solid", "The flat base color, warm black.", NT_PATTERN_SOLID, 0x11100e, 5,
             0x665d55, 0xb6a4c4, 0x9fb9b0, 0xc7bca7, 0x9cacca),
     PATTERN("pattern-linear", "Neon bands sliding across the columns.", NT_PATTERN_LINEAR, 0x100e1b, 5,

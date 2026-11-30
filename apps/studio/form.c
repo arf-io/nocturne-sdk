@@ -290,7 +290,11 @@ static Row *add_row(Form *form, RowKind kind, const char *path, const char *labe
     row->kind = kind;
     row->depth = depth;
     row->item = -1;
-    snprintf(row->path, sizeof row->path, "%s", path);
+    /* The path may be one this form already holds, so it is moved, not printed. */
+    size_t path_length = strlen(path);
+    if (path_length >= sizeof row->path) path_length = sizeof row->path - 1;
+    memmove(row->path, path, path_length);
+    row->path[path_length] = 0;
     snprintf(row->label, sizeof row->label, "%s", label);
     return row;
 }
