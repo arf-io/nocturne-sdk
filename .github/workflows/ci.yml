@@ -1,0 +1,57 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the SDK
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j 4
+      - name: Test the SDK
+        run: ctest --test-dir build -j 4 --output-on-failure
+      - name: Library code uses the bundled math
+        run: python3 tools/use_bundled_math.py --check
+      - name: Build the applications
+        run: |
+          cmake --install build --prefix "$PWD/install"
+          cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-apps -j 4
+      - name: Test the applications
+        run: ctest --test-dir build-apps -j 2 --output-on-failure
+
+  coverage:
+    name: coverage of changed sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install clang and the LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
+      - name: Every changed file under src/ is covered by at least 70%
+        if: github.event_name == 'pull_request'
+        run: python3 tools/coverage.py --since "origin/${{ github.base_ref }}" --min 70
+      - name: The library as a whole is covered by at least 70%
+        if: github.event_name != 'pull_request'
+        run: python3 tools/coverage.py --min 70

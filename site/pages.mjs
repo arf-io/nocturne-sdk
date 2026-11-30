@@ -66,6 +66,13 @@ export const DOCS = [
         {slug: 'scenes', source: 'docs/areas/scenes.md', title: 'Declarative scenes', line: 'JSON commands, values, snapshots and the document check.'},
         {slug: 'catalogue-screens', source: 'docs/areas/catalogue-screens.md', title: 'Catalogue screens', line: 'The catalog command vocabulary and its documents.'},
     ]},
+    {name: 'Contribute', pages: [
+        {slug: 'contributing', source: 'CONTRIBUTING.md', title: 'Contributing', line: 'Who is welcome, and what a pull request needs.'},
+        {slug: 'llms', source: 'LLMs.md', title: 'For language models', line: 'How to make screens, components and effects, and how to check them.'},
+        {slug: 'agents', source: 'AGENTS.md', title: 'For agents', line: 'Working instructions for an agent in this repository.'},
+        {slug: 'claude', source: 'CLAUDE.md', title: 'For Claude', line: 'Instructions specific to Claude.'},
+        {slug: 'license', source: 'LICENSE.md', title: 'Licence', line: 'MIT.'},
+    ]},
     {name: 'Underneath', pages: [
         {slug: 'contracts', source: 'docs/CONTRACTS.md', title: 'Public contracts', line: 'What every API promises: ownership, time, failure.'},
         {slug: 'component-protocol', source: 'docs/COMPONENT-PROTOCOL.md', title: 'Component and host contracts', line: 'Measure, layout, paint, events; what a host must do.'},

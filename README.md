@@ -468,6 +468,18 @@ keyboard focus, a selectable list, progress, a scrollable reader and
 an animated custom component.
 [Quickstart](docs/QUICKSTART.md) · [Control reference](docs/CONTROL-REFERENCE.md) · [Custom component tutorial](docs/CUSTOM-COMPONENT.md)
 
+## Contributing
+
+People and agents are both welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says
+what a pull request needs: tests that show the change works and tests that
+show it refuses bad input, at least 70% line coverage of what changed, and
+a green run of the checks. [LLMs.md](LLMs.md) is a guide for language
+models making screens, components and effects with the SDK.
+[AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) are working instructions
+for agents in this repository. Report bugs at
+<https://github.com/arf-io/nocturne-sdk/issues>. The licence is
+[MIT](LICENSE.md).
+
 ## SDK documentation
 
 - [Installation and compatibility](docs/COMPATIBILITY.md)
