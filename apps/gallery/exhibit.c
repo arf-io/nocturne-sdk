@@ -113,7 +113,13 @@ bool exhibit_recolor(Exhibit *exhibit, int palette)
     size_t written = 0;
     char *text = ok ? malloc(snapshot.count + snapshot.count / 8 + 64) : NULL;
     ok = text && nt_page_palette_recolor(&from, &to, snapshot, text, snapshot.count + snapshot.count / 8 + 64, &written) == NT_RESULT_OK;
-    ok = ok && nt_scene_restore(exhibit->scene, (NtByteView){text, written}) == NT_RESULT_OK;
+    if (ok) {
+        /* A restore rebuilds the scene's tree, and the frame the exhibit
+         * last rendered belongs to the old one: nothing may read it again.
+         * The next advance renders a new frame. */
+        exhibit->frame = NULL;
+        ok = nt_scene_restore(exhibit->scene, (NtByteView){text, written}) == NT_RESULT_OK;
+    }
     if (ok) exhibit->palette = palette;
     else if (getenv("NK_TRACE")) fprintf(stderr, "exhibit %s: recolor failed: %s\n", exhibit->spec->id, nt_scene_error(exhibit->scene));
     free(text);
