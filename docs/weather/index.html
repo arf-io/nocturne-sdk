@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Weather, particles and fields — Nocturne</title>
+<meta name="description" content="Emitters, deposits, optical fields and cell layers.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Weather, particles and fields — Nocturne">
+<meta property="og:description" content="Emitters, deposits, optical fields and cell layers.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/weather/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/weather/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/" aria-current="page">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="weather-particles-and-fields">Weather, particles and fields</h1>
+<p>Particle emitters run either analytically (a particle's state is a
+function of time) or as a fixed-step simulation with birth, spawn and
+integrate callbacks. Settled particles become deposits, and deposits can
+merge into tiles and be released again. Optical fields (ripple trains
+and analytic waves) can be sampled for motion or colour or drawn into
+cell backgrounds. Cell layers paint glyphs, tints, braille dots and lines
+over a resolved frame. On these the SDK gives 28 stock weathers by name,
+such as <code>rain-threads</code> or <code>snowglobe</code>, 4 surface fields and electrical arcs
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/weather.h"><code>&lt;nocturne/weather.h&gt;</code></a>), each drawn by a
+layer view and selectable from a scene document;
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/weather-catalog/main.c"><code>examples/weather-catalog</code></a> shows each
+in a study screen.</p>
+<p><img src="../../assets/docs/gallery/areas/weather.png" alt="Four weather identities from the weather catalog: pearl-bloom, starburst and autumn-drift at 3 s, snowglobe at 2.4 s"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/particle.h"><code>&lt;nocturne/particle.h&gt;</code></a></td><td><code>nt_particle_emitter_create</code>, <code>_sample</code> (analytic), <code>_advance</code> and <code>_states</code> (stepped), <code>_paint</code>, <code>_draw</code>, <code>_reemit</code>, <code>_insert</code>, <code>_remove</code>, <code>_restore</code>; <code>nt_particle_view_mount</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/particle_effect.h"><code>&lt;nocturne/particle_effect.h&gt;</code></a></td><td>Ready recipes (<code>NT_PARTICLE_RECIPE_BURST</code>, <code>_NOVA</code>, <code>_GLITTER</code>, <code>_RAIN</code>, <code>_SNOW</code>, <code>_EMBERS</code>, <code>_LEAVES</code>, <code>_SPARKS</code>, <code>_FIREWORK</code>) and <code>nt_particle_effect_mount</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/deposit.h"><code>&lt;nocturne/deposit.h&gt;</code></a></td><td><code>NtDeposits</code>: per-surface caps, tiles merged by key, retention and fade, captures</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/field.h"><code>&lt;nocturne/field.h&gt;</code></a></td><td><code>nt_field_sample</code>, <code>nt_field_color</code>, <code>nt_field_draw</code>, <code>nt_ripple_field_default</code>, <code>nt_wave_field_default</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/cell_layer.h"><code>&lt;nocturne/cell_layer.h&gt;</code></a></td><td><code>NtCellLayer</code>: <code>nt_cell_layer_glyph</code>, <code>_tint</code>, <code>_dot</code>, <code>_line</code>, <code>_fill</code>, keyed tile compositing with <code>nt_cell_layer_composite</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/numeric.h"><code>&lt;nocturne/numeric.h&gt;</code></a></td><td>Deterministic numerics: <code>nt_hash32</code>, table and series sine and cosine, series powers, a Newton square root</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/weather.h"><code>&lt;nocturne/weather.h&gt;</code></a> (spatial)</td><td>Stock weathers: <code>nt_weather_count</code>, <code>_info</code>, <code>_find</code>, <code>_create</code>, <code>_draw</code> and <code>_paint</code> (layer view stages), <code>_layer</code>, <code>_simulate</code>, <code>_emitter</code>, <code>_deposits</code>, <code>_draw_tiles</code>, <code>_set_camera</code>, <code>_view</code>; surface fields: <code>nt_surface_field_stock</code>, <code>_blend</code>, <code>_paint</code>, <code>_live</code>, <code>_center</code>; <code>nt_weather_arc_draw</code>; the view's camera and projection</td></tr></tbody></table></div>
+<p>Contracts: <a href="../../docs/contracts/#seeded-particle-emission-motion-and-trails">particle emission and trails</a>,
+<a href="../../docs/contracts/#deposits-tiles-and-re-emission">deposits</a>,
+<a href="../../docs/contracts/#visual-particle-recipes-and-branches">visual recipes</a>,
+<a href="../../docs/contracts/#optical-fields-ripple-trains-and-analytic-waves">optical fields</a>,
+<a href="../../docs/contracts/#stock-weathers-surface-fields-and-electrical-arcs">stock weather</a>.</p>
+<h2 id="stock-weathers"><a class="anchor" href="#stock-weathers">Stock weathers</a></h2>
+<div class="table"><table><thead><tr><th>Kind</th><th>Weathers</th></tr></thead><tbody><tr><td>Painted, at the emitter</td><td><code>hearth-spray</code>, <code>branchlight</code>, <code>chrysanthemum</code>, <code>wire-rain</code>, <code>pearl-flurry</code>, <code>fractured-sun</code>, <code>livewire</code>, <code>copper-cinders</code>, <code>slantfall</code>, <code>crystalline-drift</code>, <code>rain-threads</code>, <code>snow-dust</code>, <code>lantern-motes</code>, <code>pinfire</code>, <code>corona-flare</code>, <code>pearl-bloom</code></td></tr><tr><td>Painted, projected from the emitter's space</td><td><code>starburst</code>, <code>forked-voltage</code>, <code>solar-cinders</code>, <code>leaf-ribbon</code>, <code>storm-volume</code>, <code>snowfall-volume</code>, <code>ejecta-shell</code>, <code>pressure-shell</code> (a ripple on an oriented plane), <code>thermal-cinders</code>, <code>autumn-drift</code></td></tr><tr><td>Stepped (simulated at 120 steps a second)</td><td><code>silver-squall</code> (rain that splashes), <code>snowglobe</code> (snow that settles, merges into floor tiles and can be released again)</td></tr></tbody></table></div>
+<p>Each takes a seed and the parameters its <code>NtWeatherInfo.parameters</code> lists
+(duration, speed, intensity, width, gravity, scale, opacity, strength,
+count, rings; for stepped weathers the lifetimes, running time, birth
+velocity, drag, the floor's deposits, a re-emission and the settled ink),
+and refuses the others. Every weather takes a camera, a viewport, a
+repeating clock and its 360 inks. The camera is a pinhole over the cell
+grid; the stock is the study camera at (24, 16, 36), yaw -33, pitch -12.</p>
+<p>The surface fields <code>silk-tide</code>, <code>satin-rings</code>, <code>opal-fronts</code> and
+<code>interference-tide</code> are records: <code>nt_surface_field_stock</code> fills one in a
+mode, band and optics fields mix into a raster's samples
+(<code>nt_surface_field_blend</code>) and painted fields paint on cells
+(<code>nt_surface_field_paint</code>).</p>
+<p>In a scene document, a <code>layer-view</code> draw or paint item takes <code>weather</code> and
+<code>weatherOptions</code>, or <code>surfaceField</code> and <code>surfaceFieldOptions</code>, in place of a
+<code>formula</code>:</p>
+<pre><code class="language-json">{<span class="tok-s">"op"</span>: <span class="tok-s">"layer-view"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"sky"</span>, <span class="tok-s">"background"</span>: <span class="tok-s">"#111018"</span>,
+ <span class="tok-s">"draws"</span>: [{<span class="tok-s">"weather"</span>: <span class="tok-s">"snowglobe"</span>, <span class="tok-s">"weatherOptions"</span>: {<span class="tok-s">"repeatUs"</span>: <span class="tok-n">6000000</span>}}],
+ <span class="tok-s">"paints"</span>: [{<span class="tok-s">"weather"</span>: <span class="tok-s">"chrysanthemum"</span>, <span class="tok-s">"weatherOptions"</span>: {<span class="tok-s">"emitter"</span>: [<span class="tok-n">0</span>, <span class="tok-n">8</span>, <span class="tok-n">0</span>], <span class="tok-s">"repeatUs"</span>: <span class="tok-n">3000000</span>}},
+            {<span class="tok-s">"surfaceField"</span>: <span class="tok-s">"silk-tide"</span>, <span class="tok-s">"surfaceFieldOptions"</span>: {<span class="tok-s">"x"</span>: <span class="tok-n">50</span>, <span class="tok-s">"y"</span>: <span class="tok-n">20</span>}}],
+ <span class="tok-s">"frameUs"</span>: <span class="tok-n">33000</span>}
+</code></pre>
+<p>The Studio's WEATHER shelf has six starters built this way.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Stepping.</strong> <code>NtParticleStepping</code> sets the step rate and fixed-point
+quantum and holds the deposit store. <code>NtParticleProgram</code> supplies
+<code>evaluate</code>, <code>emit</code> and <code>paint</code>, and for stepped emitters <code>birth</code>, <code>spawn</code>,
+<code>integrate</code>, <code>settle</code> and <code>reemit</code>; <code>NtParticleRandom</code>
+chooses the random source.</li>
+<li><strong>Deposits.</strong> A settled particle is kept as a deposit up to a cap, then
+merged into a tile by a key the caller names. <code>nt_particle_emitter_reemit</code>
+releases particles from a tile.</li>
+<li><strong>Fields.</strong> Ripple trains with speed, width, strength and lifetime;
+analytic waves; a falloff and palette for colour.</li>
+<li><strong>Cell layers.</strong> Glyph stamps over the flattened cell, tints, braille dots
+and lines, and tiles with separate glyph and background weights, all
+under the mix rules of <code>&lt;nocturne/mix.h&gt;</code>.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><code>examples/weather-catalog</code> draws each stock weather and surface field on a
+100 × 40 study screen: a solid background with the default starfield, the
+weather in the same layer raster, and a header and prompt drawn by stock
+components. Its electrical studies are trees of SDK arcs, and its atlas
+screens compose the floor guide, leaves drawn from a stepped weather's
+particles and deposits (with the settled ink as a hook), and band fields.</p>
+<pre><code class="language-sh">cmake -S examples/weather-catalog -B build-weather -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-weather
+./build-weather/weather_catalog --list
+./build-weather/weather_catalog weather/rain-threads --time <span class="tok-n">2.4</span>
+./build-weather/weather_catalog weather/snowglobe --time <span class="tok-n">16</span> --particles states.tsv
+./build-weather/weather_catalog surface-field/silk-tide --time <span class="tok-n">1.2</span> --dump field.tsv
+</code></pre>
+<p><code>--list</code> prints the 40 names: 28 <code>weather/</code> identities, 4 <code>surface-field/</code>
+fields, 5 <code>electrical/</code> studies and 3 <code>atlas/</code> screens.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>particles</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particles.c"><code>tests/consumer/particles.c</code></a>)</td><td>Schedules and motion, seeding, limits, the mounted view, dropped births, allocation and exact motion boundaries</td></tr><tr><td><code>particle_program</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particle_program.c"><code>tests/consumer/particle_program.c</code></a>)</td><td>Births and stepped programs</td></tr><tr><td><code>particle_tiles</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particle_tiles.c"><code>tests/consumer/particle_tiles.c</code></a>)</td><td>Merging by key, the deposit cap, refusal, re-emission and captures</td></tr><tr><td><code>particle_effects</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particle_effects.c"><code>tests/consumer/particle_effects.c</code></a>)</td><td>Radial and sway motion, glitter and the recipes, the mounted effect, branch timing and drawing</td></tr><tr><td><code>deposits</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/deposits.c"><code>tests/consumer/deposits.c</code></a>)</td><td>Caps, slots, piles and captures</td></tr><tr><td><code>fields</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/fields.c"><code>tests/consumer/fields.c</code></a>)</td><td>Optical falloff, the ripple clock and precision, wave precision, palettes and paint</td></tr><tr><td><code>cell_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/cell_layer.c"><code>tests/consumer/cell_layer.c</code></a>)</td><td>Numerics, mixing, painting and fields on a cell layer</td></tr><tr><td><code>weather</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/weather.c"><code>tests/consumer/weather.c</code></a>)</td><td>Every name resolves; every weather draws during its run and ends in its final state; every listed parameter changes frames; bad and unlisted options are refused; wrapped stages, inks, the repeating clock, the camera and the stepped simulation; surface fields in every mode; arcs; the layer-view items against the C calls</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>weather-rain-threads.json</code>, <code>weather-snowglobe.json</code>, <code>surface-field-silk-tide.json</code> and the four <code>-stock</code> documents (the layer view's <code>weather</code> and <code>surfaceField</code> items) against <code>weather_catalog</code> at 0.6, 1.2 and 2.4 s</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/weather.md">docs/areas/weather.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

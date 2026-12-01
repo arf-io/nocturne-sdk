@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Stage components — Nocturne</title>
+<meta name="description" content="A screen of positioned nodes from stock components.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Stage components — Nocturne">
+<meta property="og:description" content="A screen of positioned nodes from stock components.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/stage/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/stage/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/" aria-current="page">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="stage-components">Stage components</h1>
+<p>A stage is a screen described as a list of positioned nodes: text, boxes,
+rules, buttons, items, cursors, progress bars, bar charts, pies, donuts,
+scatter plots, lines, digits and edges, together with status areas,
+materials, a patterned scene background and an optional colour reduction.
+The background is one of the SDK's 12 stage backgrounds
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/stage_background.h"><code>&lt;nocturne/stage_background.h&gt;</code></a>)
+and the reduction one of its colour reductions
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/color_reduction.h"><code>&lt;nocturne/color_reduction.h&gt;</code></a>).
+<a href="../../docs/example-stage-sheet/"><code>examples/stage-sheet</code></a> builds each
+node from stock components and shows which options and hooks give it its
+look.</p>
+<p><img src="../../assets/docs/gallery/areas/stage.png" alt="A Stage Sheet screen at 1.6 s: text, a box, a donut, a pie, a rule, a progress bar and cell digits"></p>
+<h2 id="what-each-node-is-made-of"><a class="anchor" href="#what-each-node-is-made-of">What each node is made of</a></h2>
+<div class="table"><table><thead><tr><th>Node kind</th><th>Stock component</th><th>Look supplied through</th></tr></thead><tbody><tr><td>text</td><td><code>nt_label_mount</code>, cluster wrap</td><td>a glyph hook that colours by text index (<code>NtPaintCell.sequence</code>) and drops glyphs for the reveal</td></tr><tr><td>box, button</td><td>framed <code>nt_panel_mount</code> and a label</td><td><code>nt_border_glyphs</code>, colour by border position</td></tr><tr><td>item</td><td><code>nt_item_mount</code></td><td>the state glyph as <code>NtControlMarks</code>, <code>NtControlStyle.wrap</code></td></tr><tr><td>rule</td><td><code>nt_rule_mount</code></td><td>glyph sets as <code>NtGlyphPattern</code>, travelling backwards every 150 ms</td></tr><tr><td>cursor</td><td><code>nt_cursor_mount</code>, <code>nt_wait_mount</code></td><td>cursor glyphs, an eight-frame braille spinner, a pulse in the hook</td></tr><tr><td>progress, bars</td><td><code>nt_progress_mount</code></td><td>ramps, the value from <code>nt_tween_sample</code></td></tr><tr><td>scatter, line, edge</td><td><code>nt_plot_mount</code></td><td><code>NT_LINE_CUT_BRESENHAM</code>, <code>NT_AVERAGE_NEWEST</code>, sample centres, a plus marker</td></tr><tr><td>pie, donut</td><td><code>nt_plot_mount</code></td><td><code>radius</code>, <code>center</code>, <code>turn</code>, <code>visible_degrees</code></td></tr><tr><td>digits</td><td><code>nt_digits_mount</code></td><td><code>NT_DIGITS_CELLS</code> with a 4 × 5 face as data, <code>scale</code></td></tr><tr><td>areas and messages</td><td><code>nt_status_area_mount</code>, <code>nt_status_post</code></td><td>fill, frame and text colours as tints</td></tr><tr><td>scene background</td><td><code>nt_backdrop_mount</code></td><td><code>nt_stage_layers</code>: the stage background's field layer and its star paint layer</td></tr><tr><td>colour reduction</td><td><code>nt_tree_set_post_process</code></td><td><code>nt_color_reduction_frame</code> over the stock <code>ansi16</code> or <code>xterm256</code> reduction</td></tr></tbody></table></div>
+<h2 id="stage-backgrounds"><a class="anchor" href="#stage-backgrounds">Stage backgrounds</a></h2>
+<p><code>nt_stage_background_stock(name, &amp;record)</code> fills a record; change any
+member, then <code>nt_stage_create</code> and <code>nt_stage_layers</code> give two backdrop layers
+for <code>nt_backdrop_mount</code>, a layer view or <code>nt_backdrop_render</code>. Each name is
+the stock record with that pattern kind:</p>
+<div class="table"><table><thead><tr><th>Name</th><th>Look</th></tr></thead><tbody><tr><td><code>solid</code></td><td>The base color alone under the stars and ripples</td></tr><tr><td><code>linear</code></td><td>Bands sweeping across the columns</td></tr><tr><td><code>diagonal</code></td><td>Bands sweeping along the diagonal</td></tr><tr><td><code>wave</code></td><td>Bands bent by a sine running down the rows</td></tr><tr><td><code>rotating-linear</code></td><td>Bands turning about a pivot</td></tr><tr><td><code>plasma</code></td><td>Four sines across the columns, rows, diagonal and rings, drifting apart</td></tr><tr><td><code>concentric</code></td><td>Rings spreading from the focus</td></tr><tr><td><code>moire</code></td><td>Two close sines beating against each other</td></tr><tr><td><code>aurora</code></td><td>Curtains hanging from the top, bending in a slow wave</td></tr><tr><td><code>interference</code></td><td>Three crossing sines</td></tr><tr><td><code>chevrons</code></td><td>Zigzag bands</td></tr><tr><td><code>diamond</code></td><td>Diamonds widening from the focus</td></tr></tbody></table></div>
+<p>The record says the rest: the grid (half blocks, side-by-side halves, whole
+cells in an ink, or dithered braille), the star lattice (density, period,
+duty, attack, peak, glyphs and colours), novas (chance, cycle, life and
+glyphs), ripples (speed, width, life, opacity and rings) and up to 128
+impulses, each a ripple or a nova at a place and time. The two formulas,
+<code>nt_stage_field_scalar</code> and <code>nt_stage_stars_paint</code>, are public, so either
+can be wrapped or replaced in the layers.</p>
+<h2 id="stage-inks-and-the-digit-face"><a class="anchor" href="#stage-inks-and-the-digit-face">Stage inks and the digit face</a></h2>
+<p><code>&lt;nocturne/stage_look.h&gt;</code> holds the colour animations stage nodes use, as
+an <code>NtPaint</code> sampler over an <code>NtStageInk</code> record that inks each glyph or dot
+by its index and the clock: <code>solid</code>, <code>hsv</code> (integer HSV), <code>palette</code> (a
+palette paint walked along the glyphs, the pattern material's by default)
+and <code>oklch</code> (fixed-point OKLCH, chroma bisected into gamut). <code>dim</code> keeps a
+third of the colour over the base, as a stage node in state 3 shows, and
+<code>pulse</code> mixes it with <code>nt_stage_pulse</code>, a 1.6 s sine, as a stage cursor
+breathes. <code>nt_stage_digit_face</code> is the four-by-five cell digit face; unlike
+<code>NT_DIGITS_BLOCKS</code>, which draws the same strokes, it numbers the segments
+top, upper left, upper right, middle, lower left, lower right, bottom and
+leaves <code>:</code> and <code>.</code> blank. The prompt's caret breathes with the SDK's
+<code>nt_caret_breathe</code>.</p>
+<h2 id="colour-reductions"><a class="anchor" href="#colour-reductions">Colour reductions</a></h2>
+<p><code>nt_color_reduction(&quot;ansi16&quot;, &amp;r)</code> or <code>&quot;xterm256&quot;</code>, or
+<code>nt_color_reduction_palette</code> for a palette of its own, then either
+<code>nt_tree_set_post_process(tree, nt_color_reduction_frame, &amp;r)</code> or
+<code>nt_color_reduction_mount</code>, a node that reduces its tree while it is
+mounted. Every glyph colour and background goes to the nearest palette
+colour, the earliest on a tie; <code>xterm256</code> searches its cube and greys before
+the VGA colours.</p>
+<h2 id="in-a-scene"><a class="anchor" href="#in-a-scene">In a scene</a></h2>
+<p>A <code>backdrop</code> takes <code>stage</code> (one of the 12 names) and <code>stageOptions</code> (the
+record's members, <code>pattern</code> as a material's <code>stockOptions</code>, <code>impulses</code> as a
+list); its own <code>layers</code> then draw on cells over it. A <code>color-reduction</code>
+element (<code>reduction</code>: <code>ansi16</code> or <code>xterm256</code>, or <code>colors</code>) reduces every
+frame while it exists. A <code>paint</code> resource takes <code>stageInk</code> (one of the four
+inks) and <code>stageInkOptions</code>; as a material's ink with <code>indexStep</code> 1 it walks
+along a label's glyphs. A <code>digits</code> element takes <code>&quot;face&quot;: &quot;stage&quot;</code>. The Studio's STAGE shelf has five stage backgrounds,
+three reductions, three inked texts, a pulsing caret and stage digits.</p>
+<h2 id="headers-involved"><a class="anchor" href="#headers-involved">Headers involved</a></h2>
+<p><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/paint.h"><code>&lt;nocturne/paint.h&gt;</code></a> (<code>NtPaintHook.blend</code>,
+a per-node compositor that sees the cell beneath),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/surface.h"><code>&lt;nocturne/surface.h&gt;</code></a> (<code>NtSurfaceTap.blend</code>),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/canvas.h"><code>&lt;nocturne/canvas.h&gt;</code></a> (<code>NT_AVERAGE_NEWEST</code>,
+line rules, <code>nt_canvas_line_with</code>),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/plot.h"><code>&lt;nocturne/plot.h&gt;</code></a> (placed pies, digit faces),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/skin.h"><code>&lt;nocturne/skin.h&gt;</code></a> (<code>NtGlyphPattern.backward</code>),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/controls.h"><code>&lt;nocturne/controls.h&gt;</code></a> (<code>NtControlStyle.wrap</code>),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/layout.h"><code>&lt;nocturne/layout.h&gt;</code></a> (<code>NtBoxLayout.offset</code>),
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/backdrop.h"><code>&lt;nocturne/backdrop.h&gt;</code></a>,
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/stage_background.h"><code>&lt;nocturne/stage_background.h&gt;</code></a>,
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/color_reduction.h"><code>&lt;nocturne/color_reduction.h&gt;</code></a>,
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/stage_look.h"><code>&lt;nocturne/stage_look.h&gt;</code></a> and
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/notification.h"><code>&lt;nocturne/notification.h&gt;</code></a>.</p>
+<p>The example's own code is the composition handed to those mechanisms: an
+integer permille compositor as a <code>blend</code> hook, the glyph index each role
+inks by and the reveal, the pie angle, and the node placements; its colours
+are the SDK's stage inks, its cursor the SDK's pulse, its digits the SDK's
+stage face. Its rule glyph sets, item marks, cursor glyphs, spinner frames
+and progress ramps are SDK data it fills in (<code>nt_glyph_pattern</code>,
+<code>nt_mark_text</code>, <code>nt_glyph_text</code>, <code>NtGlyphRamp</code>). Its <code>kind=scene</code> fields set the members of
+a stage background record and its <code>quantize</code> picks a stock reduction.</p>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<pre><code class="language-sh">cmake -S examples/stage-sheet -B build-stage -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-stage
+./build-stage/stage_sheet kind=progress x=<span class="tok-n">8</span> y=<span class="tok-n">5</span> width=<span class="tok-n">37</span> height=<span class="tok-n">3</span> style=<span class="tok-n">1</span> value=<span class="tok-n">910</span> fromValue=<span class="tok-n">120</span> \
+    changedMs=<span class="tok-n">50</span> durationMs=<span class="tok-n">1300</span> colorAnimation=<span class="tok-n">1</span> --time <span class="tok-n">470</span>
+./build-stage/stage_sheet --nodes nodes.txt --size <span class="tok-n">144x</span>4<span class="tok-n">8</span> --time <span class="tok-n">1200</span> --dump cells.tsv
+</code></pre>
+<p>One node per argument list, or one per line with <code>--nodes</code>. Lines can also
+define status areas and messages, pattern materials, the scene background
+(<code>kind=scene</code>), the environment sky, the header bar, the prompt and wait
+indicators. The comment at the top of
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/stage-sheet/main.c"><code>main.c</code></a> lists every key. The example
+draws its pattern materials with <code>&lt;nocturne/pattern_material.h&gt;</code> and the skies of
+<code>examples/camera-sky</code>, and needs the <code>spatial</code> component.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>stage</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/stage.c"><code>tests/consumer/stage.c</code></a>)</td><td>The blend compositor, newest averaging, line rules, a fixed turn and placed pie, block and cell digit faces, the backward pattern, wrapping items, layout offsets, and status areas waking the host after a post</td></tr><tr><td><code>backdrop_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop_view.c"><code>tests/consumer/backdrop_view.c</code></a>)</td><td>The backdrop component on the tree clock</td></tr><tr><td><code>stage_background</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/stage_background.c"><code>tests/consumer/stage_background.c</code></a>)</td><td>Every name, a pinned frame, motion, parameters, refusals, copied impulses, replaced formulas, and the backdrop's <code>stage</code> field drawing the C frames</td></tr><tr><td><code>stage_look</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/stage_look.c"><code>tests/consumer/stage_look.c</code></a>)</td><td>Every ink, colours pinned to the example's own formulas, motion, dim and pulse, the sampler under reduced motion, a palette of its own, refusals, the digit face, and the <code>stageInk</code> paint and <code>stage</code> digits face drawing the C frames</td></tr><tr><td><code>color_reduction</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/color_reduction.c"><code>tests/consumer/color_reduction.c</code></a>)</td><td>Both stock palettes in their search order, nearest and tie rules, the post-process and its map, the reduction node's lifecycle, and the scene element through update, removal, reset and restore</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>stage-sheet.json</code> renders the same cells as <code>stage_sheet --nodes</code> at 0, 0.7 and 1.5 s, and the four <code>stage-background-*.json</code> documents the same cells as <code>stage_sheet kind=scene</code> at 0, 1.3 and 5.2 s</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/stage.md">docs/areas/stage.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

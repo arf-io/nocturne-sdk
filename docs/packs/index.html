@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Component packs — Nocturne</title>
+<meta name="description" content="Ready components with motion, palette colours and rules, placed by name.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Component packs — Nocturne">
+<meta property="og:description" content="Ready components with motion, palette colours and rules, placed by name.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/packs/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/packs/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/" aria-current="page">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="component-packs">Component packs</h1>
+<p>A component pack is a named, versioned set of ready components: scene
+fragments with their resources, their motion, their colours taken from a
+page palette, and their interaction rules. A pack is JSON in the scene
+vocabulary. The scene layer loads it and places any of its components by
+name, with parameters, so every host can use a pack: a C program, each of
+the four bindings, the Studio.</p>
+<p>The packs that ship with the SDK are in <a href="https://github.com/arf-io/nocturne-sdk/tree/main/packs"><code>packs/</code></a> and are
+installed to <code>share/nocturne/packs</code>.</p>
+<h2 id="using-a-pack"><a class="anchor" href="#using-a-pack">Using a pack</a></h2>
+<pre><code class="language-c"><span class="tok-f">nt_scene_register_pack</span>(scene, (NtByteView){pack_json, pack_length});
+<span class="tok-f">nt_scene_command</span>(scene, <span class="tok-f">json</span>(<span class="tok-s">"{\"op\": \"place\", \"pack\": \"operations\", \"component\": \"cpu-gauge\","</span>
+                             <span class="tok-s">" \"id\": \"cpu\", \"parent\": \"page\", \"palette\": \"tidal\","</span>
+                             <span class="tok-s">" \"params\": {\"label\": \"CPU\"}}"</span>));
+</code></pre>
+<ul>
+<li><code>nt_scene_register_pack(scene, bytes)</code> reads a pack and keeps a copy. A
+pack with the name of a registered pack replaces it. A pack is vocabulary,
+like an op or a callback: it is not part of the scene model, so snapshots
+never contain packs, <code>reset</code> and <code>restore</code> keep them, and a transaction
+that fails does not touch them. It returns <code>WRONG_PHASE</code> while a
+transaction is open and <code>INVALID_ARGUMENT</code>, with <code>nt_scene_error</code>
+explaining, for a document that is not a valid pack.</li>
+<li><code>nt_scene_unregister_pack(scene, name)</code> forgets one. Elements placed from
+it stay: once placed they are ordinary elements.</li>
+<li><code>{&quot;op&quot;: &quot;place&quot;, ...}</code> is a command op. It places one component in the
+same transaction as the commands around it, so a place that fails changes
+nothing.</li>
+<li><code>nt_scene_expand(scene, request, writer)</code> writes what <code>place</code> would run,
+without running it (see <a href="#expanding">Expanding</a>). The Studio places
+components this way, so it can edit every part afterwards.</li>
+<li><code>nt_scene_help</code> lists the registered packs under <code>&quot;packs&quot;</code> (only when at
+least one is registered): each pack's name, title, version and
+description, and each component's name, title, description, size,
+parameters with their defaults and help, the element kinds it can be
+applied to, and whether it stands on its own.</li>
+</ul>
+<h3 id="place"><a class="anchor" href="#place"><code>place</code></a></h3>
+<div class="table"><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody><tr><td><code>pack</code></td><td>string, required</td><td>The registered pack's name.</td></tr><tr><td><code>component</code></td><td>string, required</td><td>The component's name within the pack.</td></tr><tr><td><code>id</code></td><td>string, required</td><td>The id of the component's root element. Every other element and resource it makes gets an id that begins with this id and <code>-</code>.</td></tr><tr><td><code>parent</code></td><td>element</td><td>The element the root goes in; absent, it mounts at the tree root.</td></tr><tr><td><code>target</code></td><td>element</td><td>Apply the component to this existing element instead of making a new one (camera flights and other motion).</td></tr><tr><td><code>palette</code></td><td>choice</td><td>One of the eight page palettes (<code>&lt;nocturne/page_palette.h&gt;</code>): <code>velvet</code> (the default), <code>tidal</code>, <code>copper</code>, <code>pearl</code>, <code>ember</code>, <code>moss</code>, <code>dusk</code>, <code>frost</code>.</td></tr><tr><td><code>params</code></td><td>object</td><td>Values for the component's parameters; absent ones take their defaults.</td></tr></tbody></table></div>
+<p>A place without <code>target</code> refuses an id that an element or a resource
+already has, so a component cannot overwrite another by accident.</p>
+<h2 id="in-the-studio"><a class="anchor" href="#in-the-studio">In the Studio</a></h2>
+<p><code>p</code>, or the packs button, opens the packs: every component of every pack,
+filtered by typing, with what it is, what it applies to and its rules, and
+the component itself running in the screen's palette. Enter places it at
+the centre of the stage as a piece whose parts and rules are edited on the
+desk like any other; with a backdrop, a layer view or a model view
+selected, Enter flies that one with a camera flight instead, and Tab
+places the flight on its own. Ctrl+S in the sheet saves the selected
+piece as a component of your own pack, <code>my-components</code>, in the library
+(<code>packs/my-components.json</code>): its colours written as palette roles and its
+ids as <code>$id</code>, so it re-themes and places again like the shipped ones.
+<code>nocturne-studio --check-packs</code> places every component in two palettes,
+compares each with what the place op draws in the same screen, and applies
+every flight to a backdrop, a layer view and a model view.</p>
+<h2 id="the-format-version-1"><a class="anchor" href="#the-format-version-1">The format, version 1</a></h2>
+<pre><code class="language-json">{
+  <span class="tok-s">"format"</span>: <span class="tok-s">"nocturne.pack.v1"</span>,
+  <span class="tok-s">"name"</span>: <span class="tok-s">"operations"</span>,
+  <span class="tok-s">"title"</span>: <span class="tok-s">"Operations"</span>,
+  <span class="tok-s">"version"</span>: <span class="tok-s">"1.0.0"</span>,
+  <span class="tok-s">"description"</span>: <span class="tok-s">"Gauges, charts, status areas and alerts for a screen that watches something."</span>,
+  <span class="tok-s">"components"</span>: [
+    {
+      <span class="tok-s">"name"</span>: <span class="tok-s">"cpu-gauge"</span>,
+      <span class="tok-s">"title"</span>: <span class="tok-s">"CPU gauge"</span>,
+      <span class="tok-s">"description"</span>: <span class="tok-s">"A labelled bar that breathes between two loads."</span>,
+      <span class="tok-s">"size"</span>: [<span class="tok-n">30</span>, <span class="tok-n">2</span>],
+      <span class="tok-s">"params"</span>: {<span class="tok-s">"label"</span>: {<span class="tok-s">"default"</span>: <span class="tok-s">"CPU"</span>, <span class="tok-s">"help"</span>: <span class="tok-s">"The word over the bar."</span>}},
+      <span class="tok-s">"commands"</span>: [
+        {<span class="tok-s">"op"</span>: <span class="tok-s">"box"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"$id"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"column"</span>, <span class="tok-s">"items"</span>: [{<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}, {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}]},
+        {<span class="tok-s">"op"</span>: <span class="tok-s">"label"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"$id-label"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"$id"</span>, <span class="tok-s">"text"</span>: <span class="tok-s">"$(label)"</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"$dim"</span>},
+        {<span class="tok-s">"op"</span>: <span class="tok-s">"progress"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"$id-bar"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"$id"</span>, <span class="tok-s">"maximum"</span>: <span class="tok-n">100</span>,
+         <span class="tok-s">"value"</span>: {<span class="tok-s">"expression"</span>: {<span class="tok-s">"wave"</span>: {<span class="tok-s">"shape"</span>: <span class="tok-s">"sine"</span>, <span class="tok-s">"periodUs"</span>: <span class="tok-n">6000000</span>, <span class="tok-s">"min"</span>: <span class="tok-n">30</span>, <span class="tok-s">"max"</span>: <span class="tok-n">70</span>}}},
+         <span class="tok-s">"filled"</span>: {<span class="tok-s">"foreground"</span>: <span class="tok-s">"$a"</span>, <span class="tok-s">"background"</span>: <span class="tok-s">"$deep"</span>}, <span class="tok-s">"remaining"</span>: {<span class="tok-s">"foreground"</span>: <span class="tok-s">"$line"</span>, <span class="tok-s">"background"</span>: <span class="tok-s">"$deep"</span>}}
+      ],
+      <span class="tok-s">"rules"</span>: [],
+      <span class="tok-s">"preview"</span>: {<span class="tok-s">"size"</span>: [<span class="tok-n">34</span>, <span class="tok-n">4</span>], <span class="tok-s">"atUs"</span>: <span class="tok-n">1500000</span>}
+    }
+  ]
+}
+</code></pre>
+<div class="table"><table><thead><tr><th>Member</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>format</code></td><td>yes</td><td><code>&quot;nocturne.pack.v1&quot;</code>.</td></tr><tr><td><code>name</code></td><td>yes</td><td>1 to 63 of <code>a-z 0-9 -</code>; how <code>place</code> names the pack.</td></tr><tr><td><code>title</code>, <code>description</code></td><td>yes</td><td>What a person browsing packs reads.</td></tr><tr><td><code>version</code></td><td>yes</td><td>Text, such as <code>&quot;1.0.0&quot;</code>; a pack registered again under its name replaces the old one whatever the version.</td></tr><tr><td><code>components</code></td><td>yes</td><td>1 to 1024 components with different names.</td></tr></tbody></table></div>
+<p>A component:</p>
+<div class="table"><table><thead><tr><th>Member</th><th>Required</th><th>Meaning</th></tr></thead><tbody><tr><td><code>name</code></td><td>yes</td><td>1 to 63 of <code>a-z 0-9 -</code>, unique in the pack.</td></tr><tr><td><code>title</code>, <code>description</code></td><td>yes</td><td>What it is and what it does.</td></tr><tr><td><code>size</code></td><td>yes</td><td><code>[columns, rows]</code>, 1 to 1000 each: the cells it is made for. The Studio gives the placed piece this size and previews it at this size.</td></tr><tr><td><code>params</code></td><td>no</td><td>Parameter name (1 to 63 of <code>a-z A-Z 0-9 -</code>) to <code>{&quot;default&quot;: value, &quot;help&quot;: text}</code>. The default is required and is any JSON value.</td></tr><tr><td><code>commands</code></td><td>one of these two</td><td>Scene commands: element and resource ops only. Exactly one is an element with <code>&quot;id&quot;: &quot;$id&quot;</code>, the root, and it has no <code>parent</code>. Every other command has an id that begins <code>$id-</code>; an element among them names its parent (<code>$id</code> or another part). Resources come before what names them, as in any document.</td></tr><tr><td><code>targets</code></td><td>one of these two</td><td>Element op name to a fields object: what to merge into an existing element of that kind when the component is placed with <code>target</code>. Objects merge member by member; any other value replaces.</td></tr><tr><td><code>rules</code></td><td>no</td><td>Interaction rules (below).</td></tr><tr><td><code>hidden</code></td><td>no</td><td>Ids of element parts (<code>$id-...</code>) that are not made when the component is placed; a <code>show</code> rule makes them.</td></tr><tr><td><code>preview</code></td><td>no</td><td><code>{&quot;size&quot;: [columns, rows], &quot;atUs&quot;: time}</code>: how to show it in a browser of packs (stock: its <code>size</code>, at 1.5 s).</td></tr></tbody></table></div>
+<p>A component with both <code>commands</code> and <code>targets</code> stands on its own and can
+also be applied: a camera flight is a starfield flying that flight, and the
+same flight merged into a backdrop you already have.</p>
+<h3 id="tokens"><a class="anchor" href="#tokens">Tokens</a></h3>
+<p>Substitution is done on string values of the parsed document, never on keys
+and never inside text, so a label reading &quot;$identity&quot; or &quot;cost: $5&quot; cannot
+be changed by accident. A string that begins with <code>$</code> must be one of these;
+anything else is refused when the pack is registered. Write <code>$$</code> to begin a
+string with a literal <code>$</code>.</p>
+<div class="table"><table><thead><tr><th>String</th><th>Becomes</th></tr></thead><tbody><tr><td><code>&quot;$id&quot;</code>, <code>&quot;$id-…&quot;</code></td><td>The placed id, then the rest: <code>&quot;$id-bar&quot;</code> placed as <code>cpu</code> is <code>&quot;cpu-bar&quot;</code>.</td></tr><tr><td><code>&quot;$ink&quot;</code>, <code>&quot;$deep&quot;</code>, <code>&quot;$raised&quot;</code>, <code>&quot;$line&quot;</code>, <code>&quot;$faint&quot;</code>, <code>&quot;$dim&quot;</code>, <code>&quot;$text&quot;</code>, <code>&quot;$bright&quot;</code>, <code>&quot;$a&quot;</code> … <code>&quot;$e&quot;</code>, <code>&quot;$good&quot;</code>, <code>&quot;$warn&quot;</code>, <code>&quot;$bad&quot;</code></td><td>That role of the chosen page palette, as <code>&quot;#rrggbb&quot;</code>.</td></tr><tr><td><code>&quot;$role/hh&quot;</code>, such as <code>&quot;$deep/c0&quot;</code></td><td>The role with two hex digits of alpha: <code>&quot;#rrggbbc0&quot;</code>.</td></tr><tr><td><code>&quot;$(name)&quot;</code></td><td>The parameter's value, whatever its type: <code>&quot;$(value)&quot;</code> with the value 62 is the number 62.</td></tr><tr><td><code>&quot;$$…&quot;</code></td><td>The same string with one <code>$</code> fewer.</td></tr></tbody></table></div>
+<p>Colours written as page palette roles are what make a component re-theme:
+the same component placed with <code>&quot;palette&quot;: &quot;ember&quot;</code> draws in ember.</p>
+<h3 id="rules"><a class="anchor" href="#rules">Rules</a></h3>
+<p>A rule is what an element does when one of its events arrives. It has the
+same shape as the Studio's rules:</p>
+<div class="table"><table><thead><tr><th>Member</th><th>Meaning</th></tr></thead><tbody><tr><td><code>when</code></td><td>The event's name: <code>activated</code>, <code>checkbox-changed</code>, <code>selection-changed</code>, <code>input-effect</code> and the others an element raises (<code>/element/&lt;id&gt;/&lt;when&gt;</code>).</td></tr><tr><td><code>source</code></td><td>The element that raises it; stock the root.</td></tr><tr><td><code>do</code></td><td><code>set</code> (a field of the target), <code>show</code> (make a hidden part and the parts inside it), <code>hide</code> (remove the target), <code>focus</code> (focus the target).</td></tr><tr><td><code>target</code></td><td>The element acted on; stock the root.</td></tr><tr><td><code>field</code></td><td>For <code>set</code>: the field, a dotted path for a member of an object (<code>style.foreground</code>).</td></tr><tr><td><code>value</code></td><td>For <code>set</code>: a string, number or boolean.</td></tr><tr><td><code>from</code></td><td>For <code>set</code>: <code>event-value</code> or <code>event-time</code> to write the event's value or its time instead of <code>value</code>.</td></tr></tbody></table></div>
+<p><code>place</code> turns each rule into a scene <code>trigger</code> on the event, with ids it
+takes from the top of the trigger range (65535 down) that no rule of the
+scene holds, and values under <code>/pack/&lt;id&gt;/</code>. A scene made with stock
+options holds 32 rules and 64 values, so count them when a screen holds
+many interactive components (<code>NtSceneOptions.triggers</code> and <code>.values</code> raise
+both).</p>
+<h2 id="expanding"><a class="anchor" href="#expanding">Expanding</a></h2>
+<p><code>nt_scene_expand(scene, request, writer)</code> takes the fields of <code>place</code>, and
+<code>targetOp</code> (the op of the element named by <code>target</code>) in place of looking
+the target up, and writes:</p>
+<pre><code class="language-json">{<span class="tok-s">"pack"</span>: <span class="tok-s">"operations"</span>, <span class="tok-s">"component"</span>: <span class="tok-s">"cpu-gauge"</span>, <span class="tok-s">"root"</span>: <span class="tok-s">"cpu"</span>, <span class="tok-s">"size"</span>: [<span class="tok-n">30</span>, <span class="tok-n">2</span>],
+ <span class="tok-s">"commands"</span>: [...], <span class="tok-s">"hidden"</span>: [...], <span class="tok-s">"rules"</span>: [...], <span class="tok-s">"fields"</span>: {...}}
+</code></pre>
+<p><code>commands</code> are the component's commands with every token replaced, hidden
+parts included; <code>hidden</code> names the parts <code>place</code> leaves out; <code>rules</code> are
+the rules with their ids replaced, not yet turned into triggers; <code>fields</code>
+(present with <code>targetOp</code>) is what <code>place</code> merges into the target. It reads
+nothing of the scene's model, so it can be called at any time outside a
+transaction.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Invariant</th><th>Test</th></tr></thead><tbody><tr><td>A pack registers, lists in help, places, draws in the colours of the palette named, and a failed place changes nothing</td><td><code>tests/consumer/scene_pack.c</code></td></tr><tr><td>Malformed packs, unknown tokens, undeclared parameters, ids without the <code>$id</code> prefix, unknown packs and components, a used id, and a target of a kind the component does not take are refused</td><td><code>tests/consumer/scene_pack.c</code></td></tr><tr><td>Two placements of one interactive component get their own rules and answer their own input</td><td><code>tests/consumer/scene_pack.c</code></td></tr><tr><td>Packs survive reset and restore, never enter a snapshot, and refuse to register during a transaction</td><td><code>tests/consumer/scene_pack.c</code></td></tr><tr><td>Every shipped pack registers, every component places in every palette and draws, and the palettes give different frames</td><td><code>tests/consumer/scene_pack.c</code> (<code>packs/</code>)</td></tr><tr><td>The Studio places every shipped component in two palettes, and the frame it draws equals <code>place</code> in the same screen, cell for cell; every flight applies to a backdrop, a layer view and a model view</td><td><code>apps/studio/test</code> (<code>packs</code>)</td></tr><tr><td>The Studio's packs sheet opens, places, applies a flight to a selected backdrop and saves the selection as a component of your own</td><td><code>apps/studio/test</code> (<code>pack_sheet</code>)</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/PACKS.md">docs/PACKS.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

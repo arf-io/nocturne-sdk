@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>nocturne-play-go — Nocturne</title>
+<meta name="description" content="Run an exhibit from Go.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="nocturne-play-go — Nocturne">
+<meta property="og:description" content="Run an exhibit from Go.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/player-go/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/player-go/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/" aria-current="page">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-play-go">nocturne-play-go</h1>
+<p>The Go player for the Gallery's exhibits. It loads an exhibit's <code>scene.json</code>,
+runs its Go feed (<code>apps/exhibits/&lt;id&gt;/feed.go</code>) and plays it in the terminal,
+or headless to a cell dump that must match the reference player
+(<code>apps/players/c</code>) cell for cell.</p>
+<pre><code>nocturne-play-go ID [--exhibits DIR] [--size CxR --fps N --seconds S --dump PATH]
+nocturne-play-go --list [--exhibits DIR]
+</code></pre>
+<p><code>--exhibits</code> defaults to <code>apps/exhibits</code> relative to the current directory.
+Giving <code>--dump</code> or <code>--seconds</code> selects headless mode: frame k (k = 0, 1, ...)
+is fed, advanced and rendered at <code>round(k * 1e6 / fps)</code> microseconds while
+that time is within <code>--seconds</code>, and the last frame is written to <code>PATH</code>
+(<code>x y scalar fg bg lead</code>, one line per cell). Defaults: 120x36, 30 fps, 4 s.
+Without them it is an interactive terminal program: Ctrl+Q or Ctrl+C quits.</p>
+<h2 id="prerequisites"><a class="anchor" href="#prerequisites">Prerequisites</a></h2>
+<p>Go 1.23 or newer with cgo, a C compiler, and an installed Nocturne 2 C SDK
+with the POSIX host, graph, spatial and simulation components (the <code>install/</code>
+directory of this checkout is one). The player is a Go module in this
+directory; it uses the binding in <code>bindings/go</code> through a <code>replace</code>
+directive and needs no download.</p>
+<h2 id="build-and-run"><a class="anchor" href="#build-and-run">Build and run</a></h2>
+<p>From the root of the checkout:</p>
+<pre><code class="language-sh">sdk_profile=$(mktemp)
+(<span class="tok-k">cd</span> bindings/go &amp;&amp; go run ./cmd/nocturne-config -prefix <span class="tok-s">"$OLDPWD/install"</span> \
+    -components posix_host,graph,spatial,simulation) &gt; <span class="tok-s">"$sdk_profile"</span>
+. <span class="tok-s">"$sdk_profile"</span>
+rm <span class="tok-s">"$sdk_profile"</span>
+
+go vet -C apps/players/go -tags <span class="tok-s">"$NOCTURNE_GO_TAGS"</span> ./...
+go build -C apps/players/go -tags <span class="tok-s">"$NOCTURNE_GO_TAGS"</span> -ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries -o nocturne-play-go .
+
+apps/players/go/nocturne-play-go --list
+apps/players/go/nocturne-play-go signal
+apps/players/go/nocturne-play-go signal --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --fps <span class="tok-n">30</span> --seconds <span class="tok-n">2</span> --dump out.cells
+go test -C apps/players/go -tags <span class="tok-s">"$NOCTURNE_GO_TAGS"</span> ./...
+</code></pre>
+<p><code>nocturne-config</code> prints the cgo flags for the installed SDK; the tags it
+prints (<code>NOCTURNE_GO_TAGS</code>) must be passed to every <code>go</code> command. With Apple's
+linker the profile makes <code>ld</code> warn about duplicate libraries (the same warning
+appears for <code>bindings/go/examples</code>); silence it with
+<code>-ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries</code>.</p>
+<p>To compare with the reference player (<code>nocturne-play</code>, built from <code>apps/players/c</code>):</p>
+<pre><code class="language-sh">nocturne-play signal --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --fps <span class="tok-n">30</span> --seconds <span class="tok-n">2</span> --dump ref.cells
+apps/players/go/nocturne-play-go signal --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --fps <span class="tok-n">30</span> --seconds <span class="tok-n">2</span> --dump go.cells
+cmp ref.cells go.cells
+</code></pre>
+<h2 id="how-it-is-put-together"><a class="anchor" href="#how-it-is-put-together">How it is put together</a></h2>
+<div class="table"><table><thead><tr><th>file</th><th></th></tr></thead><tbody><tr><td><code>main.go</code></td><td>arguments, <code>--list</code></td></tr><tr><td><code>exhibit.go</code></td><td>the exhibit: document, feed, and the feed / advance / render order of <code>exhibit_advance</code></td></tr><tr><td><code>headless.go</code></td><td>the exact clock and the dump format of <code>nk_dump_frame</code></td></tr><tr><td><code>terminal.go</code>, <code>tty.go</code>, <code>present.go</code></td><td>the interactive loop, termios, and the differential presenter</td></tr><tr><td><code>exhibits.go</code></td><td>one import per exhibit that has a Go feed</td></tr><tr><td><code>feed/</code></td><td>the <code>Feed</code> interface (<code>Open</code>, <code>Feed</code>, <code>Close</code>) and its registry</td></tr><tr><td><code>kit/</code></td><td><code>Clamp</code>, <code>Smooth</code>, <code>Hash</code>, <code>Noise</code> (as <code>nk_*</code>) and <code>Sin</code> (<code>nt_sin</code>)</td></tr><tr><td><code>exhibits/&lt;id&gt;/feed.go</code></td><td>symlinks to <code>apps/exhibits/&lt;id&gt;/feed.go</code></td></tr></tbody></table></div>
+<p>The document's <code>steps</code> array is sent as one command, byte for byte. An exhibit
+with no Go feed still plays, and says so on stderr.</p>
+<p>Terminal mode puts the tty in raw mode, enters the alternate screen, hides the
+cursor and turns on bracketed paste, focus reports and SGR mouse reporting with
+motion (1003 and 1006). Input goes through the SDK's own decoder
+(<code>nocturne.InputDecoder</code>) and then <code>Scene.Dispatch</code> with focus traversal;
+<code>SIGWINCH</code> resizes. Frames are paced at 60 fps. Each frame is one write,
+wrapped in <code>ESC[?2026h</code> / <code>ESC[?2026l</code>, of only the cells that changed against
+the previous frame. Colour is truecolor, xterm-256 or none, as the SDK's
+terminal probe reports. Every way out (quit keys, <code>SIGINT</code>, <code>SIGTERM</code>, <code>SIGHUP</code>,
+<code>SIGQUIT</code>, end of input, an error, a panic) leaves the alternate screen and
+restores the tty first.</p>
+<h2 id="adding-the-feed-of-an-exhibit"><a class="anchor" href="#adding-the-feed-of-an-exhibit">Adding the feed of an exhibit</a></h2>
+<p>A feed only sends scene commands, so it is the C feed in Go, written as plainly:
+the same throttle, the same arithmetic, the same JSON text. Read
+<code>apps/exhibits/signal/feed.go</code> first.</p>
+<ol>
+<li>
+<p>Write <code>apps/exhibits/&lt;id&gt;/feed.go</code>, <code>package &lt;id&gt;</code>. It registers itself:</p>
+<pre><code class="language-go"><span class="tok-k">func</span> <span class="tok-f">init</span>() { feed.<span class="tok-f">Register</span>(<span class="tok-s">"&lt;id&gt;"</span>, <span class="tok-k">func</span>() feed.Feed { <span class="tok-k">return</span> &amp;myFeed{} }) }
+</code></pre>
+<p>and implements <code>Open(scene)</code>, <code>Feed(scene, nowUs)</code> (the scene's own time;
+call <code>scene.Command(json)</code>) and <code>Close()</code>. Use <code>kit.Noise</code>, <code>kit.Smooth</code>,
+<code>kit.Hash</code>, <code>kit.Clamp</code>, and <code>kit.Sin</code> for sine: <code>math.Sin</code> is not
+deterministic across platforms, <code>nt_sin</code> is.</p>
+</li>
+<li>
+<p>Link it into the player's module. Go will not build a package whose
+directory holds C sources unless it uses cgo, and <code>feed.c</code> sits next to
+<code>feed.go</code>, so the package directory is under the module and holds a symlink:</p>
+<pre><code class="language-sh">mkdir apps/players/go/exhibits/&lt;id&gt;
+ln -s ../../../../exhibits/&lt;id&gt;/feed.go apps/players/go/exhibits/&lt;id&gt;/feed.go
+</code></pre>
+</li>
+<li>
+<p>Add <code>_ &quot;github.com/arf-io/nocturne-sdk/apps/players/go/exhibits/&lt;id&gt;&quot;</code> to
+<code>exhibits.go</code>.</p>
+</li>
+<li>
+<p>Dump it at 120x36 and <code>cmp</code> it with the C player's dump.</p>
+</li>
+</ol>
+<h2 id="what-the-binding-does-not-give-this-player-yet"><a class="anchor" href="#what-the-binding-does-not-give-this-player-yet">What the binding does not give this player yet</a></h2>
+<ul>
+<li>A <code>Scene</code> does not lend out its tree or its published frame. So the
+POSIX host (<code>nt_posix_host_*</code>), <code>Frame.WriteANSI</code> and the differential
+presenter (<code>nt_ansi_diff_*</code>), which all take an <code>NtTree</code> or <code>NtFrame</code>,
+cannot drive a scene, and <code>present.go</code> re-implements the differencing over
+<code>SceneFrame.Cell</code>. A <code>Scene.Tree()</code> (or <code>SceneFrame.Frame()</code>) would remove
+it.</li>
+<li><code>NewScene</code> registers the stock, graph and spatial vocabularies but not
+simulation (<code>nt_scene_register_simulation</code>), which the C Gallery registers.
+An exhibit document that uses simulation ops cannot load here until
+<code>scene_simulation.go</code> (build tag <code>nocturne_simulation</code>) adds the
+registration beside <code>scene_graph.go</code> and <code>scene_spatial.go</code>.</li>
+<li><code>ProbeTerminal</code> and the decoder exist, but there is no wrapper for terminal
+mode: raw mode and the window size are done with termios in <code>tty.go</code>.</li>
+</ul>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/apps/players/go/README.md">apps/players/go/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Camera and backdrops — Nocturne</title>
+<meta name="description" content="Camera rigs, flight plans, fields and starfields.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Camera and backdrops — Nocturne">
+<meta property="og:description" content="Camera rigs, flight plans, fields and starfields.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/camera/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/camera/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/" aria-current="page">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="camera-and-backdrops">Camera and backdrops</h1>
+<p>Camera rigs turn input into camera poses for orbit, head, dolly, crane,
+chase and spacecraft cameras. Flight plans move a camera through cruises,
+turns, climbs, dives, rolls and orbits on an explicit clock. Backdrops are
+ordered layers of fields and starfields drawn under or into a scene, as a
+frame, over a depth canvas, into a layer raster, or as a mounted
+component. The SDK has six stock sky fields and two stock starfields by
+name, and the fifteen window backgrounds with the warp's starfield fly as
+backdrop layers too; any field, star or look can also be the caller's own
+formula. Flight recipes are the caller's;
+<a href="../../docs/example-camera-sky/"><code>examples/camera-sky</code></a> composes all of
+these.</p>
+<p><img src="../../assets/docs/gallery/areas/camera.png" alt="Four camera-sky backdrops: the caustic and contours environment styles, and the moire and woven application backgrounds in braille"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/camera_rig.h"><code>&lt;nocturne/camera_rig.h&gt;</code></a></td><td><code>NtCameraPose</code> and its basis; rigs (<code>nt_camera_rig_init</code>, <code>_axes</code>, <code>_input</code>, <code>_set_crane</code>, <code>_attach</code>, <code>_compose</code>); actions (<code>nt_camera_turn</code>, <code>_move</code>, <code>_dolly</code>, <code>_fit</code>); damping and inertia (<code>nt_camera_pose_damp</code>, <code>nt_camera_inertia_step</code>); flight (<code>nt_flight_pose</code>, <code>nt_flight_duration</code>, <code>nt_flight_manual</code>, <code>nt_flight_path_pose</code>); <code>nt_camera_pointer_point</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/backdrop.h"><code>&lt;nocturne/backdrop.h&gt;</code></a></td><td><code>nt_backdrop_render</code>, <code>nt_backdrop_render_over</code> (over a scene canvas), <code>nt_backdrop_mount</code> and <code>nt_backdrop_set</code> (a component on the tree clock), <code>nt_backdrop_project</code>, <code>nt_star_hash</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/sky.h"><code>&lt;nocturne/sky.h&gt;</code></a></td><td>Stock skies: six fields (<code>solid linear plasma wave caustic contours</code>) and the study and source starfields as backdrop layers (<code>nt_sky_count</code>, <code>_info</code>, <code>_find</code>, <code>_create</code>, <code>_layers</code>), every formula a public callback (<code>nt_sky_field_scalar</code>, <code>_color</code>, <code>_contrast</code>, <code>nt_sky_study_star</code>, <code>_look</code>, <code>_project</code>, <code>nt_sky_source_star</code>, <code>_look</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/window_background_warp.h"><code>&lt;nocturne/window_background_warp.h&gt;</code></a></td><td>A window background (<code>&lt;nocturne/window_background.h&gt;</code>) as a backdrop paint layer with the warp's starfield, or the observatory starfield for the observatory variant</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/numeric.h"><code>&lt;nocturne/numeric.h&gt;</code></a></td><td><code>NtMath</code>: the trigonometry and square root a rig, flight or backdrop uses</td></tr></tbody></table></div>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Rigs.</strong> Kind and mode, three input axes each mapped to an action with
+inversion, sensitivity or disabling, pan scale, head mount, crane pivot
+and boom, chase offset and free aim, an anchor, pitch and distance limits,
+and a post-process callback.</li>
+<li><strong>Flight plans.</strong> Steps of cruise, turn, climb, dive, roll and orbit,
+each with approach, aim, growth and bob as data. Constant-rate profiles
+integrate exactly; eased profiles take any <code>NtEasing</code>. A look overlay and
+pitch clamps apply on top. <code>nt_flight_path_pose</code> follows a spatial path
+with tangent heading and bank.</li>
+<li><strong>Field layers.</strong> Scalar and colour callbacks sampled at cell, half,
+vertical or braille resolution, with an optional dither threshold and a
+contrast callback for the braille classifier.</li>
+<li><strong>Starfields.</strong> A lattice with sphere or capped-cube culling, or a list;
+generator, look, projection and visibility callbacks; glyph marks with
+trails from an earlier camera or a moving star, or dot marks written as
+tagged fragments into an <code>NtLayerRaster</code>.</li>
+<li><strong>The stock look as data.</strong> <code>NtStarStyle</code> gives a starfield without a
+look callback its color, a palette picked by each star's hue, a peak
+color, a glyph, an alpha, a trail strength and a twinkle.</li>
+<li><strong>Twinkle.</strong> <code>NtTwinkle</code> varies a light's brightness as a sine, a brief
+pulse or an attack-and-decay envelope, with a period and a phase per
+light. It applies to the stock look and scales a custom one;
+<code>nt_twinkle_level</code> is the function behind it.</li>
+<li><strong>Twinkling cells.</strong> A cell layer without a callback draws <code>NtCellStars</code>:
+a flat sky fixed to the screen, with density, glyphs, palette and
+twinkle as data. <code>nt_cell_stars_sample</code> gives the same star to any
+other painter.</li>
+<li><strong>Drift.</strong> <code>NtStarDrift</code> carries every star along a velocity under a
+still camera and wraps the field around it, with a streak from where
+the star was <code>trail_us</code> earlier.</li>
+<li><strong>Stock skies.</strong> <code>nt_sky_create</code> takes a field name and an
+<code>NtSkyOptions</code> record (zero is stock: background <code>#111018</code>, hybrid
+sampling, seed 2030, no stars). The study starfield is braille dots on a
+50-unit lattice, OKLCH colored, exposed by distance, twinkling and
+haloed; the source starfield is glyphs on an 80-unit lattice, brighter
+and larger as they near, with trails behind a moving camera. Their looks
+are formulas, not <code>NtStarStyle</code> data, because a star's color comes from
+its own luminance and hue and its mark from its distance. Replace any of
+the callbacks in the layers <code>nt_sky_layers</code> returns to change one
+formula.</li>
+<li><strong>Window backgrounds as a sky.</strong> <code>nt_window_background_warp</code> gives a
+window background as a paint layer and, for the <code>warp</code> style, its
+starfield. The observatory variant (<code>NtWindowBackgroundOptions.variant</code>)
+draws with the bundled sine, lets stars peak at 0.65 and flies the
+observatory starfield; <code>cell_ink</code> chooses a blank cell's foreground under
+cell sampling.</li>
+<li><strong>A camera that flies.</strong> A view with a <code>flight</code> samples its plan at
+every render, and at <code>exposure_us</code> earlier for trails, so a mounted
+backdrop flies without per-frame work by the application. With no
+cadence given, a backdrop that flies or twinkles repaints 30 times a
+second, and reduced motion holds it where it was.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><code>examples/camera-sky</code> composes the SDK's seven sky fields, the study
+starfield, the source starfield and the fifteen window backgrounds (in both
+variants) into skies on its command line, flies them along its five flight
+recipes, and runs pose scripts through the rigs and flight plans. Its
+camera math (table sine, a polynomial arc tangent and a Newton root) is
+its own.</p>
+<pre><code class="language-sh">cmake -S examples/camera-sky -B build-sky -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-sky
+./build-sky/camera_sky sky plasma --time <span class="tok-n">1200</span>
+./build-sky/camera_sky sky stars --stars <span class="tok-n">450</span> --star-far <span class="tok-n">155</span> --flight eased --time <span class="tok-n">12000</span>
+./build-sky/camera_sky sky app-tunnel --size <span class="tok-n">136x</span>4<span class="tok-n">4</span> --app-sampling braille
+./build-sky/camera_sky poses examples/camera-sky/scripts/rig-crane.pose
+printf <span class="tok-s">'camera 0 0 0 -18 8 12\ncruise 14 28 12\ntime 1200000\nprint\n'</span> | ./build-sky/camera_sky poses
+</code></pre>
+<p>Sky names are <code>solid linear plasma wave caustic contours</code>, <code>stars</code>,
+<code>source</code> and <code>app-</code> followed by one of <code>linear double-axis wave plasma caustics vortex contours aurora woven moire tunnel diamond bilinear checker warp</code>. Flights are <code>cruise banked flat climb-roll-dive eased</code>.
+<a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/camera-sky/scripts"><code>scripts/</code></a> holds 25 pose scripts; the
+script language is described at the top of
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/camera-sky/poses.c"><code>poses.c</code></a>.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>camera_rig</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/camera_rig.c"><code>tests/consumer/camera_rig.c</code></a>)</td><td>Rigs, actions, damping, inertia, flight plans, path flight and pointer picking</td></tr><tr><td><code>backdrop</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop.c"><code>tests/consumer/backdrop.c</code></a>)</td><td>Field and starfield layers, drawing over a scene canvas and into a layer raster</td></tr><tr><td><code>backdrop_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop_view.c"><code>tests/consumer/backdrop_view.c</code></a>)</td><td>The mounted backdrop on the tree clock</td></tr><tr><td><code>sky_motion</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky_motion.c"><code>tests/consumer/sky_motion.c</code></a>)</td><td>Twinkle levels, the stock look as data, twinkling cells, a flight that plays with trails, drift, mounted and from a scene document</td></tr><tr><td><code>sky</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky.c"><code>tests/consumer/sky.c</code></a>)</td><td>Every sky field and starfield by name, motion, options and refusals, replaceable formulas, the window background's observatory variant and cell ink, and a layer's <code>sky</code> field drawing the C calls' frames</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>sky-stars.json</code> and <code>sky-flight.json</code> (the example's callbacks), and <code>sky-stars-stock.json</code>, <code>sky-caustic-braille-stock.json</code>, <code>sky-source-flight-stock.json</code>, <code>sky-app-warp-cell-observatory.json</code> and <code>sky-app-aurora-braille-windows.json</code> (stock fields) render the same cells as the <code>camera_sky sky</code> commands they describe</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/camera.md">docs/areas/camera.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

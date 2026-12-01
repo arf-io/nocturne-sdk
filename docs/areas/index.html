@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Reference by area — Nocturne</title>
+<meta name="description" content="One page per area: headers, options, the example and its tests.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Reference by area — Nocturne">
+<meta property="og:description" content="One page per area: headers, options, the example and its tests.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/areas/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/areas/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/" aria-current="page">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="reference-by-area">Reference by area</h1>
+<p>One page per area of the SDK. Each says what the area provides, which
+public headers and functions are involved, the options a caller has, what
+the example program for the area shows and how to run it, and which tests
+in this repository cover it.</p>
+<p>The examples build against an installed SDK:</p>
+<pre><code class="language-sh">cmake -S . -B build -DNOCTURNE_BUILD_POSIX_HOST=ON &amp;&amp; cmake --build build -j
+cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S examples/text-transitions -B build-text -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-text
+</code></pre>
+<p>Every example writes its frame as ANSI text, or with <code>--dump PATH</code> as one
+<code>x y scalar fg bg</code> line per cell. <code>python3 tools/render/cells2png.py frame.tsv frame.png</code> turns a dump into an image; the pictures on these
+pages were made that way.</p>
+<div class="table"><table><thead><tr><th>Area</th><th>What it covers</th><th>Example</th></tr></thead><tbody><tr><td><a href="../../docs/text-transitions/">Text transitions</a></td><td>Grapheme-by-grapheme reveals, hides, poses, trails and hue on an explicit clock</td><td><code>text-transitions</code></td></tr><tr><td><a href="../../docs/windows/">Windows</a></td><td>Workspaces, docking, title-bar chrome, modal layers, panel meshes, splat panels and shades</td><td><code>window-catalog</code></td></tr><tr><td><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a></td><td>Stock widgets and their skins, paint hooks, the prompt, 16 stock prompt materials and the prompt surface, a breathing cursor, modal editing and status areas</td><td><code>widget-sheet</code>, <code>prompt-catalog</code></td></tr><tr><td><a href="../../docs/plots/">Plots</a></td><td>Bars, pies, donuts, scatter, lines, edges and digits, with sampling, reveals and grounds</td><td><code>mixed-materials</code></td></tr><tr><td><a href="../../docs/graphs/">Graphs</a></td><td>Planar and 3D layouts, the graph view and the 3D graph scene</td><td><code>graph-3d</code></td></tr><tr><td><a href="../../docs/spatial/">Spatial and 3D</a></td><td>Transforms, cameras, projection, meshes, the model view, the depth canvas and the layer raster</td><td><code>scenic-art</code>, <code>model-view</code></td></tr><tr><td><a href="../../docs/camera/">Camera and backdrops</a></td><td>Camera rigs, flight plans, layered field and starfield backdrops, and 6 stock sky fields and 2 stock starfields</td><td><code>camera-sky</code></td></tr><tr><td><a href="../../docs/stage/">Stage components</a></td><td>A screen of positioned nodes built from stock components, with compositing hooks, 12 stage backgrounds and colour reductions</td><td><code>stage-sheet</code></td></tr><tr><td><a href="../../docs/weather/">Weather, particles and fields</a></td><td>Analytic and stepped emitters, deposits, optical fields, cell layers and 28 stock weathers, 4 surface fields and electrical arcs</td><td><code>weather-catalog</code></td></tr><tr><td><a href="../../docs/simulation/">Simulation</a></td><td>Waves, flow, spray, wetness, foam, transport, hulls, floating bodies and contact</td><td><code>surface-flow-float</code></td></tr><tr><td><a href="../../docs/simulation-view/">Simulation view</a></td><td>A whole surface simulation as one component, redefinable, captured and restored</td><td><code>surface-flow-float</code>, <code>scene-json</code></td></tr><tr><td><a href="../../docs/assets/">Assets</a></td><td>TheDraw and TrueType fonts, cell art, palettes, 24 stock materials and the pattern material, and bundled math</td><td><code>asset-lab</code></td></tr><tr><td><a href="../../docs/scenes/">Declarative scenes</a></td><td>JSON commands, values, expressions, resources, snapshots, and the document check</td><td><code>scene-json</code></td></tr><tr><td><a href="../../docs/catalogue-screens/">Catalogue screens</a></td><td>The catalog command vocabulary and the 160 catalogue documents written in it</td><td><code>catalog_run</code></td></tr></tbody></table></div>
+<p>The contracts behind these pages are in <a href="../../docs/contracts/">Public contracts</a>,
+and the stock component list is in the <a href="../../docs/components/">component catalog</a>.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/README.md">docs/areas/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

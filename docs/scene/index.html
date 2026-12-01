@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Scene: JSON commands over the component SDK — Nocturne</title>
+<meta name="description" content="The whole tree as JSON commands: values, expressions, triggers, schedules.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Scene: JSON commands over the component SDK — Nocturne">
+<meta property="og:description" content="The whole tree as JSON commands: values, expressions, triggers, schedules.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/scene/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/scene/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/" aria-current="page">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="scene-json-commands-over-the-component-sdk">Scene: JSON commands over the component SDK</h1>
+<p><code>&lt;nocturne/scene.h&gt;</code> is a retained scene driven by JSON commands. It owns an
+<code>NtTree</code>, a value store, triggers, scheduled commands, delivered events and a
+table of elements. Every element is a node of a stock or registered component.
+<code>&lt;nocturne/json.h&gt;</code> (strict, bounded reader and writer) and
+<code>&lt;nocturne/expression.h&gt;</code> (typed values, expression languages, conditions)
+work on their own as well.</p>
+<p>The value layer (<code>define</code>, <code>set</code>, <code>bind</code>, <code>remove-value</code>, <code>trigger</code>,
+<code>remove-trigger</code>, <code>schedule</code>, <code>cancel-schedule</code>, <code>batch</code>, <code>emit-intent</code>,
+<code>ack-intent</code>) is described below. The component vocabulary is
+the SDK's own: one element op per stock component, with fields that mirror
+the component's options record, and resource ops for the objects elements
+share (art, fonts, palettes, paints, materials, frames, meshes, images).</p>
+<h2 id="using-a-scene"><a class="anchor" href="#using-a-scene">Using a scene</a></h2>
+<pre><code class="language-c">NtScene *scene;
+<span class="tok-f">nt_scene_create</span>(<span class="tok-k">NULL</span>, <span class="tok-k">NULL</span>, &amp;scene);          <span class="tok-c">/* zero options: stock limits, 120 value steps/s */</span>
+<span class="tok-f">nt_scene_register_stock</span>(scene);               <span class="tok-c">/* value layer + stock components */</span>
+<span class="tok-f">nt_scene_register_spatial</span>(scene);             <span class="tok-c">/* optional: model view, 3D graph, backdrop, layer view */</span>
+<span class="tok-f">nt_scene_register_simulation</span>(scene);          <span class="tok-c">/* optional: the simulation view (simulation library) */</span>
+<span class="tok-f">nt_scene_command</span>(scene, (NtByteView){json, length});   <span class="tok-c">/* one object or an array: one transaction */</span>
+<span class="tok-f">nt_scene_advance</span>(scene, now_us, NT_MOTION_FULL);
+<span class="tok-f">nt_scene_render</span>(scene, (NtCellSize){<span class="tok-n">80</span>, <span class="tok-n">24</span>}, &amp;frame);
+<span class="tok-f">nt_scene_dispatch</span>(scene, &amp;event, key_text, <span class="tok-k">NULL</span>, &amp;routed);
+<span class="tok-f">nt_scene_info</span>(scene, writer);  <span class="tok-f">nt_scene_help</span>(scene, writer);
+<span class="tok-f">nt_scene_snapshot</span>(scene, writer);  <span class="tok-f">nt_scene_restore</span>(scene, bytes);
+</code></pre>
+<p><code>examples/scene-json</code> is a standalone runner that feeds a document of steps to
+a scene and renders or dumps it.</p>
+<h2 id="elements"><a class="anchor" href="#elements">Elements</a></h2>
+<p>An element op creates an element the first time an <code>id</code> is used. Later
+commands with the same <code>id</code> update it, and their fields replace the
+authored ones. A <code>null</code> on a nullable field resets it to its default.
+Common fields:
+<code>id</code> (1 to 63 of <code>A-Z a-z 0-9 _ - .</code>), <code>parent</code> (fixed at creation, absent
+mounts at the tree root, which holds one element), <code>role</code>, <code>enabled</code>,
+<code>focusable</code>, <code>hitTestable</code>, <code>paintHook</code> (a registered paint hook) and
+<code>material</code> (a material resource, exclusive with <code>paintHook</code>).
+<code>{&quot;op&quot;:&quot;remove&quot;,&quot;id&quot;:...}</code> removes an element and its descendants.
+<code>{&quot;op&quot;:&quot;focus&quot;,&quot;id&quot;:...}</code> moves focus to an element at the next render:
+to its node, or, when that node takes no focus, to the first node inside
+it that does (a prompt with a <code>look</code> focuses its input row).</p>
+<p>A later command for an existing element updates the node through the
+component's setter: node, focus and pressed state are kept. A node is
+mounted again only when the component kind changes (or, for <code>content</code>, the
+content's shape). Property-backed fields the command leaves unchanged keep
+the value input gave them.</p>
+<p>Absent fields read as the zero value of the C record, exactly as a
+zero-initialized options struct. Colors in particular are transparent when
+absent. Colors are <code>&quot;#rrggbb&quot;</code>, <code>&quot;#rrggbbaa&quot;</code>, <code>0xRRGGBB</code> as a number, or
+<code>{&quot;space&quot;:&quot;oklch&quot;,&quot;channels&quot;:[l,c,h],&quot;alpha&quot;:1,&quot;gamut&quot;:&quot;clip&quot;}</code>.</p>
+<p><strong>Any element field, at any depth, may be <code>{&quot;expression&quot;: E}</code></strong>, where E is a
+data expression. Besides values it can read <code>{&quot;time&quot;:&quot;us&quot;|&quot;ms&quot;|&quot;s&quot;}</code>,
+<code>{&quot;element&quot;:id,&quot;property&quot;:&quot;text|value|checked|selected|offset|foreground|background&quot;}</code>
+(a live node property) and <code>{&quot;element&quot;:id,&quot;field&quot;:name}</code> (another element's
+resolved field). The scene settles after each command, advance and
+dispatch: it re-resolves every element with expressions, and realizes again
+each element whose resolved fields changed. A field declared with a
+<code>property</code> id is written through <code>nt_tree_properties_apply</code> when it is the
+only kind of change. Otherwise the op's apply updates the node, through the
+component's setter or by mounting again.</p>
+<h3 id="motion-as-data"><a class="anchor" href="#motion-as-data">Motion as data</a></h3>
+<p>Two more leaves move numbers with the scene clock, so a document animates
+without a callback and plays the same in every binding:</p>
+<pre><code class="language-json">{<span class="tok-s">"track"</span>: {<span class="tok-s">"keys"</span>: [{<span class="tok-s">"atUs"</span>: <span class="tok-n">0</span>, <span class="tok-s">"value"</span>: <span class="tok-n">4</span>, <span class="tok-s">"easing"</span>: <span class="tok-s">"ease-out"</span>},
+                    {<span class="tok-s">"atUs"</span>: <span class="tok-n">600000</span>, <span class="tok-s">"value"</span>: <span class="tok-n">30</span>}],
+           <span class="tok-s">"repeat"</span>: <span class="tok-s">"once"</span>, <span class="tok-s">"startUs"</span>: <span class="tok-n">0</span>}}
+{<span class="tok-s">"wave"</span>: {<span class="tok-s">"shape"</span>: <span class="tok-s">"sine"</span>, <span class="tok-s">"periodUs"</span>: <span class="tok-n">4000000</span>, <span class="tok-s">"min"</span>: <span class="tok-n">0.2</span>, <span class="tok-s">"max"</span>: <span class="tok-n">0.8</span>, <span class="tok-s">"phase"</span>: <span class="tok-n">0</span>, <span class="tok-s">"startUs"</span>: <span class="tok-n">0</span>}}
+</code></pre>
+<ul>
+<li><strong><code>track</code></strong> is a keyframe track: 1 to 64 keys in strictly ascending
+<code>atUs</code> (absent is zero). A key's <code>easing</code> shapes the segment that starts
+at it (the easing names of every other field: <code>linear</code>, <code>ease-in</code>,
+<code>ease-out</code>, <code>ease-in-out</code>, <code>smooth</code>, <code>smoother</code>, <code>sine</code>, <code>step-start</code>,
+<code>step-end</code>, <code>cubic-in-out</code>, <code>bounce-out</code>). Before the first key the track
+holds its value. <code>repeat</code> is <code>once</code> (hold the last value), <code>loop</code> or
+<code>ping-pong</code>. <code>startUs</code> is the scene time the keys count from, so a
+command sent at scene time T with <code>startUs: T</code> starts a motion now.</li>
+<li><strong><code>wave</code></strong> oscillates between <code>min</code> (default 0) and <code>max</code> (default 1)
+with period <code>periodUs</code>: <code>sine</code> (starting at <code>min</code>), <code>triangle</code>, <code>saw</code>
+(rising) or <code>square</code>. <code>phase</code> is in turns.</li>
+</ul>
+<p>Both yield numbers, so they compose with the numeric operators
+(<code>{&quot;round&quot;: {&quot;track&quot;: ...}}</code> for an integer field, <code>{&quot;add&quot;: [...]}</code> to
+offset one motion by another) and can drive any field at any depth: a
+progress value, a box <code>padding.left</code> (position), a plot sample, an OKLCH
+channel of a color. In an element's color, and in each color of a color
+list, every channel and the <code>alpha</code> of the object form may be an expression
+of its own, so a color is keyed as numbers are:
+<code>{&quot;space&quot;:&quot;oklch&quot;,&quot;channels&quot;:[{&quot;expression&quot;:{&quot;track&quot;:...}},0.12,{&quot;expression&quot;:{&quot;track&quot;:...}}],&quot;alpha&quot;:1}</code>
+resolves to a plain color at each settle. Resource colors hold still.
+Unknown members, an empty or unordered key list and a
+zero period are refused when the command is validated. Snapshots carry the
+expressions, so restored scenes keep moving
+(<code>tests/consumer/scene_motion.c</code>).</p>
+<p>Data and art are kept apart. Glyph ramps, patterns, border sets, marks,
+colors, averaging rules and chart options are fields, and so are the SDK's
+stock effects: a <code>text-effect</code> names one of its 36 transitions with
+<code>transition</code> and its parameters with <code>transitionOptions</code>, and a
+<code>panel-mesh</code> item names one of its 43 window transitions the same way, a
+<code>shade</code> names one of its 15 window backgrounds or draws its glass, a
+<code>backdrop</code> flies its warp starfield over a window background (in the
+workspace or observatory variant), a backdrop layer names one of its 7 sky
+fields with <code>field.sky</code> or one of its 2 sky starfields with <code>stars.sky</code>, and
+<code>skyOptions</code>, wherever backdrop layers are taken, a <code>backdrop</code> names one
+of its 12 stage backgrounds with <code>stage</code> and its members with
+<code>stageOptions</code>, a <code>color-reduction</code> element reduces every frame to the
+16-colour or 256-colour palette or <code>colors</code> of its own while it exists, a
+<code>paint</code> resource names one of its 4 stage inks with <code>stageInk</code> and
+<code>stageInkOptions</code>, a <code>digits</code> element takes the stage face with
+<code>&quot;face&quot;: &quot;stage&quot;</code>, and a
+<code>layer-view</code> draw or paint item names one of its 28 weathers with <code>weather</code>
+and <code>weatherOptions</code> or one of its 4 surface fields with <code>surfaceField</code> and
+<code>surfaceFieldOptions</code>, in place of a <code>formula</code>, and a <code>prompt</code> names one of
+its 16 prompt materials with <code>look</code> and changes its members with
+<code>lookOptions</code> (the element becomes a prompt surface; focus on it reaches
+the input row), and a <code>material</code> resource names one of its 24 stock
+materials with <code>stock</code> and its parameters and pattern members with
+<code>stockOptions</code> (a <code>paint</code> resource takes the same two fields for the
+stock ink alone); the material's other fields, when present, then
+replace the stock's.
+The stock vocabulary registers five callbacks itself, marked <code>&quot;stock&quot;: true</code>
+in <code>nt_scene_help</code>: <code>caret-breathe</code> (<code>nt_caret_breathe</code>) for a caret's
+<code>style</code>, and the widget looks of <code>&lt;nocturne/widget_look.h&gt;</code>: <code>rule-hue</code> and
+<code>pulse-fill</code> for a <code>paintHook</code>, <code>segment-hue</code> for a digits <code>ink</code> and
+<code>bar-ink</code> for a plot <code>ink</code>, each taking its record's members as <code>params</code>.
+An application that registers one of these names replaces it. Other formulas are
+callbacks that the application registers by name with
+<code>nt_scene_register_callback</code>: a paint hook (<code>NT_SCENE_CALLBACK_PAINT_HOOK</code>),
+a digits ink, or a <code>FUNCTION</code> with a signature string that another op
+interprets. Documents name them, as <code>&quot;name&quot;</code> or
+<code>{&quot;callback&quot;: name, &quot;params&quot;: {...}}</code>. A callback with <code>make</code> gets the
+params and the element's resolved fields at each realization and returns
+an instance, which its function receives; <code>release</code> frees it after the next
+successful realization or on removal. Providers (signatures such as
+<code>panel-mesh</code>, <code>backdrop-field</code>, <code>backdrop-stars</code>, <code>layer-draw</code>,
+<code>layer-paint</code>, <code>text-effect</code>, <code>camera-math</code>, <code>particle-program</code>) fill the
+callback members of the component's record from their instance.</p>
+<h2 id="component-packs"><a class="anchor" href="#component-packs">Component packs</a></h2>
+<p>A component pack is a named, versioned set of ready components in this
+vocabulary: commands with their resources, colours named by page palette
+role, parameters and interaction rules. <code>nt_scene_register_pack</code> keeps a
+pack beside the model (like an op, never in a snapshot) and the <code>place</code>
+command op makes one of its components, or merges a motion component into
+an element that is there. <a href="../../docs/packs/">PACKS.md</a> has the format and the
+packs that ship in <code>packs/</code>.</p>
+<h2 id="resources"><a class="anchor" href="#resources">Resources</a></h2>
+<p>A resource op (<code>NT_SCENE_OP_RESOURCE</code>) makes a shared object under an <code>id</code>.
+Fields of type <code>resource</code> name one; the op reads it with
+<code>nt_scene_context_resource</code>. Rules:</p>
+<ul>
+<li>create dependencies before consumers: a field naming a missing resource,
+or one of the wrong kind, fails validation;</li>
+<li>remove consumers before resources: <code>remove-resource</code> of a resource that
+an element or another resource names fails;</li>
+<li>a command for an existing id replaces the object when only elements
+consume it, and those elements are realized again in the same
+transaction (or the whole command rolls back); a resource other
+resources depend on cannot be replaced;</li>
+<li>objects are refcounted, so a consumer's old realization keeps its object
+until it is replaced.</li>
+</ul>
+<p><code>reset</code> returns the scene to its initial state: no values, rules,
+schedules, events, elements or resources, and a fresh tree.</p>
+<h2 id="values-rules-and-the-clock"><a class="anchor" href="#values-rules-and-the-clock">Values, rules and the clock</a></h2>
+<p>Values are numbers (within +-1e12), booleans, strings or JSON (4095 bytes,
+128 tokens, 8 levels). A value can be bound to an element field
+(<code>&quot;binding&quot;:{&quot;element&quot;:id,&quot;field&quot;:name}</code>): each write sets that field, and a
+write the field rejects fails the transaction.</p>
+<p>Time advances in steps of <code>1/steps_per_second</code> (stock 120):
+<code>step(t) = ((t+1)*hz - 1) / 1e6</code> and <code>timeUs(step) = step*1e6/hz</code>.
+<code>nt_scene_advance</code> runs these steps in order:</p>
+<ol>
+<li>Each step runs the due scheduled commands, ordered by <code>atUs</code> then by
+registration, and then one value tick. With
+<code>NtSceneOptions.advance_chunk_steps</code> set (the catalog vocabulary uses 240),
+every chunk of that many steps commits on its own, so a failure in a
+later chunk keeps the earlier ones; otherwise the advance is one
+transaction.</li>
+<li>After the last step, one more tick runs at the exact target time.</li>
+<li>Then the tree ticks.</li>
+</ol>
+<p>A tick evaluates every trigger in slot order against a copy of the values
+taken before the tick, so there are no cascades within a tick. A tick:</p>
+<ul>
+<li>applies Schmitt hysteresis per condition leaf, and debounce and cooldown;</li>
+<li>applies the rising, falling, change and level edges;</li>
+<li>consumes events once per rule;</li>
+<li>writes the rule's target, with set or increment, from a constant, the
+event value or an expression;</li>
+<li>runs the rule's <code>commands</code> (an extension) without a nested tick.</li>
+</ul>
+<p>Each of these other paths runs one tick right away:</p>
+<ul>
+<li><code>set</code></li>
+<li><code>emit-intent</code></li>
+<li><code>nt_scene_dispatch</code>, whose control intents become events named
+<code>/element/&lt;id&gt;/&lt;activated|checkbox-changed|...&gt;</code>; intents from nodes the
+host mounted become <code>/host/&lt;name&gt;/&lt;what&gt;</code> when the host named the node
+(<code>nt_scene_name_node</code>), else <code>/host/node/&lt;what&gt;</code> with payload
+<code>{slot, generation}</code></li>
+</ul>
+<p><code>batch</code> defers to one tick at its end.</p>
+<h2 id="input-and-time-as-commands"><a class="anchor" href="#input-and-time-as-commands">Input and time as commands</a></h2>
+<p>A host that speaks only JSON sends input through <code>nt_scene_command</code> too.
+These are top-level commands; each runs once its transaction has
+committed, in order, exactly as <code>nt_scene_dispatch</code> and <code>nt_scene_advance</code>
+would, and a failed transaction runs none of them.</p>
+<div class="table"><table><thead><tr><th>Command</th><th>Fields</th></tr></thead><tbody><tr><td><code>pointer</code></td><td><code>kind</code> (<code>down</code>, <code>move</code>, <code>up</code>, <code>cancel</code>), <code>x</code>, <code>y</code> in cells of the last rendered frame, <code>button</code>, <code>held</code> (a move with the button held is a drag), <code>modifiers</code>, <code>id</code></td></tr><tr><td><code>wheel</code></td><td><code>x</code>, <code>y</code>, <code>dx</code>, <code>dy</code>, <code>modifiers</code></td></tr><tr><td><code>key</code></td><td><code>key</code> (a name such as <code>backspace</code>, or one character), <code>modifiers</code>, <code>state</code> (<code>press</code>, <code>repeat</code>, <code>release</code>), <code>text</code> (what the key types, if anything)</td></tr><tr><td><code>text</code>, <code>paste</code></td><td><code>text</code>, at most 512 bytes a command</td></tr><tr><td><code>time</code></td><td><code>us</code>, the scene time to advance to; <code>motion</code> (<code>full</code>, <code>reduced</code>)</td></tr></tbody></table></div>
+<pre><code class="language-json">[{<span class="tok-s">"op"</span>: <span class="tok-s">"pointer"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"down"</span>, <span class="tok-s">"x"</span>: <span class="tok-n">4</span>, <span class="tok-s">"y"</span>: <span class="tok-n">1</span>}, {<span class="tok-s">"op"</span>: <span class="tok-s">"pointer"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"up"</span>, <span class="tok-s">"x"</span>: <span class="tok-n">4</span>, <span class="tok-s">"y"</span>: <span class="tok-n">1</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"text"</span>, <span class="tok-s">"text"</span>: <span class="tok-s">"hello"</span>}, {<span class="tok-s">"op"</span>: <span class="tok-s">"key"</span>, <span class="tok-s">"key"</span>: <span class="tok-s">"enter"</span>}, {<span class="tok-s">"op"</span>: <span class="tok-s">"time"</span>, <span class="tok-s">"us"</span>: <span class="tok-n">1500000</span>}]
+</code></pre>
+<h2 id="style-rules"><a class="anchor" href="#style-rules">Style rules</a></h2>
+<p><code>style-rule</code> overrides element fields while its guard holds:</p>
+<ul>
+<li><strong>Selector.</strong> It selects elements by <code>op</code>, plus optional <code>id</code>, <code>role</code>, and
+<code>states</code> (<code>selected</code>, <code>checked</code>, <code>focused</code>, read from the live node;
+<code>hovered</code> and <code>pressed</code>, true for the element nearest above the tree's
+hover or press node).</li>
+<li><strong>Values.</strong> Each style member is a literal of the field's type, or
+<code>{&quot;path&quot;,&quot;inputMin&quot;,&quot;inputMax&quot;,&quot;outputMin&quot;,&quot;outputMax&quot;}</code>, which maps a
+number value onto a number field.</li>
+<li><strong>Priority.</strong> Per field, the highest <code>priority</code> wins, and a later slot
+wins a tie.</li>
+<li><strong>Guard.</strong> The guard is a condition tree (<code>when</code>) or a boolean expression
+(<code>whenExpression</code>). It is evaluated when the scene settles.</li>
+<li><strong>Validation.</strong> Styled values go through the field's own validation.</li>
+</ul>
+<h2 id="transactions"><a class="anchor" href="#transactions">Transactions</a></h2>
+<p><code>nt_scene_command</code>, <code>nt_scene_advance</code> and <code>nt_scene_dispatch</code> each run as
+one transaction:</p>
+<ol>
+<li>The commands run against a deep copy of the model.</li>
+<li>Elements are reconciled into the tree (sync).</li>
+<li>The copy is committed.</li>
+</ol>
+<p>If a command fails, the tree is not touched. If a realization fails, every
+element the sync touched is realized again from its committed fields. Nodes
+created only by the trial are removed. Removals are applied only at commit.
+On any failure, info, snapshot and frame are byte-identical to before, and
+<code>nt_scene_error</code> reports <code>&quot;&lt;path&gt;: &lt;reason&gt;&quot;</code>. The path is a command path
+such as <code>$[2].fill</code>, or <code>element &lt;id&gt;.field</code> for a realization error.</p>
+<p><code>schedule</code> validates its command on a throwaway copy, realized and then
+rolled back, against the current state. A scheduled command that fails when
+it falls due fails the whole advance.</p>
+<p>Snapshots are JSON. A snapshot holds:</p>
+<ul>
+<li>the model: values in their slots, rules with their runtime state and the
+per-leaf condition state, schedules, events, and element records in
+creation order;</li>
+<li>the live component state that input changed: property-backed fields,
+editor text and carets (an op's <code>save</code>/<code>load</code>), and focus;</li>
+<li>resources, as their commands in creation order.</li>
+</ul>
+<p><code>nt_scene_restore</code> treats the snapshot as hostile JSON. It realizes the
+snapshot in a fresh tree, which replaces the old one only on success. That
+is how time goes backward. <code>nt_scene_tree</code> returns the new tree afterwards.</p>
+<h2 id="adding-vocabulary"><a class="anchor" href="#adding-vocabulary">Adding vocabulary</a></h2>
+<p>Everything is table driven. To add an op, call <code>nt_scene_register</code> with an
+<code>NtSceneOp</code>:</p>
+<pre><code class="language-c"><span class="tok-k">static</span> <span class="tok-k">const</span> NtSceneField gauge_fields[] = {
+    {<span class="tok-s">"value"</span>, NT_SCENE_NUMBER, NT_SCENE_BOUNDED, <span class="tok-n">0</span>, <span class="tok-n">1</span>, <span class="tok-k">NULL</span>, <span class="tok-k">NULL</span>, <span class="tok-s">"Fill fraction."</span>, <span class="tok-k">NULL</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>},
+    {<span class="tok-s">"face"</span>,  NT_SCENE_OBJECT, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-k">NULL</span>, <span class="tok-k">NULL</span>, <span class="tok-s">"Colors."</span>, style_fields, <span class="tok-n">2</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>},
+    {<span class="tok-s">"ink"</span>,   NT_SCENE_CALLBACK, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-s">"paint-hook"</span>, <span class="tok-k">NULL</span>, <span class="tok-s">"Optional art."</span>, <span class="tok-k">NULL</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>},
+};
+<span class="tok-k">static</span> NtResult <span class="tok-f">gauge</span>(NtSceneContext *c, <span class="tok-k">const</span> NtSceneArgs *a, <span class="tok-k">void</span> *user)
+{
+    MyGaugeOptions o = {<span class="tok-f">nt_scene_number</span>(<span class="tok-f">nt_scene_get</span>(a, <span class="tok-s">"value"</span>)) <span class="tok-c">/* ... */</span>};
+    NtNodeId node = <span class="tok-f">nt_scene_context_node</span>(c);           <span class="tok-c">/* zero on first realization */</span>
+    <span class="tok-k">if</span> (node.tree) <span class="tok-k">return</span> <span class="tok-f">my_gauge_set</span>(<span class="tok-f">nt_scene_context_tree</span>(c), node, &amp;o);
+    NtResult r = <span class="tok-f">my_gauge_mount</span>(<span class="tok-f">nt_scene_context_tree</span>(c), <span class="tok-f">nt_scene_context_parent</span>(c),
+                                <span class="tok-f">nt_scene_context_mount</span>(c), &amp;o, &amp;node);
+    <span class="tok-k">return</span> r ? r : <span class="tok-f">nt_scene_context_bind</span>(c, node);
+}
+<span class="tok-f">nt_scene_register</span>(scene, &amp;(NtSceneOp){<span class="tok-s">"gauge"</span>, <span class="tok-s">"A gauge."</span>, NT_SCENE_OP_ELEMENT,
+                                      gauge_fields, <span class="tok-n">3</span>, <span class="tok-k">NULL</span>, gauge, <span class="tok-k">NULL</span>, <span class="tok-n">0</span>});
+</code></pre>
+<p>How the table is used:</p>
+<ul>
+<li><strong>Validation.</strong> Every command is validated against the table before
+<code>apply</code> runs. Unknown fields, type, range, choice, required members, item
+counts, element and callback references are all checked.</li>
+<li><strong>Defaults.</strong> Fallbacks fill the normalized arguments.</li>
+<li><strong>Help.</strong> The same table generates <code>nt_scene_help</code>.</li>
+<li><strong>Cross-field rules.</strong> &quot;a OR b&quot;, &quot;x requires y&quot; and similar rules go in
+the optional <code>check</code> callback.</li>
+<li><strong>Command ops.</strong> <code>NT_SCENE_OP_COMMAND</code> runs inside the transaction. It
+can run other commands with <code>nt_scene_context_command</code>, so an
+op of another vocabulary can be written as a translation to scene ops
+(the catalog vocabulary in <code>catalog/</code> does this).</li>
+</ul>
+<p>Registering an existing name replaces the op; stock ops are no exception.
+<code>nt_scene_unregister</code> removes an op that no element uses.</p>
+<p>Field types are number, integer, boolean, string, choice, color, glyph,
+element, path, json, object (a member table), map (any keys, one value
+type), tuple (an array of exactly <code>field_count</code> items, item k described by
+<code>fields[k]</code>), expression, condition, command, callback and resource (the id
+of a resource made by one of the ops in <code>choices</code>). Flags are required,
+list, dynamic, nullable and bounded. A field's <code>property</code> id lets the scene
+write it as a node property.</p>
+<p>An op also declares <code>realizes</code> (the public mount function it wraps, which
+<code>tests/consumer/scene_vocabulary.c</code> checks against the headers), optional
+<code>save</code>/<code>load</code> for live state that has no property, and <code>collect</code>, run after
+dispatch to emit events from component state (<code>nt_scene_context_emit</code>).</p>
+<p>Libraries outside the core register their own ops the same way, from
+their own library, against the public API:
+<code>nt_scene_register_graph</code> (<code>&lt;nocturne/scene_graph.h&gt;</code>),
+<code>nt_scene_register_spatial</code> (<code>&lt;nocturne/scene_spatial.h&gt;</code>) and
+<code>nt_scene_register_simulation</code> (<code>&lt;nocturne/scene_simulation.h&gt;</code>: the
+<code>simulation-view</code> element, a whole surface simulation as data, whose running
+state snapshots carry).</p>
+<p>What an op can use from its context:</p>
+<ul>
+<li><code>nt_scene_context_lookup</code> finds another element's node by id.</li>
+<li><code>nt_scene_context_authored_time</code> is the scene time of the last command that
+changed the element's fields. An advance realizes elements once, at its
+end; an op whose component keeps time-dependent state (the simulation
+view) applies a change scheduled within the advance at that time.</li>
+<li><code>nt_scene_context_memory</code>, with a release callback, gives an element
+memory that persists across realizations. The editor op keeps its
+<code>NtEditor</code> there.</li>
+<li><code>nt_scene_context_keep</code> keeps memory for one realization (text and
+arrays a component borrows).</li>
+<li><code>nt_scene_context_instance</code> returns a callback field's instance;
+<code>nt_scene_context_resource</code> and <code>nt_scene_context_provide</code> read and make
+resources.</li>
+</ul>
+<h2 id="invariants-and-their-tests"><a class="anchor" href="#invariants-and-their-tests">Invariants and their tests</a></h2>
+<div class="table"><table><thead><tr><th>Invariant</th><th>Test</th></tr></thead><tbody><tr><td>A failed command, batch or late realization leaves info, snapshot and frame byte-identical</td><td><code>tests/consumer/scene.c</code> (rollback blocks)</td></tr><tr><td>Malformed and hostile JSON is rejected with a located error and changes nothing</td><td><code>scene.c</code> hostile list, <code>tests/consumer/json.c</code></td></tr><tr><td>Exact numbers in and out</td><td><code>tests/consumer/json.c</code> (decimal conversion and number formatting)</td></tr><tr><td>Expressions and conditions evaluate over typed values and payload paths</td><td><code>tests/consumer/expression.c</code></td></tr><tr><td>Updates keep node, focus and pressed state; rollback restores input-made live state</td><td><code>tests/consumer/scene_layer.c</code> (setters, rollback)</td></tr><tr><td>Resources: dependencies first, consumers removed first, replacement re-realizes consumers, nothing leaks, snapshots restore them</td><td><code>scene_layer.c</code> (resources)</td></tr><tr><td>Reset equals a new scene; a chunked advance keeps committed chunks</td><td><code>scene_layer.c</code> (reset, chunks)</td></tr><tr><td>Hover and pressed selectors follow the pointer; editor text survives a snapshot; host intents are delivered</td><td><code>scene_layer.c</code></td></tr><tr><td>Every public mount function has an op; help lists every op and field</td><td><code>tests/consumer/scene_vocabulary.c</code></td></tr><tr><td>The scene documents in <code>examples/scene-json/scenes</code> render the same cells as the C examples they describe</td><td><code>tools/scenes/check_documents.py</code> (47 documents)</td></tr><tr><td>A text-effect's <code>transition</code> field paints the frames <code>nt_text_transition_create</code> does, for every option</td><td><code>tests/consumer/text_transition.c</code></td></tr><tr><td>A panel-mesh item's <code>transition</code> field draws the frames <code>nt_window_transition_mesh</code> does, for every option</td><td><code>tests/consumer/window_transition.c</code></td></tr><tr><td>A shade's <code>background</code> and <code>glass</code> and a backdrop's <code>windowBackground</code> draw the frames the C calls do</td><td><code>tests/consumer/window_background.c</code></td></tr><tr><td>A backdrop layer's <code>sky</code> and <code>skyOptions</code>, and a window background's <code>variant</code> and <code>cellInk</code>, draw the frames <code>nt_sky_layers</code> and <code>nt_window_background_warp</code> do</td><td><code>tests/consumer/sky.c</code></td></tr><tr><td>A layer-view item's <code>weather</code> and <code>surfaceField</code> draw the frames <code>nt_weather_draw</code>, <code>nt_weather_paint</code> and the surface field calls do</td><td><code>tests/consumer/weather.c</code></td></tr><tr><td>A material or paint resource's <code>stock</code> and <code>stockOptions</code> draw the frames <code>nt_material_stock</code> does</td><td><code>tests/consumer/pattern_material.c</code></td></tr><tr><td>A prompt's <code>look</code> and <code>lookOptions</code> draw the frames <code>nt_prompt_surface_mount</code> does, update in place, switch between a look and a plain prompt, and take typing through focus</td><td><code>tests/consumer/prompt_look.c</code></td></tr><tr><td>A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly</td><td><code>tests/consumer/simulation_view.c</code></td></tr><tr><td>Packs register, place in a palette, roll back, keep their rules apart, merge into a target, survive reset and restore and stay out of snapshots</td><td><code>tests/consumer/scene_pack.c</code>, <code>scene_pack_shipped.c</code></td></tr><tr><td>Op override, unregister and op composition</td><td><code>scene.c</code></td></tr><tr><td>A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back</td><td><code>scene.c</code></td></tr><tr><td>Element expressions re-evaluate on values, time and element state; bindings write element fields</td><td><code>scene.c</code></td></tr><tr><td>The widget documents in <code>examples/scene-json/widgets</code> render the same cells as <code>widget_sheet</code> (34 of 36; the two progress documents still use the <code>progress</code> op)</td><td><code>tools/scenes/check_documents.py</code></td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/SCENE.md">docs/SCENE.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

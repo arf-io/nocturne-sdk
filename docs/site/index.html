@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>The Nocturne site — Nocturne</title>
+<meta name="description" content="How the site is built, tested and published.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="The Nocturne site — Nocturne">
+<meta property="og:description" content="How the site is built, tested and published.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/site/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/site/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/" aria-current="page">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="the-nocturne-site">The Nocturne site</h1>
+<p>The project's web pages, built into <code>dist-site/</code> as static files.</p>
+<pre><code class="language-sh">node site/build.mjs                     <span class="tok-c"># everything</span>
+python3 -m http.server -d dist-site     <span class="tok-c"># then open http://localhost:8000/</span>
+</code></pre>
+<p>The first run needs <a href="https://ziglang.org">zig</a> for the WebAssembly builds
+(<code>tools/wasi/toolchain.cmake</code>), CMake and Node 22 or newer. Later runs can
+name only the steps that changed: <code>sdk</code>, <code>apps</code>, <code>catalogue</code>, <code>pages</code>.</p>
+<h2 id="what-is-on-it"><a class="anchor" href="#what-is-on-it">What is on it</a></h2>
+<div class="table"><table><thead><tr><th>Address</th><th>What it is</th><th>Where it comes from</th></tr></thead><tbody><tr><td><code>/</code></td><td>The front: a wordmark and running exhibits, then the page</td><td><code>apps/front</code> as WebAssembly, <code>site/pages.mjs</code></td></tr><tr><td><code>/gallery/</code></td><td>The Gallery, in the whole window</td><td><code>apps/gallery</code> as WebAssembly</td></tr><tr><td><code>/studio/</code></td><td>The Studio, in the whole window</td><td><code>apps/studio</code> as WebAssembly</td></tr><tr><td><code>/docs/…</code></td><td>The documentation</td><td>the repository's Markdown, listed in <code>DOCS</code> in <code>site/pages.mjs</code></td></tr><tr><td><code>/catalogue/</code>, <code>/workshop/</code></td><td>Every catalogue entry live; the scene composer</td><td><code>tools/gallery/build.mjs pages</code></td></tr></tbody></table></div>
+<p>Nothing on the site is a recording of the SDK except the two Switchyard
+clips. The front, the Gallery and the Studio are the C programs under
+<code>apps/</code>, compiled for wasm32-wasi with <code>apps/kit/nk_web.c</code> as their run
+loop, and <code>site/src/js/host.mjs</code> is the page's half: a small WASI host, the
+frame loop, and the browser's input turned into SDK events. A program that
+writes a file (the Studio saving or exporting) hands the page a download.</p>
+<h2 id="parts"><a class="anchor" href="#parts">Parts</a></h2>
+<ul>
+<li><code>build.mjs</code>: the build. <code>pages.mjs</code>: what each page says and the shell
+they share. <code>markdown.mjs</code>: the Markdown renderer for the documentation
+(no packages). <code>highlight.mjs</code>: colour for code.</li>
+<li><code>src/js/host.mjs</code>: one application on one canvas. <code>src/js/site.mjs</code>:
+starts the stages as they near the viewport, the code tabs, the Studio's
+demonstration. <code>src/site.css</code>: the colours are the app kit's Velvet
+Circuitry story.</li>
+<li><code>test/markdown.test.mjs</code>: <code>node --test site/test/</code>.
+<code>test/shots.mjs</code>: screenshots of every page in headless Chrome, and a
+failure if a page logs an error.</li>
+</ul>
+<h2 id="addresses-that-change-with-the-content"><a class="anchor" href="#addresses-that-change-with-the-content">Addresses that change with the content</a></h2>
+<p>The build asks for each program (<code>wasm/*.wasm</code>), each script and the
+stylesheet by a hash of its content (<code>?v=…</code>), so a browser that kept an
+earlier build fetches the new one and never runs one build's script
+against another build's program. The pages themselves keep their
+addresses.</p>
+<h2 id="publishing"><a class="anchor" href="#publishing">Publishing</a></h2>
+<p><code>dist-site/</code> uses only relative addresses, so it can be served from any
+path. For GitHub Pages, publish its contents as the <code>gh-pages</code> branch (it
+carries a <code>.nojekyll</code>), and set Pages to serve that branch.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/site/README.md">site/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne — terminal interfaces with depth, motion and light</title>
+<meta name="description" content="Nocturne is a C99 component SDK for dynamic terminal interfaces, with bindings for Rust, Go, Python and TypeScript. This page runs it as WebAssembly: the Gallery and the Studio are live.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne — terminal interfaces with depth, motion and light">
+<meta property="og:description" content="Nocturne is a C99 component SDK for dynamic terminal interfaces, with bindings for Rust, Go, Python and TypeScript. This page runs it as WebAssembly: the Gallery and the Studio are live.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="hero">
+<div class="stage interactive" data-app="front" data-keys="focus" data-wheel="never" data-min-columns="64" data-min-rows="30"><canvas tabindex="0" role="img" aria-label="The word Nocturne drawn stroke by stroke in braille dots over a slow starfield, above two terminal applications that are running: a rotating three-dimensional knot and a departures board."></canvas><p class="poster">N O C T U R N E</p></div>
+<div class="sr-only">
+<h1>Nocturne: a component SDK for terminal interfaces with depth, motion and light</h1>
+<p>One C library, with bindings for Rust, Go, Python and TypeScript. The same frame is presented in a terminal and, compiled to WebAssembly, on this page.</p>
+<nav aria-label="Main"><a href="gallery/">Gallery</a> <a href="studio/">Studio</a> <a href="docs/">Documentation</a> <a href="https://github.com/arf-io/nocturne-sdk">Source on GitHub</a></nav>
+</div>
+<a class="down" href="#content" aria-label="Continue to the page">&darr;</a>
+</header>
+<noscript><p style="padding:24px">The moving parts of this page are the Nocturne SDK running as WebAssembly and need JavaScript. Everything written below does not.</p></noscript>
+<main id="content">
+
+<section id="what" aria-labelledby="what-h">
+<p class="eyebrow"><b>01</b> What it is</p>
+<h2 id="what-h">A component SDK for terminal interfaces that <em>move</em>.</h2>
+<p class="lede">Nocturne composes a terminal interface from components: layout, Unicode 17 text, colour, subcell drawing, offscreen layers, three-dimensional models, graphs and surface simulation, all animated on one clock. The result is a frame of cells. A terminal host writes it as ANSI; on this page a canvas paints it. The frames above and below are not recordings.</p>
+<div class="cols">
+<div><h3>Components</h3><p>Rows, columns, stacks, panels and scrolling viewports. Stock labels, buttons, lists, editors, plots, digits, progress, model views and backdrops, and your own components through the same measure, layout, paint and event protocol.</p></div>
+<div><h3>Motion</h3><p>Tweens, critically damped springs, keyframe tracks, paths and compiled timelines. The application supplies the time; reduced motion is an input every component honours.</p></div>
+<div><h3>Scenes</h3><p>The whole tree can be built and changed with JSON commands that carry values, expressions, triggers and schedules. One scene document plays the same from C, Rust, Go, Python and TypeScript.</p></div>
+</div>
+<dl class="facts">
+<div><dt>C99</dt><dd>One library on the C and math runtimes. Nothing else to install.</dd></div>
+<div><dt>5 languages</dt><dd>C, Rust, Go, Python and TypeScript, plus WebAssembly.</dd></div>
+<div><dt>218</dt><dd>catalogue entries, each playable live with every field exposed.</dd></div>
+<div><dt>Unicode 17</dt><dd>Grapheme clusters, wide glyphs and bidirectional text laid out in cells.</dd></div>
+</dl>
+</section>
+
+<section id="gallery" aria-labelledby="gallery-h">
+<p class="eyebrow"><b>02</b> The Gallery</p>
+<h2 id="gallery-h">A hall of working screens. Every piece is <em>running</em>.</h2>
+<p class="lede">The Gallery is a terminal application: a room with exhibits on the wall. The one in front of you is drawn cell for cell and takes your keys; its neighbours are soft miniatures of their own live frames. Click the stage, then walk.</p>
+<div class="live">
+<div class="stage interactive" data-app="gallery" data-keys="focus" data-wheel="focus" data-min-columns="132" data-min-rows="40"><canvas tabindex="0" role="img" aria-label="The Nocturne Gallery: a hall with running exhibits. Arrow keys walk, Enter steps into a piece."></canvas><p class="poster">Opening the Gallery</p></div>
+<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> palette &nbsp; <kbd>0</kbd> own colours &nbsp; <kbd>esc</kbd> back</span><span>10 pieces hang today</span></p>
+</div>
+<div class="media">
+<figure><img src="assets/docs/gallery/prompts.png" alt="Prompt Materials: a list of sixteen prompt materials beside a live prompt drawn in the chosen one" loading="lazy"><figcaption><strong>Prompt Materials.</strong> The sixteen stock prompt materials, each live and typeable, with the record and the scene command that give it.</figcaption></figure>
+<figure><img src="assets/docs/gallery/oblique.png" alt="Oblique Sky: stars streaking at a slant over a haze of deep colours, with a panel of nine settings" loading="lazy"><figcaption><strong>Oblique Sky.</strong> Stars in a clear volume over the stock haze sky field; heading, slant, speed, streak, density, twinkle, haze and camera are live.</figcaption></figure>
+<figure><img src="assets/docs/gallery/palettes.png" alt="Page Palettes: the sixteen roles of a palette as swatches, a small screen drawn in it, and all eight palettes side by side" loading="lazy"><figcaption><strong>Page Palettes.</strong> The eight stock page palettes as swatches. In the hall, the digits 1 to 8 redraw every exhibit in one of them.</figcaption></figure>
+<figure><img src="assets/docs/gallery/radio.png" alt="Night Radio: elapsed time in large digits, a piece title, a spectrum of bars and a track list over a moving background" loading="lazy"><figcaption><strong>Night Radio.</strong> Eight pieces a sequencer writes as it plays, each with its own stage background and title transition.</figcaption></figure>
+<figure><img src="assets/docs/gallery/writing.png" alt="Writing Room: a draft in coloured ink beside the same text set in type" loading="lazy"><figcaption><strong>Writing Room.</strong> A draft in a stepping ink over a paper of aurora, set in type by stock text transitions.</figcaption></figure>
+<figure><img src="assets/docs/gallery/tidewatch.png" alt="Tidewatch: processor load in large digits and a chart, memory, load averages, network and disk panels" loading="lazy"><figcaption><strong>Tidewatch.</strong> This machine read twice a second; the arrow keys and the wheel inspect past readings. On this page, where there is no machine to read, the readings are made up and the screen says so.</figcaption></figure>
+</div>
+<a class="more" href="gallery/">Open the Gallery in the whole window</a>
+</section>
+
+<section id="studio" aria-labelledby="studio-h">
+<p class="eyebrow"><b>03</b> The Studio</p>
+<h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
+<p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
+<p class="lede">It saves a project and exports the scene document and a C program that plays it. Exports for Rust, Go, Python and TypeScript are not written yet. Below, the Studio is demonstrating itself; click it and it is yours.</p>
+<div class="live wide">
+<div class="stage interactive" data-app="studio" data-keys="focus" data-wheel="focus" data-tab data-columns="170" data-rows="50" data-demo="studio"><canvas tabindex="0" role="img" aria-label="The Nocturne Studio: a shelf of materials, a stage, a desk of values and a timeline."></canvas><p class="poster">Opening the Studio</p></div>
+<p class="caption"><span>click a material to place it &nbsp; <kbd>o</kbd> all options &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
+</div>
+<a class="more" href="studio/">Open the Studio in the whole window</a>
+</section>
+
+<section id="languages" aria-labelledby="languages-h">
+<p class="eyebrow"><b>04</b> Languages</p>
+<h2 id="languages-h">One document. Only the feed is <em>yours to write</em>.</h2>
+<p class="lede">An exhibit is a scene document, plain JSON, and a feed that keeps it supplied with data. The document is the same file in every language; the feed is a few lines of whichever one you work in. This is Signal Desk&rsquo;s feed, and beside it the C version of it running.</p>
+<div class="split">
+<div>
+<div class="tabs" role="tablist" aria-label="Feed language"><button role="tab" id="feed-tab-c" aria-controls="feed-c" aria-selected="true" tabindex="0">C</button><button role="tab" id="feed-tab-rs" aria-controls="feed-rs" aria-selected="false" tabindex="-1">Rust</button><button role="tab" id="feed-tab-go" aria-controls="feed-go" aria-selected="false" tabindex="-1">Go</button><button role="tab" id="feed-tab-py" aria-controls="feed-py" aria-selected="false" tabindex="-1">Python</button><button role="tab" id="feed-tab-ts" aria-controls="feed-ts" aria-selected="false" tabindex="-1">TypeScript</button></div>
+<div class="tabpanel" role="tabpanel" id="feed-c" aria-labelledby="feed-tab-c"><pre><code><span class="tok-c">/* Signal Desk: the feed. A feed only ever sends scene commands, so it reads
+ * the same in every language: build some JSON, hand it to the scene. */</span>
+<span class="tok-k">#include</span> <span class="tok-s">"exhibit_embed.h"</span>
+
+<span class="tok-k">#include</span> &lt;nocturne/numeric.h&gt;
+
+<span class="tok-k">#include</span> &lt;stdio.h&gt;
+
+<span class="tok-k">static</span> <span class="tok-k">void</span> <span class="tok-f">feed</span>(Exhibit *exhibit, NtTimeUs now)
+{
+    <span class="tok-k">if</span> (exhibit-&gt;last_feed &amp;&amp; now - exhibit-&gt;last_feed &lt; <span class="tok-n">90000</span>) <span class="tok-k">return</span>;
+    exhibit-&gt;last_feed = now;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> t = (<span class="tok-k">double</span>)now / <span class="tok-n">1e6</span>;
+
+    <span class="tok-c">/* A rolling window of throughput: 72 samples of layered noise. */</span>
+    <span class="tok-k">char</span> wave[<span class="tok-n">4096</span>];
+    <span class="tok-k">int</span> n = <span class="tok-n">0</span>;
+    <span class="tok-k">for</span> (<span class="tok-k">int</span> i = <span class="tok-n">0</span>; i &lt; <span class="tok-n">72</span>; ++i) {
+        <span class="tok-k">const</span> <span class="tok-k">double</span> x = t * <span class="tok-n">0.9</span> + i * <span class="tok-n">0.11</span>;
+        <span class="tok-k">const</span> <span class="tok-k">double</span> y = <span class="tok-n">6.0</span> + <span class="tok-n">3.2</span> * <span class="tok-f">nk_noise</span>(x, <span class="tok-n">0.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">1.6</span> * <span class="tok-f">nk_noise</span>(x * <span class="tok-n">3.1</span>, <span class="tok-n">4.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">0.5</span> * <span class="tok-f">nt_sin</span>(x * <span class="tok-n">2.0</span>);
+        n += <span class="tok-f">snprintf</span>(wave + n, <span class="tok-k">sizeof</span> wave - (size_t)n, <span class="tok-s">"%s{\"x\":%d,\"y\":%.3f}"</span>, i ? <span class="tok-s">","</span> : <span class="tok-s">""</span>, i, y);
+    }
+
+    <span class="tok-k">char</span> bars[<span class="tok-n">512</span>];
+    <span class="tok-k">static</span> <span class="tok-k">const</span> <span class="tok-k">char</span> *<span class="tok-k">const</span> colors[<span class="tok-n">6</span>] = {<span class="tok-s">"#647795"</span>, <span class="tok-s">"#af88bb"</span>, <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"#b89477"</span>, <span class="tok-s">"#7f73ad"</span>, <span class="tok-s">"#647795"</span>};
+    n = <span class="tok-n">0</span>;
+    <span class="tok-k">for</span> (<span class="tok-k">int</span> i = <span class="tok-n">0</span>; i &lt; <span class="tok-n">6</span>; ++i)
+        n += <span class="tok-f">snprintf</span>(bars + n, <span class="tok-k">sizeof</span> bars - (size_t)n, <span class="tok-s">"%s{\"y\":%.2f,\"color\":\"%s\"}"</span>, i ? <span class="tok-s">","</span> : <span class="tok-s">""</span>,
+                      <span class="tok-n">2.0</span> + <span class="tok-n">7.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.35</span> + i * <span class="tok-n">1.7</span>, i * <span class="tok-n">3.3</span>, <span class="tok-n">0.0</span>), colors[i]);
+
+    <span class="tok-k">const</span> <span class="tok-k">double</span> latency = <span class="tok-n">96.0</span> + <span class="tok-n">60.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.5</span>, <span class="tok-n">9.0</span>, <span class="tok-n">0.0</span>);
+    <span class="tok-k">const</span> <span class="tok-k">int</span> load = (<span class="tok-k">int</span>)(<span class="tok-n">35.0</span> + <span class="tok-n">55.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.2</span>, <span class="tok-n">2.0</span>, <span class="tok-n">0.0</span>));
+    <span class="tok-f">exhibit_command</span>(exhibit,
+        <span class="tok-s">"[{\"op\":\"plot\",\"id\":\"wave\",\"data\":[%s]},"</span>
+        <span class="tok-s">"{\"op\":\"plot\",\"id\":\"bars\",\"data\":[%s]},"</span>
+        <span class="tok-s">"{\"op\":\"digits\",\"id\":\"lat\",\"value\":%d},"</span>
+        <span class="tok-s">"{\"op\":\"progress\",\"id\":\"load\",\"value\":%d},"</span>
+        <span class="tok-s">"{\"op\":\"label\",\"id\":\"hint\",\"text\":\"capacity %d%%   \\u00b7   p50 %.1f ms\"}]"</span>,
+        wave, bars, (<span class="tok-k">int</span>)(latency * <span class="tok-n">10.0</span>), load, load, latency);
+}
+
+<span class="tok-k">const</span> ExhibitSpec exhibit_signal = {
+    .id = <span class="tok-s">"signal"</span>, .title = <span class="tok-s">"SIGNAL DESK"</span>,
+    .line = <span class="tok-s">"Throughput, latency and channel load, redrawn eleven times a second."</span>,
+    .medium = <span class="tok-s">"panel \xc2\xb7 plot (braille line, half-block bars) \xc2\xb7 digits \xc2\xb7 progress \xc2\xb7 paint"</span>,
+    .story = NK_STORY_VELVET, .document = doc_signal, .feed = feed, .code = EXHIBIT_SOURCES_signal,
+};
+</code></pre></div>
+<div class="tabpanel" role="tabpanel" id="feed-rs" aria-labelledby="feed-tab-rs" hidden><pre><code><span class="tok-c">//! Signal Desk: the feed. A feed only ever sends scene commands, so it reads</span>
+<span class="tok-c">//! the same in every language: build some JSON, hand it to the scene.</span>
+<span class="tok-c">//! This is feed.c, line for line.</span>
+<span class="tok-k">use</span> <span class="tok-k">crate</span>::feeds::Feed;
+<span class="tok-k">use</span> <span class="tok-k">crate</span>::kit::noise;
+<span class="tok-k">use</span> nocturne::{math, Scene, SceneError};
+<span class="tok-k">use</span> std::fmt::Write;
+
+<span class="tok-k">const</span> COLORS: [&amp;str; <span class="tok-n">6</span>] = [
+    <span class="tok-s">"#647795"</span>, <span class="tok-s">"#af88bb"</span>, <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"#b89477"</span>, <span class="tok-s">"#7f73ad"</span>, <span class="tok-s">"#647795"</span>,
+];
+
+<span class="tok-k">struct</span> Signal {
+    last_feed: u64,
+}
+
+<span class="tok-k">pub</span> <span class="tok-k">fn</span> <span class="tok-f">feed</span>() -&gt; Box&lt;<span class="tok-k">dyn</span> Feed&gt; {
+    Box::<span class="tok-f">new</span>(Signal { last_feed: <span class="tok-n">0</span> })
+}
+
+<span class="tok-k">impl</span> Feed <span class="tok-k">for</span> Signal {
+    <span class="tok-k">fn</span> <span class="tok-f">feed</span>(&amp;<span class="tok-k">mut</span> <span class="tok-k">self</span>, scene: &amp;<span class="tok-k">mut</span> Scene, now: u64) -&gt; Result&lt;(), SceneError&gt; {
+        <span class="tok-k">if</span> <span class="tok-k">self</span>.last_feed != <span class="tok-n">0</span> &amp;&amp; now.<span class="tok-f">wrapping_sub</span>(<span class="tok-k">self</span>.last_feed) &lt; <span class="tok-n">90000</span> {
+            <span class="tok-k">return</span> <span class="tok-f">Ok</span>(());
+        }
+        <span class="tok-k">self</span>.last_feed = now;
+        <span class="tok-k">let</span> t = now <span class="tok-k">as</span> f64 / <span class="tok-n">1e6</span>;
+
+        <span class="tok-c">// A rolling window of throughput: 72 samples of layered noise.</span>
+        <span class="tok-k">let</span> <span class="tok-k">mut</span> wave = String::<span class="tok-f">new</span>();
+        <span class="tok-k">for</span> i <span class="tok-k">in</span> <span class="tok-n">0.</span>.<span class="tok-n">72</span> {
+            <span class="tok-k">let</span> x = t * <span class="tok-n">0.9</span> + i <span class="tok-k">as</span> f64 * <span class="tok-n">0.11</span>;
+            <span class="tok-k">let</span> y = <span class="tok-n">6.0</span>
+                + <span class="tok-n">3.2</span> * <span class="tok-f">noise</span>(x, <span class="tok-n">0.0</span>, <span class="tok-n">0.0</span>)
+                + <span class="tok-n">1.6</span> * <span class="tok-f">noise</span>(x * <span class="tok-n">3.1</span>, <span class="tok-n">4.0</span>, <span class="tok-n">0.0</span>)
+                + <span class="tok-n">0.5</span> * math::<span class="tok-f">sin</span>(x * <span class="tok-n">2.0</span>);
+            <span class="tok-k">let</span> comma = <span class="tok-k">if</span> i &gt; <span class="tok-n">0</span> { <span class="tok-s">","</span> } <span class="tok-k">else</span> { <span class="tok-s">""</span> };
+            <span class="tok-k">let</span> _ = write!(wave, <span class="tok-s">"{comma}{{\"x\":{i},\"y\":{y:.3}}}"</span>);
+        }
+
+        <span class="tok-k">let</span> <span class="tok-k">mut</span> bars = String::<span class="tok-f">new</span>();
+        <span class="tok-k">for</span> (i, color) <span class="tok-k">in</span> COLORS.<span class="tok-f">iter</span>().<span class="tok-f">enumerate</span>() {
+            <span class="tok-k">let</span> y = <span class="tok-n">2.0</span> + <span class="tok-n">7.0</span> * <span class="tok-f">noise</span>(t * <span class="tok-n">0.35</span> + i <span class="tok-k">as</span> f64 * <span class="tok-n">1.7</span>, i <span class="tok-k">as</span> f64 * <span class="tok-n">3.3</span>, <span class="tok-n">0.0</span>);
+            <span class="tok-k">let</span> comma = <span class="tok-k">if</span> i &gt; <span class="tok-n">0</span> { <span class="tok-s">","</span> } <span class="tok-k">else</span> { <span class="tok-s">""</span> };
+            <span class="tok-k">let</span> _ = write!(bars, <span class="tok-s">"{comma}{{\"y\":{y:.2},\"color\":\"{color}\"}}"</span>);
+        }
+
+        <span class="tok-k">let</span> latency = <span class="tok-n">96.0</span> + <span class="tok-n">60.0</span> * <span class="tok-f">noise</span>(t * <span class="tok-n">0.5</span>, <span class="tok-n">9.0</span>, <span class="tok-n">0.0</span>);
+        <span class="tok-k">let</span> load = (<span class="tok-n">35.0</span> + <span class="tok-n">55.0</span> * <span class="tok-f">noise</span>(t * <span class="tok-n">0.2</span>, <span class="tok-n">2.0</span>, <span class="tok-n">0.0</span>)) <span class="tok-k">as</span> i32;
+        <span class="tok-k">let</span> digits = (latency * <span class="tok-n">10.0</span>) <span class="tok-k">as</span> i32;
+        scene.<span class="tok-f">command</span>(&amp;format!(
+            <span class="tok-s">"[{{\"op\":\"plot\",\"id\":\"wave\",\"data\":[{wave}]}},\
+             {{\"op\":\"plot\",\"id\":\"bars\",\"data\":[{bars}]}},\
+             {{\"op\":\"digits\",\"id\":\"lat\",\"value\":{digits}}},\
+             {{\"op\":\"progress\",\"id\":\"load\",\"value\":{load}}},\
+             {{\"op\":\"label\",\"id\":\"hint\",\"text\":\"capacity {load}%   \\u00b7   p50 {latency:.1} ms\"}}]"</span>
+        ))
+    }
+}
+</code></pre></div>
+<div class="tabpanel" role="tabpanel" id="feed-go" aria-labelledby="feed-tab-go" hidden><pre><code><span class="tok-c">// Signal Desk: the feed. A feed only ever sends scene commands, so it reads</span>
+<span class="tok-c">// the same in every language: build some JSON, hand it to the scene.</span>
+<span class="tok-k">package</span> signal
+
+<span class="tok-k">import</span> (
+	<span class="tok-s">"fmt"</span>
+	<span class="tok-s">"strings"</span>
+
+	<span class="tok-s">"github.com/arf-io/nocturne-sdk/apps/players/go/feed"</span>
+	<span class="tok-s">"github.com/arf-io/nocturne-sdk/apps/players/go/kit"</span>
+	nocturne <span class="tok-s">"github.com/arf-io/nocturne-sdk/bindings/go/v2"</span>
+)
+
+<span class="tok-k">func</span> <span class="tok-f">init</span>() { feed.<span class="tok-f">Register</span>(<span class="tok-s">"signal"</span>, <span class="tok-k">func</span>() feed.Feed { <span class="tok-k">return</span> &amp;signal{} }) }
+
+<span class="tok-k">type</span> signal <span class="tok-k">struct</span> {
+	lastFeed uint64
+}
+
+<span class="tok-k">func</span> (*signal) <span class="tok-f">Open</span>(*nocturne.Scene) error { <span class="tok-k">return</span> <span class="tok-k">nil</span> }
+<span class="tok-k">func</span> (*signal) <span class="tok-f">Close</span>()                     {}
+
+<span class="tok-k">var</span> colors = [<span class="tok-n">6</span>]string{<span class="tok-s">"#647795"</span>, <span class="tok-s">"#af88bb"</span>, <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"#b89477"</span>, <span class="tok-s">"#7f73ad"</span>, <span class="tok-s">"#647795"</span>}
+
+<span class="tok-k">func</span> (s *signal) <span class="tok-f">Feed</span>(scene *nocturne.Scene, now uint64) error {
+	<span class="tok-k">if</span> s.lastFeed != <span class="tok-n">0</span> &amp;&amp; now-s.lastFeed &lt; <span class="tok-n">90000</span> {
+		<span class="tok-k">return</span> <span class="tok-k">nil</span>
+	}
+	s.lastFeed = now
+	t := <span class="tok-f">float64</span>(now) / <span class="tok-n">1e6</span>
+
+	<span class="tok-c">// A rolling window of throughput: 72 samples of layered noise.</span>
+	<span class="tok-k">var</span> wave strings.Builder
+	<span class="tok-k">for</span> i := <span class="tok-n">0</span>; i &lt; <span class="tok-n">72</span>; i++ {
+		x := t*<span class="tok-n">0.9</span> + <span class="tok-f">float64</span>(i)*<span class="tok-n">0.11</span>
+		y := <span class="tok-n">6.0</span> + <span class="tok-n">3.2</span>*kit.<span class="tok-f">Noise</span>(x, <span class="tok-n">0.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">1.6</span>*kit.<span class="tok-f">Noise</span>(x*<span class="tok-n">3.1</span>, <span class="tok-n">4.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">0.5</span>*kit.<span class="tok-f">Sin</span>(x*<span class="tok-n">2.0</span>)
+		<span class="tok-k">if</span> i &gt; <span class="tok-n">0</span> {
+			wave.<span class="tok-f">WriteString</span>(<span class="tok-s">","</span>)
+		}
+		fmt.<span class="tok-f">Fprintf</span>(&amp;wave, <span class="tok-s">`{"x":%d,"y":%.3f}`</span>, i, y)
+	}
+
+	<span class="tok-k">var</span> bars strings.Builder
+	<span class="tok-k">for</span> i := <span class="tok-n">0</span>; i &lt; <span class="tok-n">6</span>; i++ {
+		<span class="tok-k">if</span> i &gt; <span class="tok-n">0</span> {
+			bars.<span class="tok-f">WriteString</span>(<span class="tok-s">","</span>)
+		}
+		fmt.<span class="tok-f">Fprintf</span>(&amp;bars, <span class="tok-s">`{"y":%.2f,"color":"%s"}`</span>,
+			<span class="tok-n">2.0</span>+<span class="tok-n">7.0</span>*kit.<span class="tok-f">Noise</span>(t*<span class="tok-n">0.35</span>+<span class="tok-f">float64</span>(i)*<span class="tok-n">1.7</span>, <span class="tok-f">float64</span>(i)*<span class="tok-n">3.3</span>, <span class="tok-n">0.0</span>), colors[i])
+	}
+
+	latency := <span class="tok-n">96.0</span> + <span class="tok-n">60.0</span>*kit.<span class="tok-f">Noise</span>(t*<span class="tok-n">0.5</span>, <span class="tok-n">9.0</span>, <span class="tok-n">0.0</span>)
+	load := <span class="tok-f">int</span>(<span class="tok-n">35.0</span> + <span class="tok-n">55.0</span>*kit.<span class="tok-f">Noise</span>(t*<span class="tok-n">0.2</span>, <span class="tok-n">2.0</span>, <span class="tok-n">0.0</span>))
+	<span class="tok-k">return</span> scene.<span class="tok-f">Command</span>(fmt.<span class="tok-f">Sprintf</span>(
+		<span class="tok-s">`[{"op":"plot","id":"wave","data":[%s]},`</span>+
+			<span class="tok-s">`{"op":"plot","id":"bars","data":[%s]},`</span>+
+			<span class="tok-s">`{"op":"digits","id":"lat","value":%d},`</span>+
+			<span class="tok-s">`{"op":"progress","id":"load","value":%d},`</span>+
+			<span class="tok-s">`{"op":"label","id":"hint","text":"capacity %d%%   ·   p50 %.1f ms"}]`</span>,
+		wave.<span class="tok-f">String</span>(), bars.<span class="tok-f">String</span>(), <span class="tok-f">int</span>(latency*<span class="tok-n">10.0</span>), load, load, latency))
+}
+</code></pre></div>
+<div class="tabpanel" role="tabpanel" id="feed-py" aria-labelledby="feed-tab-py" hidden><pre><code><span class="tok-s">"""Signal Desk: the feed. A feed only ever sends scene commands, so it reads
+the same in every language: build some JSON, hand it to the scene."""</span>
+<span class="tok-k">from</span> kit <span class="tok-k">import</span> nk_noise
+
+<span class="tok-k">import</span> nocturne.numeric <span class="tok-k">as</span> numeric
+
+COLORS = [<span class="tok-s">"#647795"</span>, <span class="tok-s">"#af88bb"</span>, <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"#b89477"</span>, <span class="tok-s">"#7f73ad"</span>, <span class="tok-s">"#647795"</span>]
+
+
+<span class="tok-k">class</span> State:
+    last_feed = <span class="tok-n">0</span>
+
+
+<span class="tok-k">def</span> <span class="tok-f">open</span>(scene: object) -&gt; State:
+    <span class="tok-k">return</span> <span class="tok-f">State</span>()
+
+
+<span class="tok-k">def</span> <span class="tok-f">feed</span>(scene: object, now_us: int, state: State) -&gt; <span class="tok-k">None</span>:
+    <span class="tok-k">if</span> state.last_feed <span class="tok-k">and</span> now_us - state.last_feed &lt; <span class="tok-n">90000</span>:
+        <span class="tok-k">return</span>
+    state.last_feed = now_us
+    t = now_us / <span class="tok-n">1e6</span>
+
+    <span class="tok-c"># A rolling window of throughput: 72 samples of layered noise.</span>
+    samples = []
+    <span class="tok-k">for</span> i <span class="tok-k">in</span> <span class="tok-f">range</span>(<span class="tok-n">72</span>):
+        x = t * <span class="tok-n">0.9</span> + i * <span class="tok-n">0.11</span>
+        y = <span class="tok-n">6.0</span> + <span class="tok-n">3.2</span> * <span class="tok-f">nk_noise</span>(x, <span class="tok-n">0.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">1.6</span> * <span class="tok-f">nk_noise</span>(x * <span class="tok-n">3.1</span>, <span class="tok-n">4.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">0.5</span> * numeric.<span class="tok-f">sin</span>(x * <span class="tok-n">2.0</span>)
+        samples.<span class="tok-f">append</span>(<span class="tok-s">'{"x":%d,"y":%.3f}'</span> % (i, y))
+    wave = <span class="tok-s">","</span>.<span class="tok-f">join</span>(samples)
+
+    bars = <span class="tok-s">","</span>.<span class="tok-f">join</span>(<span class="tok-s">'{"y":%.2f,"color":"%s"}'</span> % (<span class="tok-n">2.0</span> + <span class="tok-n">7.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.35</span> + i * <span class="tok-n">1.7</span>, i * <span class="tok-n">3.3</span>, <span class="tok-n">0.0</span>), COLORS[i])
+                    <span class="tok-k">for</span> i <span class="tok-k">in</span> <span class="tok-f">range</span>(<span class="tok-n">6</span>))
+
+    latency = <span class="tok-n">96.0</span> + <span class="tok-n">60.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.5</span>, <span class="tok-n">9.0</span>, <span class="tok-n">0.0</span>)
+    load = <span class="tok-f">int</span>(<span class="tok-n">35.0</span> + <span class="tok-n">55.0</span> * <span class="tok-f">nk_noise</span>(t * <span class="tok-n">0.2</span>, <span class="tok-n">2.0</span>, <span class="tok-n">0.0</span>))
+    scene.<span class="tok-f">command</span>(
+        <span class="tok-s">'[{"op":"plot","id":"wave","data":[%s]},'</span>
+        <span class="tok-s">'{"op":"plot","id":"bars","data":[%s]},'</span>
+        <span class="tok-s">'{"op":"digits","id":"lat","value":%d},'</span>
+        <span class="tok-s">'{"op":"progress","id":"load","value":%d},'</span>
+        <span class="tok-s">'{"op":"label","id":"hint","text":"capacity %d%%   \\u00b7   p50 %.1f ms"}]'</span>
+        % (wave, bars, <span class="tok-f">int</span>(latency * <span class="tok-n">10.0</span>), load, load, latency))
+</code></pre></div>
+<div class="tabpanel" role="tabpanel" id="feed-ts" aria-labelledby="feed-tab-ts" hidden><pre><code><span class="tok-c">/* Signal Desk: the feed. A feed only ever sends scene commands, so it reads
+ * the same in every language: build some JSON, hand it to the scene. */</span>
+<span class="tok-k">import</span> { fixed, noise, <span class="tok-k">type</span> FeedMath, <span class="tok-k">type</span> FeedScene } <span class="tok-k">from</span> <span class="tok-s">"../../players/typescript/src/kit.js"</span>;
+
+<span class="tok-k">export</span> <span class="tok-k">const</span> title = <span class="tok-s">"SIGNAL DESK"</span>;
+<span class="tok-k">export</span> <span class="tok-k">const</span> line = <span class="tok-s">"Throughput, latency and channel load, redrawn eleven times a second."</span>;
+
+<span class="tok-k">interface</span> State {
+  math: FeedMath;
+  lastFeed: bigint;
+}
+
+<span class="tok-k">const</span> colors = [<span class="tok-s">"#647795"</span>, <span class="tok-s">"#af88bb"</span>, <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"#b89477"</span>, <span class="tok-s">"#7f73ad"</span>, <span class="tok-s">"#647795"</span>];
+
+<span class="tok-k">export</span> <span class="tok-k">function</span> <span class="tok-f">open</span>(_scene: FeedScene, math: FeedMath): State {
+  <span class="tok-k">return</span> { math, lastFeed: <span class="tok-n">0n</span> };
+}
+
+<span class="tok-k">export</span> <span class="tok-k">function</span> <span class="tok-f">feed</span>(scene: FeedScene, now: bigint, state: State): <span class="tok-k">void</span> {
+  <span class="tok-k">if</span> (state.lastFeed &amp;&amp; now - state.lastFeed &lt; <span class="tok-n">90000n</span>) <span class="tok-k">return</span>;
+  state.lastFeed = now;
+  <span class="tok-k">const</span> t = <span class="tok-f">Number</span>(now) / <span class="tok-n">1e6</span>;
+
+  <span class="tok-c">/* A rolling window of throughput: 72 samples of layered noise. */</span>
+  <span class="tok-k">let</span> wave = <span class="tok-s">""</span>;
+  <span class="tok-k">for</span> (<span class="tok-k">let</span> i = <span class="tok-n">0</span>; i &lt; <span class="tok-n">72</span>; ++i) {
+    <span class="tok-k">const</span> x = t * <span class="tok-n">0.9</span> + i * <span class="tok-n">0.11</span>;
+    <span class="tok-k">const</span> y = <span class="tok-n">6.0</span> + <span class="tok-n">3.2</span> * <span class="tok-f">noise</span>(x, <span class="tok-n">0.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">1.6</span> * <span class="tok-f">noise</span>(x * <span class="tok-n">3.1</span>, <span class="tok-n">4.0</span>, <span class="tok-n">0.0</span>) + <span class="tok-n">0.5</span> * state.math.<span class="tok-f">sin</span>(x * <span class="tok-n">2.0</span>);
+    wave += <span class="tok-s">`${i ? "," : ""}{"x":${i},"y":${fixed(y, 3)}}`</span>;
+  }
+
+  <span class="tok-k">let</span> bars = <span class="tok-s">""</span>;
+  <span class="tok-k">for</span> (<span class="tok-k">let</span> i = <span class="tok-n">0</span>; i &lt; <span class="tok-n">6</span>; ++i)
+    bars += <span class="tok-s">`${i ? "," : ""}{"y":${fixed(2.0 + 7.0 * noise(t * 0.35 + i * 1.7, i * 3.3, 0.0), 2)},"color":"${colors[i]}"}`</span>;
+
+  <span class="tok-k">const</span> latency = <span class="tok-n">96.0</span> + <span class="tok-n">60.0</span> * <span class="tok-f">noise</span>(t * <span class="tok-n">0.5</span>, <span class="tok-n">9.0</span>, <span class="tok-n">0.0</span>);
+  <span class="tok-k">const</span> load = Math.<span class="tok-f">trunc</span>(<span class="tok-n">35.0</span> + <span class="tok-n">55.0</span> * <span class="tok-f">noise</span>(t * <span class="tok-n">0.2</span>, <span class="tok-n">2.0</span>, <span class="tok-n">0.0</span>));
+  scene.<span class="tok-f">command</span>(
+    <span class="tok-s">`[{"op":"plot","id":"wave","data":[${wave}]},`</span> +
+    <span class="tok-s">`{"op":"plot","id":"bars","data":[${bars}]},`</span> +
+    <span class="tok-s">`{"op":"digits","id":"lat","value":${Math.trunc(latency * 10.0)}},`</span> +
+    <span class="tok-s">`{"op":"progress","id":"load","value":${load}},`</span> +
+    <span class="tok-s">`{"op":"label","id":"hint","text":"capacity ${load}%   \\u00b7   p50 ${fixed(latency, 1)} ms"}]`</span>);
+}
+</code></pre></div>
+</div>
+<div>
+<div class="stage " data-app="play" data-args='["signal"]' data-keys="none" data-wheel="never" data-columns="76" data-rows="26"><canvas tabindex="-1" role="img" aria-label="Signal Desk: a throughput plot, a latency readout and channel bars, updating."></canvas><p class="poster">Signal Desk</p></div>
+<p class="caption"><span>apps/exhibits/signal: scene.json and feed.c, compiled to WebAssembly</span></p>
+</div>
+</div>
+<a class="more" href="docs/bindings/">The language bindings</a>
+</section>
+
+<section id="use" aria-labelledby="use-h">
+<p class="eyebrow"><b>05</b> In use</p>
+<h2 id="use-h">Whole applications, <em>running here</em>.</h2>
+<p class="lede">These two are complete screens, each a scene document and a feed, running on this page as WebAssembly. Tidewatch is a machine monitor: in a terminal it reads the machine it runs on, and here its readings are made up. Night Radio is a player with a sequencer behind it. Click one and it takes your keys.</p>
+<div class="pair">
+<figure>
+<div class="stage interactive" data-app="play" data-args='["tidewatch"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"><canvas tabindex="0" role="img" aria-label="Tidewatch: processor load in large digits over a chart of each core, with memory, load averages, network and disk panels, updating twice a second."></canvas><p class="poster">Tidewatch</p></div>
+<figcaption><strong>Tidewatch.</strong> Processor, memory, load, network and disk, read twice a second. <kbd>space</kbd> holds, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> look back through what it read.</figcaption>
+</figure>
+<figure>
+<div class="stage interactive" data-app="play" data-args='["radio"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"><canvas tabindex="0" role="img" aria-label="Night Radio: elapsed time in large digits, the title of the piece, a spectrum of bars and a list of eight tracks over a moving background."></canvas><p class="poster">Night Radio</p></div>
+<figcaption><strong>Night Radio.</strong> Eight pieces from a sequencer, with a spectrum and a track list. <kbd>space</kbd> plays and pauses, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> change the track, <kbd>+</kbd> <kbd>&minus;</kbd> the volume.</figcaption>
+</figure>
+</div>
+<p class="lede">Outside this page, <a href="https://github.com/arf-io/switchyard">Switchyard</a> uses a single Nocturne component tree for its terminal and its GTK window.</p>
+<a class="more" href="gallery/">Every exhibit, in the Gallery</a>
+</section>
+
+<section id="look" aria-labelledby="look-h">
+<p class="eyebrow"><b>06</b> Looks</p>
+<h2 id="look-h">A look is <em>data</em> you pass in.</h2>
+<p class="lede">No stock component draws in a house style. Glyph sets, palettes, colour formulas and presets are values you pass in: options, skins, paint hooks and callbacks. The example programs build complete looks that way, from landscapes and weather to window transitions, and the catalogue plays them live.</p>
+<div class="media">
+<figure><img src="assets/docs/gallery/look-landscape.png" alt="Copper Causeway, a landscape of braille dots: world-space art projected into the SDK depth canvas" loading="lazy"><figcaption>Copper Causeway from <code>examples/scenic-art</code>: the art is a sampler and a projection; the SDK depth-tests, blends and reduces it to braille.</figcaption></figure>
+<figure><img src="assets/docs/gallery/look-samplings.png" alt="The same donut chart three times: in whole cells, in half blocks and in braille dots" loading="lazy"><figcaption>One donut from <code>examples/widget-sheet</code> with <code>--sampling cell</code>, <code>half</code> and <code>braille</code>: the same component, three options.</figcaption></figure>
+</div>
+<p class="lede">Lettering works the same way. The SDK reads TheDraw <code>.tdf</code> fonts and draws them as cell art; to look through a font collection first, <a href="https://github.com/arf-io/tdfiglet">tdfiglet</a> prints any of them in the terminal.</p>
+<a class="more" href="docs/areas/">The reference by area, with every example</a>
+</section>
+
+<section id="start" aria-labelledby="start-h">
+<p class="eyebrow"><b>07</b> Start</p>
+<h2 id="start-h">A C99 compiler and CMake. <em>That is the list.</em></h2>
+<div class="split">
+<div>
+<pre><code><span class="tok-c"># build, test, and run the motion example</span>
+git clone https://github.com/arf-io/nocturne-sdk
+cd nocturne-sdk
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/nocturne_motion --animate</code></pre>
+</div>
+<div>
+<p class="lede" style="margin-top:0">The <a href="docs/quickstart/">quickstart</a> builds Field Log, a small note-taking application, against an installed SDK. The <a href="docs/scene/">scene guide</a> does the same from JSON.</p>
+<p class="lede">The catalogue and the Workshop are two more pages that run the SDK here: one plays all 218 entries with every field exposed, the other composes scenes and exports programs.</p>
+</div>
+</div>
+<nav class="doors" aria-label="Where next">
+<a href="docs/"><b>Docs</b><span>Guides, the component catalog, contracts and the ABI.</span></a>
+<a href="catalogue/"><b>Catalogue</b><span>Every catalogue entry, live, with its parameters.</span></a>
+<a href="workshop/"><b>Workshop</b><span>Compose a scene from the catalogue and export a program.</span></a>
+<a href="https://github.com/arf-io/nocturne-sdk"><b>Source</b><span>The repository on GitHub. MIT licensed.</span></a>
+</nav>
+</section>
+</main>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="gallery/">Gallery</a><a href="studio/">Studio</a><a href="docs/">Docs</a><a href="catalogue/">Catalogue</a><a href="workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+<script type="module" src="js/site.mjs?v=ccfb5e0f9749"></script>
+</body>
+</html>

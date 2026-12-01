@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Install and use a compatible SDK — Nocturne</title>
+<meta name="description" content="Prefixes, optional packages, supported platforms and setup problems.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Install and use a compatible SDK — Nocturne">
+<meta property="og:description" content="Prefixes, optional packages, supported platforms and setup problems.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/install/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/install/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/" aria-current="page">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="install-and-use-a-compatible-sdk">Install and use a compatible SDK</h1>
+<p>Install the SDK into a prefix for your operating system, architecture and
+native toolchain. Then configure the application against that prefix. A
+source install provides the C headers, static libraries, CMake package
+metadata and applicable notices. Rust, Python and Go use those native
+artifacts. TypeScript uses the installed npm package and its WASI reactor.
+<a href="../../docs/bindings/">Language packages and coverage</a></p>
+<h2 id="build-and-install-the-native-sdk"><a class="anchor" href="#build-and-install-the-native-sdk">Build and install the native SDK</a></h2>
+<p>From the SDK source directory, run the Release build, tests and install
+into a fresh prefix. The same commands work with CMake's single- and
+multi-configuration generators. The example below uses a POSIX shell.
+On Windows, pass an absolute prefix appropriate to your shell.</p>
+<pre><code class="language-sh">cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release --config Release --parallel
+ctest --test-dir build-release -C Release --output-on-failure
+cmake --install build-release --config Release --prefix <span class="tok-s">"$PWD/nocturne-install"</span>
+</code></pre>
+<p>Configure the downstream project with <code>CMAKE_PREFIX_PATH</code> set to that
+prefix. Request the components the application needs.</p>
+<pre><code class="language-cmake"><span class="tok-k">find_package</span>(Nocturne CONFIG REQUIRED COMPONENTS nocturne)
+<span class="tok-k">target_link_libraries</span>(my_app PRIVATE Nocturne::nocturne)
+</code></pre>
+<div class="table"><table><thead><tr><th>Installed component</th><th>CMake target</th><th>Scope</th></tr></thead><tbody><tr><td><code>nocturne</code></td><td><code>Nocturne::nocturne</code></td><td>Portable component tree, frames, input decoding, controls, animation, text and presentation.</td></tr><tr><td><code>posix_host</code></td><td><code>Nocturne::posix_host</code></td><td>POSIX tty ownership and polling.</td></tr><tr><td><code>windows_host</code></td><td><code>Nocturne::windows_host</code></td><td>Win32 console ownership and polling.</td></tr><tr><td><code>graph</code></td><td><code>Nocturne::graph</code></td><td>Graph layout, views and matching public types.</td></tr><tr><td><code>spatial</code></td><td><code>Nocturne::spatial</code></td><td>Geometry, transforms, cameras, clipping, meshes and surface contact.</td></tr><tr><td><code>simulation</code></td><td><code>Nocturne::simulation</code></td><td>Surface and fluid simulation. Requires <code>spatial</code>.</td></tr></tbody></table></div>
+<p>The default native build includes the extensions and the terminal adapter
+available for its target. To install just the portable core, configure a
+separate build directory and prefix with these options.</p>
+<pre><code class="language-sh">cmake -S . -B build-minimal -DCMAKE_BUILD_TYPE=Release \
+  -DNOCTURNE_BUILD_GRAPH=OFF -DNOCTURNE_BUILD_SPATIAL=OFF \
+  -DNOCTURNE_BUILD_SIMULATION=OFF -DNOCTURNE_BUILD_POSIX_HOST=OFF \
+  -DNOCTURNE_BUILD_WINDOWS_HOST=OFF
+</code></pre>
+<p><code>Nocturne_INSTALLED_COMPONENTS</code> reports the package contents. Use
+<code>OPTIONAL_COMPONENTS</code> to probe an optional feature, then test for its
+imported target before linking. Use a fresh destination when switching
+from a complete install to a minimal one so that installed files describe
+the selected build. <a href="../../docs/packages/">Dependency table</a></p>
+<h2 id="runtime-and-source-compatibility"><a class="anchor" href="#runtime-and-source-compatibility">Runtime and source compatibility</a></h2>
+<p>Match the application to the installed headers and libraries. The CMake
+package uses same-minor compatibility for numeric version requests, with
+the installed version at least as recent as the request. A version-free
+<code>find_package</code> resolves the selected prefix. It is appropriate when the
+application already pins that prefix.</p>
+<p>For a binary adapter, compare <code>nt_abi_version()</code> with the installed
+<code>NT_ABI_VERSION</code> before creating handles. The current ABI version is
+<code>2</code>. Public declarations and documented behavior are the compatibility
+surface. A native calling-contract break requires a new ABI version.
+Keep handles, callback storage, and borrowed frame or text views within
+the lifetime rules of their originating SDK. Serialize access to each
+native object. <a href="../../docs/abi/">ABI and lifetime guide</a></p>
+<p>Unicode behavior uses the SDK's pinned Unicode data. Applications can query
+<code>nt_unicode_version()</code> in C. Treat grapheme boundaries, bidi ordering and
+terminal widths as properties of the selected SDK data and width policy.
+Persist application text as counted UTF-8 and application state in a
+documented format for that state. <a href="../../docs/contracts/#terminal-text-layout-and-caret-mapping">Text contracts</a></p>
+<h2 id="platform-qualification"><a class="anchor" href="#platform-qualification">Platform qualification</a></h2>
+<p>An ABI 2 release archive records its source commit, ABI, target, compiler
+and installed components in <code>BUILD-INFO.json</code>. Use the receipts for that
+commit to check the tested profiles and terminal paths. The CMake project
+and language package versions are separate from the native ABI number.</p>
+<div class="table"><table><thead><tr><th>Target</th><th>ABI 2 validation</th></tr></thead><tbody><tr><td>macOS arm64</td><td>Build both native profiles and run the relocated C/C++ consumers. The complete profile includes the POSIX tty tests.</td></tr><tr><td>Linux arm64 and x86_64</td><td>Qualify GNU libc and musl separately. Match the architecture, libc and profile of the archive to the runtime.</td></tr><tr><td>Windows x86_64</td><td>The MinGW build produces PE/COFF binaries. Native MSVC installation, conhost and Windows Terminal require a Windows runner and remain pending.</td></tr><tr><td>wasm32-wasi</td><td>The TypeScript reactor runs in a WebAssembly host with caller-supplied I/O. The Gallery also compares browser renders with native output.</td></tr></tbody></table></div>
+<p>On Linux, use a wheel built for the environment's architecture, Python
+version and C library. Choose the terminal color and width policy for the
+actual display. POSIX capability suggestions use the supplied terminal
+hints. Windows uses native console records and VT output, with pointer
+delivery depending on the console's input settings. <a href="../../docs/contracts/#posix-terminal-host">POSIX host contract</a> · <a href="../../docs/windows-host/">Windows host contract</a></p>
+<p>Monochrome output retains glyphs and drops cell colors. Use a text or
+glyph cue for state such as focus, selection or a draft caret when the
+terminal reports monochrome. Field Log's footer illustrates this approach.
+<a href="../../docs/quickstart/">Field Log quickstart</a></p>
+<h2 id="resolve-common-setup-problems"><a class="anchor" href="#resolve-common-setup-problems">Resolve common setup problems</a></h2>
+<div class="table"><table><thead><tr><th>Symptom</th><th>What to check</th></tr></thead><tbody><tr><td>CMake finds another SDK installation</td><td>Configure in a fresh downstream build directory with the absolute <code>CMAKE_PREFIX_PATH</code> of the selected SDK. Check the imported targets and <code>Nocturne_INSTALLED_COMPONENTS</code>.</td></tr><tr><td>CMake reports a required component missing</td><td>Select that component when building the SDK and install into a fresh prefix. A portable-core consumer can ask CMake to discover optional components without requiring them.</td></tr><tr><td>A binding uses an old header or archive</td><td>Point Python and Rust at the current <code>NOCTURNE_SDK_PREFIX</code> and rebuild. Rerun Go's <code>nocturne-config</code> and apply its generated build flags.</td></tr><tr><td>Rust cannot generate declarations</td><td>Set <code>LIBCLANG_PATH</code> to the directory containing the compatible libclang and confirm that CMake resolves the SDK for the Cargo target.</td></tr><tr><td>Python cannot preprocess the SDK headers on Windows</td><td>Start an x64 Visual Studio developer shell with the Windows SDK and select a matching C SDK prefix.</td></tr><tr><td>TypeScript loads the wrong module</td><td>Use the module bytes associated with the installed JavaScript package and load them through its documented host API.</td></tr><tr><td>A terminal glyph clips or shows a replacement</td><td>Check the negotiated width and glyph capabilities. Use plain, monochrome or indexed presentation for the capabilities the host reports.</td></tr></tbody></table></div>
+<p>Installed SDK files include the MIT and Unicode licenses. The TypeScript
+package also carries the notices for its linked WASI runtime. Keep the
+notices with redistributed SDK artifacts. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/unicode/17.0.0/LICENSE.txt">Unicode data notice</a></p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/COMPATIBILITY.md">docs/COMPATIBILITY.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Widgets and prompts — Nocturne</title>
+<meta name="description" content="Stock widgets, skins, paint hooks, the prompt and status areas.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Widgets and prompts — Nocturne">
+<meta property="og:description" content="Stock widgets, skins, paint hooks, the prompt and status areas.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/widgets-and-prompts/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/widgets-and-prompts/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/" aria-current="page">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="widgets-and-prompts">Widgets and prompts</h1>
+<p>The stock widgets are labels, panels, rules, buttons, items, checkboxes,
+radio and select choices, cursors, wait indicators, progress bars,
+scrollbars, plots, digits and editor views. The prompt is a stock
+component for a command line or a framed input band, with caret styles,
+typing effects and an optional vim-style modal editor. Status areas show
+queued and expiring messages. None of them carries a house style: their
+glyphs come from skins, and paint hooks can restyle anything they draw.</p>
+<p><img src="../../assets/docs/gallery/areas/widgets.png" alt="The 18 widget kinds of the widget sheet in their active state"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/widgets.h"><code>&lt;nocturne/widgets.h&gt;</code></a></td><td><code>nt_label_mount</code>, <code>nt_panel_mount</code>, <code>nt_rule_mount</code> and their setters</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/controls.h"><code>&lt;nocturne/controls.h&gt;</code></a></td><td><code>nt_button_mount</code>, <code>nt_item_mount</code>, <code>nt_checkbox_mount</code>, <code>nt_choice_mount</code> (radio and select), <code>nt_cursor_mount</code>, <code>nt_wait_mount</code>, <code>nt_progress_mount</code>, <code>nt_scrollbar_mount</code>, <code>nt_editor_view_mount</code>; <code>nt_control_event_decode</code> reads their typed intents</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/skin.h"><code>&lt;nocturne/skin.h&gt;</code></a></td><td>Glyph sets: <code>nt_glyph_ramp</code>, <code>nt_glyph_pattern</code>, <code>nt_border_glyphs</code>, and the marks beside buttons, items and choices</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/paint.h"><code>&lt;nocturne/paint.h&gt;</code></a>, <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/component.h"><code>&lt;nocturne/component.h&gt;</code></a></td><td><code>NtPaintHook</code>, installed with <code>nt_tree_set_paint_hook</code>: it sees every glyph and fill a node writes and can restyle, add to or replace it. <code>nt_tree_set_post_process</code> rewrites the finished frame.</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/prompt.h"><code>&lt;nocturne/prompt.h&gt;</code></a></td><td><code>nt_prompt_mount</code>, <code>nt_prompt_set</code>, <code>nt_prompt_draft</code>, <code>nt_prompt_input_effects</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/prompt_material.h"><code>&lt;nocturne/prompt_material.h&gt;</code></a></td><td>16 stock prompt materials by name (<code>nt_prompt_material_count</code>, <code>_info</code>, <code>_find</code>, <code>_stock</code>), their formulas (<code>_field</code>, <code>_star</code>, <code>_hue</code>), <code>nt_prompt_material_shade</code>, and the prompt surface that lays a material out around an input row (<code>nt_prompt_surface_mount</code>, <code>_set</code>, <code>_row</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/modal_edit.h"><code>&lt;nocturne/modal_edit.h&gt;</code></a></td><td><code>nt_modal_editor_create</code> and its queries: modal editing described as data (modes, key maps, motions, operators, registers, a command line)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/notification.h"><code>&lt;nocturne/notification.h&gt;</code></a></td><td>Expiring notifications (<code>nt_notification_mount</code>) and status areas (<code>nt_status_area_mount</code>, <code>nt_status_post</code>, <code>nt_status_acknowledge</code>, <code>nt_status_dismiss</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/editor.h"><code>&lt;nocturne/editor.h&gt;</code></a></td><td>The editor buffer under the prompt and editor view: grapheme-aware selection, undo, history and key maps</td></tr></tbody></table></div>
+<p>Contracts: <a href="../../docs/contracts/#stock-labels-boxes-panels-and-rules">stock labels and panels</a>,
+<a href="../../docs/contracts/#basic-controls-and-typed-intents">controls</a>,
+<a href="../../docs/contracts/#notifications-and-persistent-status-cards">notifications and status cards</a>,
+<a href="../../docs/contracts/#editor-buffer-and-grapheme-selection">editor</a>,
+<a href="../../docs/contracts/#stock-prompt-materials-and-the-prompt-surface">prompt materials</a>.
+The <a href="../../docs/controls/">control reference</a> lists the keys each control answers.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Skins.</strong> Bar ramps, rule patterns (which can travel forwards or
+backwards), border sets, cursor and scrollbar glyphs, and control marks
+are all fields of the options records.</li>
+<li><strong>Paint hooks.</strong> A hook's <code>glyph</code> and <code>fill</code> callbacks see label, button
+and editor text as well as fills; <code>blend</code> composites a cell over what is
+beneath it. <code>nt_tree_set_post_process</code> rewrites the finished frame.</li>
+<li><strong>Prompt flow.</strong> Marquee (one row, the caret held on the last column) or
+grow (wrapping between <code>min_rows</code> and <code>max_rows</code>, scrolling to follow the
+caret). <code>show</code> draws the whole text or only the part before the caret.</li>
+<li><strong>Prompt chrome.</strong> Mixed fill, an optional frame, up to 8 anchored
+labels, a line-number gutter and a first-row mark.</li>
+<li><strong>Caret.</strong> Tint, glyph or glyph on space; a braille frame pattern; blink
+with a duty cycle; pulse or OKLab hue cycling; a style callback, such as
+the stock <code>nt_caret_breathe</code> (<code>caret-breathe</code> in a scene), whose tint
+breathes on a sine of the clock.</li>
+<li><strong>Input effects.</strong> One record per inserted cluster, with its cell, text,
+time and intensity, for typed, pasted and drafted input. Paste can produce
+one record per cluster, one burst or none.</li>
+<li><strong>Prompt materials.</strong> A whole prompt surface as one record: an animated
+field, stars, a layout, the input row's ink and cursor and a stepping hue
+(see below).</li>
+<li><strong>Status areas.</strong> Seven display modes (static, horizontal, vertical,
+fade, pop and the two fades), three layouts (ordered, queue, direct),
+coalescing, dwell derived from text length, important messages that wait
+for acknowledgement, and action buttons that emit an intent.</li>
+</ul>
+<h2 id="widget-looks"><a class="anchor" href="#widget-looks">Widget looks</a></h2>
+<p><code>&lt;nocturne/widget_look.h&gt;</code> holds four named looks any widget can wear, each
+a plain record with a <code>_stock</code> value and the entry point its component
+takes: <code>rule-hue</code> (<code>nt_rule_hue_hook</code>, a paint hook whose glyph callback
+inks each cell an OKLCH hue that travels along the node and with time),
+<code>segment-hue</code> (<code>nt_segment_hue_ink</code>, a digits ink giving each segment and
+slot its own turning hue), <code>bar-ink</code> (<code>nt_bar_ink</code>, a plot ink that
+brightens a bar toward a colour by its level as drawn) and <code>pulse-fill</code>
+(<code>nt_pulse_fill_hook</code>, a fill breathing over the node in a colour or a
+pattern material). The scene registers the four under those names as stock
+callbacks with their members as <code>params</code>; the Studio's WIDGET LOOKS shelf
+shows each. <code>examples/widget-sheet</code> draws its rule, digits, bars and active
+pulse with them.</p>
+<h2 id="stock-prompt-materials"><a class="anchor" href="#stock-prompt-materials">Stock prompt materials</a></h2>
+<p>A prompt material is a prompt surface described as data
+(<code>NtPromptMaterial</code>): an animated field drawn behind everything, twinkling
+stars, a layout of labels and instruments around an input row, the row's
+ink, scrim and cursor, and a hue that steps along marks, frames, bars and
+typed characters. Every member is a plain value, and the field, star and
+hue formulas and the input row's options each have a hook.</p>
+<ul>
+<li><strong>Field.</strong> <code>effect</code>: solid, linear, diagonal (at <code>angle</code>), wave (by
+<code>wave_amplitude</code>), rotation (turning once a <code>period_ms</code>) or an integer
+plasma; <code>color</code>: the <code>palette</code> (up to 8 stops), an HSV hue wheel from
+<code>base_hue</code>, or three phase-shifted sines; <code>saturation</code>, <code>brightness</code> over
+<code>base</code>, <code>grain</code>, <code>scale</code>, <code>aspect</code>, <code>origin_x</code>/<code>origin_y</code>, <code>seed</code>. <code>paint</code>
+draws any <code>NtPaint</code> as the field instead.</li>
+<li><strong>Pixel modes.</strong> <code>pixels</code>: a cell, an upper half block, a left half block,
+a light or medium shade dither, or braille dots raised where the field is
+brighter than <code>base</code>. They apply to any field, <code>paint</code> included.</li>
+<li><strong>Bands.</strong> With <code>bands</code>, rows fall off from <code>focus_row</code> (the middle by
+default): saturation, brightness and speed are multiplied by
+<code>row_saturation</code>, <code>row_brightness</code> and <code>row_speed</code> thousandths per row.</li>
+<li><strong>Stars.</strong> <code>stars</code>, <code>star_density</code>, a glyph set (<code>star_glyphs</code>: mixed,
+braille, punctuation, mathematical or your own <code>glyphs</code>), a period of
+<code>star_period_ms</code> plus a hashed share of <code>star_period_range_ms</code>, a lit
+<code>star_duty</code> with a smoothstep <code>star_attack</code>, <code>star_floor</code>, <code>star_peak</code> and
+a <code>star_palette</code>.</li>
+<li><strong>Layouts.</strong> <code>layout</code>: the field alone; a prompt with captions; a
+playground of menu, live bars and a braille interference graph around a
+framed input row (with <code>modal</code>, dimmed under a panel); a ribbon whose
+characters each take the next hue over a hue wave; or a scope of the
+graph and a bar.</li>
+<li><strong>Input row and cursor.</strong> <code>foreground</code> over <code>base</code> at <code>text_scrim</code>;
+<code>cursor</code>: a left half block, an underline, a bar or a braille dot orbiting
+the cell, glowing in the hue; <code>hue_step</code>, <code>hue_speed</code>, <code>hue_saturation</code>,
+<code>hue_brightness</code>; typing effects for each pasted character.</li>
+<li><strong>Captions.</strong> Every line of text a layout draws besides the input row
+(<code>captions</code>, indexed by <code>NtPromptMaterialCaption</code>: the mark, titles,
+the six menu rows, the modal's lines and buttons, ...); an empty caption
+draws nothing.</li>
+<li><strong>Formulas.</strong> <code>field</code>, <code>star</code> and <code>hue</code> hooks, <code>graph</code> and <code>wave</code> shades
+(the stock ones are <code>nt_prompt_material_graph</code> and <code>_wave</code>), and the
+surface's <code>row</code> hook for the input row's options.</li>
+</ul>
+<p><code>nt_prompt_material_stock(name, &amp;m)</code> fills the record for a name;
+<code>nt_prompt_surface_mount</code> draws it at whatever size the node gets and
+mounts a stock prompt as its input row (<code>nt_prompt_surface_row</code> returns
+it); <code>nt_prompt_material_shade</code> draws just the field and stars as any cell
+shade. In a scene document the <code>prompt</code> op's <code>look</code> names one, and
+<code>lookOptions</code> changes any member (<code>effect</code>, <code>pixels</code>, <code>layout</code>,
+<code>starDensity</code>, <code>cursor</code>, <code>captions</code>, ...); focus on the element reaches its input row.
+The Studio's PROMPTS shelf has a starter for each, ready to type into.</p>
+<div class="table"><table><thead><tr><th><code>look</code></th><th>What it looks like</th><th>Field</th><th>Stars</th><th>Layout</th></tr></thead><tbody><tr><td><code>black-creme</code></td><td>Warm black under a sparse field of mixed glyph stars, behind a labelled prompt</td><td>solid</td><td>mixed, 165 / 1000</td><td>prompt</td></tr><tr><td><code>lavender-hush</code></td><td>Warm black under slow lavender braille stars</td><td>solid</td><td>braille, 280 / 1000, 2.8 to 11 s, lit 0.66</td><td>prompt</td></tr><tr><td><code>sage-embers</code></td><td>Warm black with quick sage and ember punctuation sparks</td><td>solid</td><td>punctuation, 170 / 1000, 1.8 to 7.6 s, lit 0.4</td><td>prompt</td></tr><tr><td><code>liquid-linen</code></td><td>A teal and rose gradient sliding sideways, brightest on the prompt's row</td><td>linear, 1.8 s, banded</td><td>none</td><td>prompt</td></tr><tr><td><code>diagonal-silk</code></td><td>A diagonal gradient at 38 degrees in indigo, jade and plum</td><td>diagonal, 2.4 s, banded</td><td>none</td><td>prompt</td></tr><tr><td><code>tidepool</code></td><td>A rippling wave gradient in blues, sea green and violet</td><td>wave, 2.2 s, banded</td><td>none</td><td>prompt</td></tr><tr><td><code>iris</code></td><td>A gradient turning once every 9.4 s, in upper half blocks</td><td>rotation, upper halves</td><td>none</td><td>field</td></tr><tr><td><code>dusk-plasma</code></td><td>A slow plasma in dusk violet, teal and gold, in upper half blocks</td><td>plasma, 16 s, upper halves</td><td>none</td><td>field</td></tr><tr><td><code>nebula</code></td><td>A dim plasma under dense stars, even across every row</td><td>plasma, 13 s, cells</td><td>mixed, 220 / 1000</td><td>prompt</td></tr><tr><td><code>chromatic-type</code></td><td>Each typed character in the next hue, an orbiting braille cursor and a hue wave below</td><td>solid</td><td>mixed, 80 / 1000</td><td>ribbon</td></tr><tr><td><code>quiet-machinery</code></td><td>A framed playground: menu, live bars, a braille interference graph and an input row</td><td>plasma, 18 s, faint</td><td>mixed, 45 / 1000</td><td>controls</td></tr><tr><td><code>small-pocket</code></td><td>The playground dimmed beneath a modal panel with a dotted bar and two buttons</td><td>plasma, 14 s</td><td>mixed, 120 / 1000</td><td>controls, modal</td></tr><tr><td><code>pearl-signal</code></td><td>A field instrument: a framed braille interference graph and a live bar over a pale gradient</td><td>linear, 20 s, faint</td><td>none</td><td>scope</td></tr><tr><td><code>split-light</code></td><td>A diagonal gradient in left half blocks, each cell split in two</td><td>diagonal, 7 s, left halves</td><td>none</td><td>field</td></tr><tr><td><code>braille-field</code></td><td>A plasma drawn as raised braille dots over the base</td><td>plasma, 14 s, braille</td><td>none</td><td>field</td></tr><tr><td><code>plasma-360</code></td><td>A plasma colored by three phase-shifted sines, in upper half blocks</td><td>plasma, sines, upper halves</td><td>none</td><td>field</td></tr></tbody></table></div>
+<p>The field and scope layouts have no input row; their Studio starters set
+<code>lookOptions.layout</code> to <code>prompt</code> (the five fields, at seven rows: the field
+and an input row) and <code>controls</code> (<code>pearl-signal</code>), so every starter takes
+typing.</p>
+<h2 id="the-examples"><a class="anchor" href="#the-examples">The examples</a></h2>
+<p><a href="../../docs/example-widget-sheet/"><code>examples/widget-sheet</code></a> mounts each
+of 18 widget kinds from stock components on an 80 × 24 screen, in a default
+and an active state.</p>
+<pre><code class="language-sh">cmake -S examples/widget-sheet -B build-widgets -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-widgets
+./build-widgets/widget_sheet donut active
+./build-widgets/widget_sheet rule default --dump rule.tsv
+</code></pre>
+<p><code>examples/prompt-catalog</code> draws prompt presentations, caret modes, typing
+effects, status areas, indicators, a reader and vim editing, each on an
+80 × 24 screen with scripted input on the scene clock.</p>
+<pre><code class="language-sh">cmake -S examples/prompt-catalog -B build-prompt -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-prompt
+./build-prompt/prompt_catalog framed-hue <span class="tok-n">900000</span>
+./build-prompt/prompt_catalog typing-embers <span class="tok-n">1500000</span> --effects effects.json
+./build-prompt/prompt_catalog vim-framed <span class="tok-n">2000000</span> --dump vim.tsv
+</code></pre>
+<p>The scene names are the <code>IS(&quot;...&quot;)</code> cases in
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/prompt-catalog/main.c"><code>main.c</code></a>, plus <code>first-</code>,
+<code>first-cursor-</code>, <code>first-typed-</code> and <code>first-select-</code> followed by a stock
+material's name, each a prompt surface over a 96 × 40 screen
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/prompt-catalog/first_prompt.inc"><code>first_prompt.inc</code></a>),
+and <code>first-layer</code>, one composited as a layer over the screen beneath it.</p>
+<pre><code class="language-sh">./build-prompt/prompt_catalog first-quiet-machinery <span class="tok-n">1600000</span> --dump machinery.tsv
+./build-prompt/prompt_catalog first-typed-chromatic-type <span class="tok-n">1600000</span>
+</code></pre>
+<p>The vim key maps are data in <a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/prompt-catalog/vim.inc"><code>vim.inc</code></a>.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<p><code>widget_look</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/widget_look.c"><code>tests/consumer/widget_look.c</code></a>) checks every look's formula, motion, parameters and refusals, and the four stock callbacks drawing the C frames and marked stock in help.</p>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>controls</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/controls.c"><code>tests/consumer/controls.c</code></a>)</td><td>Pointer and key activation, typed intents, press and choice controls, indicators, the editor view, measure and layout of each control, release and refused release</td></tr><tr><td><code>skin</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/skin.c"><code>tests/consumer/skin.c</code></a>)</td><td>Every glyph set, control marks, sample averaging, paint hooks before, after and on text and fills, surface taps, colour reduction and frame post-processing</td></tr><tr><td><code>prompt</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/prompt.c"><code>tests/consumer/prompt.c</code></a>)</td><td>Input effect records landing where their glyph is drawn, paste policies, wide carets, layout and show modes, dispatch, and hosting a modal editor</td></tr><tr><td><code>modal_edit</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/modal_edit.c"><code>tests/consumer/modal_edit.c</code></a>)</td><td>Counts, operators, registers, repeat, rejected keys, the command line and search</td></tr><tr><td><code>status_area</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/status_area.c"><code>tests/consumer/status_area.c</code></a>)</td><td>Queueing, motion modes, action buttons and wait sequences</td></tr><tr><td><code>notification</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/notification.c"><code>tests/consumer/notification.c</code></a>)</td><td>Click and key dismissal, replacement and expiry</td></tr><tr><td><code>editor</code>, <code>editor_history</code></td><td>The buffer, selection, undo and submitted history</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td>The widget documents in <code>examples/scene-json/widgets/</code> against <code>widget_sheet</code>, and <code>prompt-typing.json</code> and <code>status-modes.json</code> against <code>prompt_catalog</code></td></tr></tbody></table></div>
+<p>| <code>prompt_pointer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/prompt_pointer.c"><code>tests/consumer/prompt_pointer.c</code></a>) | The pointer in a prompt: a press places the caret, Shift+press and a drag select, and presses past the text clamp to the row's or the document's end |
+| <code>prompt_look</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/prompt_look.c"><code>tests/consumer/prompt_look.c</code></a>) | The 16 stock prompt materials: names and the help's order, motion and stillness, pinned frames, every member and its range, the hooks, the surface's resize, typing and row, and the prompt op's <code>look</code> fields against the C calls |
+| <code>prompt_material</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/prompt_material.c"><code>tests/consumer/prompt_material.c</code></a>) | A prompt as a material: a field paint banded by distance from the caret's row, ink stepping by character, a selection paint and twinkling cells beneath the text, in C and from a scene document |</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/widgets-and-prompts.md">docs/areas/widgets-and-prompts.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

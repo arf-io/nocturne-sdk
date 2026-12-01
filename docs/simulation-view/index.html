@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Simulation view — Nocturne</title>
+<meta name="description" content="A whole surface simulation as one component.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Simulation view — Nocturne">
+<meta property="og:description" content="A whole surface simulation as one component.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/simulation-view/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/simulation-view/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/" aria-current="page">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="simulation-view">Simulation view</h1>
+<p>The simulation view is one stock component that holds a whole surface
+simulation as data: a mesh of surfaces, flows, volumes, sinks, sprays,
+floating bodies, weather emitters with colliders and endings, a floor, a
+deposit store and a camera. It steps at a fixed rate on the tree's clock
+and draws through a layer raster. It can be redefined while it runs,
+keeping state by id, and its whole running state can be captured and
+restored. In a scene document it is the <code>simulation-view</code> element.</p>
+<p><img src="../../assets/docs/gallery/areas/simulation-view.png" alt="The channel and foam scenes of surface-flow-float at 3 s"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/simulation_view.h"><code>&lt;nocturne/simulation_view.h&gt;</code></a></td><td>The data records (<code>NtSimulationOptions</code>, <code>NtSimSurface</code>, <code>NtSimFlow</code>, <code>NtSimSink</code>, <code>NtSimBody</code>, <code>NtSimEmitter</code>, <code>NtSimFloor</code>, <code>NtSimCamera</code>); <code>nt_simulation_create</code>, <code>_set</code>, <code>_set_at</code>, <code>_advance</code>, <code>_draw</code>, <code>_capture</code>, <code>_restore</code>; queries for surfaces, bodies, flows, sinks, particles and deposits; stock painters (<code>nt_simulation_paint_particle</code>, <code>_deposit</code>, <code>_tile</code>, <code>_body</code>, <code>_floor</code>); the node: <code>nt_simulation_view_mount</code>, <code>_set</code>, <code>_set_at</code>, <code>_get</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/deposit.h"><code>&lt;nocturne/deposit.h&gt;</code></a></td><td><code>NtDeposits</code>, the one deposit store the view and stepped emitters share</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene_simulation.h"><code>&lt;nocturne/scene_simulation.h&gt;</code></a></td><td><code>nt_scene_register_simulation</code>: the <code>simulation-view</code> element, with snapshot save and load</td></tr></tbody></table></div>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Steps.</strong> 120 steps a second by default; the view advances to the
+tree's time, whole or in pieces, with the same result.</li>
+<li><strong>Redefinition.</strong> <code>nt_simulation_set</code> replaces the definition and keeps
+every element whose id is unchanged; <code>nt_simulation_set_at</code> schedules the
+change for a later time.</li>
+<li><strong>Formulas.</strong> Painters, the particle program, the wave trigonometry and
+the random source are callbacks; in a scene they are named callbacks
+(<code>camera-math</code>, <code>particle-random</code>, <code>simulation-painters</code>,
+<code>simulation-emitter</code>).</li>
+<li><strong>Captures.</strong> <code>nt_simulation_capture</code> writes the running state;
+<code>nt_simulation_restore</code> refuses a capture that is corrupt or from another
+definition and leaves the view unchanged.</li>
+</ul>
+<h2 id="the-example-and-a-resume-across-processes"><a class="anchor" href="#the-example-and-a-resume-across-processes">The example and a resume across processes</a></h2>
+<p><a href="../../docs/example-surface-flow-float/"><code>examples/surface-flow-float</code></a>
+describes every scene as an <code>NtSimulationOptions</code> record. <code>--element</code>
+writes the scene as a <code>simulation-view</code> element instead of drawing it:</p>
+<pre><code class="language-sh">./build-float/surface_flow_float channel --element channel.json
+</code></pre>
+<p><code>examples/scene-json/resume/simulation-full.json</code> redefines the surface
+scene at 2 s, removing emitters while their deposits stay. A run stopped
+at 2.5 s and resumed in a new process gives the same frame at 4 s as a run
+that went straight there:</p>
+<pre><code class="language-sh">R=./build-scene/scene_json_float D=examples/scene-json/resume
+$R $D/simulation-full.json --time <span class="tok-n">2500</span> --snapshot snap.json      <span class="tok-c"># 137,078 bytes</span>
+echo <span class="tok-s">'{"size":[160,52],"steps":[]}'</span> &gt; empty.json
+$R empty.json --restore snap.json --time <span class="tok-n">4000</span> --dump resumed.tsv --info resumed.json
+$R $D/simulation-full.json --time <span class="tok-n">4000</span> --dump straight.tsv --info straight.json
+cmp resumed.tsv straight.tsv &amp;&amp; cmp resumed.json straight.json &amp;&amp; echo identical
+</code></pre>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>simulation_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/simulation_view.c"><code>tests/consumer/simulation_view.c</code></a>)</td><td>Two views in one tree drawing as they do alone; one advance equal to many; redefinition keeping state by id and timed redefinition landing at its time; captures restoring exactly and refusing corrupt ones; programs and hooks; history that cannot be rewritten; a full particle pool</td></tr><tr><td><code>scene_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_layer.c"><code>tests/consumer/scene_layer.c</code></a>)</td><td>A scene transaction that fails after realizing a simulation view leaves the frame and snapshot byte-identical</td></tr><tr><td><code>deposits</code>, <code>particle_tiles</code>, <code>particle_program</code></td><td>The deposit store: caps, tiles, slots, retention, the expiry hook, captures</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td>The seven <code>surface-*.json</code> documents render the same cells as <code>surface_flow_float</code> at 0.5, 1.5 and 3 s</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/simulation-view.md">docs/areas/simulation-view.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

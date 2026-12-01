@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>C ABI for language bindings — Nocturne</title>
+<meta name="description" content="Discovery, ownership and callback lifetime for bindings.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="C ABI for language bindings — Nocturne">
+<meta property="og:description" content="Discovery, ownership and callback lifetime for bindings.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/abi/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/abi/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/" aria-current="page">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="c-abi-for-language-bindings">C ABI for language bindings</h1>
+<p>Build adapters against the installed C headers and libraries for their target.
+Include <code>&lt;nocturne/abi.h&gt;</code> and compare <code>nt_abi_version()</code> with the header's
+<code>NT_ABI_VERSION</code> before constructing native objects. The ABI version is <code>2</code>.
+Version 2 grew many option records (skins, paint hooks, sampler rules, spatial
+raster options and more), added modules, and renamed a handful of identifiers
+listed in <a href="../../docs/abi-2-renames/">the ABI 2 renames</a>; an adapter built
+for version 1 must be rebuilt against these headers.
+It identifies the native calling contract independently of the CMake package
+version and the Unicode data version. Changes that break the native calling
+contract require a new ABI version. Public C structs follow the target's C
+ABI for alignment, enum representation, pointers, <code>size_t</code> and <code>bool</code>. Use
+the target C compiler or declarations generated from those headers for
+structs passed by value. Keep pointers, padding and native enums out of
+serialized state and wire formats.</p>
+<h2 id="link-the-installed-components"><a class="anchor" href="#link-the-installed-components">Link the installed components</a></h2>
+<p><code>find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne)</code> loads the
+portable core. <code>Nocturne_INSTALLED_COMPONENTS</code> lists the installed CMake
+component names. <code>Nocturne_&lt;component&gt;_FOUND</code> is a boolean for each of
+<code>nocturne</code>, <code>posix_host</code>, <code>windows_host</code>, <code>graph</code>, <code>spatial</code> and <code>simulation</code>. Add the names
+to <code>COMPONENTS</code> to require them or <code>OPTIONAL_COMPONENTS</code> to probe them. Include
+and link optional code through its <code>Nocturne::&lt;component&gt;</code> target. In a fresh
+prefix, an omitted optional component has no installed headers or library.
+Simulation requires spatial. The static targets use position-independent
+code where the toolchain supports it, so adapters can link them into a
+loadable module. Report optional capabilities to users based on the targets
+the adapter linked. Keep native handles with the adapter that created them.
+If several adapters bundle the core, use platform export controls to expose
+only the adapter's entry points and avoid native symbol interposition.</p>
+<h2 id="own-native-handles-and-scope-borrows"><a class="anchor" href="#own-native-handles-and-scope-borrows">Own native handles and scope borrows</a></h2>
+<div class="table"><table><thead><tr><th>Native lifetime</th><th>Adapter behavior</th></tr></thead><tbody><tr><td>Successful <code>*_create</code> or <code>*_open</code> publishes an owned handle</td><td>Pair it with the matching destroy API and expose explicit disposal. Keep referenced parents, callbacks and resources live until their documented use ends.</td></tr><tr><td><code>NtNodeId</code> names a mount inside a live tree</td><td>Keep it tied to the owning tree. Removal retires the subtree. Invalidate node wrappers when the tree is destroyed because a new allocation can reuse its address. Compare <code>NtOwnerToken</code> values only within their tree.</td></tr><tr><td><code>nt_tree_frame</code> borrows the last committed frame</td><td>A successful publish or tree destruction ends the borrow. Failed publish preserves it. A binding can expose a scoped viewer or an explicit copy.</td></tr><tr><td><code>nt_frame_cell</code> returns a borrowed glyph</td><td>End the borrow before the next successful frame mutation or destruction. A wide continuation points to the same lead and glyph.</td></tr><tr><td><code>nt_tree_peek_intent</code> borrows a queued payload</td><td>Copy values that need to survive pop or tree destruction. The intent owns the bytes produced by the callback until this borrow ends.</td></tr><tr><td><code>NtAllocator</code> is copied into the object</td><td>Keep the allocator context and callbacks valid through destruction. Release uses the allocator and the original allocation size and alignment.</td></tr></tbody></table></div>
+<p>The individual API defines the validity window for its inputs and results.
+The caller serializes access to each native object. Independent objects can
+be driven separately. See the <a href="../../docs/component-protocol/">component and host protocol</a>
+for tree, frame and input ownership.</p>
+<h2 id="callbacks-and-errors"><a class="anchor" href="#callbacks-and-errors">Callbacks and errors</a></h2>
+<p>Component callbacks run synchronously during the caller's native operation.
+<code>nt_tree_mount</code> copies the callback table on success and retains its state
+pointer. Keep language-side state and callback entry points rooted until the
+registered disposer returns. A failed mount leaves that obligation with the
+caller. The tree calls disposal once per successful mount with a disposer.
+Subtree removal and tree destruction dispose descendants before their parent.
+Callback contexts, event inputs and borrowed callback arguments expire when
+the callback returns. Reentrant structural mutations return
+<code>NT_RESULT_WRONG_PHASE</code>. Drive time and publish from the host operation.</p>
+<p>Preserve the result number returned by a native call. <code>nt_result_name</code>
+returns the C identifier for a known <code>NtResult</code> number and <code>NULL</code> for an
+unknown number. A binding can translate known numbers to named errors and
+retain the numeric value for forward compatibility. Where the language's
+enum can hold only declared values, carry the result as an integer. A C
+trampoline can convert <code>NtResult</code> to <code>int32_t</code> before the language boundary.
+Interpret other result types, such as <code>NtStatus</code> from animation, under
+their own contracts.</p>
+<p>Catch language exceptions or panics before returning through C. Give each
+adapter call its own place to save the original cause, with a lifetime
+that covers any component disposal during the call. Return
+<code>NT_RESULT_CALLBACK_FAILED</code> from a callback that returns <code>NtResult</code>. A
+void disposer must finish releasing its resources before returning.</p>
+<p>Read and clear the saved cause when the originating C call returns, and
+report it through the adapter even when C returns <code>NT_RESULT_OK</code> or has a
+void return. Failing focus and pointer-cancel notifications discard their
+staged output while the enclosing operation keeps its own result and any
+committed changes. One call can deliver several notifications. Keep the
+application-visible error associated with that call, and start the next
+call with no saved cause. Apply the operation's documented failure
+semantics. For example, failed paint preserves the committed frame while
+callback-owned working state can already have changed.</p>
+<h2 id="text-and-shared-conformance"><a class="anchor" href="#text-and-shared-conformance">Text and shared conformance</a></h2>
+<p><code>NtByteView</code> is a counted byte slice. Text APIs report UTF-8 byte spans and
+use the pinned SDK grapheme and width rules. UTF-8 validation and intent
+payloads accept embedded zero bytes. Individual rendering and input APIs
+apply their own restrictions. Pass explicit lengths, preserve complete
+graphemes, and distinguish byte offsets, grapheme positions and terminal
+cell coordinates. Empty views can be represented by <code>{NULL, 0}</code> where the
+receiving API accepts an empty input. Use <code>nt_unicode_version()</code> for the
+pin and the <a href="../../docs/contracts/">text contracts</a> for invalid input and rendering.</p>
+<p>The installed <code>abi_conformance_consumer</code> CTest builds a loadable C module
+from a clean SDK prefix and invokes it through a C++11 executable. Run that
+executable to get a fixture-versioned JSON record of the measured behavior.
+The <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/abi_conformance.c">fixture source</a> specifies the
+scenario for language adapters. It covers explicit time, geometry and wide
+glyphs, a counted payload with an embedded zero, numeric sampling, callback
+failure, reference invalidation and repeated disposal.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/ABI.md">docs/ABI.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

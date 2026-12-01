@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Instructions for Claude — Nocturne</title>
+<meta name="description" content="Instructions specific to Claude.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Instructions for Claude — Nocturne">
+<meta property="og:description" content="Instructions specific to Claude.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/claude/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/claude/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/" aria-current="page">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="instructions-for-claude">Instructions for Claude</h1>
+<p>@AGENTS.md</p>
+<p>Everything in <a href="../../docs/agents/">AGENTS.md</a> applies to you in full; it is imported
+above. <a href="../../docs/llms/">LLMs.md</a> is the guide to making screens and components.
+What follows is specific to how you work.</p>
+<h2 id="look-at-what-you-draw"><a class="anchor" href="#look-at-what-you-draw">Look at what you draw</a></h2>
+<p>You can read images, so use that. After any change that affects a frame,
+dump it, render it with <code>tools/render/cells2png.py</code> and open the PNG. Do
+this at 80x24, 120x36 and 200x56, and at more than one time for anything
+that moves. Do not describe a screen you have not looked at, and do not
+accept &quot;the command exited 0&quot; as proof that a screen is right: a document
+can be accepted and still draw nothing.</p>
+<p>For interaction, drive the Gallery or the Studio with <code>--script</code> and dump
+frames along the way. For the web page, serve <code>dist-site/</code> on a port of
+your own and check that the server you are talking to is yours before you
+trust a screenshot.</p>
+<h2 id="read-before-you-conclude"><a class="anchor" href="#read-before-you-conclude">Read before you conclude</a></h2>
+<p>Before saying the SDK cannot do something, read the header under
+<code>include/nocturne/</code> and the field table (<code>scene_json --help-doc</code>). Most
+&quot;limits&quot; turn out to be a field nobody looked up. When there is a real
+gap, the fix belongs in the SDK, not in a workaround.</p>
+<h2 id="long-builds-and-background-work"><a class="anchor" href="#long-builds-and-background-work">Long builds and background work</a></h2>
+<p>The SDK, the applications, the WebAssembly site and four binding suites
+each take minutes. Run them in the background and keep working. When you
+hand part of a task to another agent, check its result yourself before you
+build on it: rerun the tests it says it ran, and look at the frames it says
+it looked at. An agent's &quot;all tests pass&quot; covers the tests it ran, which
+may not be all of them.</p>
+<h2 id="verify-by-comparison"><a class="anchor" href="#verify-by-comparison">Verify by comparison</a></h2>
+<p>When you move or refactor code that draws, the frames must not change.
+Dump the affected examples before and after and compare the files byte for
+byte. That is how this repository's effects were moved into the SDK
+without changing a cell.</p>
+<h2 id="say-what-is-true"><a class="anchor" href="#say-what-is-true">Say what is true</a></h2>
+<p>Report what you ran and what you observed, and keep that apart from what
+you were told or expect. If something failed, say so and show the output.
+If you did not finish, say what is left. If you made a mistake, say what
+it was and what you did about it.</p>
+<h2 id="before-you-publish-anything"><a class="anchor" href="#before-you-publish-anything">Before you publish anything</a></h2>
+<p>Do not push, tag or open a pull request unless you were asked to. When you
+are, check that the commit you are about to push contains what you think
+it does: compare it with its parent and with your working tree first.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/CLAUDE.md">CLAUDE.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

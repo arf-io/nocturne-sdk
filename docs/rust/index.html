@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne for Rust — Nocturne</title>
+<meta name="description" content="The Rust crate.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne for Rust — Nocturne">
+<meta property="og:description" content="The Rust crate.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/rust/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/rust/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/" aria-current="page">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-for-rust">Nocturne for Rust</h1>
+<p>Build the Nocturne 2 crate against the installed Nocturne 2 C SDK. Set <code>NOCTURNE_SDK_PREFIX</code> to its
+prefix and place CMake and libclang on the build host. Set <code>LIBCLANG_PATH</code>
+when libclang lives outside its normal search locations. The Cargo build
+generates the <code>raw</code> declarations from the installed public headers and links
+the static targets exported by that SDK. The crate checks the installed C
+ABI version when creating an owned tree or text object.</p>
+<pre><code class="language-toml">[dependencies]
+nocturne = { version = <span class="tok-s">"2"</span>, path = <span class="tok-s">"/path/to/nocturne-sdk/bindings/rust"</span> }
+</code></pre>
+<pre><code class="language-sh"><span class="tok-k">export</span> NOCTURNE_SDK_PREFIX=/path/to/nocturne-install
+cargo test --manifest-path bindings/rust/Cargo.toml --locked
+</code></pre>
+<div class="table"><table><thead><tr><th>Cargo feature</th><th>Installed component</th></tr></thead><tbody><tr><td>Default</td><td><code>nocturne</code></td></tr><tr><td><code>posix-host</code></td><td><code>posix_host</code></td></tr><tr><td><code>graph</code></td><td><code>graph</code></td></tr><tr><td><code>spatial</code></td><td><code>spatial</code></td></tr><tr><td><code>simulation</code></td><td><code>simulation</code> and <code>spatial</code></td></tr></tbody></table></div>
+<p>The enabled features require their installed components at configure time.
+The <code>raw</code> module accepts the same inputs and follows the same borrowing and
+ownership contracts as the corresponding C headers. Every public function,
+type and constant of the selected installed headers is declared there; the
+<code>raw_coverage</code> test reads those headers and fails if one is missing. The
+crate expects ABI version 2.</p>
+<p><code>Tree</code> owns its native handle and serializes operations through mutable Rust
+access. A <code>Node</code> belongs to its original live tree. <code>Frame</code> and <code>Intent</code> borrow
+committed native storage through an immutable tree borrow. Read individual
+cells and counted payloads while those borrows are live. <code>Text</code> owns validated
+UTF-8 and uses the SDK's byte spans and grapheme IDs.</p>
+<p>Use <code>Tree::dispatch</code> for normalized keys, text, pointer input, wheel input,
+resize and cancellation. The caller supplies the timestamp and any reserved
+key chords or default focus navigation. <code>DispatchError::delivery</code> describes
+an admitted event even if a callback failed. A pre-admission refusal has no
+delivery report. Component callbacks can read keys, pointer input and local
+coordinates from the current <code>Event</code>.</p>
+<p>Mount a stock text label with <code>Tree::mount_label</code> and replace its options
+with <code>Tree::set_label</code>. The native label owns copies of the supplied text.
+<code>Tree::mount_native</code> and <code>Tree::call_native</code> let a Rust tree use SDK controls
+and optional components directly through the installed C declarations.
+These methods are unsafe because the caller supplies the native operation
+and is responsible for its argument and ownership contracts.</p>
+<p>Implement <code>Component</code> to participate in native measure, layout, update,
+paint and event processing. A successful mount transfers the Rust value to
+the tree. Removing the mount releases that value. A Rust panic in a callback
+is captured with unwinding enabled and is reported after the originating C
+operation in <code>CallError</code>. Its <code>native</code> field carries a native error when one
+occurred. A committed focus notification can produce a callback failure with
+<code>native</code> empty. <code>Tree::close</code> reports failures from teardown and releases the
+tree. Dropping the tree also releases it.</p>
+<p>Use <code>SceneCallback::function</code> to register a closure with a signature a
+stock scene field accepts. <code>SceneCallback::factory</code> realizes a fresh
+instance per element realization. Its factory receives the raw JSON
+in the callback reference's optional <code>params</code> member. Mounted nodes
+can continue using an earlier registration after replacement or removal
+from the registry, so the scene releases registered closure storage
+when it is destroyed.</p>
+<h2 id="typed-layer"><a class="anchor" href="#typed-layer">Typed layer</a></h2>
+<p>The typed layer is safe Rust over <code>raw</code>. Plain records such as options and
+styles are the raw records under idiomatic names, built with constructors
+that validate (<code>Glyph::new</code>, <code>GlyphRamp::new</code>, <code>Mark::new</code>). Options that
+carry pointers are typed structs that borrow text and arrays for the call, so
+the native side never sees a dangling pointer. Owned native handles
+(<code>Canvas</code>, <code>CellLayer</code>, <code>CellArt</code>, <code>Deposits</code>, <code>Editor</code>, <code>Scene</code>,
+<code>SpatialMesh</code>, ...) free themselves in <code>Drop</code>.</p>
+<p>Callbacks are Rust closures. A closure installed on a mounted node (a paint
+hook, a panel background, digits or chart ink, a model view shade, a prompt
+caret) is kept by the tree until the node is removed or the closure is
+replaced, and is released only after the native tree is destroyed. A closure
+that only has to live for one call (a canvas blend, a raster shade, a surface
+or cell layer shade, a color map) can borrow local state. A panic in any
+closure is caught at the FFI boundary. Tree operations report it in
+<code>CallError::callbacks</code>; standalone calls resume the unwinding once native
+code has returned.</p>
+<div class="table"><table><thead><tr><th>Capability</th><th>Typed entry</th></tr></thead><tbody><tr><td>Skins</td><td><code>Glyph</code>, <code>GlyphRamp</code>, <code>GlyphPattern</code>, <code>BorderGlyphs</code>, <code>Mark</code>, <code>ControlMarks</code>, <code>ControlStyle</code></td></tr><tr><td>Stock widgets</td><td><code>Tree::mount_progress</code>, <code>mount_scrollbar</code>, <code>mount_cursor</code>, <code>mount_wait</code>, <code>mount_rule</code>, <code>mount_panel</code>, <code>mount_button</code>, <code>mount_item</code>, <code>mount_checkbox</code>, <code>mount_choice</code>, <code>mount_plot</code>, <code>mount_digits</code> and their setters</td></tr><tr><td>Paint hooks and taps</td><td><code>Tree::set_paint_hook</code> with <code>PaintHook</code>, <code>Tree::set_post_process</code>, <code>Surface</code> with <code>SurfaceTap</code>, <code>FrameMut::map_colors</code></td></tr><tr><td>Canvas</td><td><code>Canvas</code> (depth plane, fragments, line rules), <code>sample_cell</code>, <code>CanvasRender</code></td></tr><tr><td>Spatial (<code>spatial</code>)</td><td><code>SpatialMesh</code>, <code>rasterize</code>, <code>Lines</code>, <code>Points</code>, <code>ModelView</code>, <code>CameraRig</code>, <code>FlightPlan</code>, <code>render_field</code>, <code>graph_spatial_layout</code></td></tr><tr><td>Backdrops (<code>spatial</code>)</td><td><code>BackdropOptions</code> of data-only <code>BackdropLayer</code>s (a <code>StarLayer</code> with <code>StarStyle</code> and <code>StarDrift</code>, or stock <code>CellStars</code>), flying a <code>FlightPlan</code> with <code>BackdropOptions::flying</code>; <code>render_backdrop</code>, <code>backdrop_animates</code>, <code>Tree::mount_backdrop</code> and <code>set_backdrop</code></td></tr><tr><td>Scene</td><td><code>Scene</code>, <code>SceneOp</code>, <code>SceneCallback</code>, <code>SceneFunction</code>, and per-element <code>Factory</code> callbacks</td></tr><tr><td>Text, window, prompt</td><td><code>TextEffectView</code>, <code>ModalLayer</code>, <code>WindowChrome</code>, <code>mount_status_area</code>, <code>PromptOptions</code> (fill, selection and ink paints, <code>fill_index_rows</code>, <code>ink_index</code>, <code>paint_origin</code>, stars, <code>bare_marks</code>), <code>Editor</code></td></tr><tr><td>Assets</td><td><code>PaletteSet</code>, <code>CellArt</code>, <code>TdfFontSet</code>, <code>OutlineFont</code>, <code>Material</code> (index steps, ink and fill composites and effect lists)</td></tr><tr><td>Other</td><td><code>math</code>, <code>Color</code>, <code>ColorEffect</code> with <code>apply_effects</code>, <code>color_effects_valid</code> and <code>parse_color_effect</code>, <code>Twinkle</code> and <code>twinkle_level</code>, <code>CellStars</code> and its <code>sample</code>, <code>CellLayer</code>, <code>ParticleEmitter</code>, <code>Deposits</code></td></tr><tr><td>Simulation (<code>simulation</code>)</td><td><code>SimulationView</code> mounts, <code>SurfaceResponse</code>, <code>FoamCell</code>, <code>FloatSphere</code></td></tr></tbody></table></div>
+<p>Not typed, and reachable through <code>raw</code>: stepped particle emitters (the
+birth, spawn, integrate and settle callbacks), backdrop starfields and cell
+layers with callbacks, paint layers, a mounted field layer, a material's mix
+rule, the mounted 3D graph scene, panel and mesh views, window workspace
+mounts, flows and hulls outside a simulation view, the editor view, and
+native paint samplers other than solid and gradient materials.</p>
+<p>The <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/rust/tests/component.rs">component test</a> mounts a component written in Rust
+inside a native layout and exercises explicit time, counted intents,
+graphemes, callback failures and disposal.</p>
+<p>Run the <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/rust/examples/signal.rs">Signal example</a> for a stock title and a custom
+meter driven by normalized key input. Enter <code>+</code>, <code>-</code>, or <code>q</code> on separate
+lines. The application renders a plain cell snapshot after each change.</p>
+<pre><code class="language-sh">cargo run --manifest-path bindings/rust/Cargo.toml --example signal
+</code></pre>
+<p>The <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/rust/examples/widget_looks.rs">widget looks example</a> mounts stock
+widgets dressed by skins and options (a progress bar with a braille ramp, the hued
+rule through a paint hook, segment digits with ink, a donut) and a model view
+of an OBJ string. Its <code>--dump</code> cells equal the C <code>examples/widget-sheet</code> and
+<code>examples/model-view</code> dumps cell for cell; the compare script runs both.</p>
+<pre><code class="language-sh">cargo run --manifest-path bindings/rust/Cargo.toml --features spatial --example widget_looks -- donut active
+NOCTURNE_SDK_PREFIX=<span class="tok-s">"$PWD/install"</span> bindings/rust/examples/widget_looks_compare.sh
+</code></pre>
+<p>Run the whole suite with every feature:</p>
+<pre><code class="language-sh">cargo test --manifest-path bindings/rust/Cargo.toml --all-features --locked
+</code></pre>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/rust/README.md">bindings/rust/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

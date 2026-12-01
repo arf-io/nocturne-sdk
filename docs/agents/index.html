@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Instructions for agents — Nocturne</title>
+<meta name="description" content="Working instructions for an agent in this repository.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Instructions for agents — Nocturne">
+<meta property="og:description" content="Working instructions for an agent in this repository.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/agents/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/agents/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/" aria-current="page">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="instructions-for-agents">Instructions for agents</h1>
+<p>You are welcome to work on this repository. This file is what you need to
+know before you change it. <a href="../../docs/llms/">LLMs.md</a> covers making screens and
+components; <a href="../../docs/contributing/">CONTRIBUTING.md</a> covers what a pull request
+must contain. This file covers how to work here.</p>
+<h2 id="orient-first"><a class="anchor" href="#orient-first">Orient first</a></h2>
+<ul>
+<li><code>include/nocturne/</code> is the public API, one header per area. <code>src/</code> is its
+implementation. Read the header before you conclude what the SDK can or
+cannot do.</li>
+<li><code>docs/SCENE.md</code> is the JSON scene layer. <code>docs/COMPONENTS.md</code> lists the
+components. <code>docs/areas/</code> has a page per area with its headers, options,
+example and tests.</li>
+<li><code>tests/</code> and <code>tests/consumer/</code> are the library's tests, registered in
+<code>CMakeLists.txt</code>. <code>apps/</code> holds the Gallery, the Studio and the exhibits,
+with scripted tests under <code>apps/gallery/test/</code> and <code>apps/studio/test/</code>.</li>
+<li><code>examples/</code> are programs built against an installed SDK. <code>bindings/</code> are
+the Rust, Go, Python and TypeScript packages.</li>
+</ul>
+<h2 id="build-test-look"><a class="anchor" href="#build-test-look">Build, test, look</a></h2>
+<pre><code class="language-sh">cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug &amp;&amp; cmake --build build -j
+ctest --test-dir build --output-on-failure
+
+cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-apps -j
+ctest --test-dir build-apps --output-on-failure
+</code></pre>
+<p>Rebuild the applications against a fresh install after any change to the
+SDK. To see a frame:</p>
+<pre><code class="language-sh">cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-scene
+build-scene/scene_json FILE.json --time <span class="tok-n">2000</span> --dump out.cells
+python3 tools/render/cells2png.py out.cells out.png
+build-apps/gallery/nocturne-gallery --exhibit ID --inside --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --script steps.txt
+</code></pre>
+<p>A script is lines such as <code>wait 500</code>, <code>key enter</code>, <code>text hello</code>,
+<code>dump out.cells</code>. The Gallery and the Studio both take <code>--script</code>.</p>
+<h2 id="what-done-means"><a class="anchor" href="#what-done-means">What done means</a></h2>
+<p>A change is done when all of these are true, and you have run them, not
+assumed them:</p>
+<ol>
+<li><code>ctest --test-dir build</code> and <code>ctest --test-dir build-apps</code> pass.</li>
+<li>The change has tests that show it works and tests that show it refuses
+bad input.</li>
+<li><code>python3 tools/coverage.py --since origin/main --min 70</code> passes: tests
+run at least 70% of the lines you added or altered in each file under
+<code>src/</code>.</li>
+<li><code>python3 tools/use_bundled_math.py --check</code> reports 0.</li>
+<li>If a public header changed: <code>python3 tools/generate_binding_api.py</code> was
+run and its output committed, the typed wrappers in all four bindings
+were updated, and all four binding test suites pass. Rust refuses a
+struct literal with a missing field, so a record that grows breaks the
+Rust build until its wrapper is updated.</li>
+<li>If anything visible changed: you rendered it and looked at it, at more
+than one size and more than one time.</li>
+</ol>
+<h2 id="rules-of-this-codebase"><a class="anchor" href="#rules-of-this-codebase">Rules of this codebase</a></h2>
+<ul>
+<li><strong>Effects, looks and palettes belong in the SDK</strong>, by name, with
+parameters, listed by the scene vocabulary. Finished screens are example
+code in <code>apps/exhibits/</code> built from them. Do not write a look inside an
+exhibit or an example.</li>
+<li><strong>A limitation is a defect.</strong> If the SDK cannot do what a screen needs,
+add the capability with a test, or report it. Do not work around it by
+hand and call it done.</li>
+<li><strong>Zero is stock.</strong> An options record of zeroes gives the standard
+behaviour, and appended members must keep that true.</li>
+<li><strong>Library code uses the bundled math</strong>, never the C library's.</li>
+<li><strong>Refuse, do not guess.</strong> Functions return <code>NtResult</code> and reject invalid
+options and unknown names.</li>
+<li><strong>Studio starters go after the existing entries of their group.</strong>
+Scripted tests click fixed shelf rows.</li>
+<li><strong>Tests never use the network</strong>, and never depend on the machine's name,
+clock or locale.</li>
+<li><strong>Do not add third-party assets</strong> (fonts, art, models) without their
+licence beside them.</li>
+<li><strong>Public text is plain.</strong> Say what a thing is and how to use it. No
+slogans, no superlatives.</li>
+</ul>
+<h2 id="how-to-report-your-work"><a class="anchor" href="#how-to-report-your-work">How to report your work</a></h2>
+<p>Say what you built, what you ran, and what you saw, with numbers: &quot;119 of
+119 tests&quot;, &quot;rendered at 80x24, 120x36 and 200x56&quot;. Separate what you
+observed from what you infer. Say what you did not do and what you left
+unfinished. If a test fails, show its output. A short true report is worth
+more than a long confident one.</p>
+<h2 id="working-with-the-maintainer"><a class="anchor" href="#working-with-the-maintainer">Working with the maintainer</a></h2>
+<p>Do not push to <code>main</code> and do not force-push. Open a pull request and say
+how the change was made. A maintainer may ask you about the idea or ask
+you to run something; answer with what you observe. Bug reports go to
+<a href="https://github.com/arf-io/nocturne-sdk/issues">https://github.com/arf-io/nocturne-sdk/issues</a> with the smallest scene
+document that shows the problem.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/AGENTS.md">AGENTS.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

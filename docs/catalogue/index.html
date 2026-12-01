@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne Gallery and Workshop — Nocturne</title>
+<meta name="description" content="The two single-file pages that play every catalogue entry.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne Gallery and Workshop — Nocturne">
+<meta property="og:description" content="The two single-file pages that play every catalogue entry.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/catalogue/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/catalogue/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/" aria-current="page">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-gallery-and-workshop">Nocturne Gallery and Workshop</h1>
+<p>There is a terminal Gallery (<code>nocturne-gallery</code>, below) and two portable pages,
+each a single HTML file with the SDK compiled to
+WebAssembly embedded in it. They need no server, have no runtime
+dependencies and make no network requests: the pages' Content-Security-Policy
+forbids connections.</p>
+<ul>
+<li><strong>Gallery</strong> (<code>dist/Nocturne-Gallery.html</code>): a searchable catalogue of scene
+documents.
+<ul>
+<li>Each entry plays live, with play, pause, scrub, loop and reduced motion.</li>
+<li>Parameter controls are generated from the scene registry's field tables.</li>
+<li>The command JSON of the selected element and of the whole document can be
+copied.</li>
+<li>The Scene tab is a text mirror: elements, labels, values and focus.</li>
+</ul>
+</li>
+<li><strong>Workshop</strong> (<code>dist/Nocturne-Workshop.html</code>): a project editor.
+<ul>
+<li>It places components from the registry's element ops; you select, drag,
+resize and reorder them.</li>
+<li>It edits fields in a generated inspector, with undo and redo.</li>
+<li>Every element op of the registry can be placed; the ops that need a
+resource or a parent are placed with it.</li>
+<li>It imports and exports <code>nocturne.project.v2</code> JSON.
+<code>nocturne.project.v1</code> projects open unchanged in the catalog command
+vocabulary and export back as v1. See <a href="../../docs/workshop-projects/">PROJECT.md</a>.</li>
+<li>It exports runnable C, Python, Go and Rust programs for the installed
+Nocturne 2 SDK and bindings, and a TypeScript program with the Workshop
+module. Each generated README gives the build and run commands.</li>
+</ul>
+</li>
+</ul>
+<p>Every cell either page shows is the module's output. Nothing is drawn as a
+mock. The tests check that the module renders every catalogue entry byte for
+byte the same as the native <code>scene_json</code> runner.</p>
+<h2 id="layout"><a class="anchor" href="#layout">Layout</a></h2>
+<div class="table"><table><thead><tr><th>Path</th><th>What</th></tr></thead><tbody><tr><td><code>gallery/wasm/</code></td><td>The module: <code>gallery.c</code> (the exported <code>gw_*</code> surface) and <code>CMakeLists.txt</code>.</td></tr><tr><td><code>gallery/native/</code></td><td>The terminal Gallery: <code>main.c</code> (the screen, input, script runs), <code>player.c</code> (an entry's scene, played as its runner plays it).</td></tr><tr><td><code>gallery/web/</code></td><td>Plain ES modules and the page template. See the module list below.</td></tr><tr><td><code>gallery/catalogue.json</code></td><td>The Gallery's manifest.</td></tr><tr><td><code>gallery/test/</code></td><td>Node tests: the module against the native runners, exports, and the headless Chrome run.</td></tr><tr><td><code>tools/gallery/</code></td><td><code>build.mjs</code> (module and pages), <code>bundle.mjs</code>, <code>wasm-symbols.mjs</code>, <code>chrome.mjs</code> (a DevTools-protocol driver with no packages).</td></tr></tbody></table></div>
+<p>The modules in <code>gallery/web/</code>:</p>
+<ul>
+<li><code>nocturne.mjs</code>: the loader and <code>Scene</code>. It is shared by the pages, the tests and the TypeScript export.</li>
+<li><code>player.mjs</code>: the runner's document semantics.</li>
+<li><code>canvas.mjs</code> and <code>glyphs.mjs</code>: the cell canvas.</li>
+<li><code>stage.mjs</code>: input and the text mirror.</li>
+<li><code>fields.mjs</code>: the generated controls.</li>
+<li><code>project.mjs</code>, <code>starters.mjs</code> and <code>codegen.mjs</code>: the Workshop model and the exports.</li>
+</ul>
+<h3 id="the-module"><a class="anchor" href="#the-module">The module</a></h3>
+<p><code>gallery/wasm</code> builds one wasm32-wasi reactor. It contains:</p>
+<ul>
+<li>the SDK, built from an install of the SDK's wasm32-wasi build
+(<code>tools/wasi/toolchain.cmake</code>);</li>
+<li>the scene layer;</li>
+<li>the runner <code>examples/scene-json/main.c</code>, with its entry point renamed so
+that its stream registration and input delivery are the runner's own
+(<code>rule-hue</code> and <code>segment-hue</code> are the SDK's stock widget looks);</li>
+<li>the named callbacks of every stream in <code>examples/scene-json/streams/</code>,
+compiled from where they are.</li>
+</ul>
+<p>The runner's CMakeLists builds one runner per family of example sources,
+because the families define the same helper names. The module build reads
+each family's sources from those runner targets, so the source lists have
+one owner. A new runner target is picked up automatically. Each family is
+compiled twice:</p>
+<ol>
+<li>Once to list the external symbols it defines (<code>wasm-symbols.mjs</code> reads
+the objects' symbol tables).</li>
+<li>Once more with a generated header that prefixes those symbols.</li>
+</ol>
+<p>All families then link into one module.</p>
+<p>The exported surface:</p>
+<div class="table"><table><thead><tr><th>Area</th><th>Functions</th></tr></thead><tbody><tr><td>Lifecycle</td><td><code>gw_create(columns, rows)</code>, <code>gw_destroy</code></td></tr><tr><td>Commands and time</td><td><code>gw_command(json)</code> (0, or a result with <code>gw_error</code> text), <code>gw_advance(us, reduced)</code>, <code>gw_time</code></td></tr><tr><td>Rendering</td><td><code>gw_resize</code>, <code>gw_render</code> then <code>gw_cells</code> (four words per cell: scalar, fg, bg, flags), <code>gw_glyph(x, y)</code></td></tr><tr><td>Input</td><td><code>gw_key</code>, <code>gw_text(text, paste)</code>, <code>gw_pointer(kind, x, y, button, pressed, modifiers)</code>, <code>gw_wheel</code>, <code>gw_focus</code></td></tr><tr><td>Descriptions</td><td><code>gw_info</code>, <code>gw_help</code> (the op help and inventory document)</td></tr><tr><td>State</td><td><code>gw_snapshot</code>, <code>gw_restore</code></td></tr></tbody></table></div>
+<p><code>nocturne.mjs</code> wraps these surfaces and supplies a minimal WASI host. Each
+<code>Scene.create</code> instantiates a fresh module instance. That keeps examples'
+static state per scene, the way each runner process starts fresh. It also
+matters because the float provider keeps one live scene.</p>
+<h2 id="build"><a class="anchor" href="#build">Build</a></h2>
+<p>The tools needed are zig (the wasm toolchain), CMake, Node 24.2 or later, and a C compiler for
+the native side.</p>
+<pre><code class="language-sh">node tools/gallery/build.mjs native   <span class="tok-c"># the SDK (build/, install/), the native runners (build-scene/, build-catalog/)</span>
+                                      <span class="tok-c"># and the terminal Gallery (build-terminal/nocturne-gallery)</span>
+node tools/gallery/build.mjs          <span class="tok-c"># the module (build-gallery/) and both pages (dist/)</span>
+</code></pre>
+<p><code>node tools/gallery/build.mjs wasm</code> rebuilds only the module. <code>node tools/gallery/build.mjs pages</code>
+rebuilds only the pages, which is a quick step after editing <code>gallery/web/</code> or the
+catalogue.</p>
+<p>The wasm SDK builds from the SDK's own flags alone: the SDK makes no POSIX-only
+calls (<code>CMAKE_C_FLAGS</code> is passed empty, so an older build tree drops any flag it
+cached).</p>
+<p><code>NOCTURNE_JOBS=N</code> caps the parallel build jobs.</p>
+<h2 id="the-terminal-gallery"><a class="anchor" href="#the-terminal-gallery">The terminal Gallery</a></h2>
+<p><code>build-terminal/nocturne-gallery</code> browses the same manifest in a terminal,
+through the SDK's POSIX host. The screen is stock components on an <code>NtTree</code>:
+a search editor, the entry list (a choice list), the parameters (a choice list
+of the selected element's scalar fields and the scene's values, generated from
+the registry's field tables, with a value editor), the entry's title, a view of
+its scene and a transport row (play button, time, a progress bar as the scrub
+bar). Each entry plays in its own <code>NtScene</code>, at its document's size, in its
+runner's vocabulary (<code>player.c</code> compiles the scene-json runner with its
+callbacks, and every stream family and the catalog vocabulary through
+<code>catalog/cmake/families.cmake</code>); the view copies that scene's frame cell for
+cell through a blend paint hook. Edits are scene commands sent to the live
+scene: <code>{op, id, field: value}</code> for a field (a catalog command for a catalog record),
+<code>{&quot;op&quot;:&quot;set&quot;}</code> for a value. One scene lives at a time: example sources keep
+process state.</p>
+<div class="table"><table><thead><tr><th>Action</th><th>Keys</th></tr></thead><tbody><tr><td>Move focus</td><td>Tab, Shift+Tab</td></tr><tr><td>Choose an entry, a field</td><td>Up, Down, Home, End, or click</td></tr><tr><td>Search</td><td>Ctrl+F or <code>/</code>; Enter or Escape returns to the list</td></tr><tr><td>Play, pause</td><td>Ctrl+P, Space outside the scene, or the Play button</td></tr><tr><td>Step</td><td>Ctrl+Left, Ctrl+Right or <code>,</code> <code>.</code> (100 ms); <code>&lt;</code> <code>&gt;</code> (10 ms)</td></tr><tr><td>Go to a time</td><td>Ctrl+G, then the time in ms and Enter; Ctrl+R returns to the start</td></tr><tr><td>Seek</td><td>Click the scrub bar</td></tr><tr><td>Edit a field</td><td>Enter in the parameters (Enter applies, Escape cancels); <code>+</code> <code>-</code> step a number, toggle a boolean, cycle a choice; Page Up and Page Down choose the element</td></tr><tr><td>Use the scene</td><td>Click the scene or Tab to it: keys, text, paste, pointer and wheel go to it</td></tr><tr><td>Quit</td><td>Ctrl+Q</td></tr></tbody></table></div>
+<p><code>--entry ID --time MS</code> open an entry at a time; <code>--reduced</code> plays with reduced
+motion. <code>--script FILE</code> runs headless: a JSON array of <code>{&quot;key&quot;: name, &quot;modifiers&quot;: bits}</code>,
+<code>{&quot;text&quot;}</code>, <code>{&quot;paste&quot;}</code>, <code>{&quot;bytes&quot;}</code> (terminal input, read by the SDK's input
+decoder), <code>{&quot;click&quot;|&quot;press&quot;|&quot;release&quot;|&quot;move&quot;: [x, y]}</code>, <code>{&quot;wheel&quot;: [x, y, dy]}</code>,
+<code>{&quot;wait&quot;: ms}</code> (the clock), <code>{&quot;resize&quot;: [c, r]}</code> and <code>{&quot;dump&quot;: PATH}</code> steps, at
+<code>--size CxR</code> (default 200x60). <code>--dump PATH</code> writes the final frame as
+<code>x y scalar fg bg lead</code>; <code>--report PATH</code> (also after a terminal run) writes the
+entry, its time, the scene view's rectangle, the scene size, failures, focus
+and the parameter rows.</p>
+<h2 id="run"><a class="anchor" href="#run">Run</a></h2>
+<p>Open <code>dist/Nocturne-Gallery.html</code> or <code>dist/Nocturne-Workshop.html</code> straight from
+disk, or copy them anywhere.</p>
+<p>Gallery:</p>
+<div class="table"><table><thead><tr><th>Action</th><th>How</th></tr></thead><tbody><tr><td>Choose an entry</td><td>Arrow keys in the list, or a link to <code>#&lt;entry-id&gt;</code></td></tr><tr><td>Send text to the scene</td><td>Click the stage; it then takes keyboard text, IME composition and paste</td></tr><tr><td>Send pointer and wheel input</td><td>Pointer and wheel events on the stage go to the scene</td></tr><tr><td>Leave the stage</td><td>Tab</td></tr></tbody></table></div>
+<p>Workshop:</p>
+<div class="table"><table><thead><tr><th>Action</th><th>How</th></tr></thead><tbody><tr><td>Select and move</td><td>Click, then drag; arrow keys move by a cell</td></tr><tr><td>Resize</td><td>Drag the corner handle, or Shift+arrows</td></tr><tr><td>Undo and redo</td><td>Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z</td></tr><tr><td>Reorder</td><td><code>[</code> and <code>]</code></td></tr><tr><td>Duplicate</td><td>Ctrl/Cmd+D</td></tr><tr><td>Delete</td><td>Delete</td></tr><tr><td>Use the scene's own input</td><td><strong>Interact</strong> mode hands pointer and keys to the scene</td></tr></tbody></table></div>
+<h2 id="test"><a class="anchor" href="#test">Test</a></h2>
+<pre><code class="language-sh">node --test gallery/test/
+</code></pre>
+<ul>
+<li>
+<p><strong><code>wasm-parity.test.mjs</code>.</strong> Every catalogue entry is replayed in the
+module at each of its <code>check.samplesMs</code>, then compared on x, y, scalar, fg
+and bg with the native runner and dump style the entry names.</p>
+</li>
+<li>
+<p><strong><code>export.test.mjs</code>.</strong> Covers each project in <code>gallery/test/projects</code>: a
+v2 project, and two v1 projects translated to stock components, one in
+the v1 schema's <code>geometry</code>/<code>props</code> shape and one flat. The test builds the
+exported C program against <code>install/</code> and runs the exported TypeScript.
+Both outputs must equal the module's render at two times. The three v1
+presets (<code>catalog-*.v1.json</code>) open in the catalog vocabulary: they compile to
+<code>catalog/scenes/projects-*.json</code>'s command sequence, export back to the
+same v1 bytes, and their TypeScript export equals the module; the test
+prints what each draws today.
+An additional stock project checks a Unicode title, a combining cluster,
+an astral glyph, quotes and line breaks. With a complete installed binding,
+the Python, Go and Rust exports compare all cells at the default time and
+on both sides of a timeline event. They also render an empty project and
+reject an unavailable command before writing a dump.</p>
+</li>
+<li>
+<p><strong><code>terminal.test.mjs</code>.</strong> The terminal Gallery: one headless run reaches
+every checked catalogue entry by search and list, seeks each sample time
+with Ctrl+G, and compares the scene region with <code>scene_json</code> or
+<code>catalog_run</code>; a live run plays 500 ms on the clock; a live edit; and
+<code>terminal_pty.py</code> runs it on a real pty (a key, an SGR click, a resize,
+Ctrl+Q).</p>
+</li>
+<li>
+<p><strong><code>workshop.test.mjs</code>.</strong> Every element op placed from the palette by
+click and edited in the inspector, exported as TypeScript (all ops) and C
+(the ops that need no stream callback) and compared with the page; the
+three v1 projects imported through the file input, edited, exported as
+v1 and v2 and reimported.</p>
+</li>
+<li>
+<p><strong><code>browser.test.mjs</code>.</strong> Loads both pages from <code>dist/</code> in headless Chrome
+and checks:</p>
+<ul>
+<li>Every Gallery entry, at every sample time, against the native runner,
+and that the page makes no requests.</li>
+<li>A Workshop round trip with real input:
+<ol>
+<li>Place from the palette.</li>
+<li>Drag with pointer events.</li>
+<li>Undo and redo from the keyboard.</li>
+<li>Edit a field in the generated inspector.</li>
+<li>Reorder with <code>]</code> in Edit mode, with no keystroke reaching a placed
+prompt.</li>
+<li>Export, start a new project, and re-import through the file input.</li>
+</ol>
+</li>
+<li>The page's own project exported as C: built against <code>install/</code>, it exits
+0 and matches the page's cells.</li>
+<li>Live playback on the clock: the scripted input runs, and scene time
+tracks wall time.</li>
+<li>Text and IME composition typed into the stage, a paste, scrubbing with
+the range input (compared with the native runner), and a Gallery value
+edited through its generated control.</li>
+<li>Typing and Backspace in a prompt (Gallery) and an editor (Workshop,
+Interact mode), with the text mirror showing the edited text in place of
+the authored one.</li>
+</ul>
+<p><code>CHROME</code> names the browser binary; without one these tests are skipped
+and say so. With <code>NOCTURNE_SCREENSHOTS=1</code> they also write
+<code>docs/gallery/gallery.png</code>, <code>workshop.png</code> and <code>entry-*.png</code>.</p>
+</li>
+</ul>
+<p>Paths can be overridden with environment variables:</p>
+<div class="table"><table><thead><tr><th>Variable</th><th>Default</th></tr></thead><tbody><tr><td><code>NOCTURNE_GALLERY_WASM</code></td><td><code>build-gallery/wasm/nocturne.wasm</code></td></tr><tr><td><code>SCENE_JSON_DIR</code></td><td><code>build-scene</code></td></tr><tr><td><code>NOCTURNE_INSTALL</code></td><td><code>install</code></td></tr><tr><td><code>NOCTURNE_GALLERY_DIST</code></td><td><code>dist</code></td></tr><tr><td><code>NOCTURNE_GALLERY_PYTHON</code></td><td>Python interpreter in an environment with the complete Nocturne 2 wheel</td></tr><tr><td><code>NOCTURNE_GALLERY_GO_PROXY</code></td><td>Directory containing the Nocturne 2 Go offline module proxy</td></tr><tr><td><code>NOCTURNE_GALLERY_RUST_CRATE</code></td><td>Directory of the unpacked Nocturne 2 Rust crate</td></tr><tr><td><code>NOCTURNE_GALLERY_CARGO</code></td><td>Optional Cargo build wrapper for the Rust export test</td></tr></tbody></table></div>
+<p>The export test reports a skip for each installed language whose path is
+unset. Go and Rust use the complete native SDK at <code>NOCTURNE_INSTALL</code>.</p>
+<h2 id="add-a-catalogue-entry"><a class="anchor" href="#add-a-catalogue-entry">Add a catalogue entry</a></h2>
+<p>Add an object to <code>entries</code> in <code>gallery/catalogue.json</code>. Neither page needs a
+code change.</p>
+<pre><code class="language-json">{<span class="tok-s">"id"</span>: <span class="tok-s">"scene-my-effect"</span>, <span class="tok-s">"title"</span>: <span class="tok-s">"My effect"</span>, <span class="tok-s">"family"</span>: <span class="tok-s">"Text"</span>,
+ <span class="tok-s">"description"</span>: <span class="tok-s">"What it shows."</span>,
+ <span class="tok-s">"document"</span>: <span class="tok-s">"examples/scene-json/scenes/my-effect.json"</span>,
+ <span class="tok-s">"tags"</span>: [<span class="tok-s">"scene"</span>, <span class="tok-s">"text"</span>],
+ <span class="tok-s">"timeline"</span>: {<span class="tok-s">"startUs"</span>: <span class="tok-n">0</span>, <span class="tok-s">"endUs"</span>: <span class="tok-n">3000000</span>, <span class="tok-s">"defaultUs"</span>: <span class="tok-n">1200000</span>, <span class="tok-s">"loop"</span>: <span class="tok-k">true</span>},
+ <span class="tok-s">"check"</span>: {<span class="tok-s">"runner"</span>: <span class="tok-s">"core"</span>, <span class="tok-s">"dumpStyle"</span>: <span class="tok-s">"raw"</span>, <span class="tok-s">"samplesMs"</span>: [<span class="tok-n">600</span>, <span class="tok-n">1200</span>]}}
+</code></pre>
+<ul>
+<li><strong><code>document</code>.</strong> A path to a scene document (<code>{size, timeUs, steps}</code> or a
+bare steps array, the runner's format). Alternatively, give <code>steps</code>
+(and <code>size</code>) inline. The build embeds documents into the page.</li>
+<li><strong><code>family</code>.</strong> Groups entries in the list. A new family also needs a name
+in <code>families</code> to set its place in the order.</li>
+<li><strong><code>check</code>.</strong> Optional. When present, the module and browser tests compare
+the entry with the native runner at each time in <code>samplesMs</code>:
+<ul>
+<li><code>runner</code> is the runner family: the lowercase <code>SCENE_JSON_&lt;NAME&gt;</code> of its
+runner build.</li>
+<li><code>dumpStyle</code> is the runner's <code>--dump-style</code>.</li>
+</ul>
+</li>
+</ul>
+<p>Then run <code>node tools/gallery/build.mjs pages</code> and <code>node --test gallery/test/</code>.</p>
+<h2 id="add-a-callback"><a class="anchor" href="#add-a-callback">Add a callback</a></h2>
+<p>Callbacks live with the examples, never in the gallery.</p>
+<ol>
+<li>
+<p>Register the callback in a stream's glue in <code>examples/scene-json/streams/</code>,
+as the existing <code>register_*_stream</code> functions do.</p>
+</li>
+<li>
+<p>Compile it into that stream's runner in <code>examples/scene-json/CMakeLists.txt</code>.
+The module takes every runner's sources, so the callback is in the next
+<code>node tools/gallery/build.mjs wasm</code>.</p>
+</li>
+<li>
+<p>If the callback needs a new family, so that its sources cannot link with
+an existing one:</p>
+<ul>
+<li>Add a runner build with its own <code>SCENE_JSON_&lt;NAME&gt;</code> definition
+(<code>scene_runner(...)</code>).</li>
+<li>Add the matching <code>#ifdef</code> registration call in <code>register_streams</code> in
+<code>main.c</code>.</li>
+</ul>
+<p>The module discovers the new runner build. Nothing in <code>gallery/</code> changes.</p>
+</li>
+</ol>
+<p>The Gallery's parameter controls list a callback in a callback field's
+choices once the registry knows it.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/gallery/README.md">gallery/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

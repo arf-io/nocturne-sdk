@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>catalog: the catalog command vocabulary over NtScene — Nocturne</title>
+<meta name="description" content="The catalogue's own commands over a scene, and how its documents replay.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="catalog: the catalog command vocabulary over NtScene — Nocturne">
+<meta property="og:description" content="The catalogue's own commands over a scene, and how its documents replay.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/catalog-vocabulary/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/catalog-vocabulary/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/" aria-current="page">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="catalog-the-catalog-command-vocabulary-over-ntscene">catalog: the catalog command vocabulary over NtScene</h1>
+<p>This directory puts a second command vocabulary on an <code>NtScene</code>: flat ops
+such as <code>widget</code>, <code>text</code>, <code>window</code>, <code>emitter</code>, <code>field</code>, <code>camera</code> and
+<code>prompt</code>, each describing an object on a fixed default screen, with
+partial updates merged into what earlier commands set. It is a consumer of
+the installed SDK, like the examples: nothing here is compiled into or
+installed with the SDK. The art (formulas, palettes, glyph sets) stays in
+<code>examples/</code>, reached through the named callbacks of
+<code>examples/scene-json/streams/</code> or by compiling an example's sources where
+they are. <a href="../../docs/catalogue-screens/">Catalogue screens</a>
+describes what it draws and how it is tested.</p>
+<h2 id="layout"><a class="anchor" href="#layout">Layout</a></h2>
+<div class="table"><table><thead><tr><th>Path</th><th>What</th></tr></thead><tbody><tr><td><code>vocabulary/op_tables.inc</code></td><td>One pair of field tables per op (157): the fields a command takes and the fields its record keeps, with types, choices, defaults and help. Data, edited by hand.</td></tr><tr><td><code>vocabulary/vocabulary.c</code></td><td>The registry: every op registered under its name; records; the default screen (&quot;the shell&quot;); coverage.</td></tr><tr><td><code>vocabulary/world.c</code></td><td>Family-free ops: <code>resize</code>, <code>environment</code>, <code>camera</code>, and <code>emitter</code>, <code>field</code> and the seven weather style ops, drawn through the weather stream's formulas and checked against <code>studies.inc</code> (each identity's study commands, as data).</td></tr><tr><td><code>scenes/</code></td><td>Catalogue documents in this vocabulary: 46 <code>atlas-*</code> screens, 111 <code>effects-*</code> and 3 <code>projects-*</code>.</td></tr><tr><td><code>vocabulary/glue/&lt;family&gt;.c</code></td><td>Ops whose art lives in one example family (core, window, weather, sky, float); compiled inside that family.</td></tr><tr><td><code>vocabulary/all.c</code>, <code>catalog.h</code></td><td>What a host calls: the scene options of the catalog clock, registration, one command, the screen size.</td></tr><tr><td><code>runner.c</code></td><td><code>catalog_run</code>, the replay runner.</td></tr><tr><td><code>cmake/</code></td><td>Family compilation with per-family symbol prefixes, so all families link into one program.</td></tr></tbody></table></div>
+<h2 id="how-the-vocabulary-works"><a class="anchor" href="#how-the-vocabulary-works">How the vocabulary works</a></h2>
+<ul>
+<li><strong>Every op exists.</strong> <code>catalog_register</code> registers all 157 ops. The value
+ops (<code>define</code>, <code>set</code>, <code>bind</code>, <code>trigger</code>, <code>schedule</code>, <code>batch</code>,
+<code>emit-intent</code>, <code>style-rule</code> and their removals) are the scene's own.
+Stock ops whose names the vocabulary reuses (<code>prompt</code>, <code>window</code>,
+<code>material</code>, <code>mesh</code>, <code>model-view</code>, <code>cell-art</code>, <code>reset</code>) are kept as
+<code>sdk.&lt;name&gt;</code>.</li>
+<li><strong>Nothing is ignored.</strong> An op no glue implements fails with
+<code>op &lt;name&gt; not supported by the catalog vocabulary</code>. A field its
+implementation does not list fails with <code>&lt;op&gt;.&lt;field&gt;: field not supported by the catalog vocabulary</code>; so does a member of a JSON field
+(<code>catalog_members</code>). Unknown fields fail as <code>Unknown field</code>.</li>
+<li><strong>Records.</strong> An object (widget 1, the environment) is a record element
+<code>old.&lt;op&gt;-&lt;id&gt;</code> (<code>old.&lt;op&gt;</code> for singletons) of op <code>catalog.&lt;op&gt;</code>,
+holding its fields merged over every command for it. Rollback,
+snapshots and restore cover records like any element. Names every
+element reserves (<code>enabled</code>, <code>material</code>, ...) are stored as
+<code>old.&lt;name&gt;</code>. The <code>old.</code> prefix is part of these element ids, which
+snapshots store. An
+implementation's <code>apply</code> reads records with <code>catalog_record</code> and writes
+the scene's element ops (<code>catalog_put</code>, <code>catalog_run</code>).</li>
+<li><strong>The shell</strong> is the default screen, made on the first command:
+<code>shell.screen</code> (panel), <code>shell.layers</code>, <code>shell.world</code> (a layer view with
+the weather stream's environment and default starfield under the
+catalog camera), <code>shell.content</code> (widgets and other screen content),
+<code>shell.chrome</code> (prompt and header) and <code>shell.records</code>. It is emitted
+again from the <code>resize</code>, <code>environment</code> and <code>camera</code> records.</li>
+<li><strong>Host ops.</strong> The <code>time</code> op is the host's advance: <code>catalog_command</code>
+turns it into <code>nt_scene_advance</code>.</li>
+</ul>
+<h2 id="adding-an-op"><a class="anchor" href="#adding-an-op">Adding an op</a></h2>
+<ol>
+<li>Write a <code>CatalogOp</code> in the glue of the family whose art it needs (or in
+a family-free file): <code>supported</code> lists the field paths it accepts
+(<code>&quot;x y cursor.shape&quot;</code>, or <code>&quot;cursor.*&quot;</code> for a whole JSON field it checks
+itself), <code>drives</code> names the scene ops and SDK functions it drives,
+<code>check</code> the validation beyond the field table, <code>apply</code> the translation,
+<code>realize</code> a record element's own mount when the record draws itself,
+and <code>fixed</code> the supported fields the example art accepts only at the
+value it was made for (checked by the op, counted apart in coverage).</li>
+<li><code>catalog_implement(scene, &amp;op)</code> from the family's <code>catalog_register_&lt;family&gt;</code>.</li>
+<li>Check it with <code>catalog_run --probe</code> and <code>catalog_run --coverage</code>, and run
+<code>node --test gallery/test/</code>.</li>
+</ol>
+<h2 id="building-and-running"><a class="anchor" href="#building-and-running">Building and running</a></h2>
+<pre><code class="language-sh">cmake -S . -B build &amp;&amp; cmake --build build -j8 &amp;&amp; cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-catalog -j8
+./build-catalog/catalog_run catalog/scenes/atlas-material.json --time <span class="tok-n">1200000</span> --dump material.tsv
+</code></pre>
+<p><code>catalog_run FILE --time US --dump out.tsv</code> replays one sequence (an array
+of commands, or <code>{&quot;seed&quot;, &quot;timeUs&quot;, &quot;commands&quot;, &quot;actions&quot;}</code>).
+<code>catalog_run --probe</code> reads one command per line and prints <code>ok</code> or the
+error. <code>catalog_run --coverage PATH</code> writes every op with its route and
+supported fields.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/catalog/README.md">catalog/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

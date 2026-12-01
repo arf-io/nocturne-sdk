@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne for Python — Nocturne</title>
+<meta name="description" content="The Python package.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne for Python — Nocturne">
+<meta property="og:description" content="The Python package.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/python/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/python/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/" aria-current="page">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-for-python">Nocturne for Python</h1>
+<p>Build the 2.0.0 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
+Set <code>NOCTURNE_SDK_PREFIX</code> to the SDK prefix. The wheel embeds selected
+native archives and generates its CFFI declarations from their installed
+public headers (ABI version 2). An empty <code>NOCTURNE_PYTHON_COMPONENTS</code>
+selects the core. Select optional components with a comma-separated list
+of <code>posix_host</code>, <code>graph</code>, <code>spatial</code>, and <code>simulation</code>. Simulation also
+selects spatial. On Windows, build from an x64 Visual Studio developer
+shell with the Windows SDK available and use a C SDK built for the same
+toolchain. Select <code>graph,spatial,simulation</code> for the portable optional
+modules.</p>
+<pre><code class="language-sh"><span class="tok-k">export</span> NOCTURNE_SDK_PREFIX=/path/to/nocturne-install
+<span class="tok-k">export</span> NOCTURNE_PYTHON_COMPONENTS=graph,spatial,simulation
+python -m venv .venv &amp;&amp; . .venv/bin/activate
+python -m pip wheel ./bindings/python --no-deps --wheel-dir ./wheels
+python -m pip install ./wheels/nocturne_sdk-*.whl
+</code></pre>
+<p>Install the generated platform wheel into your Python environment.
+The wheel includes the SDK's MIT license and the Unicode license for the
+tables embedded in its native extension.</p>
+<p>Run the tests against the installed wheel. Set <code>NOCTURNE_SDK_PREFIX</code> too
+and the raw inventory test checks that every function, type, enumerator and
+macro of the installed headers is reachable through <code>nocturne.raw</code>.</p>
+<pre><code class="language-sh">python -m unittest discover -s bindings/python/tests
+</code></pre>
+<p>Run <code>python bindings/python/examples/signal_meter.py</code> and enter <code>+</code> or <code>-</code>
+to change the level, or <code>q</code> to quit. The example uses the same installed
+package as any other application.
+<code>python bindings/python/examples/widget_looks.py</code> draws stock widgets
+dressed by their skins and options (a progress meter, the hued rule, segment
+digits, a donut) and a model view of an OBJ string; see its docstring for
+the kinds, <code>--dump PATH</code> and <code>--obj FILE</code>. Its dumps and the Signal frames
+equal the C examples cell for cell:</p>
+<pre><code class="language-sh">python bindings/python/tests/compare_with_c.py --widget-sheet build/widget_sheet \
+    --model-view build/model_view --signal build/nocturne_signal
+</code></pre>
+<p><code>nocturne.available_components()</code> reports the native components linked into
+the wheel. <code>nocturne.raw</code> exposes their native CFFI types and functions;
+floating macros such as <code>NT_DATA_NUMBER_LIMIT</code> are module attributes of
+<code>nocturne.raw</code>.</p>
+<h2 id="core-wrappers"><a class="anchor" href="#core-wrappers">Core wrappers</a></h2>
+<p>Use <code>Text</code> as a context manager for owned, counted UTF-8. Its cluster spans
+use native byte offsets. The text value can contain embedded zero bytes.</p>
+<p>Use <code>Tree</code> as a context manager for an owned native tree. Mount a
+<code>Component</code> beneath an ordinary layout or as the root. Supply a clock
+to <code>tick</code>, publish an explicit frame size, and dispatch normalized <code>Input</code>
+values. <code>DispatchError.delivery</code> describes an admitted event through any
+callback failure. A <code>Frame</code> checks that its native publication is still
+current. Reading a cell copies only the requested grapheme. The <code>Text</code>
+and <code>Tree</code> objects serialize their own native operations. Mount and update
+the stock label with <code>mount_label</code> and <code>set_label</code>; mount configurable boxes
+with <code>mount_box</code>. For controls without a typed wrapper, <code>mount_native</code> and
+<code>call_native</code> scope access to native operations under the same tree lock and
+retain the native component in the Python tree.</p>
+<p>Callback contexts expire when their callback returns. Python exceptions
+from callbacks arrive in <code>CallError</code> after the native call. A focus
+notification can fail after focus has committed, so the error carries
+the Python cause and an empty native result. Closing the tree disposes
+its mounted components and reports any failure from teardown.</p>
+<h2 id="typed-wrappers"><a class="anchor" href="#typed-wrappers">Typed wrappers</a></h2>
+<p>Each capability is a submodule, imported on use. Options are frozen
+dataclasses that mirror the C records; colors are <code>(r, g, b, a)</code> tuples or
+<code>0xRRGGBB</code>, styles are <code>(foreground, background)</code> pairs, and vectors are
+tuples. The <code>Tree</code> methods <code>mount_*</code> return a <code>Node</code>, <code>set_*</code> replace every
+option and the getters read state back.</p>
+<div class="table"><table><thead><tr><th>Module</th><th>What it wraps</th></tr></thead><tbody><tr><td><code>skin</code></td><td>glyph, ramp, pattern, border glyphs and control marks; <code>ControlStyle</code></td></tr><tr><td><code>controls</code></td><td>progress, scrollbar, cursor, wait, rule, panel (with a background shade), button, item, checkbox, list, radio and select</td></tr><tr><td><code>paint</code>, <code>shade</code>, <code>mix</code></td><td>paint hooks (glyph, fill, before, after, replace, cadence, blend) with Python callbacks, per-cell shades, mix and flatten rules</td></tr><tr><td><code>surface</code></td><td>owned <code>OffscreenFrame</code>, <code>Surface</code> views with <code>SurfaceTap</code>, <code>Tree.set_post_process</code></td></tr><tr><td><code>plot</code></td><td>charts and digits, with ink, turn and cell-face callbacks</td></tr><tr><td><code>canvas</code>, <code>blend</code></td><td>canvas, sampler options, depth plane and fragments, composite options</td></tr><tr><td><code>spatial</code></td><td>transforms, cameras, projection, owned <code>Mesh</code> (colors, OBJ options), lines, points, light, <code>rasterize</code>, mounted model view and hit</td></tr><tr><td><code>scene</code></td><td><code>Scene</code>: JSON commands, advance, render, dispatch, info, snapshot, Python ops and named callbacks, resources</td></tr><tr><td><code>strict_json</code></td><td>strict bounded reader and writer</td></tr><tr><td><code>text_effect</code>, <code>window</code>, <code>status</code>, <code>prompt</code>, <code>editor</code></td><td>text transitions, window chrome and the modal stack, status areas, the prompt (with fill, selection and ink paints, ink stepping by cluster, fill bands by row, stars beneath the text and bare marks), the editor and its stock key map</td></tr><tr><td><code>particle</code>, <code>deposit</code>, <code>cell_layer</code></td><td>emitters with stepped programs, the deposit store, cell layers</td></tr><tr><td><code>twinkle</code></td><td><code>Twinkle</code> and <code>twinkle_level</code>, stock twinkling <code>CellStars</code> and their <code>sample</code></td></tr><tr><td><code>camera</code>, <code>backdrop</code>, <code>graph3d</code>, <code>simulation_view</code></td><td>camera rigs and <code>FlightPlan</code> (steps, cruise, orbit) with <code>flight_pose</code>; backdrop field layers, data-only <code>StarLayer</code> (<code>StarStyle</code>, <code>StarDrift</code>), <code>CellStarsLayer</code>, a view that flies a plan with an exposure, and <code>backdrop_animates</code>; 3D graph layout; the simulation scene</td></tr><tr><td><code>assets</code>, <code>material</code>, <code>numeric</code>, <code>color</code></td><td>palettes, TheDraw and outline fonts, cell art, materials (index steps, ink and fill composites, ink and fill effects), deterministic math, color conversion and <code>ColorEffect</code> lists (<code>apply_effects</code>, <code>color_effects_valid</code>, <code>parse_color_effect</code>)</td></tr></tbody></table></div>
+<p>Python callbacks run synchronously inside the native call. Their records are
+plain mutable values (change a field to change what is drawn), failures
+arrive as <code>CallError</code> carrying each <code>CallbackFailure</code>, and the objects the
+native side borrows are kept by the tree until the node is removed, its
+options are set again or the tree closes. An owned <code>Mesh</code> or <code>Editor</code> that a
+mounted node borrows refuses to close until then. Buffers a callback hands to
+C (a replacement glyph) are kept until the outermost native call returns.</p>
+<p>A wheel built without <code>spatial</code> or <code>simulation</code> still imports; the modules
+that need them raise <code>ImportError</code> on import and their tests skip.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/python/README.md">bindings/python/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

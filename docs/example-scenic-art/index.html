@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Scenic Art — Nocturne</title>
+<meta name="description" content="Landscapes on the depth canvas.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Scenic Art — Nocturne">
+<meta property="og:description" content="Landscapes on the depth canvas.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/example-scenic-art/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/example-scenic-art/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/" aria-current="page">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="scenic-art">Scenic Art</h1>
+<p>Scenic Art renders five landscapes through the SDK: Pearl Cascade, Copper
+Causeway, Red Shift, Tidal Glass and Silt.</p>
+<p><img src="../../assets/docs/gallery/look-landscape.png" alt="Copper Causeway at 1.2 s, 160 × 48 cells"></p>
+<p>The <code>source/</code> directory holds the art: a world-space sampler that emits
+triangles, lines and points for each landscape, and a fixed-point
+projection. Everything else is the SDK. There are two routes from the art
+to cells:</p>
+<ul>
+<li><strong><code>--raster source</code></strong> (default). The fixed-point projection emits one
+fragment per covered sample. <code>nt_canvas_fragment</code> depth-tests and blends
+each one under an <code>NtDepthRule</code>, and <code>nt_canvas_render_with</code> reduces each
+2 × 4 tile to a braille cell.</li>
+<li><strong><code>--raster sdk</code></strong>. The art's triangles, lines and points are collected
+into a mesh with a colour per face, an <code>NtSpatialLines</code> set and
+<code>NtSpatialPoints</code> sets, and <code>nt_spatial_rasterize</code> draws them with the
+art's camera. Nothing of the fixed-point projection is used. Cells on
+triangle edges can differ from the first route, because the fixed-point
+projection snaps vertices to a sixteenth of a sample and the SDK raster
+does not round them.</li>
+</ul>
+<p><code>NtFrame</code> stores the cells and <code>NtAnsiPresenter</code> writes them to the
+terminal on both routes.</p>
+<pre><code class="language-sh">cmake -S examples/scenic-art -B build-scenic -DCMAKE_PREFIX_PATH=/path/to/nocturne-install
+cmake --build build-scenic
+./build-scenic/scenic_art tidal-glass                      <span class="tok-c"># one frame at 1.2 s</span>
+./build-scenic/scenic_art pearl-cascade --animate <span class="tok-n">6</span>        <span class="tok-c"># six seconds in the terminal</span>
+./build-scenic/scenic_art tidal-glass --preset winter-swell --time <span class="tok-n">3000</span>
+./build-scenic/scenic_art silt --size <span class="tok-n">160x</span>4<span class="tok-n">8</span> --dump silt.tsv
+./build-scenic/scenic_art copper-causeway --world <span class="tok-n">160</span>,<span class="tok-n">52</span>,<span class="tok-n">1</span>,-<span class="tok-n">17408</span>,<span class="tok-n">12288</span>,-<span class="tok-n">24576</span>,<span class="tok-n">8960</span>,-<span class="tok-n">5632</span>,<span class="tok-n">0</span>,<span class="tok-n">15872</span>,<span class="tok-n">1</span>,<span class="tok-n">56320</span>,<span class="tok-n">1000</span>,<span class="tok-n">0</span>,<span class="tok-n">2030</span>,<span class="tok-n">800</span>,<span class="tok-n">3072</span>,<span class="tok-n">1</span>,<span class="tok-n">940</span>,<span class="tok-n">1053465</span>,<span class="tok-n">0</span>,<span class="tok-n">0</span>,<span class="tok-n">0</span>,<span class="tok-n">1</span>
+</code></pre>
+<p><code>--world</code> and <code>--detail</code> take all 24 world fields and all 8 detail fields
+as comma-separated Q values, in the order of <code>source/scenic_art.h</code>, so a
+caller can draw any configuration the art accepts. <code>--model PATH</code> draws a
+file of model records (nine Q8 coordinates and a colour per triangle)
+through the same projection and canvas instead of a landscape; for OBJ
+files see <a href="../../docs/example-model-view/">Model View</a>.</p>
+<p>Each tile is reduced by the SDK sampler. The default averaging rule is
+<code>NT_AVERAGE_SRGB_FLOOR</code>, an integer mean of the lit dots rounded down.
+<code>--average linear</code> selects the stock linear-light rule instead: the glyphs
+stay the same, and cells with mixed dot colours change by a few RGB units.</p>
+<p><code>--stars 150</code> adds the SDK's study starfield (<code>&lt;nocturne/sky.h&gt;</code>) through
+<code>&lt;nocturne/backdrop.h&gt;</code>, its stars and look the SDK's; the stars project through this
+landscape's own fixed-point raster, <code>nt_backdrop_render_over</code> depth-tests
+them against the canvas depth plane and resolves the cells they own
+through the layer raster, and every other cell is unchanged.</p>
+<pre><code class="language-sh">./build-scenic/scenic_art silt --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --stars <span class="tok-n">150</span> --time <span class="tok-n">4000</span>
+</code></pre>
+<p><a href="../../docs/spatial/">Spatial and 3D</a> describes the SDK side.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/scenic-art/README.md">examples/scenic-art/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

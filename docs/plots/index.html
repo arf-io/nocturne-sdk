@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Plots — Nocturne</title>
+<meta name="description" content="Charts and digits with sampling, reveals and grounds.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Plots — Nocturne">
+<meta property="og:description" content="Charts and digits with sampling, reveals and grounds.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/plots/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/plots/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/" aria-current="page">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="plots">Plots</h1>
+<p>The plot component draws bars, pies, donuts, scatter plots, lines and
+edges on a sample grid inside its viewport, and the digits component
+draws numbers in four faces. Both reveal over time, draw over the cells
+beneath them or over their own fill, and take their colours from data, a
+per-datum callback or a sampled paint.</p>
+<p><img src="../../assets/docs/gallery/areas/plots.png" alt="The mixed-materials screen at 1.2 s: text widgets, donuts in cell, half-block and braille sampling, a progress bar and a braille line over a wave background"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/plot.h"><code>&lt;nocturne/plot.h&gt;</code></a></td><td><code>nt_plot_mount</code>, <code>nt_plot_set</code>, <code>nt_digits_mount</code>, <code>nt_digits_set</code>; <code>nt_plot_project</code> and <code>nt_plot_clip_segment</code> for the same geometry outside a tree</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/canvas.h"><code>&lt;nocturne/canvas.h&gt;</code></a></td><td>Sampling modes, averaging rules (<code>NtSampleAverage</code>), cell rules (<code>NT_CELL_RULE_MEAN</code>, <code>NT_CELL_RULE_BLOCK</code>) and line rules (<code>NT_LINE_ROUNDED</code>, <code>NT_LINE_BRESENHAM</code>, <code>NT_LINE_CUT_BRESENHAM</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/mix.h"><code>&lt;nocturne/mix.h&gt;</code></a></td><td><code>nt_rgba_mix</code> and <code>nt_glyph_flatten</code>: how ink is mixed over the colour a cell shows</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/paint_mix.h"><code>&lt;nocturne/paint_mix.h&gt;</code></a></td><td>Mixed fills, mixed text runs (<code>nt_mix_text_mount</code>) and mixed frames (<code>nt_mix_frame_mount</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/paint_sample.h"><code>&lt;nocturne/paint_sample.h&gt;</code></a></td><td><code>NtPaint</code>: solid, gradient, channel-track and sampler paints that a plot can sample per dot</td></tr></tbody></table></div>
+<p>Contract: <a href="../../docs/contracts/#plot-and-numeric-components">plot and numeric components</a>.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Kinds.</strong> <code>NT_PLOT_BARS</code>, <code>NT_PLOT_PIE</code>, <code>NT_PLOT_DONUT</code>,
+<code>NT_PLOT_SCATTER</code>, <code>NT_PLOT_LINE</code>, <code>NT_PLOT_EDGES</code>. Digits take
+<code>NT_DIGITS_SEGMENTS</code>, <code>NT_DIGITS_STROKES</code>, <code>NT_DIGITS_BLOCKS</code> or
+<code>NT_DIGITS_CELLS</code> (a face of any size given as data).</li>
+<li><strong>Sampling.</strong> Cell, half block, braille or hybrid, with the averaging
+rule and cell rule of <code>&lt;nocturne/canvas.h&gt;</code>.</li>
+<li><strong>Reveal.</strong> <code>NtPlotReveal</code> gives a start, a duration, an easing and a
+style: a wipe from the leading edge or bars growing from the baseline.
+Pies and donuts sweep.</li>
+<li><strong>Ground.</strong> <code>NT_PLOT_GROUND_FILL</code> draws on the plot's own fill;
+<code>NT_PLOT_GROUND_BENEATH</code> mixes ink over whatever is already in each cell,
+at <code>ink_alpha</code>.</li>
+<li><strong>Colour.</strong> Each datum has a colour; <code>ink</code> is a callback that sees the
+point as drawn, the reveal progress and the clock; <code>sample_paint</code> takes
+every lit sample's colour from an <code>NtPaint</code>.</li>
+<li><strong>Geometry.</strong> Bar fill, gap, snapping and horizontal bars; pie start
+angle, visible sweep, rim inset, hole ratio, radius, centre and a <code>turn</code>
+callback for the angle of each sample; sample-centre mapping and the line
+rule for scatter, lines and edges.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><a href="../../docs/example-mixed-materials/"><code>examples/mixed-materials</code></a>
+draws one 160 × 52 screen from stock components: a wave background with
+stars, four text widgets, three donuts in cell, half-block and braille
+sampling revealing over 1.6 s, a progress bar, a braille line, a prompt,
+a status line and a header.</p>
+<pre><code class="language-sh">cmake -S examples/mixed-materials -B build-mixed -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-mixed
+./build-mixed/mixed_materials --time <span class="tok-n">1200</span>
+./build-mixed/mixed_materials --time <span class="tok-n">400</span> --dump frame.tsv
+</code></pre>
+<p>The widget sheet exposes the chart options on its command line:</p>
+<pre><code class="language-sh">./build-widgets/widget_sheet donut default --sampling half --reveal <span class="tok-n">1600</span> --time <span class="tok-n">600</span>
+./build-widgets/widget_sheet bars default --reveal <span class="tok-n">1600</span> --change <span class="tok-n">800</span> --replay --time <span class="tok-n">1200</span>
+</code></pre>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>plot</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/plot.c"><code>tests/consumer/plot.c</code></a>)</td><td>Geometry, markers, bars and reveal, sectors, clipping, digits, line ink, and measure, layout and paint under a parent</td></tr><tr><td><code>plot_ground</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/plot_ground.c"><code>tests/consumer/plot_ground.c</code></a>)</td><td>The block cell rule, glyph flattening, the beneath ground and ink alpha, per-datum ink, horizontal bars, sampled paint and the digits wipe</td></tr><tr><td><code>stage</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/stage.c"><code>tests/consumer/stage.c</code></a>)</td><td>Line rules, placed pies with a rim inset, block and cell digit faces</td></tr><tr><td><code>mix</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/mix.c"><code>tests/consumer/mix.c</code></a>)</td><td>Every mix and flatten rule of <code>&lt;nocturne/mix.h&gt;</code> against reference implementations kept in the test, over every channel pair at 40 coverages and over all braille and block glyphs</td></tr><tr><td><code>paint_mix</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/paint_mix.c"><code>tests/consumer/paint_mix.c</code></a>)</td><td>Mixed fills, text runs and frames, rounding, ink by index and layers</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/plots.md">docs/areas/plots.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

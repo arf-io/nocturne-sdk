@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Spatial and 3D — Nocturne</title>
+<meta name="description" content="Cameras, meshes, the model view and the depth canvas.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Spatial and 3D — Nocturne">
+<meta property="og:description" content="Cameras, meshes, the model view and the depth canvas.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/spatial/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/spatial/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/" aria-current="page">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="spatial-and-3d">Spatial and 3D</h1>
+<p>The spatial library (<code>Nocturne::spatial</code>) holds 3D vectors and
+transforms, distance-sampled paths, cameras, projection, clipping,
+picking, meshes and a sample rasterizer that writes into cells. On top of
+it sit a model view that shows an OBJ mesh in one call, a depth-tested
+sample canvas for callers that project their own geometry, and a layer
+raster that keeps several translucent fragments per sample.</p>
+<p><img src="../../assets/docs/gallery/areas/spatial.png" alt="Copper Causeway from the scenic-art example at 1.2 s, and a torus knot through the stock model view"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/spatial.h"><code>&lt;nocturne/spatial.h&gt;</code></a></td><td>Vectors, <code>nt_spatial_transform_*</code>, <code>nt_spatial_path_*</code>, cameras (<code>nt_spatial_camera_look_at</code>, <code>_orbit</code>, <code>_fly</code>), <code>nt_spatial_project</code>, <code>nt_spatial_unproject</code>, clipping and <code>nt_spatial_pick</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/spatial_mesh.h"><code>&lt;nocturne/spatial_mesh.h&gt;</code></a></td><td><code>nt_spatial_mesh_create</code>, <code>nt_spatial_mesh_decode_obj</code> (with per-vertex colours), and the sample raster: <code>nt_spatial_rasterize</code>, <code>nt_spatial_raster_frame</code>, <code>nt_spatial_raster_cell_hit</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/model_view.h"><code>&lt;nocturne/model_view.h&gt;</code></a></td><td><code>nt_model_view_options</code>, <code>nt_model_view_mount</code>, <code>nt_model_view_set</code>, <code>nt_model_view_hit</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/canvas.h"><code>&lt;nocturne/canvas.h&gt;</code></a></td><td>The depth plane: <code>nt_canvas_depth_clear</code>, <code>nt_canvas_fragment</code> under an <code>NtDepthRule</code>, and <code>nt_canvas_render_with</code> with a chosen averaging rule</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/layer_raster.h"><code>&lt;nocturne/layer_raster.h&gt;</code></a>, <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/layer_view.h"><code>&lt;nocturne/layer_view.h&gt;</code></a></td><td><code>NtLayerRaster</code>: triangles, lines and points as owned fragments, resolved per cell by a replaceable rule; <code>nt_layer_raster_paint</code> and <code>nt_layer_view_mount</code> put it in a tree</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/spatial_surface.h"><code>&lt;nocturne/spatial_surface.h&gt;</code></a></td><td>Surface poses, point motion over a surface and swept point contact</td></tr></tbody></table></div>
+<p>Contract: <a href="../../docs/contracts/#spatial-transforms-paths-and-cameras">spatial transforms, paths and cameras</a>,
+including projection, picking, meshes, rasterization and surfaces.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Model view.</strong> <code>draw</code> (faces, wire, both, points); tint, wire and
+background colours, a texture, per-vertex OBJ colours; an orbit camera
+fitted to the mesh, or any <code>NtSpatialCamera</code> and projection; turning
+speed; a light in world or view space; sampling mode and averaging rule;
+extra depth-tested lines and points; translucency layers; and a <code>shade</code>
+callback that recolours or discards each fragment.</li>
+<li><strong>Depth rule.</strong> Which depth is nearer, how a fragment mixes (the stock
+compositor or an integer ratio rule), an opacity with any denominator, a
+threshold below which translucent fragments leave the depth unchanged,
+and a <code>blend</code> callback.</li>
+<li><strong>Coverage.</strong> <code>NT_COVERAGE_CONTRAST</code> reads a sample still in the
+background colour as empty, so dots on a dark ground resolve cleanly.</li>
+</ul>
+<h2 id="the-examples"><a class="anchor" href="#the-examples">The examples</a></h2>
+<p><a href="../../docs/example-scenic-art/"><code>examples/scenic-art</code></a> draws five
+landscapes (Pearl Cascade, Copper Causeway, Red Shift, Tidal Glass, Silt)
+from world-space art. One route projects the art in fixed point into the
+SDK depth canvas; the other draws its triangles, lines and points with
+<code>nt_spatial_rasterize</code>.</p>
+<pre><code class="language-sh">cmake -S examples/scenic-art -B build-scenic -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-scenic
+./build-scenic/scenic_art copper-causeway
+./build-scenic/scenic_art tidal-glass --preset winter-swell --time <span class="tok-n">3000</span>
+./build-scenic/scenic_art silt --raster sdk --dump silt-sdk.tsv
+./build-scenic/scenic_art silt --stars <span class="tok-n">150</span> --dump silt-stars.tsv
+</code></pre>
+<p><a href="../../docs/example-model-view/"><code>examples/model-view</code></a> shows any OBJ
+file through <code>nt_model_view_mount</code>:</p>
+<pre><code class="language-sh">./build-model/model_view model.obj --draw wire --size <span class="tok-n">100x</span>4<span class="tok-n">0</span>
+./build-model/model_view model.obj --animate <span class="tok-n">10</span>
+</code></pre>
+<p><a href="../../docs/example-model-bench/"><code>examples/model-bench</code></a> puts an
+editor beside an interactive textured mesh in a live terminal.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>spatial</code>, <code>spatial_projection</code></td><td>Vectors, transforms, paths, cameras, projection, clipping, picking, and camera bases accepted within a stated tolerance</td></tr><tr><td><code>spatial_mesh</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spatial_mesh.c"><code>tests/consumer/spatial_mesh.c</code></a>)</td><td>Meshes, OBJ decoding, rasterization, lines and points, translucency and shading</td></tr><tr><td><code>depth</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/depth.c"><code>tests/consumer/depth.c</code></a>)</td><td>The canvas depth plane, depth rules and fragment mixing</td></tr><tr><td><code>layer_raster</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/layer_raster.c"><code>tests/consumer/layer_raster.c</code></a>)</td><td>Fragments, custom resolve rules, background reads, the nearest fragment for picking, painting into a tree and projection</td></tr><tr><td><code>model_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/model_view.c"><code>tests/consumer/model_view.c</code></a>)</td><td>The mounted model view's modes, camera and hits</td></tr><tr><td><code>spatial_surface</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spatial_surface.c"><code>tests/consumer/spatial_surface.c</code></a>)</td><td>Surface poses, motion and swept contact</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>model-view-knot.json</code> renders the same cells as <code>model_view</code> on the same OBJ at 0, 0.9 and 1.8 s</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/spatial.md">docs/areas/spatial.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Assets: fonts, cell art, palettes, materials and numerics — Nocturne</title>
+<meta name="description" content="TheDraw and TrueType fonts, cell art, palettes and materials.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Assets: fonts, cell art, palettes, materials and numerics — Nocturne">
+<meta property="og:description" content="TheDraw and TrueType fonts, cell art, palettes and materials.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/assets/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/assets/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/" aria-current="page">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="assets-fonts-cell-art-palettes-materials-and-numerics">Assets: fonts, cell art, palettes, materials and numerics</h1>
+<p>The SDK reads TheDraw fonts and draws their lettering as cell art, reads
+TrueType and CFF fonts and draws text by coverage on the sample grid,
+decodes ANSI art, reads named palettes, and paints any node through a
+material: a colour that can vary with position, index and time. 24 stock
+materials are selected by name, from moving OKLCH hues to integer pattern
+fields such as plasma, aurora and chevrons. The
+bundled math gives the same bits on every platform, so a frame drawn from
+the same inputs is the same everywhere.</p>
+<p><img src="../../assets/docs/gallery/areas/assets.png" alt="TheDraw lettering from the asset-lab example's own font, and cell art composited over half blocks, braille and text"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/tdf.h"><code>&lt;nocturne/tdf.h&gt;</code></a></td><td><code>nt_tdf_decode</code> (every font of a <code>.tdf</code> file: colour, block and outline), <code>nt_tdf_font_count</code>, <code>nt_tdf_font_info</code>, <code>nt_tdf_render</code> into cell art, <code>nt_cp437_scalar</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/outline_font.h"><code>&lt;nocturne/outline_font.h&gt;</code></a></td><td><code>nt_outline_font_decode</code> (TrueType <code>glyf</code> and CFF outlines), metrics, kerning, <code>nt_outline_text_measure</code>, <code>nt_outline_text_draw</code> onto an <code>NtCanvas</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/cell_art.h"><code>&lt;nocturne/cell_art.h&gt;</code></a></td><td><code>NtCellArt</code>, <code>nt_cell_art_decode_ansi</code>, <code>nt_cell_art_from_words</code>, <code>nt_surface_cell_art</code>, <code>nt_paint_cell_art</code>, and the component <code>nt_cell_art_mount</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/palette.h"><code>&lt;nocturne/palette.h&gt;</code></a></td><td><code>nt_palette_set_decode_json</code> (the <code>palettes.json</code> format), <code>nt_palette_set_find</code>, <code>nt_color_parse_hex</code>, <code>nt_palette_xterm</code></td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/material.h"><code>&lt;nocturne/material.h&gt;</code></a>, <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/paint_sample.h"><code>&lt;nocturne/paint_sample.h&gt;</code></a></td><td><code>nt_material_hook</code> paints everything a node writes, text included, from an <code>NtPaint</code>; <code>NtPaintTrack</code> and channel paints for colours that move</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/pattern_material.h"><code>&lt;nocturne/pattern_material.h&gt;</code></a></td><td>The 24 stock materials (<code>nt_material_stock_count</code>, <code>_info</code>, <code>_find</code>, <code>nt_material_stock</code> with <code>NtMaterialStockOptions</code>, <code>nt_material_stock_bind</code>, <code>nt_material_stock_hook</code>) and the pattern material (<code>NtPatternMaterial</code>, <code>nt_pattern_material_defaults</code>, <code>_valid</code>, <code>_field</code>, <code>_palette</code>, <code>_color</code>, and the samplers <code>nt_pattern_material_paint</code>, <code>_point_paint</code>, <code>_palette_paint</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/color.h"><code>&lt;nocturne/color.h&gt;</code></a></td><td><code>NtColorEffect</code> and <code>nt_rgba_apply_effects</code>: invert, opacity, grayscale, exposure, contrast, gamma, posterize, threshold, hue, saturate and brightness, applied in order</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/numeric.h"><code>&lt;nocturne/numeric.h&gt;</code></a></td><td><code>nt_sin</code>, <code>nt_cos</code>, <code>nt_tan</code>, <code>nt_atan</code>, <code>nt_atan2</code>, <code>nt_exp</code>, <code>nt_log</code>, <code>nt_pow</code>, <code>nt_cbrt</code>, <code>nt_hypot</code> and more from fdlibm 5.3; table and series trigonometry; <code>NtMath</code> to choose a source per component</td></tr></tbody></table></div>
+<h2 id="thedraw-fonts-and-tdfiglet"><a class="anchor" href="#thedraw-fonts-and-tdfiglet">TheDraw fonts and tdfiglet</a></h2>
+<p>A TheDraw <code>.tdf</code> file is a chain of fonts, each drawing the characters
+<code>!</code> to <code>~</code> as cells of CP437 characters: colour fonts store a character and
+a DOS attribute per cell, block fonts a character drawn in the caller's
+colours, outline fonts a code that the caller's style maps to box-drawing
+characters. <code>nt_tdf_render</code> lays a line of text out in one font, with
+extra spacing, a space width, ink and paper, transparent blanks and iCE
+colours.</p>
+<p>The reader follows the font layout documented by
+<a href="https://github.com/arf-io/tdfiglet">tdfiglet</a>, the SDK author's fork of the
+tdfiglet figlet for TheDraw fonts. It renders colour, block and outline
+fonts in the terminal, reads files that hold several fonts (<code>-L</code> lists
+them), decodes descenders, and documents the file format in its
+<a href="https://github.com/arf-io/tdfiglet/blob/master/docs/TDF-CLASSIC.md"><code>docs/TDF-CLASSIC.md</code></a>.
+Both read the same font types and iCE colours. The tdfiglet repository
+carries a font collection of 1198 <code>.tdf</code> files holding 3711 fonts, in
+<a href="https://github.com/arf-io/tdfiglet/tree/master/fonts"><code>fonts/</code></a> (1071
+files) and <a href="https://github.com/arf-io/tdfiglet/tree/master/unused-fonts"><code>unused-fonts/</code></a>
+(127). <code>nt_tdf_decode</code> reads all 1198 files, 3711 fonts in all, and
+<code>nt_tdf_font_info</code> gives each font's name, kind and height. It reads the
+descender mark as the format describes: byte <code>0x26</code> followed by a row
+separator or the end of a glyph takes no cell (and no attribute in a
+colour font), any other <code>0x26</code> is an ampersand, and rows below a glyph's
+declared height are drawn as descenders, so the tails of <code>Q</code>, <code>g</code> and <code>y</code>
+and of a comma appear. tdfiglet is the quick way to look through the
+collection and pick a font before loading it here.</p>
+<h2 id="stock-materials"><a class="anchor" href="#stock-materials">Stock materials</a></h2>
+<p><code>nt_material_stock(name, options, &amp;material)</code> fills a record that is ready
+to install on any node:</p>
+<pre><code class="language-c">NtStockMaterial material;
+<span class="tok-f">nt_material_stock</span>(<span class="tok-s">"pattern-aurora"</span>, <span class="tok-k">NULL</span>, &amp;material);
+material.hook.origin = (NtCellPoint){<span class="tok-n">8</span>, <span class="tok-n">5</span>};   <span class="tok-c">/* the node's place on screen */</span>
+<span class="tok-k">const</span> NtPaintHook hook = <span class="tok-f">nt_material_stock_hook</span>(&amp;material);
+<span class="tok-f">nt_tree_set_paint_hook</span>(tree, node, &amp;hook);
+</code></pre>
+<p>The options are a seed (for the random tracks), a pattern period, a
+palette and a base colour; zero is stock. Every member of the record can
+then change: the ink paint, the hook's conversion, mixing and effects, and
+the pattern record, whose <code>field</code> and <code>palette_hook</code> replace the stock
+formulas. A record points into itself, so bind a copy before drawing it.</p>
+<p>The channel materials move colour channels over time; the pattern
+materials draw an integer field over cells (positions in 256ths of a cell,
+shares in thousandths, a pinned 1024-step sine), so a pattern draws the
+same cells on every platform. Its focus slows the clock and fades the
+colour with distance, measured by rows, columns, radially or across a
+diagonal band; its colour comes from its palette (looped, mirrored or in
+steps, linear or smoothstep), a hue wheel or three phase-shifted sines.
+The general <code>NtPaintField</code> patterns of <code>&lt;nocturne/paint_sample.h&gt;</code> share
+the geometry of some kinds but sample in floating point, so the pattern
+materials keep their own formula.</p>
+<div class="table"><table><thead><tr><th>Name</th><th>Look</th><th>Kind</th></tr></thead><tbody><tr><td><code>oklch-hue</code></td><td>OKLCH at lightness 0.76 and chroma 0.08, its hue turning 90 degrees a second.</td><td>channels in OKLCH</td></tr><tr><td><code>oklch-breathe</code></td><td>OKLCH violet whose lightness breathes between 0.45 and 0.9.</td><td>channels in OKLCH</td></tr><tr><td><code>oklab</code></td><td>OKLab at lightness 0.72 with its a axis swinging between green and red.</td><td>channels in OKLab</td></tr><tr><td><code>hsl</code></td><td>HSL at saturation 0.6 and lightness 0.62, its hue turning 120 degrees a second.</td><td>channels in HSL</td></tr><tr><td><code>hsv</code></td><td>HSV at saturation 0.5 and value 0.9, its hue turning backward 60 degrees a second, smoothed.</td><td>channels in HSV</td></tr><tr><td><code>rgb</code></td><td>sRGB whose red bounces and blue loops on a two-second ease-out.</td><td>channels in sRGB</td></tr><tr><td><code>linear-rgb</code></td><td>Linear-light RGB whose red bounces over teal.</td><td>channels in linear sRGB</td></tr><tr><td><code>cmyk</code></td><td>CMYK whose magenta loops through its range each 3.3 seconds.</td><td>channels in CMYK</td></tr><tr><td><code>indexed</code></td><td>Five neon colors stepped through twice a second.</td><td>channels in 5 indexed colours</td></tr><tr><td><code>gradient</code></td><td>A loop through cyan, violet and amber in OKLCH, once every four seconds.</td><td>channels in OKLCH, 3 stops</td></tr><tr><td><code>random</code></td><td>An OKLCH hue held at a seeded random level, drawing the next after three minutes.</td><td>channels in OKLCH</td></tr><tr><td><code>smooth-random</code></td><td>An OKLCH hue easing between seeded random levels three minutes apart.</td><td>channels in OKLCH</td></tr><tr><td><code>pattern-solid</code></td><td>The flat base color, warm black.</td><td>pattern <code>solid</code>, palette black-creme</td></tr><tr><td><code>pattern-linear</code></td><td>Neon bands sliding across the columns.</td><td>pattern <code>linear</code>, palette neon-dreams</td></tr><tr><td><code>pattern-diagonal</code></td><td>Lava colors running down a diagonal.</td><td>pattern <code>diagonal</code>, palette molten-lava</td></tr><tr><td><code>pattern-wave</code></td><td>Blue bands bent by a travelling sine.</td><td>pattern <code>wave</code>, palette saas-blue</td></tr><tr><td><code>pattern-rotating-linear</code></td><td>Rainbow bands turning about the pivot.</td><td>pattern <code>rotating-linear</code>, palette rainbow-bright</td></tr><tr><td><code>pattern-plasma</code></td><td>Four sines in velvet colors.</td><td>pattern <code>plasma</code>, palette smart-dark</td></tr><tr><td><code>pattern-concentric</code></td><td>Copper rings spreading from the focus.</td><td>pattern <code>concentric</code>, palette copper</td></tr><tr><td><code>pattern-moire</code></td><td>Lavender interference of two close gratings.</td><td>pattern <code>moire</code>, palette lavender-hush</td></tr><tr><td><code>pattern-aurora</code></td><td>Green and violet curtains rippling down the rows.</td><td>pattern <code>aurora</code>, palette aurora</td></tr><tr><td><code>pattern-interference</code></td><td>Three crossing sines in vapor pastels.</td><td>pattern <code>interference</code>, palette vapor</td></tr><tr><td><code>pattern-chevrons</code></td><td>Primary-colored chevrons marching down.</td><td>pattern <code>chevrons</code>, palette primary-kitsch</td></tr><tr><td><code>pattern-diamond</code></td><td>Gold diamonds widening from the focus.</td><td>pattern <code>diamond</code>, palette gold</td></tr></tbody></table></div>
+<p>A scene document names one on the <code>material</code> resource:</p>
+<pre><code class="language-json">{<span class="tok-s">"op"</span>: <span class="tok-s">"material"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"ink"</span>, <span class="tok-s">"stock"</span>: <span class="tok-s">"pattern-plasma"</span>, <span class="tok-s">"origin"</span>: {<span class="tok-s">"x"</span>: <span class="tok-n">8</span>, <span class="tok-s">"y"</span>: <span class="tok-n">5</span>},
+ <span class="tok-s">"stockOptions"</span>: {<span class="tok-s">"periodMs"</span>: <span class="tok-n">2000</span>, <span class="tok-s">"focus"</span>: <span class="tok-s">"row"</span>, <span class="tok-s">"focusY"</span>: <span class="tok-n">1280</span>}}
+</code></pre>
+<p><code>stockOptions</code> takes <code>seed</code>, <code>periodMs</code>, <code>palette</code> and <code>base</code> and every
+pattern member (<code>kind</code>, <code>focus</code>, <code>scale</code>, <code>rotation</code>, <code>wrap</code>, <code>color</code>, ...);
+the resource's other fields, when present, replace the stock's. A <code>paint</code>
+resource takes <code>stock</code> and <code>stockOptions</code> for the ink alone. The Studio's
+MATERIALS shelf has a starter for each.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Cell art.</strong> Opacity, and the flatten and mix rules of <code>&lt;nocturne/mix.h&gt;</code>
+that decide how art mixes over the cell beneath.</li>
+<li><strong>Outline text.</strong> A coverage threshold or alpha, oversampling, aspect,
+tracking and kerning; 16 scanlines per sample row by default.</li>
+<li><strong>Materials.</strong> The sample origin, the <code>NtRgbaConversion</code> (gamut policy,
+byte rounding, chroma steps), the repaint cadence, and mix rules for fills
+and glyphs.</li>
+<li><strong>Colour on any component.</strong> A material record also carries an index
+step (a hue or palette walks along a label's characters, or a fill's
+cells), composite options for ink and fill (27 blend modes and the
+Porter-Duff operators, in a chosen space; glyphs beneath a blended fill
+show through it) and colour-effect lists for ink and fill. No callback
+is involved, and a scene document sets them as fields of <code>material</code>.</li>
+<li><strong>Numerics.</strong> The libraries build with <code>-ffp-contract=off -fno-fast-math</code>
+(<code>/fp:precise</code> on MSVC). Callers that carry their own formulas should use
+the same flags. <code>tools/use_bundled_math.py --check</code> reports any libm call
+in <code>src/</code> that the bundled math does not cover.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><code>examples/asset-lab</code> builds its own TheDraw and TrueType fonts from a 3 × 5
+letter design, so no third-party font is needed.</p>
+<pre><code class="language-sh">cmake -S examples/asset-lab -B build-asset -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-asset
+./build-asset/asset_lab                      <span class="tok-c"># everything, to the terminal</span>
+./build-asset/asset_lab tdf NOCTURNE --dump tdf.tsv
+./build-asset/asset_lab ttf Nocturne
+./build-asset/asset_lab cell-art <span class="tok-n">0.5</span>
+./build-asset/asset_lab materials            <span class="tok-c"># the SDK's stock material names</span>
+./build-asset/asset_lab material oklch-hue <span class="tok-n">1250000</span>
+./build-asset/asset_lab material pattern-aurora <span class="tok-n">900000</span> --widget text
+./build-asset/asset_lab write-tdf lab.tdf    <span class="tok-c"># the example's font, for other tools</span>
+</code></pre>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>tdf</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/tdf.c"><code>tests/consumer/tdf.c</code></a>)</td><td>Decoding each font kind, lettering, release and malformed input</td></tr><tr><td><code>outline_font</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/outline_font.c"><code>tests/consumer/outline_font.c</code></a>)</td><td>Table reading, glyphs, drawing, release and malformed input</td></tr><tr><td><code>cell_art</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/cell_art.c"><code>tests/consumer/cell_art.c</code></a>)</td><td>ANSI and word decoding, budgets, malformed input and composition inside a tree</td></tr><tr><td><code>palette</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/palette.c"><code>tests/consumer/palette.c</code></a>)</td><td>Decoding, lookup, malformed JSON and release</td></tr><tr><td><code>material</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/material.c"><code>tests/consumer/material.c</code></a>)</td><td>Math sources, tracks, channel colours, the material hook on a running tree and mixing</td></tr><tr><td><code>pattern_material</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/pattern_material.c"><code>tests/consumer/pattern_material.c</code></a>)</td><td>Every stock material by name, motion and stillness, pinned frames, parameters and refusals, replaceable formulas, copied records, and the scene resources drawing the C calls' frames</td></tr><tr><td><code>component_color</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/component_color.c"><code>tests/consumer/component_color.c</code></a>)</td><td>Colour effects, a material stepping along a label's characters, and blend modes on a stock component's fills, ink and fill paint, in C and from a scene document</td></tr><tr><td><code>numeric</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/numeric.c"><code>tests/consumer/numeric.c</code></a>)</td><td>Pinned result bits for every bundled function, and C99 Annex F special values</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>tdf-text.json</code>, <code>material-label.json</code> and the five <code>material-stock-*.json</code> documents render the same cells as <code>asset_lab tdf</code> and <code>asset_lab material</code></td></tr></tbody></table></div>
+<p>The decoder tests also feed truncated and bit-flipped input and fail
+allocations one at a time. Configure with <code>-DNOCTURNE_SANITIZE=ON</code> to run
+them under the address and undefined-behaviour sanitizers.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/assets.md">docs/areas/assets.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

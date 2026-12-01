@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Declarative scenes — Nocturne</title>
+<meta name="description" content="JSON commands, values, snapshots and the document check.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Declarative scenes — Nocturne">
+<meta property="og:description" content="JSON commands, values, snapshots and the document check.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/scenes/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/scenes/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/" aria-current="page">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="declarative-scenes">Declarative scenes</h1>
+<p>A scene builds and changes a whole component tree from JSON commands. It
+owns the tree, a store of typed values, expressions, conditions,
+triggers, schedules, delivered events and a table of elements; every
+element is a node of a stock or registered component. One document plays
+the same from C, Rust, Go, Python and TypeScript, and a running scene can
+be snapshotted and restored in another process. The full reference is
+<a href="../../docs/scene/">Scene documents</a>.</p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene.h"><code>&lt;nocturne/scene.h&gt;</code></a></td><td><code>nt_scene_create</code>, <code>nt_scene_command</code> (one object or an array, as one transaction), <code>nt_scene_advance</code>, <code>nt_scene_render</code>, <code>nt_scene_dispatch</code>, <code>nt_scene_info</code>, <code>nt_scene_help</code>, <code>nt_scene_snapshot</code>, <code>nt_scene_restore</code>; <code>nt_scene_register_stock</code> and <code>nt_scene_register</code> for your own ops</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene_spatial.h"><code>&lt;nocturne/scene_spatial.h&gt;</code></a>, <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene_graph.h"><code>&lt;nocturne/scene_graph.h&gt;</code></a>, <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene_simulation.h"><code>&lt;nocturne/scene_simulation.h&gt;</code></a></td><td>Model views, 3D graphs, backdrops and layer views; the graph view; the simulation view</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/json.h"><code>&lt;nocturne/json.h&gt;</code></a></td><td>A strict, bounded JSON reader and writer with exact number conversion, used on its own or by the scene</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/expression.h"><code>&lt;nocturne/expression.h&gt;</code></a></td><td><code>NtStore</code>, the numeric and data expression languages, and Schmitt-trigger conditions</td></tr></tbody></table></div>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Elements.</strong> One op per stock component, with fields that mirror its
+options record. A later command with the same <code>id</code> updates the node
+through its setter, keeping focus and pressed state.</li>
+<li><strong>Values.</strong> <code>define</code>, <code>set</code>, <code>bind</code>, <code>trigger</code>, <code>schedule</code>, <code>batch</code>,
+<code>emit-intent</code> and their removals. Any element field may be an
+expression.</li>
+<li><strong>Resources.</strong> Art, fonts, palettes, paints, materials, frames, meshes and
+images, with dependencies; a resource in use cannot be removed.</li>
+<li><strong>Callbacks.</strong> Formulas stay in C: a host registers named callbacks with
+per-use parameters, and a document refers to them by name.</li>
+<li><strong>Advance.</strong> All or nothing by default; <code>NtSceneOptions.advance_chunk_steps</code>
+commits the advance in chunks.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><code>examples/scene-json</code> is a runner that plays a document and renders or
+dumps it. One source is built five times, once per family of example
+formulas it links: <code>scene_json</code>, <code>scene_json_window</code>, <code>scene_json_sky</code>,
+<code>scene_json_weather</code> and <code>scene_json_float</code>.</p>
+<pre><code class="language-sh">cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-scene
+./build-scene/scene_json examples/scene-json/widgets/donut-active.json
+./build-scene/scene_json examples/scene-json/scenes/status-modes.json --time <span class="tok-n">900</span> --dump-style lead --dump status.tsv
+./build-scene/scene_json_sky examples/scene-json/scenes/sky-flight.json --time <span class="tok-n">6000</span>
+</code></pre>
+<p><a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/scene-json/widgets"><code>widgets/</code></a> holds 36 widget documents,
+<a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/scene-json/scenes"><code>scenes/</code></a> 51 documents that each
+describe one of the C examples, and <a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/scene-json/resume"><code>resume/</code></a>
+a snapshot and resume across processes:</p>
+<pre><code class="language-sh">./build-scene/scene_json examples/scene-json/resume/part1.json --time <span class="tok-n">150</span> --snapshot snap.json
+./build-scene/scene_json examples/scene-json/resume/part2.json --restore snap.json --time <span class="tok-n">500</span> --dump resumed.tsv
+./build-scene/scene_json examples/scene-json/resume/full.json --time <span class="tok-n">500</span> --dump straight.tsv
+cmp resumed.tsv straight.tsv &amp;&amp; echo identical
+</code></pre>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>json</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/json.c"><code>tests/consumer/json.c</code></a>)</td><td>Rejected documents and bytes, exact decimal conversion, number formatting</td></tr><tr><td><code>expression</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/expression.c"><code>tests/consumer/expression.c</code></a>)</td><td>The value store, expressions, conditions and payload paths</td></tr><tr><td><code>scene</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene.c"><code>tests/consumer/scene.c</code></a>)</td><td>Rollback of failed commands, hostile JSON, op overrides, snapshots restored into a fresh scene</td></tr><tr><td><code>scene_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_layer.c"><code>tests/consumer/scene_layer.c</code></a>)</td><td>Setters, tuples, resources, reset, chunked advance, pointer states, editor snapshots and keys, host intents, callback instances, focus rollback, reading authored fields</td></tr><tr><td><code>scene_motion</code>, <code>scene_mix_choices</code></td><td>Keyframe tracks and waves moving element fields on the scene clock; every mix and flatten name rendered and checked against the rule it names</td></tr><tr><td><code>scene_vocabulary</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_vocabulary.c"><code>tests/consumer/scene_vocabulary.c</code></a>)</td><td>Every public mount function has an op, and help lists every op and field</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td>The 36 widget documents against <code>widget_sheet</code> and the 22 scene documents against their C examples, cell by cell</td></tr></tbody></table></div>
+<p><code>check_documents.py --build</code> configures and builds the examples and
+runners it needs against <code>install/</code>; without it they are expected in
+<code>build-*</code> directories. Its last run here: 22 of 22 scene documents
+identical, and 34 of 36 widget documents identical. The two progress
+documents still mount the <code>progress</code> op while <code>widget_sheet</code> draws progress
+as a one-bar plot; the script reports them as known differences.
+<code>write_documents.py</code> writes the scene documents that carry generated data
+(meshes, fonts, textures) from the examples' own data.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/scenes.md">docs/areas/scenes.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

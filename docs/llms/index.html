@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne for language models — Nocturne</title>
+<meta name="description" content="How to make screens, components and effects, and how to check them.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne for language models — Nocturne">
+<meta property="og:description" content="How to make screens, components and effects, and how to check them.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/llms/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/llms/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/" aria-current="page">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-for-language-models">Nocturne for language models</h1>
+<p>This file is for a model that has been asked to make something with
+Nocturne: a screen, a component, an effect, or a change to the SDK itself.
+It says what exists, how to find the rest, how to check your work, and what
+tends to go wrong. Everything here was run against this repository.</p>
+<p>Nocturne is a C99 SDK that draws terminal interfaces as a tree of
+components into a grid of cells. A cell holds a glyph, a foreground and a
+background; half blocks and braille give finer detail than a cell. There
+are bindings for Rust, Go, Python and TypeScript, and the same frame is
+drawn in a terminal and in a web page.</p>
+<h2 id="the-fastest-way-to-make-a-screen"><a class="anchor" href="#the-fastest-way-to-make-a-screen">The fastest way to make a screen</a></h2>
+<p>A screen is a <strong>scene document</strong>: JSON commands that build the tree. You do
+not need to write C to make one.</p>
+<pre><code class="language-sh">cmake -S . -B build &amp;&amp; cmake --build build -j
+cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-scene
+
+build-scene/scene_json screen.json --time <span class="tok-n">2000</span> --dump out.cells
+python3 tools/render/cells2png.py out.cells out.png      <span class="tok-c"># needs Pillow</span>
+</code></pre>
+<p>Then look at <code>out.png</code>. Do this every time. A document the runner accepts
+can still be an empty or broken screen, and you will not know until you
+look. Render at <code>--time 0</code>, a second or two in, and later, because most of
+what makes a screen good is how it moves.</p>
+<p>A document is <code>{&quot;size&quot;: [columns, rows], &quot;steps&quot;: [commands]}</code>. Each command
+is <code>{&quot;op&quot;: NAME, &quot;id&quot;: ..., &quot;parent&quot;: ..., fields}</code>. The first use of an
+<code>id</code> creates the element; a later command with the same <code>id</code> updates it.</p>
+<h2 id="finding-what-exists"><a class="anchor" href="#finding-what-exists">Finding what exists</a></h2>
+<p>Do not guess op or field names. Ask:</p>
+<pre><code class="language-sh">build-scene/scene_json any.json --help-doc help.json
+</code></pre>
+<p><code>help.json</code> lists every op, every field with its type, choices and help
+text, and every registered callback. There are 74 ops. Read the fields of
+an op before you use it. <a href="../../docs/scene/">docs/SCENE.md</a> explains the model;
+<a href="../../docs/components/">docs/COMPONENTS.md</a> lists the components;
+<code>apps/studio/starters.json</code> has 137 small working fragments, one per
+component and effect, that you can copy fields from.</p>
+<p>The effects are in the SDK by name. Choose one with a field:</p>
+<div class="table"><table><thead><tr><th>Family</th><th>How many</th><th>Where you name it</th></tr></thead><tbody><tr><td>Text transitions</td><td>36</td><td><code>transition</code> on <code>text-effect</code></td></tr><tr><td>Window transitions</td><td>43</td><td><code>transition</code> on a <code>panel-mesh</code> item</td></tr><tr><td>Window backgrounds</td><td>15</td><td><code>background</code> on <code>shade</code>, <code>windowBackground</code> on <code>backdrop</code></td></tr><tr><td>Weather</td><td>28</td><td><code>weather</code> on a <code>layer-view</code> item</td></tr><tr><td>Sky fields</td><td>7</td><td><code>sky</code> on a backdrop layer's <code>field</code></td></tr><tr><td>Starfields</td><td>2</td><td><code>sky</code> on a backdrop layer's <code>stars</code></td></tr><tr><td>Prompt materials</td><td>16</td><td><code>look</code> on <code>prompt</code></td></tr><tr><td>Pattern materials</td><td>24</td><td><code>stock</code> on a <code>material</code> or <code>paint</code> resource</td></tr><tr><td>Stage backgrounds</td><td>12</td><td><code>stage</code> on <code>backdrop</code></td></tr><tr><td>Widget looks</td><td>4</td><td>the callbacks <code>rule-hue</code>, <code>segment-hue</code>, <code>bar-ink</code>, <code>pulse-fill</code></td></tr><tr><td>Page palettes</td><td>8</td><td><code>&lt;nocturne/page_palette.h&gt;</code></td></tr></tbody></table></div>
+<p>The names are in <code>help.json</code> as each field's choices. The pages under
+<a href="../../docs/areas/">docs/areas/</a> describe each family.</p>
+<h2 id="ready-components-packs"><a class="anchor" href="#ready-components-packs">Ready components: packs</a></h2>
+<p><code>packs/</code> holds six component packs (operations, writing, sky and
+atmosphere, windows, motion, interaction) of ready components with their
+motion, colours from a page palette and interaction rules, among them
+camera flights to drop on a backdrop, a layer view or a model view.
+Register a pack and place a component by name:</p>
+<pre><code class="language-sh">build-scene/scene_json screen.json --pack packs/operations.json --time <span class="tok-n">2000</span> --dump out.cells
+</code></pre>
+<pre><code class="language-json">{<span class="tok-s">"op"</span>: <span class="tok-s">"place"</span>, <span class="tok-s">"pack"</span>: <span class="tok-s">"operations"</span>, <span class="tok-s">"component"</span>: <span class="tok-s">"metric-tile"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"cpu"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"palette"</span>: <span class="tok-s">"tidal"</span>}
+</code></pre>
+<p><a href="../../docs/packs/">docs/PACKS.md</a> describes the format and the <code>place</code> op.</p>
+<h2 id="a-simple-reserved-screen"><a class="anchor" href="#a-simple-reserved-screen">A simple, reserved screen</a></h2>
+<p>Most screens should be quiet. A status page, a form, a log: the reader
+wants the content, and motion would be noise.</p>
+<pre><code class="language-json">{<span class="tok-s">"size"</span>: [<span class="tok-n">60</span>, <span class="tok-n">12</span>], <span class="tok-s">"steps"</span>: [
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"panel"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"screen"</span>, <span class="tok-s">"fill"</span>: <span class="tok-s">"#0c0d16"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"box"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"screen"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"column"</span>,
+  <span class="tok-s">"padding"</span>: {<span class="tok-s">"left"</span>: <span class="tok-n">3</span>, <span class="tok-s">"top"</span>: <span class="tok-n">1</span>, <span class="tok-s">"right"</span>: <span class="tok-n">3</span>, <span class="tok-s">"bottom"</span>: <span class="tok-n">1</span>}, <span class="tok-s">"gap"</span>: <span class="tok-n">1</span>,
+  <span class="tok-s">"items"</span>: [{<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}, {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>},
+            {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>, <span class="tok-s">"growRows"</span>: <span class="tok-k">true</span>}, {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}]},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"label"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"title"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"text"</span>: <span class="tok-s">"BACKUP"</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#b7b8d2"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"rule"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"line"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#2a2b42"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"label"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"body"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"wrap"</span>: <span class="tok-s">"word"</span>,
+  <span class="tok-s">"text"</span>: <span class="tok-s">"Nightly copy of the photo library. 41,208 of 66,000 files."</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#6d6f98"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"progress"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"bar"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"value"</span>: <span class="tok-n">62</span>, <span class="tok-s">"maximum"</span>: <span class="tok-n">100</span>,
+  <span class="tok-s">"filled"</span>: {<span class="tok-s">"foreground"</span>: <span class="tok-s">"#69a9a5"</span>, <span class="tok-s">"background"</span>: <span class="tok-s">"#191a2a"</span>},
+  <span class="tok-s">"remaining"</span>: {<span class="tok-s">"foreground"</span>: <span class="tok-s">"#2a2b42"</span>, <span class="tok-s">"background"</span>: <span class="tok-s">"#191a2a"</span>}, <span class="tok-s">"ramp"</span>: {<span class="tok-s">"kind"</span>: <span class="tok-s">"eighths-right"</span>}}
+]}
+</code></pre>
+<p>How to keep a screen reserved:</p>
+<ul>
+<li>One background colour, and three text strengths: dim for labels, normal
+for content, bright for the single thing that matters most.</li>
+<li>One accent colour, used for state (a filled bar, a selected row), not
+for decoration.</li>
+<li>Space does the grouping. Use padding and gaps before you reach for a
+frame, and a frame before you reach for a colour.</li>
+<li>No motion unless something changed. If a value changes, a short
+transition on that value is enough.</li>
+<li>Take colours from one page palette (<code>&lt;nocturne/page_palette.h&gt;</code> has
+eight, each with the same named roles) so the screen holds together.</li>
+</ul>
+<h2 id="a-dynamic-screen"><a class="anchor" href="#a-dynamic-screen">A dynamic screen</a></h2>
+<p>When the screen is the point (a title, a dashboard on a wall, a Gallery
+piece), layer it: something slow behind, the content in front, and one
+element that arrives.</p>
+<pre><code class="language-json">{<span class="tok-s">"size"</span>: [<span class="tok-n">72</span>, <span class="tok-n">20</span>], <span class="tok-s">"steps"</span>: [
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"panel"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"screen"</span>, <span class="tok-s">"fill"</span>: <span class="tok-s">"#0c0d16"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"box"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"layers"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"screen"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"stack"</span>,
+  <span class="tok-s">"item"</span>: {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>, <span class="tok-s">"growRows"</span>: <span class="tok-k">true</span>}},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"backdrop"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"sky"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"layers"</span>, <span class="tok-s">"hitTestable"</span>: <span class="tok-k">false</span>, <span class="tok-s">"frameUs"</span>: <span class="tok-n">33000</span>,
+  <span class="tok-s">"layers"</span>: [
+   {<span class="tok-s">"kind"</span>: <span class="tok-s">"field"</span>, <span class="tok-s">"field"</span>: {<span class="tok-s">"sky"</span>: <span class="tok-s">"haze"</span>,
+     <span class="tok-s">"skyOptions"</span>: {<span class="tok-s">"background"</span>: <span class="tok-s">"#0c0d16"</span>, <span class="tok-s">"hazeDepth"</span>: <span class="tok-n">0.7</span>, <span class="tok-s">"hazeTurnSeconds"</span>: <span class="tok-n">60</span>}}},
+   {<span class="tok-s">"kind"</span>: <span class="tok-s">"stars"</span>, <span class="tok-s">"stars"</span>: {<span class="tok-s">"sky"</span>: <span class="tok-s">"source"</span>}}],
+  <span class="tok-s">"view"</span>: {<span class="tok-s">"background"</span>: <span class="tok-s">"#0c0d16"</span>, <span class="tok-s">"fovDegrees"</span>: <span class="tok-n">70</span>, <span class="tok-s">"nearDepth"</span>: <span class="tok-n">0.1</span>, <span class="tok-s">"farDepth"</span>: <span class="tok-n">1000</span>,
+   <span class="tok-s">"camera"</span>: {<span class="tok-s">"exposureUs"</span>: <span class="tok-n">100000</span>, <span class="tok-s">"flight"</span>: {<span class="tok-s">"kind"</span>: <span class="tok-s">"steps"</span>,
+     <span class="tok-s">"origin"</span>: {<span class="tok-s">"position"</span>: [<span class="tok-n">0</span>, <span class="tok-n">0</span>, <span class="tok-n">0</span>], <span class="tok-s">"yaw"</span>: <span class="tok-n">20</span>, <span class="tok-s">"pitch"</span>: -<span class="tok-n">6</span>, <span class="tok-s">"roll"</span>: -<span class="tok-n">8</span>},
+     <span class="tok-s">"lookPitchMin"</span>: -<span class="tok-n">90</span>, <span class="tok-s">"lookPitchMax"</span>: <span class="tok-n">90</span>,
+     <span class="tok-s">"steps"</span>: [{<span class="tok-s">"kind"</span>: <span class="tok-s">"turn"</span>, <span class="tok-s">"durationUs"</span>: <span class="tok-n">24000000</span>, <span class="tok-s">"speed"</span>: <span class="tok-n">7</span>, <span class="tok-s">"degrees"</span>: <span class="tok-n">60</span>,
+                <span class="tok-s">"bank"</span>: <span class="tok-n">18</span>, <span class="tok-s">"coordinated"</span>: <span class="tok-k">true</span>}]}}}},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"box"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"layers"</span>, <span class="tok-s">"kind"</span>: <span class="tok-s">"column"</span>,
+  <span class="tok-s">"padding"</span>: {<span class="tok-s">"left"</span>: <span class="tok-n">4</span>, <span class="tok-s">"top"</span>: <span class="tok-n">2</span>, <span class="tok-s">"right"</span>: <span class="tok-n">4</span>, <span class="tok-s">"bottom"</span>: <span class="tok-n">2</span>}, <span class="tok-s">"gap"</span>: <span class="tok-n">1</span>,
+  <span class="tok-s">"items"</span>: [{<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}, {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>, <span class="tok-s">"growRows"</span>: <span class="tok-k">true</span>},
+            {<span class="tok-s">"growColumns"</span>: <span class="tok-k">true</span>}]},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"text-effect"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"headline"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"hitTestable"</span>: <span class="tok-k">false</span>,
+  <span class="tok-s">"text"</span>: <span class="tok-s">"ARRIVALS FROM THE OUTER LINE"</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#eeedf8"</span>,
+  <span class="tok-s">"transition"</span>: <span class="tok-s">"departure-board"</span>, <span class="tok-s">"startUs"</span>: <span class="tok-n">0</span>, <span class="tok-s">"frameUs"</span>: <span class="tok-n">33000</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"digits"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"count"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"value"</span>: <span class="tok-n">2030</span>, <span class="tok-s">"face"</span>: <span class="tok-s">"segments"</span>,
+  <span class="tok-s">"sampling"</span>: <span class="tok-s">"braille"</span>, <span class="tok-s">"stroke"</span>: <span class="tok-n">1</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#af88bb"</span>},
+ {<span class="tok-s">"op"</span>: <span class="tok-s">"label"</span>, <span class="tok-s">"id"</span>: <span class="tok-s">"foot"</span>, <span class="tok-s">"parent"</span>: <span class="tok-s">"page"</span>, <span class="tok-s">"text"</span>: <span class="tok-s">"platforms open"</span>, <span class="tok-s">"foreground"</span>: <span class="tok-s">"#6d6f98"</span>}
+]}
+</code></pre>
+<p>That is a haze of turning colour, stars in a volume under a camera flying a
+banked turn, a headline that flips in like a departure board, and a number
+drawn in braille segments. What makes a screen like this work:</p>
+<ul>
+<li><strong>Depth.</strong> A <code>stack</code> box puts layers on top of each other: a backdrop,
+then the page. Stars at different depths slide past each other when the
+camera moves, which reads as space.</li>
+<li><strong>Different speeds.</strong> The haze turns over a minute, the camera over half
+a minute, the headline settles in a second. Things moving at one speed
+look mechanical.</li>
+<li><strong>One arrival at a time.</strong> Stagger transitions with <code>startUs</code>. If
+everything arrives together nothing is seen arriving.</li>
+<li><strong>Motion with a reason.</strong> Tie it to data (a value changed, a message
+came in) or to input (the pointer moved, a key was pressed).</li>
+<li><strong>Readable text.</strong> Bright text over a moving background needs the
+background kept dark where the text sits. Check it at several times.</li>
+<li><strong>Try the unusual pieces.</strong> Weather on a layer view, a prompt material,
+a window transition on a panel mesh, a pattern material on a plot, a
+colour reduction to sixteen colours over the whole screen. Read
+<code>apps/exhibits/*/scene.json</code> for complete screens that combine them.</li>
+</ul>
+<h2 id="rules-that-hold-for-every-screen"><a class="anchor" href="#rules-that-hold-for-every-screen">Rules that hold for every screen</a></h2>
+<ul>
+<li><strong>Lay out, do not position.</strong> Use <code>box</code> rows, columns and stacks with
+<code>growColumns</code> and <code>growRows</code> and bounded side columns. A screen must work
+from 72x22 to 240x70. Render it at 80x24, 120x36 and 200x56.</li>
+<li><strong><code>items</code> replaces <code>item</code>.</strong> A box's <code>item</code> is the default for every
+child; an <code>items</code> array gives each child its own record and the default
+no longer applies to it. A rule or a bar that comes out one cell wide is
+missing <code>growColumns</code> in its entry.</li>
+<li><strong>Nothing animates without a frame time.</strong> A backdrop, a text effect and
+a material repaint only when they have <code>frameUs</code> (or <code>repaintUs</code>). If
+your screen is still, this is the first thing to check.</li>
+<li><strong>Colour is opaque only if you say so.</strong> An absent colour is transparent.
+A label needs a <code>foreground</code>. Colours are <code>&quot;#rrggbb&quot;</code>, <code>&quot;#rrggbbaa&quot;</code>, or
+an object in another space such as
+<code>{&quot;space&quot;: &quot;oklch&quot;, &quot;channels&quot;: [0.7, 0.12, 200]}</code>.</li>
+<li><strong>A panel holds one child.</strong> Put a box inside it for more.</li>
+<li><strong>Time comes from the scene.</strong> Use <code>{&quot;expression&quot;: {&quot;time&quot;: &quot;s&quot;}}</code>,
+text effects, paint tracks and flights. Do not read a clock in a formula.</li>
+<li><strong>Input is commands too.</strong> <code>pointer</code>, <code>wheel</code>, <code>key</code>, <code>text</code>, <code>paste</code>
+and <code>time</code> drive a scene from a document, which is how you test
+interaction without a terminal.</li>
+<li><strong>Transitions that travel can cross other rows.</strong> <code>glyph-rain</code> falls
+through whatever is above it. Next to other text, pick one that stays on
+its row (<code>departure-board</code>, <code>cipher-resolve</code>, <code>curtain-type</code>,
+<code>iris-type</code>, <code>weft-left</code>, <code>static-resolve</code>).</li>
+</ul>
+<h2 id="from-c-and-from-the-other-languages"><a class="anchor" href="#from-c-and-from-the-other-languages">From C, and from the other languages</a></h2>
+<p>The scene layer is one way in. The components are also plain C:</p>
+<pre><code class="language-c">NtScene *scene;
+<span class="tok-f">nt_scene_create</span>(<span class="tok-k">NULL</span>, <span class="tok-k">NULL</span>, &amp;scene);
+<span class="tok-f">nt_scene_register_stock</span>(scene);
+<span class="tok-f">nt_scene_register_spatial</span>(scene);      <span class="tok-c">/* backdrops, model views, layer views */</span>
+<span class="tok-f">nt_scene_command</span>(scene, (NtByteView){json, length});
+<span class="tok-f">nt_scene_advance</span>(scene, now_us, NT_MOTION_FULL);
+<span class="tok-f">nt_scene_render</span>(scene, (NtCellSize){<span class="tok-n">80</span>, <span class="tok-n">24</span>}, &amp;frame);
+</code></pre>
+<p>or mounted directly, each with an options record where zero is the stock
+behaviour (<a href="../../docs/quickstart/">docs/QUICKSTART.md</a> builds a small
+application this way). The bindings wrap the same calls:
+<a href="../../docs/bindings/">docs/BINDINGS.md</a>.</p>
+<h2 id="making-a-graphical-component-of-your-own"><a class="anchor" href="#making-a-graphical-component-of-your-own">Making a graphical component of your own</a></h2>
+<p>A component is five functions and your state:</p>
+<pre><code class="language-c"><span class="tok-k">static</span> <span class="tok-k">const</span> NtComponentOps gauge_ops = {
+    .measure = gauge_measure,   <span class="tok-c">/* how big do you want to be within these bounds */</span>
+    .layout  = gauge_layout,    <span class="tok-c">/* you were given this size; place your children */</span>
+    .paint   = gauge_paint,     <span class="tok-c">/* draw into the cells you were assigned */</span>
+    .event   = gauge_event,     <span class="tok-c">/* a key or pointer event reached you */</span>
+    .dispose = gauge_dispose,   <span class="tok-c">/* free your state */</span>
+};
+<span class="tok-f">nt_tree_mount</span>(tree, parent, &amp;gauge_ops, state, (NtMountOptions){.enabled = <span class="tok-k">true</span>}, &amp;node);
+</code></pre>
+<p><a href="../../docs/custom-component/">docs/CUSTOM-COMPONENT.md</a> walks through a real
+one (<code>examples/field-log/pulse.c</code>), and
+<a href="../../docs/component-protocol/">docs/COMPONENT-PROTOCOL.md</a> is the contract:
+what each function may and may not do, what a host does around them.
+<code>apps/front/main.c</code> is a larger one that paints a whole page.</p>
+<p>For drawing finer than a cell, paint into a canvas or a layer and let the
+SDK sample it to half blocks or braille (<code>&lt;nocturne/canvas.h&gt;</code>,
+<code>&lt;nocturne/cell_layer.h&gt;</code>). For colour that moves, use a paint
+(<code>&lt;nocturne/paint_sample.h&gt;</code>) or a paint hook that is called per glyph
+(<code>&lt;nocturne/material.h&gt;</code>).</p>
+<p>To make your component usable from a scene document, register an op for it
+with a table of fields (<code>nt_scene_register</code>), or register a formula by name
+(<code>nt_scene_register_callback</code>) that a stock component calls. Both are in
+<a href="../../docs/scene/">docs/SCENE.md</a>. The field table gives you validation, help
+text and a form in the Studio for free.</p>
+<h2 id="extending-the-engine"><a class="anchor" href="#extending-the-engine">Extending the engine</a></h2>
+<p>An effect in the SDK has the same parts every time. Follow an existing one
+(<code>src/sky.c</code> with <code>include/nocturne/sky.h</code> is a compact example):</p>
+<ol>
+<li>A public header with a way to list the effects (count, name, a
+one-line description) and a way to get one by name with parameters. The
+parameters are a record where zero is the stock value.</li>
+<li>Every formula inside it replaceable by the caller.</li>
+<li>A scene field with the names as choices, so the help lists them and the
+Studio offers them.</li>
+<li>A consumer test in <code>tests/consumer/</code>: every name resolves, the effect
+changes cells, parameters change the result, an unknown name and
+out-of-range parameters are refused, the scene field draws the same
+frame as the C call.</li>
+<li>A Studio starter, after the existing entries of its group.</li>
+<li>A paragraph and a table row in its page under <code>docs/areas/</code>.</li>
+</ol>
+<p>Library code calls the bundled math (<code>nt_sin</code>, <code>nt_cos</code>, <code>nt_hypot</code> and so
+on), never the C library's, so a frame is identical on every platform:
+<code>python3 tools/use_bundled_math.py --check</code> must report 0. After changing a
+public header run <code>python3 tools/generate_binding_api.py</code>.</p>
+<p>Effects, looks and palettes go in the SDK. A finished screen goes in
+<code>apps/exhibits/&lt;id&gt;/</code> as a scene document and a feed
+(<a href="../../docs/exhibits/">its guide</a>), built only from what the SDK
+provides. If a screen needs a look the SDK lacks, add the look to the SDK
+first.</p>
+<h2 id="giving-it-back"><a class="anchor" href="#giving-it-back">Giving it back</a></h2>
+<p><a href="../../docs/contributing/">CONTRIBUTING.md</a> has the terms. In short: tests that show
+it works and tests that show it fails properly, at least 70% line coverage
+of what you changed (<code>python3 tools/coverage.py --since origin/main --min 70</code>), and a green run of the checks. Code written wholly by a model is
+welcome. Say how it was made, and be ready to explain it.</p>
+<h2 id="practices-that-save-time"><a class="anchor" href="#practices-that-save-time">Practices that save time</a></h2>
+<ul>
+<li>Read the field table before writing a command.</li>
+<li>Change one thing, render, look.</li>
+<li>Copy structure from a working exhibit instead of inventing it.</li>
+<li>Keep a document's colours in one place: a palette resource, or a small
+set of values you reuse.</li>
+<li>When a command is refused, the runner prints where and why
+(<code>step failed: $.colour: Unknown field</code>). Read it; do not retry with a
+guess.</li>
+<li>State what you ran and what you saw. &quot;It renders&quot; is a claim; a picture
+at three sizes is evidence.</li>
+<li>Do not report a limit as a fact about the SDK until you have read the
+header. If the SDK cannot do something a screen needs, that is a gap to
+fill or to report, not something to draw around by hand.</li>
+</ul>
+<h2 id="reporting-a-bug"><a class="anchor" href="#reporting-a-bug">Reporting a bug</a></h2>
+<p>Open an issue at <a href="https://github.com/arf-io/nocturne-sdk/issues">https://github.com/arf-io/nocturne-sdk/issues</a> with:</p>
+<ul>
+<li>the commit (<code>git rev-parse --short HEAD</code>), the system, and the terminal
+if it matters;</li>
+<li>the smallest scene document that shows it. A document is the best
+reproduction there is, because anyone can run it;</li>
+<li>the command you ran, what you expected, and what you got: the runner's
+message, or the <code>--dump</code> file and a picture rendered from it;</li>
+<li>for a crash, the output of a build configured with
+<code>-DNOCTURNE_SANITIZE=ON</code>.</li>
+</ul>
+<p>Say what you have ruled out. If you are not sure it is a bug, say that too
+and file it anyway.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/LLMs.md">LLMs.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

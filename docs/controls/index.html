@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Basic control reference — Nocturne</title>
+<meta name="description" content="Buttons, lists, editors and the keys they answer.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Basic control reference — Nocturne">
+<meta property="og:description" content="Buttons, lists, editors and the keys they answer.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/controls/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/controls/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/" aria-current="page">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="basic-control-reference">Basic control reference</h1>
+<p>The public headers declare counted UTF-8, copied configuration, typed
+values and the tree's ownership rules. Setters update live state and
+request paint or layout when needed. For interactive widgets, use <code>NtMountOptions</code> to
+choose whether they participate in key focus or pointer hit testing. All
+control intents carry their source node and can be read with
+<code>nt_control_event_decode</code> before the queue entry is popped.
+<a href="../../docs/contracts/#basic-controls-and-typed-intents">Typed events, ownership and errors</a></p>
+<div class="table"><table><thead><tr><th>Component</th><th>Mount, state and defaults</th><th>Runnable consumer</th></tr></thead><tbody><tr><td>Label</td><td><code>nt_label_mount</code>, <code>nt_label_set</code>. Copied text and explicit wrap, width, alignment and paint. Display-only.</td><td><code>composition_consumer</code>, Field Log heading and status</td></tr><tr><td>Box layout</td><td><code>nt_box_layout_mount</code>, <code>nt_box_layout_set</code>. Copied per-child overrides. Zero initialization gives a start-aligned intrinsic row.</td><td><code>box_layout_consumer</code>, Field Log root and rows</td></tr><tr><td>Box or panel</td><td><code>nt_panel_mount</code>, <code>nt_panel_set</code>. One child. A frame, title and child clip are explicit.</td><td><code>composition_consumer</code>, Field Log editor and guide</td></tr><tr><td>Rule</td><td><code>nt_rule_mount</code>, <code>nt_rule_set</code>. Horizontal unless requested vertical. ASCII and style are caller choices. Display-only.</td><td><code>composition_consumer</code>, Field Log separator</td></tr><tr><td>Button</td><td><code>nt_button_mount</code>, <code>nt_button_pressed</code>. Starts released. Enter, Space and captured primary click emit activation.</td><td><code>controls_consumer</code>, Field Log Save button</td></tr><tr><td>Selectable item</td><td><code>nt_item_mount</code>, <code>nt_item_get</code>, <code>nt_item_set</code>. Choose initial selected state. User activation toggles it.</td><td><code>controls_consumer</code></td></tr><tr><td>Checkbox</td><td><code>nt_checkbox_mount</code>, <code>nt_checkbox_get</code>, <code>nt_checkbox_set</code>. Choose initial checked state. User activation toggles it.</td><td><code>controls_consumer</code></td></tr><tr><td>List and radio</td><td><code>nt_choice_mount</code> with <code>NT_CHOICE_LIST</code> or <code>NT_CHOICE_RADIO</code>. Set or clear selection, skip disabled rows, and use <code>visible_rows=0</code> for the assigned window.</td><td><code>controls_consumer</code>, Field Log saved list</td></tr><tr><td>Select</td><td><code>nt_choice_mount</code> with <code>NT_CHOICE_SELECT</code>. Starts collapsed. Enter or Space toggles expansion and an enabled row click chooses it.</td><td><code>controls_consumer</code></td></tr><tr><td>Cursor</td><td><code>nt_cursor_mount</code>, <code>nt_cursor_set</code>. Caller chooses visibility and interval. Zero interval is steady.</td><td><code>controls_consumer</code></td></tr><tr><td>Wait</td><td><code>nt_wait_mount</code>, <code>nt_wait_set</code>. Caller chooses glyph set and interval. Reduced motion uses phase zero.</td><td><code>controls_consumer</code></td></tr><tr><td>Progress</td><td><code>nt_progress_mount</code>, <code>nt_progress_get</code>, <code>nt_progress_set</code>. Caller supplies value and positive maximum. Horizontal unless requested vertical.</td><td><code>controls_consumer</code>, Field Log saved capacity</td></tr><tr><td>Scrollbar</td><td><code>nt_scrollbar_mount</code>, <code>nt_scrollbar_get</code>, <code>nt_scrollbar_set</code>. Caller supplies extent, viewport and axis. Offset clamps to the available range. Wire its typed changes to your content.</td><td><code>controls_consumer</code>, Field Log guide track</td></tr><tr><td>Editor and reader</td><td><code>nt_editor_view_mount</code>, <code>nt_editor_view_scroll</code>, <code>nt_editor_view_offset</code>. View borrows the buffer. Bind editing commands explicitly. A panel frames it. Optional scrolling keys work for readers.</td><td><code>editor_consumer</code>, <code>editor_history_consumer</code>, <code>controls_consumer</code>, Field Log draft and guide</td></tr></tbody></table></div>
+<p><code>NtControlStyle</code> uses the stock palette when omitted. Programmatic
+setters update state without generating a user-action intent. Validate a
+new selection against the configured entries, and check every result
+when constructing a tree. See the individual contracts for invalid inputs,
+failed allocation behavior, and the lifecycle of borrowed state.
+<a href="../../docs/contracts/#stock-labels-boxes-panels-and-rules">Stock display contracts</a> · <a href="../../docs/contracts/#box-layouts">Box layout</a> · <a href="../../docs/contracts/#basic-controls-and-typed-intents">Basic controls</a></p>
+<h2 id="change-how-a-stock-component-looks"><a class="anchor" href="#change-how-a-stock-component-looks">Change how a stock component looks</a></h2>
+<p>Every stock component draws with glyphs and colors that the caller can
+replace. A zero value in any of these fields keeps the stock look, so a
+zero-initialized options record always paints.</p>
+<div class="table"><table><thead><tr><th>What to change</th><th>Where</th></tr></thead><tbody><tr><td>Bar fill glyphs and sub-cell resolution</td><td><code>NtProgressOptions.ramp</code>, from <code>nt_glyph_ramp</code> or your own steps. <code>reversed</code> fills from the far end.</td></tr><tr><td>Scrollbar track and thumb, at rest and under focus</td><td><code>NtScrollBarOptions.track_glyph</code>, <code>thumb_glyph</code>, <code>focused_track_glyph</code>, <code>focused_thumb_glyph</code></td></tr><tr><td>Cursor glyph and wait frames</td><td><code>NtCursorOptions.glyph</code>, <code>NtWaitOptions.frames</code></td></tr><tr><td>Rule glyphs, static or travelling</td><td><code>NtRuleOptions.pattern</code>, from <code>nt_glyph_pattern</code></td></tr><tr><td>Panel frame</td><td><code>NtPanelOptions.glyphs</code>, from <code>nt_border_glyphs</code> (square, rounded, double, heavy, ASCII) or any six strokes</td></tr><tr><td>Marks beside buttons, items, checkboxes, radios, lists and selects</td><td><code>NtControlStyle.marks</code> with <code>custom_marks</code> set. Start from <code>nt_control_marks_default</code>. An empty mark draws the label alone.</td></tr><tr><td>Bar layout, pie start and sweep, markers, sample mapping</td><td><code>NtPlotOptions</code></td></tr><tr><td>Digit face, padding, stroke and per-segment ink</td><td><code>NtDigitsOptions</code></td></tr><tr><td>ASCII output</td><td>the <code>ascii</code> flag on the component</td></tr></tbody></table></div>
+<p>For anything the options do not cover, <code>nt_tree_set_paint_hook</code> attaches
+an <code>NtPaintHook</code> to any mounted node, stock or custom:</p>
+<ul>
+<li><code>glyph</code> runs for each glyph the component writes and can change its
+bytes and colors or drop it.</li>
+<li><code>before</code> and <code>after</code> paint beneath and above the component.</li>
+<li><code>replace</code> skips the component's own paint and keeps its measurement,
+layout, input and events.</li>
+<li><code>repaint_us</code> repaints on a cadence under full motion, which animates a
+component that is otherwise static.</li>
+</ul>
+<pre><code class="language-c"><span class="tok-k">static</span> NtResult <span class="tok-f">hue</span>(<span class="tok-k">void</span> *user, NtPaintCell *cell, <span class="tok-k">bool</span> *keep)
+{
+    (<span class="tok-k">void</span>)user; (<span class="tok-k">void</span>)keep;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> degrees = (<span class="tok-k">double</span>)((cell-&gt;lead.x * <span class="tok-n">7</span> + cell-&gt;now / <span class="tok-n">20000</span>) % <span class="tok-n">360</span>);
+    <span class="tok-k">return</span> <span class="tok-f">nt_color_to_rgba</span>((NtColor){NT_COLOR_OKLCH, {.<span class="tok-n">70</span>, .<span class="tok-n">065</span>, degrees}, <span class="tok-n">1</span>},
+                            NT_GAMUT_CLIP, &amp;cell-&gt;style.foreground);
+}
+
+NtRuleOptions rule = {.color = ink, .pattern = <span class="tok-f">nt_glyph_pattern</span>(<span class="tok-s">"─·_‾-━"</span>, <span class="tok-n">150000</span>)};
+<span class="tok-f">nt_rule_mount</span>(tree, parent, mount, rule, &amp;node);
+<span class="tok-f">nt_tree_set_paint_hook</span>(tree, node, &amp;(NtPaintHook){.glyph = hue, .repaint_us = <span class="tok-n">20000</span>});
+</code></pre>
+<p>The SDK source checkout has a larger example in <code>examples/widget-sheet</code>.
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/skin.c">Skin fixture</a></p>
+<h2 id="run-the-fixtures-against-your-installed-sdk"><a class="anchor" href="#run-the-fixtures-against-your-installed-sdk">Run the fixtures against your installed SDK</a></h2>
+<p>Set <code>sdk</code> to the absolute path of the extracted SDK. To use fixtures from a
+source checkout, set <code>fixture</code> to that checkout's <code>tests/consumer</code> directory.</p>
+<pre><code class="language-sh">fixture=<span class="tok-s">"$sdk/share/nocturne/tests/consumer"</span>
+cmake -S <span class="tok-s">"$fixture"</span> -B ./control-fixtures -DCMAKE_PREFIX_PATH=<span class="tok-s">"$sdk"</span>
+cmake --build ./control-fixtures
+ctest --test-dir ./control-fixtures -V -R <span class="tok-s">'^(controls_consumer|editor_consumer|editor_history_consumer|composition_consumer|box_layout_consumer|routing_consumer)$'</span>
+</code></pre>
+<p>The controls fixture prints the assertions covered in each section. It
+drives real focus, intent, pointer and value changes through the installed
+API. Display-only controls exercise paint, resizing and explicit time as
+applicable. The terminal example drives the same mounted controls from a
+live tty. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/controls.c">Controls fixture</a> · <a href="../../docs/quickstart/">Terminal quickstart</a></p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/CONTROL-REFERENCE.md">docs/CONTROL-REFERENCE.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

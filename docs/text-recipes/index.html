@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Text effect recipes — Nocturne</title>
+<meta name="description" content="The text transitions, with the options that make each.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Text effect recipes — Nocturne">
+<meta property="og:description" content="The text transitions, with the options that make each.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/text-recipes/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/text-recipes/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/" aria-current="page">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="text-effect-recipes">Text effect recipes</h1>
+<p>Use the same layout for measuring, caret mapping and effect painting. For
+each frame, set <code>NtTextPaintOptions.elapsed_us</code> from your playback clock,
+choose full or reduced motion, and draw onto the current scene. Use
+<code>nt_paint_text_effect</code> in component paint callbacks.</p>
+<p>This reveal gives each visible grapheme a 75 ms fade, with starts 24 ms
+apart in logical reading order. While the fade runs, the accent glyphs
+rotate every 15 ms. A grapheme with no matching-width accent keeps its
+authored glyph.</p>
+<pre><code class="language-c"><span class="tok-k">#include</span> &lt;nocturne/text_effect.h&gt;
+
+NtResult <span class="tok-f">paint_title</span>(<span class="tok-k">const</span> NtSurfaceView *surface, <span class="tok-k">const</span> NtTextLayout *layout,
+                     NtTimeUs elapsed, NtMotionPolicy motion)
+{
+    <span class="tok-k">static</span> <span class="tok-k">const</span> NtByteView alphabet[] = {{<span class="tok-s">"*"</span>, <span class="tok-n">1</span>}, {<span class="tok-s">"+"</span>, <span class="tok-n">1</span>}, {<span class="tok-s">"."</span>, <span class="tok-n">1</span>}};
+    <span class="tok-k">const</span> NtTextEffect effect = {
+        .duration_us = <span class="tok-n">75000</span>,
+        .schedule = {.stagger_us = <span class="tok-n">24000</span>},
+        .opacity_easing = NT_EASE_OUT,
+        .glyphs = {NT_TEXT_FLIPBOARD, alphabet, <span class="tok-n">3</span>, <span class="tok-n">15000</span>, <span class="tok-n">0</span>},
+        .seed = <span class="tok-n">42</span>
+    };
+    <span class="tok-k">const</span> NtTextPaintOptions paint = {
+        .base = {.color = {.foreground = {<span class="tok-n">218</span>, <span class="tok-n">221</span>, <span class="tok-n">224</span>, <span class="tok-n">255</span>}}},
+        .elapsed_us = elapsed,
+        .motion = motion
+    };
+    <span class="tok-k">return</span> <span class="tok-f">nt_text_effect_paint</span>(surface, (NtCellPoint){<span class="tok-n">2</span>, <span class="tok-n">1</span>}, layout, &amp;paint, &amp;effect);
+}
+</code></pre>
+<p>Set <code>visibility</code> to <code>NT_TEXT_HIDE</code> to run an exit, and schedule its start
+from the caller's clock. A trail example is <code>.trails = {2, 16000, .5}</code>,
+which draws history layers 16 ms apart.</p>
+<h2 id="the-36-named-transitions"><a class="anchor" href="#the-36-named-transitions">The 36 named transitions</a></h2>
+<p><code>&lt;nocturne/text_transition.h&gt;</code> holds 36 stock transitions, selected by
+name. Each is an ordinary effect record over public options, which is what
+<code>nt_text_transition_effect</code> returns:</p>
+<pre><code class="language-c"><span class="tok-k">const</span> NtTextEffect effect = {
+    .visibility = hide ? NT_TEXT_HIDE : NT_TEXT_REVEAL,
+    .seed = seed,
+    .trails = {.count = trail_length, .decay = <span class="tok-n">1</span>, .mode = NT_TEXT_TRAIL_ECHO},
+    .transform = nt_text_transition_transform,   <span class="tok-c">/* the per-transition pose formula */</span>
+    .context = run,
+    .schedule_hook = nt_text_transition_schedule, <span class="tok-c">/* delay and duration per cluster, unquantized */</span>
+    .transform_all = <span class="tok-k">true</span>,           <span class="tok-c">/* poses before onset and after settling too */</span>
+    .ink = NT_TEXT_INK_FLATTEN,      <span class="tok-c">/* opaque encoded-sRGB ink over the cell's apparent color */</span>
+    .rounding = NT_TEXT_ROUND_HALF_UP,
+};
+</code></pre>
+<p>How they are built (profile 0 is <code>NT_TEXT_TRANSITION_SCATTERED</code>, profile 1
+<code>NT_TEXT_TRANSITION_SEQUENCED</code>):</p>
+<ul>
+<li><strong>Clock.</strong> The schedule hook returns <code>start_us</code> and <code>duration_us</code> from the
+transition's formula. That is <code>delay + floor(rank / batch) * stagger</code>, plus a
+seeded jitter for profile 0, and the duration divided (profile 0) or
+multiplied (profile 1) by a seeded variation. The transform reads
+<code>sample-&gt;progress</code> as raw progress and <code>sample-&gt;age_us</code> as the time since
+onset. It eases progress itself, with smooth easing (<code>NT_SMOOTH</code>) as the
+default.</li>
+<li><strong>Seeded unit.</strong> <code>nt_hash32(seed ^ ((index + 1) * 0x9e3779b9)) / 2^32</code>.
+The index is the code-point index, and a newline takes one.</li>
+<li><strong>Phases.</strong> With <code>transform_all</code>, the transform sees <code>NT_DELAYED</code>,
+<code>NT_RUNNING</code> and <code>NT_FINISHED</code>.
+<ul>
+<li>A finished cluster settles at opacity 1 (show) or 0 (hide). For
+profile 0 it keeps its hue <code>index * hueSpread</code>.</li>
+<li>Before onset, profile 0 hides already show their substituted glyphs.
+Profile 1 hides show the authored glyph in place.</li>
+</ul>
+</li>
+<li><strong>Echo trails.</strong> For skyfall, constellation, prism-weave, comet-stitch
+and orbital, layer n moves by <code>(-wind * .15 * n, -/+ .45 * n)</code> and its
+opacity is multiplied by <code>away / (n + 2)</code>.</li>
+<li><strong>Color.</strong> The base foreground is the options' ink, stock
+OKLCH(.76, .08, 190), which is <code>0x71c2bc</code>. The hue shift
+rotates OKLab a/b by a table sine and cosine, and the transform
+passes the result as the pose's <code>recolor</code> color. Opacity then mixes that
+color into the backdrop.
+<ul>
+<li>The table is <code>round(sin(2πi/4096) · 2^30)</code>, linearly interpolated.</li>
+<li>The conversion uses <code>nt_color_convert</code> and <code>nt_color_to_rgba_quantized</code>
+with chroma reduction and <code>NT_QUANTIZE_LINEAR</code>.</li>
+<li><code>NT_TEXT_HUE_OKLAB</code> with <code>NT_QUANTIZE_LINEAR</code> does the same rotation with
+libm trigonometry, which can round one channel differently.</li>
+</ul>
+</li>
+</ul>
+<p><a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/recipes/text.tsv"><code>recipes/text.tsv</code></a> lists the per-identity formula for each
+algorithm and profile. In it, <code>r</code> and <code>b</code> are seeded
+units, <code>p</code> is eased progress, <code>raw</code> is linear progress and <code>away</code> is <code>1 - p</code>
+for show or <code>p</code> for hide.</p>
+<div class="table"><table><thead><tr><th>Catalogue reference</th><th align="right">Algorithm / profile</th></tr></thead><tbody><tr><td><code>text/direct-ink</code></td><td align="right">0 / 0</td></tr><tr><td><code>text/ink-dissolve</code></td><td align="right">1 / 0</td></tr><tr><td><code>text/glyph-rain</code></td><td align="right">2 / 0</td></tr><tr><td><code>text/cipher-resolve</code></td><td align="right">3 / 0</td></tr><tr><td><code>text/station-board</code></td><td align="right">4 / 0</td></tr><tr><td><code>text/ribbon-left</code></td><td align="right">5 / 0</td></tr><tr><td><code>text/ribbon-right</code></td><td align="right">6 / 0</td></tr><tr><td><code>text/travelling-line</code></td><td align="right">7 / 0</td></tr><tr><td><code>text/satellite-type</code></td><td align="right">8 / 0</td></tr><tr><td><code>text/star-map-type</code></td><td align="right">9 / 0</td></tr><tr><td><code>text/prism-stitch</code></td><td align="right">10 / 0</td></tr><tr><td><code>text/gravity-loom</code></td><td align="right">11 / 0</td></tr><tr><td><code>text/scanline-type</code></td><td align="right">12 / 0</td></tr><tr><td><code>text/elastic-type</code></td><td align="right">13 / 0</td></tr><tr><td><code>text/keystep</code></td><td align="right">14 / 0</td></tr><tr><td><code>text/curtain-type</code></td><td align="right">15 / 0</td></tr><tr><td><code>text/glyph-fall</code></td><td align="right">16 / 0</td></tr><tr><td><code>text/ash-type</code></td><td align="right">17 / 0</td></tr><tr><td><code>text/instant-ink</code></td><td align="right">0 / 1</td></tr><tr><td><code>text/velvet-dissolve</code></td><td align="right">1 / 1</td></tr><tr><td><code>text/skyfall-type</code></td><td align="right">2 / 1</td></tr><tr><td><code>text/static-resolve</code></td><td align="right">3 / 1</td></tr><tr><td><code>text/departure-board</code></td><td align="right">4 / 1</td></tr><tr><td><code>text/weft-left</code></td><td align="right">5 / 1</td></tr><tr><td><code>text/weft-right</code></td><td align="right">6 / 1</td></tr><tr><td><code>text/rising-ink</code></td><td align="right">18 / 1</td></tr><tr><td><code>text/falling-ink</code></td><td align="right">16 / 1</td></tr><tr><td><code>text/ticker-type</code></td><td align="right">7 / 1</td></tr><tr><td><code>text/iris-type</code></td><td align="right">19 / 1</td></tr><tr><td><code>text/constellation-type</code></td><td align="right">9 / 1</td></tr><tr><td><code>text/prism-weave</code></td><td align="right">20 / 1</td></tr><tr><td><code>text/ink-tide</code></td><td align="right">21 / 1</td></tr><tr><td><code>text/comet-stitch</code></td><td align="right">22 / 1</td></tr><tr><td><code>text/orbital-type</code></td><td align="right">8 / 1</td></tr><tr><td><code>text/folded-type</code></td><td align="right">23 / 1</td></tr><tr><td><code>text/zipper-type</code></td><td align="right">24 / 1</td></tr></tbody></table></div>
+<p>The <a href="../../docs/contracts/#animated-text-effects">animated text contract</a> defines
+sampling, grapheme width, clipping and settlement. The <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/text_effect.c">installed text effect
+consumer</a> exercises recipes in both mounted and
+surface paint paths, and the <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/text_effect_options.c">options consumer</a>
+covers the options above.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/TEXT-RECIPES.md">docs/TEXT-RECIPES.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Simulation — Nocturne</title>
+<meta name="description" content="Waves, flow, foam, transport, hulls and contact.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Simulation — Nocturne">
+<meta property="og:description" content="Waves, flow, foam, transport, hulls and contact.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/simulation/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/simulation/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/" aria-current="page">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="simulation">Simulation</h1>
+<p>The simulation library (<code>Nocturne::simulation</code>, which needs
+<code>Nocturne::spatial</code>) is a set of explicit-time models for water and
+things on it: analytic water waves, channel flow with stages and a rate
+history, flow sections and their volumes, spray, surface wetness, heat
+and foam, water and heat transport between cells, convex hulls with
+immersion and buoyancy, floating bodies, and swept contact of particles
+with fixed or wave-lifted triangles. Nothing runs on its own: a model
+advances only when the caller passes it an explicit time or step.
+<a href="../../docs/simulation-view/">Simulation view</a> puts them together as one mounted
+component.</p>
+<p><img src="../../assets/docs/gallery/areas/simulation.png" alt="The float and waterfall scenes of surface-flow-float at 3 s"></p>
+<h2 id="headers-and-functions"><a class="anchor" href="#headers-and-functions">Headers and functions</a></h2>
+<div class="table"><table><thead><tr><th>Header</th><th>What it gives you</th></tr></thead><tbody><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/simulation.h"><code>&lt;nocturne/simulation.h&gt;</code></a></td><td>Waves (<code>nt_water_wave_sample</code>, <code>nt_water_facets_sample</code>, <code>nt_angular_wave_sample</code>); flow (<code>nt_flow_sample</code>, <code>nt_flow_section_sample</code>, <code>nt_flow_prism</code>, <code>nt_flow_prism_place</code>); spray (<code>nt_spray_sample</code>, <code>nt_spray_emit</code>); water cells (<code>nt_water_cell_sample</code>, <code>nt_water_cell_receive</code>); surface response (<code>nt_surface_response_wet</code>, <code>_heat</code>, <code>_step</code>, <code>_shade</code>); foam (<code>nt_foam_impact</code>, <code>nt_foam_step</code>, <code>nt_foam_transport</code>); transport (<code>nt_surface_transport_step</code>, <code>nt_thermal_exchange</code>); hulls (<code>nt_hull_create</code>, <code>nt_hull_immerse_water</code>, <code>nt_hull_buoyancy</code>); bodies (<code>nt_floating_body_step</code>, <code>nt_float_sphere_step</code>); contact (<code>nt_surface_sweep</code>, <code>nt_particle_sweep</code>)</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/spatial_ribbon.h"><code>&lt;nocturne/spatial_ribbon.h&gt;</code></a></td><td><code>nt_ribbon_triangles</code>: a channel ribbon from a path, linear or Catmull-Rom, with subdivisions</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/deposit.h"><code>&lt;nocturne/deposit.h&gt;</code></a></td><td>The deposit store particles settle into</td></tr></tbody></table></div>
+<p>Contracts: <a href="../../docs/contracts/#water-waves-channel-flow-and-spray">water waves, channel flow and spray</a>,
+<a href="../../docs/contracts/#surface-water-foam-and-heat-transport">surface water, foam and heat transport</a>.
+Configure the SDK with <code>-DNOCTURNE_BUILD_SIMULATION=OFF</code> to leave the
+library out.</p>
+<h2 id="options"><a class="anchor" href="#options">Options</a></h2>
+<ul>
+<li><strong>Flow.</strong> <code>NtFlow.method</code> chooses a uniformized series or a stepped
+exponential solution; <code>NtFlowSection.arithmetic</code> chooses exact or binary64
+arithmetic for section volumes.</li>
+<li><strong>Contact.</strong> <code>NtParticleSweepOptions</code> sets the contacts per step (4 by default, at most 64) and
+a response callback that stops the particle or reflects it with the
+surface's restitution and friction.</li>
+<li><strong>Numerics.</strong> Wave sweeps, facets and ribbons take an <code>NtMath</code> record, so
+a caller can choose library, table or series trigonometry and the square
+root.</li>
+</ul>
+<h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
+<p><a href="../../docs/example-surface-flow-float/"><code>examples/surface-flow-float</code></a>
+builds each scene as an options record of the simulation view, with its
+weather painters and colours as callbacks.</p>
+<pre><code class="language-sh">cmake -S examples/surface-flow-float -B build-float -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
+cmake --build build-float
+./build-float/surface_flow_float float --time <span class="tok-n">3000000</span>
+./build-float/surface_flow_float waterfall --time <span class="tok-n">1200000</span> --dump waterfall.tsv
+./build-float/surface_flow_float surface --time <span class="tok-n">3000000</span> --state surface.state --particles surface.particles
+</code></pre>
+<p>The scenes are <code>float</code>, <code>surface</code>, <code>flow</code>, <code>waterfall</code>, <code>channel</code>,
+<code>thickness</code> and <code>foam</code>, and seven studies: <code>retention</code>, <code>relift</code>, <code>floor</code>,
+<code>rate</code>, <code>endings</code>, <code>ellipsoid</code> and <code>late</code>. <code>--state</code> writes bodies,
+surfaces, foam, water cells, flow ports, thickness and sinks; <code>--particles</code>
+the live particles and deposits; <code>--bare</code> drops the chrome.</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>surface_flow</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_flow.c"><code>tests/consumer/surface_flow.c</code></a>)</td><td>Waves, flow, sections and spray, and the floating-point environment</td></tr><tr><td><code>surface_transport</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_transport.c"><code>tests/consumer/surface_transport.c</code></a>)</td><td>Exchange and transport balances, small transfers, routed midpoints, failures and a stress run</td></tr><tr><td><code>hull_immersion</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/hull_immersion.c"><code>tests/consumer/hull_immersion.c</code></a>)</td><td>Planes, tetrahedra, water patches, narrow immersion, rounding and symmetry, ownership and the largest hull</td></tr><tr><td><code>fluid_coupling</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/fluid_coupling.c"><code>tests/consumer/fluid_coupling.c</code></a>)</td><td>Linear, angular and thermal exchange invariants and coupled body poses</td></tr><tr><td><code>surface_response</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_response.c"><code>tests/consumer/surface_response.c</code></a>)</td><td>Facets, the floating sphere, response, foam, shading and water</td></tr><tr><td><code>surface_contact</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_contact.c"><code>tests/consumer/surface_contact.c</code></a>)</td><td>Flow stage responses and volumes, prism faces, sweeps and contacts, foam transport and facet normals against recorded reference values</td></tr><tr><td><code>spatial_ribbon</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spatial_ribbon.c"><code>tests/consumer/spatial_ribbon.c</code></a>)</td><td>Linear and Catmull-Rom ribbons against reference vertices</td></tr></tbody></table></div>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/simulation.md">docs/areas/simulation.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

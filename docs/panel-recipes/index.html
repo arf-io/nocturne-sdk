@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Panel transition recipes — Nocturne</title>
+<meta name="description" content="Window and panel transitions as recipes.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Panel transition recipes — Nocturne">
+<meta property="og:description" content="Window and panel transitions as recipes.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/panel-recipes/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/panel-recipes/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/" aria-current="page">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="panel-transition-recipes">Panel transition recipes</h1>
+<p>Paint panel content into a caller-owned frame. Project a crop of that
+frame into a fixed viewport. A pose handles anchored scale, rotation,
+translation and opacity. A remap can change where each destination
+cell samples the crop or how much ink it contributes. The same viewport
+can clip pieces of a panel while the pieces move independently.</p>
+<p>This example opens a centered aperture with a small horizontal slide.
+It uses a circular remap through the full viewport. On reduced motion
+it draws the settled panel through the rectangular viewport.</p>
+<pre><code class="language-c"><span class="tok-k">#include</span> &lt;nocturne/panel_transform.h&gt;
+<span class="tok-k">#include</span> &lt;math.h&gt;
+
+<span class="tok-k">static</span> NtResult <span class="tok-f">iris</span>(<span class="tok-k">void</span> *context, <span class="tok-k">const</span> NtPanelSample *sample, NtPanelPixel *pixel)
+{
+    <span class="tok-k">const</span> <span class="tok-k">double</span> reveal = *(<span class="tok-k">const</span> <span class="tok-k">double</span> *)context;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> cx = sample-&gt;viewport_size.columns * .<span class="tok-n">5</span>;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> cy = sample-&gt;viewport_size.rows * .<span class="tok-n">5</span>;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> x = sample-&gt;destination.x - cx;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> y = sample-&gt;destination.y - cy;
+    pixel-&gt;opacity = <span class="tok-f">hypot</span>(x, y) &lt;= reveal * <span class="tok-f">hypot</span>(cx, cy) ? <span class="tok-n">1</span> : <span class="tok-n">0</span>;
+    <span class="tok-k">return</span> NT_RESULT_OK;
+}
+
+NtResult <span class="tok-f">paint_panel_reveal</span>(<span class="tok-k">const</span> NtSurfaceView *surface, <span class="tok-k">const</span> NtFrame *content,
+                            NtCellRect viewport, NtTimeUs elapsed, NtMotionPolicy motion)
+{
+    <span class="tok-k">const</span> NtPanelPose rest = {.scale = {<span class="tok-n">1</span>, <span class="tok-n">1</span>}, .opacity = <span class="tok-n">1</span>};
+    <span class="tok-k">const</span> NtPanelTransition slide = {
+        .from = {.offset = {-<span class="tok-n">4</span>, <span class="tok-n">0</span>}, .scale = {<span class="tok-n">1</span>, <span class="tok-n">1</span>}, .opacity = <span class="tok-n">0</span>},
+        .to = rest, .duration_us = <span class="tok-n">200000</span>, .easing = NT_EASE_OUT
+    };
+    NtPanelPose pose;
+    <span class="tok-k">const</span> NtResult result = <span class="tok-f">nt_panel_pose_at</span>(&amp;slide, elapsed, motion, &amp;pose);
+    <span class="tok-k">if</span> (result != NT_RESULT_OK) <span class="tok-k">return</span> result;
+    <span class="tok-k">double</span> reveal = pose.opacity;
+    <span class="tok-k">const</span> NtPanelLayer layer = {
+        .source = content, .region = {{<span class="tok-n">0</span>, <span class="tok-n">0</span>}, <span class="tok-f">nt_frame_size</span>(content)},
+        .viewport = viewport, .pose = pose, .elapsed_us = elapsed,
+        .remap = motion == NT_MOTION_FULL ? iris : <span class="tok-k">NULL</span>, .remap_context = &amp;reveal
+    };
+    <span class="tok-k">return</span> <span class="tok-f">nt_surface_project_panels</span>(surface, &amp;layer, <span class="tok-n">1</span>);
+}
+</code></pre>
+<p>Affine poses and remaps suit transitions with a closed-form inverse. The
+window catalog's transitions move each point of the window forward in
+3D, so they are drawn with a panel mesh instead (<code>&lt;nocturne/panel_mesh.h&gt;</code>):
+a callback places every grid vertex of the window, and the SDK
+rasterizes the quads with perspective-correct texture coordinates, a
+shared depth buffer and a per-cell shade. The window catalog draws all 43
+of its transitions this way.</p>
+<pre><code class="language-c"><span class="tok-k">#include</span> &lt;nocturne/panel_mesh.h&gt;
+<span class="tok-k">#include</span> &lt;math.h&gt;
+
+<span class="tok-k">typedef</span> <span class="tok-k">struct</span> Fold { <span class="tok-k">double</span> p; NtCellRect at; } Fold;
+
+<span class="tok-c">/* Elastic pop: scale about the center with an overshoot, fade in fast. */</span>
+<span class="tok-k">static</span> NtResult <span class="tok-f">place</span>(<span class="tok-k">void</span> *context, NtPoint uv, NtMeshVertex *out, <span class="tok-k">bool</span> *visible)
+{
+    <span class="tok-k">const</span> Fold *f = context;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> pi = <span class="tok-n">3.14159265358979323846</span>, p = f-&gt;p;
+    <span class="tok-k">const</span> <span class="tok-k">double</span> scale = p + .<span class="tok-n">18</span> * <span class="tok-f">sin</span>(<span class="tok-n">3</span> * pi * p) * <span class="tok-f">sin</span>(pi * p);
+    <span class="tok-k">const</span> <span class="tok-k">double</span> cx = f-&gt;at.origin.x + f-&gt;at.size.columns * .<span class="tok-n">5</span>, cy = f-&gt;at.origin.y + f-&gt;at.size.rows * .<span class="tok-n">5</span>;
+    out-&gt;position = (NtPoint){cx + (uv.x - .<span class="tok-n">5</span>) * f-&gt;at.size.columns * scale,
+                              cy + (uv.y - .<span class="tok-n">5</span>) * f-&gt;at.size.rows * scale};
+    out-&gt;depth = <span class="tok-n">1</span>;
+    out-&gt;opacity = p * <span class="tok-n">4</span> &lt; <span class="tok-n">1</span> ? p * <span class="tok-n">4</span> : <span class="tok-n">1</span>;
+    (<span class="tok-k">void</span>)visible;
+    <span class="tok-k">return</span> NT_RESULT_OK;
+}
+
+NtResult <span class="tok-f">paint_window</span>(<span class="tok-k">const</span> NtSurfaceView *surface, <span class="tok-k">const</span> NtFrame *content, NtCellRect at, <span class="tok-k">double</span> p)
+{
+    Fold fold = {p, at};
+    <span class="tok-k">const</span> NtPanelMesh mesh = {
+        .source = content, .region = {{<span class="tok-n">0</span>, <span class="tok-n">0</span>}, <span class="tok-f">nt_frame_size</span>(content)},
+        .viewport = at, .columns = <span class="tok-n">12</span>, .rows = <span class="tok-n">8</span>,
+        .place = place, .place_context = &amp;fold
+    };
+    <span class="tok-k">return</span> <span class="tok-f">nt_surface_project_meshes</span>(surface, &amp;mesh, <span class="tok-n">1</span>, <span class="tok-k">NULL</span>);
+}
+</code></pre>
+<p><code>p</code> below is the visibility in zero through one (entering runs it
+up, leaving runs it down, both through smoothstep of elapsed over
+duration) and <code>q = 1 - p</code>. <code>u</code> and <code>v</code> are the grid point, across and
+down. <code>W</code> and <code>H</code> are the window's world size; local points are
+<code>x = (u-.5)W</code> right and <code>y = (.5-v)H</code> up, with depth toward the viewer.
+Angles marked ° are degrees. The window is then posed in 3D (yaw,
+pitch, roll and position) and projected by a perspective camera.</p>
+<p>These are the SDK's stock window transitions
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/window_transition.h"><code>&lt;nocturne/window_transition.h&gt;</code></a>),
+selected by name. They come in two families: &quot;native&quot;, drawn with a 12 x 8
+mesh, and &quot;source&quot;, with an 8 x 12 mesh (6 x 4 for shard-burst); a third,
+&quot;texel&quot;, moves each texel of a splat panel. The window blend is
+<code>nt_window_transition_shade</code>: backgrounds mix in encoded sRGB bytes at the
+interpolated opacity, ink at 1.2 times it, and a blank texel lets the glyph
+beneath show through. The table is
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/recipes/panel.tsv"><code>recipes/panel.tsv</code></a>.</p>
+<div class="table"><table><thead><tr><th>Identity</th><th align="right">Algorithm / profile</th><th>Formula (native family)</th></tr></thead><tbody><tr><td><code>window-transition/glass-dissolve</code></td><td align="right">0 / 0</td><td>opacity <code>p</code></td></tr><tr><td><code>window-transition/elastic-pop</code></td><td align="right">1 / 0</td><td>scale both axes by <code>p + overshoot*sin(540p°)*sin(180p°)</code>; opacity <code>min(1,4p)</code></td></tr><tr><td><code>window-transition/lamp-genie</code></td><td align="right">2 / 0</td><td><code>x*(p + q(1-v)³·.18) + (anchorX-.5)·W·q(.2+.8v)</code>, <code>y*p + (.5-anchorY)·H·q</code>, depth <code>sin(180v°)·q·W·.3</code>; opacity <code>min(1,5p)</code></td></tr><tr><td><code>window-transition/scroll-up</code></td><td align="right">3 / 0</td><td>rows roll from the top: <code>y = H/2 - v·H·p</code>, depth <code>2q·sin(360v°)</code>; opacity <code>min(1,8p)</code></td></tr><tr><td><code>window-transition/scroll-down</code></td><td align="right">4 / 0</td><td>rows roll from the bottom: <code>y = -H/2 + (1-v)·H·p</code>, depth <code>2q·sin(360v°)</code>; opacity <code>min(1,8p)</code></td></tr><tr><td><code>window-transition/rail-left</code></td><td align="right">5 / 0</td><td>columns grow from the left: <code>x = -W/2 + u·W·p</code>; opacity <code>min(1,6p)</code></td></tr><tr><td><code>window-transition/rail-right</code></td><td align="right">6 / 0</td><td>columns grow from the right: <code>x = W/2 - (1-u)·W·p</code>; opacity <code>min(1,6p)</code></td></tr><tr><td><code>window-transition/rail-top</code></td><td align="right">7 / 0</td><td>rows grow from the top: <code>y = H/2 - v·H·p</code>; opacity <code>min(1,6p)</code></td></tr><tr><td><code>window-transition/rail-bottom</code></td><td align="right">8 / 0</td><td>rows grow from the bottom: <code>y = -H/2 + (1-v)·H·p</code>; opacity <code>min(1,6p)</code></td></tr><tr><td><code>window-transition/center-aperture</code></td><td align="right">9 / 0</td><td>scale both axes by <code>p</code> about the center; opacity 1</td></tr><tr><td><code>window-transition/northwest-aperture</code></td><td align="right">10 / 0</td><td>grow from the top-left corner: <code>x = -W/2 + u·W·p</code>, <code>y = H/2 - v·H·p</code>; opacity 1</td></tr><tr><td><code>window-transition/northeast-aperture</code></td><td align="right">11 / 0</td><td>grow from the top-right corner; opacity 1</td></tr><tr><td><code>window-transition/southwest-aperture</code></td><td align="right">12 / 0</td><td>grow from the bottom-left corner; opacity 1</td></tr><tr><td><code>window-transition/southeast-aperture</code></td><td align="right">13 / 0</td><td>grow from the bottom-right corner; opacity 1</td></tr><tr><td><code>window-transition/circular-iris</code></td><td align="right">14 / 0</td><td>opacity <code>p</code>; the shade discards cells whose <code>|(2u-1, 2v-1)|</code> exceeds <code>p·√2</code></td></tr><tr><td><code>window-transition/shard-burst</code></td><td align="right">15 / 0</td><td>6×4 tiles fly along angle <code>(71·tu + 113·tv + seed) mod 360</code> by <code>q·scatter</code> (vertical ×.7), depth <code>12q·((tu+tv) mod 3 - 1)</code>; opacity <code>p²</code></td></tr><tr><td><code>window-transition/concertina</code></td><td align="right">16 / 0</td><td><code>y*p</code>, depth <code>sin(180·v·folds°)·q·W·.13</code>; opacity <code>min(1,5p)</code></td></tr><tr><td><code>window-transition/portal-fold</code></td><td align="right">17 / 0</td><td>rotate by <code>360q°</code> and scale by <code>p</code>, depth <code>30q</code>; opacity <code>min(1,3p)</code></td></tr><tr><td><code>window-transition/orbital-bloom</code></td><td align="right">18 / 0</td><td>rotate by <code>180q°</code>, scale by <code>p</code>, rise <code>sin(180q°)·H</code>, depth <code>sin(180q°)·W</code>; opacity <code>√p</code></td></tr><tr><td><code>window-transition/venetian</code></td><td align="right">19 / 0</td><td><code>folds</code> stripes close on their centers <code>m</code>: <code>y = (.5-m)H + (m-v)·H·p</code>, depth <code>sin(90q°)·(v-m)·2H</code>; opacity <code>p</code></td></tr><tr><td><code>window-transition/ribbon-unfurl</code></td><td align="right">20 / 0</td><td>twist <code>a = 720q·(u-.5)°</code>: <code>x*p</code>, <code>y*p + sin(a)·H·q/2</code>, depth <code>cos(a)·q·W·.3</code>; opacity <code>min(1,4p)</code></td></tr><tr><td><code>window-transition/silk-dissolve</code></td><td align="right">0 / 1</td><td>opacity <code>p</code></td></tr><tr><td><code>window-transition/center-bloom</code></td><td align="right">9 / 1</td><td>scale both axes by <code>p</code> about the center; opacity <code>min(1,2p)</code></td></tr><tr><td><code>window-transition/northwest-bloom</code></td><td align="right">10 / 1</td><td>scale by <code>p</code> about the top-left corner; opacity <code>min(1,2p)</code></td></tr><tr><td><code>window-transition/northeast-bloom</code></td><td align="right">11 / 1</td><td>scale by <code>p</code> about the top-right corner; opacity <code>min(1,2p)</code></td></tr><tr><td><code>window-transition/southwest-bloom</code></td><td align="right">12 / 1</td><td>scale by <code>p</code> about the bottom-left corner; opacity <code>min(1,2p)</code></td></tr><tr><td><code>window-transition/southeast-bloom</code></td><td align="right">13 / 1</td><td>scale by <code>p</code> about the bottom-right corner; opacity <code>min(1,2p)</code></td></tr><tr><td><code>window-transition/circle-bloom</code></td><td align="right">14 / 1</td><td>vertices beyond normalized radius <code>p·√2</code> get opacity 0</td></tr><tr><td><code>window-transition/reel-up</code></td><td align="right">3 / 1</td><td>rows roll from the top: <code>y = H/2 - v·H·p</code>; opacity <code>min(1,4p)</code></td></tr><tr><td><code>window-transition/reel-down</code></td><td align="right">4 / 1</td><td>rows roll from the bottom: <code>y = -H/2 + (1-v)·H·p</code>; opacity <code>min(1,4p)</code></td></tr><tr><td><code>window-transition/pocket-left</code></td><td align="right">5 / 1</td><td>slide in from the left by <code>W·q</code>; vertices that leave the window get opacity 0</td></tr><tr><td><code>window-transition/pocket-right</code></td><td align="right">6 / 1</td><td>slide in from the right by <code>W·q</code>; vertices that leave the window get opacity 0</td></tr><tr><td><code>window-transition/pocket-top</code></td><td align="right">7 / 1</td><td>slide in from the top by <code>H·q</code>; vertices that leave the window get opacity 0</td></tr><tr><td><code>window-transition/pocket-bottom</code></td><td align="right">8 / 1</td><td>slide in from the bottom by <code>H·q</code>; vertices that leave the window get opacity 0</td></tr><tr><td><code>window-transition/spring-pop</code></td><td align="right">1 / 1</td><td>scale about the bottom center by <code>p + sin(180p°)·overshoot</code>; opacity <code>min(1,3p)</code></td></tr><tr><td><code>window-transition/ribbon-genie</code></td><td align="right">2 / 1</td><td>row scale <code>p^(.5+1.4v)</code> about the center, bend <code>sin(180v°)·q·bend</code>, rise <code>(1-v)·H·p</code> from the bottom; opacity <code>min(1,3p)</code></td></tr><tr><td><code>window-transition/fragment-scatter</code></td><td align="right">15 / 1</td><td>3×2-cell blocks with a seeded jitter <code>r</code>: <code>x + (2u-1)q²·scatter + 6q(r-.5)</code>, <code>y - (2v-1)q²·scatter/2 - 8q²</code>; opacity <code>p</code></td></tr><tr><td><code>window-transition/accordion-fold</code></td><td align="right">16 / 1</td><td><code>x*p</code>, wave <code>3q·sin(u·W/2 rad)</code>; opacity <code>p</code></td></tr><tr><td><code>window-transition/origami</code></td><td align="right">21 / 1</td><td><code>x·cos(90q°)</code>, halves lift oppositely by <code>|2u-1|·sin(180q°)·.35H</code>; opacity <code>p</code></td></tr><tr><td><code>window-transition/vortex-fold</code></td><td align="right">22 / 1</td><td>rotate by <code>540q°</code> about the center at 2:1 aspect and scale by <code>p²</code>; opacity <code>p</code></td></tr><tr><td><code>window-transition/ribbon-unspool</code></td><td align="right">23 / 1</td><td>band reveal <code>t = clamp(1.6p - .6v)</code> scales about the center, wave <code>3q·sin(.55v·H + 4q rad)</code>; opacity <code>t</code></td></tr><tr><td><code>window-transition/petal-bloom</code></td><td align="right">24 / 1</td><td>six-lobe petal <code>.78 + .22cos(6θ)</code>: local scale <code>clamp(p/petal)</code>; opacity the same</td></tr><tr><td><code>window-transition/gravity-well</code></td><td align="right">25 / 1</td><td>rotate by <code>180q°</code> about the center at 2:1 aspect and scale by <code>p²</code>; opacity <code>p</code></td></tr></tbody></table></div>
+<p>When a warp folds or lifts parts of a panel past each other (the
+window catalog's Atelier windows), draw it as a splat panel instead
+(<code>nt_surface_splat_panels</code>). A callback places each source cell. Each
+cell's background covers the gap to where its diagonal neighbour lands,
+up to <code>max_extent</code>, and its glyph lands on its own cell, so the panel
+cannot tear. The window catalog's <code>atelier.c</code> carries the Atelier warp.</p>
+<p>For a striped iris combining an affine slide, its own remap,
+independent background samples and coverage, see the
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/panel_transform.c">installed C consumer</a>.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/PANEL-RECIPES.md">docs/PANEL-RECIPES.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

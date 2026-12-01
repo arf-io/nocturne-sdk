@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Mount a clock-driven custom component — Nocturne</title>
+<meta name="description" content="Mount your own clock-driven component beside the stock ones.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Mount a clock-driven custom component — Nocturne">
+<meta property="og:description" content="Mount your own clock-driven component beside the stock ones.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/custom-component/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/custom-component/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/" aria-current="page">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="mount-a-clock-driven-custom-component">Mount a clock-driven custom component</h1>
+<p>Field Log's pulse displays one of four phases at a fixed width. It is a
+leaf that owns no terminal I/O. Build the installed example from the
+<a href="../../docs/quickstart/">quickstart</a> to run the exact implementation.
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/field-log/pulse.c">Pulse implementation</a></p>
+<h2 id="connect-state-to-the-tree"><a class="anchor" href="#connect-state-to-the-tree">Connect state to the tree</a></h2>
+<p><code>Pulse</code> holds a cell style and the current phase. The application stores
+it in the live <code>FieldLog</code> state and mounts a pointer to it with the
+<code>pulse_ops</code> descriptor.</p>
+<pre><code class="language-c">NtNodeId pulse_node;
+<span class="tok-k">const</span> NtMountOptions visible = { .enabled = <span class="tok-k">true</span> };
+NtResult result = <span class="tok-f">nt_tree_mount</span>(tree, header, &amp;pulse_ops, &amp;model-&gt;pulse,
+                                visible, &amp;pulse_node);
+</code></pre>
+<p>In this fragment <code>tree</code> is the live tree, <code>header</code> is its mounted row, and
+<code>model</code> is the caller's <code>FieldLog</code>. The tree copies the descriptor. Keep
+the state alive through detachment. For a heap-owned component, provide a
+<code>dispose</code> callback and transfer the cleanup obligation only after a
+successful mount.</p>
+<h2 id="implement-the-lifecycle"><a class="anchor" href="#implement-the-lifecycle">Implement the lifecycle</a></h2>
+<ul>
+<li><code>measure</code> requests seven columns and one row, then fits the result to
+the incoming bounds. Measure and layout may run again on resize. A
+container would measure and place its direct children using those
+contexts. This leaf returns an error if it receives children.</li>
+<li><code>update</code> divides the caller's microsecond time by the period to find the
+current phase, requests paint on a changed phase, and schedules the next
+boundary. A delayed step skips expired phases. With reduced motion the
+phase is steady and the component stops scheduling ticks.</li>
+<li><code>paint</code> draws the glyphs of the current phase only in assigned cells.
+Its coordinates are node-local. The paint context clips to the
+candidate placement.</li>
+<li>An interactive component can add <code>event</code>. Check <code>nt_event_phase</code> before
+handling a key or pointer event. Use the reply to request focus, capture
+or repaint, and use <code>nt_event_emit</code> to send an app action after the
+callback. Handle cancellation and focus loss for any held gesture.</li>
+</ul>
+<p>Successful publication makes a frame and its geometry visible together.
+The previous frame remains available after failure. Keep device I/O,
+sleeping, application actions, and mutation of the component tree in the
+caller. Field Log uses a monotonic clock, asks the tree and decoder for
+their deadlines, and lets input wake the poll early.</p>
+<p><a href="../../docs/component-protocol/">Component protocol and errors</a> · <a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/field-log">Custom pulse and host loop</a></p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/CUSTOM-COMPONENT.md">docs/CUSTOM-COMPONENT.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

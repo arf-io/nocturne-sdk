@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Exhibits — Nocturne</title>
+<meta name="description" content="A scene document and a feed: how a Gallery piece is made.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Exhibits — Nocturne">
+<meta property="og:description" content="A scene document and a feed: how a Gallery piece is made.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/exhibits/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/exhibits/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/" aria-current="page">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="exhibits">Exhibits</h1>
+<p>An exhibit is one real, usable screen. It hangs in the Gallery, and it is
+the unit the Studio opens and exports.</p>
+<pre><code>apps/exhibits/&lt;id&gt;/
+  scene.json   the document: scene commands over the SDK's components
+  feed.c       its ExhibitSpec, its live data, and any formulas it registers
+  feed.rs  feed.go  feed.py  feed.ts  feed.wasm.mjs   the same feed, per language (placard)
+apps/exhibits/ORDER   what hangs, one id per line, in order
+</code></pre>
+<p><code>&lt;id&gt;</code> is lowercase letters, digits and underscores. Adding a directory and
+a line to <code>ORDER</code> is all it takes; the build embeds the document and the
+sources and generates the list.</p>
+<h2 id="the-document"><a class="anchor" href="#the-document">The document</a></h2>
+<p><code>scene.json</code> is <code>{&quot;size&quot;: [columns, rows], &quot;timeUs&quot;: N, &quot;steps&quot;: [commands]}</code>,
+the format <code>examples/scene-json</code> runs. Every command is in the SDK's scene
+vocabulary (<a href="../../docs/scene/">docs/SCENE.md</a>); list the vocabulary with</p>
+<pre><code class="language-sh">build-scene/scene_json FILE --help-doc help.json      <span class="tok-c"># every op and field</span>
+build-scene/scene_json apps/exhibits/&lt;id&gt;/scene.json --time <span class="tok-n">2000</span> --dump out.cells
+python3 tools/render/cells2png.py out.cells out.png --cell <span class="tok-n">9x</span>1<span class="tok-n">9</span>
+</code></pre>
+<p>Rules that keep a document usable everywhere:</p>
+<ul>
+<li><strong>It must lay out at any size</strong> from 72 x 22 to 240 x 70: the hall shows it
+small and stepping in gives it the window. Use <code>box</code> rows and columns
+with <code>growColumns</code>/<code>growRows</code> and bounded side columns, never absolute
+positions. Render at 80x24, 120x36 and 200x56 before calling it done.</li>
+<li><strong>Data and formulas stay apart.</strong> Colours, glyphs, ramps and timings are
+fields. Anything computed per cell or per frame is a callback the feed
+registers by name with <code>nt_scene_register_callback</code>.</li>
+<li><strong>Time comes from the scene.</strong> Animate with <code>{&quot;expression&quot;: {&quot;time&quot;: &quot;s&quot;}}</code>,
+text effects, particle emitters, rule patterns and paint tracks, or from
+the feed. Never from a wall clock inside a formula.</li>
+</ul>
+<h2 id="the-feed"><a class="anchor" href="#the-feed">The feed</a></h2>
+<p><code>feed.c</code> defines <code>const ExhibitSpec exhibit_&lt;id&gt;</code> (see
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/apps/exhibits/signal/feed.c">signal/feed.c</a>). Its <code>feed(exhibit, now)</code> runs before every
+frame with the scene's own time and sends commands with
+<code>exhibit_command(exhibit, &quot;&lt;json&gt;&quot;, ...)</code>. A command for an existing <code>id</code>
+merges into the element, so a feed sends only what changed. Throttle to
+what the data needs (10 Hz is plenty for a chart) with <code>exhibit-&gt;last_feed</code>.</p>
+<p><code>input(exhibit, event)</code>, when set, sees every event before the scene does
+and returns true to keep it from the scene: for keys a screen binds
+whatever element has the focus (page up and down in a room whose prompt
+holds the focus). It runs between frames, so it records what it wants and
+the feed sends the commands with the scene's time.</p>
+<p><code>open</code> runs before the document loads: register callbacks and allocate
+<code>exhibit-&gt;data</code> there; free it in <code>close</code>. Real data (the system, files, a
+clock) is read in the feed, never faked when the real thing is available.</p>
+<p>Run one exhibit without the hall:</p>
+<pre><code class="language-sh">cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH=$PWD/install &amp;&amp; cmake --build build-apps
+build-apps/gallery/nocturne-gallery --exhibit &lt;id&gt; --inside                 <span class="tok-c"># in a terminal</span>
+build-apps/gallery/nocturne-gallery --exhibit &lt;id&gt; --inside --size <span class="tok-n">120x</span>3<span class="tok-n">6</span> --seconds <span class="tok-n">3</span> --dump out.cells
+build-apps/gallery/nocturne-gallery --exhibit &lt;id&gt; --inside --script steps.txt   <span class="tok-c"># wait/key/text/click/drag/dump</span>
+NK_TRACE=<span class="tok-n">1</span> ...                                                                 <span class="tok-c"># print refused commands</span>
+</code></pre>
+<h2 id="the-look"><a class="anchor" href="#the-look">The look</a></h2>
+<p>Nocturne is movement and colour first: a quiet dark room in which light,
+type and data move. An exhibit is judged by its rendered frames.</p>
+<ul>
+<li>
+<p><strong>One colour story per exhibit</strong>, named in its spec. Use only that
+story's colours (hex below), at most three accents on screen at once,
+and keep large areas at <code>ink</code>/<code>deep</code>. Type has four weights: <code>faint</code>
+for furniture, <code>dim</code> for labels, <code>text</code> for content, <code>bright</code> for the
+one thing that matters.</p>
+<div class="table"><table><thead><tr><th>story</th><th>ink</th><th>deep</th><th>raised</th><th>line</th><th>faint</th><th>dim</th><th>text</th><th>bright</th><th>a</th><th>b</th><th>c</th><th>d</th><th>e</th></tr></thead><tbody><tr><td><code>NK_STORY_VELVET</code></td><td>0c0d16</td><td>11121d</td><td>191a2a</td><td>2a2b42</td><td>3c3e5a</td><td>6d6f90</td><td>b7b8d2</td><td>eeedf8</td><td>647795</td><td>af88bb</td><td>69a9a5</td><td>b89477</td><td>7f73ad</td></tr><tr><td><code>NK_STORY_TIDAL</code></td><td>061118</td><td>0a1921</td><td>0f232e</td><td>1b3845</td><td>2d505e</td><td>5a8491</td><td>a7cbd2</td><td>e6f6f5</td><td>3a7d9c</td><td>59b8b0</td><td>8fd6c2</td><td>d9c08a</td><td>4d6fa3</td></tr><tr><td><code>NK_STORY_COPPER</code></td><td>110c0a</td><td>19120f</td><td>231914</td><td>3a2a21</td><td>574132</td><td>92725b</td><td>d6baa4</td><td>f7ece2</td><td>b5653a</td><td>d99a5b</td><td>e7c88f</td><td>7fa39a</td><td>8d5a6b</td></tr><tr><td><code>NK_STORY_PEARL</code></td><td>0d0e11</td><td>131519</td><td>1b1e24</td><td>2f333b</td><td>464b56</td><td>7b8290</td><td>c3c8d2</td><td>f4f5f8</td><td>9aa7c7</td><td>d7b9c9</td><td>bfd8d2</td><td>e3d3b0</td><td>a99fc9</td></tr><tr><td><code>NK_STORY_EMBER</code></td><td>140b0c</td><td>1c1012</td><td>27161a</td><td>402429</td><td>5e383e</td><td>9a6a70</td><td>dcc0c2</td><td>fbeeee</td><td>c8553d</td><td>e08a4f</td><td>f0c27b</td><td>8fb3a6</td><td>a45a7a</td></tr><tr><td><code>NK_STORY_MOSS</code></td><td>0b100c</td><td>10170f</td><td>172117</td><td>273826</td><td>3d543b</td><td>6f8c6a</td><td>bdd2b6</td><td>eef6ea</td><td>6f9a5b</td><td>a9c46c</td><td>d8cf8a</td><td>6aa7a0</td><td>9a86b8</td></tr><tr><td><code>NK_STORY_DUSK</code></td><td>100c16</td><td>17111f</td><td>21192c</td><td>382a48</td><td>54416a</td><td>8b77a6</td><td>cfc2e2</td><td>f6f0fc</td><td>8f6fc2</td><td>d07fa8</td><td>f0a98a</td><td>6fa3c9</td><td>b9a4e8</td></tr><tr><td><code>NK_STORY_FROST</code></td><td>0a0e14</td><td>0e141c</td><td>141c27</td><td>223042</td><td>34485f</td><td>6884a3</td><td>b9cde2</td><td>f0f6fc</td><td>6fa8dc</td><td>9fc9e8</td><td>d8e8f2</td><td>8fd0c4</td><td>a3a0dc</td></tr></tbody></table></div>
+<p>The stories are the SDK's page palettes (<code>&lt;nocturne/page_palette.h&gt;</code>).
+Write colours as these hex values: when a visitor picks another palette
+in the hall, every one of them is redrawn as the same role of that
+palette (a colour that is not a role stays as it is, and a colour sent as
+a number is never recoloured).</p>
+<p>good <code>7fd1a6</code>, warn <code>e2b46a</code>, bad <code>e07a86</code> (velvet; each palette has its own).</p>
+</li>
+<li>
+<p><strong>Space is a material.</strong> One-cell margins inside panels, a blank row
+between groups, titles in letter-spaced capitals (<code>&quot;S I G N A L&quot;</code>),
+labels in small capitals on the frame (<code>&quot; THROUGHPUT &quot;</code>). Rounded frames
+in <code>line</code>, never bright borders. No boxes inside boxes inside boxes.</p>
+</li>
+<li>
+<p><strong>Subcell first.</strong> Lines and curves in braille, bars and gradients in
+half blocks and eighths, big numbers in <code>digits</code>, lettering in <code>tdf-text</code>
+or <code>outline-text</code>. Plain ASCII art is the look of 1985; avoid it.</p>
+</li>
+<li>
+<p><strong>Everything arrives.</strong> Text inks in (<code>text-effect</code>), charts reveal
+(<code>reveal</code>), values glide rather than jump. Motion is slow and continuous;
+nothing blinks, flashes or bounces for attention.</p>
+</li>
+<li>
+<p><strong>It works.</strong> Keys and the pointer do what the hint row says. Focus is
+visible. An empty or loading state is designed, not accidental.</p>
+</li>
+</ul>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/apps/exhibits/README.md">apps/exhibits/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Catalogue screens — Nocturne</title>
+<meta name="description" content="The catalog command vocabulary and its documents.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Catalogue screens — Nocturne">
+<meta property="og:description" content="The catalog command vocabulary and its documents.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/catalogue-screens/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/catalogue-screens/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/" aria-current="page">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="catalogue-screens">Catalogue screens</h1>
+<p>The catalog vocabulary is a second, flat command language for a scene:
+ops such as <code>widget</code>, <code>text</code>, <code>window</code>, <code>emitter</code>, <code>field</code>, <code>camera</code> and
+<code>prompt</code> that each describe an object on a fixed default screen, with
+partial updates merged into what earlier commands set. It lives in
+<a href="../../docs/catalog-vocabulary/"><code>catalog/</code></a> as a consumer of the installed SDK.
+Nothing in it is compiled into the SDK. Each op is translated into the
+scene's own element ops and drawn by stock components with the examples'
+formulas. The catalogue's three catalog families (46 screens, 111 effects
+and 3 projects) are documents in this vocabulary.</p>
+<p><img src="../../assets/docs/gallery/areas/catalogue.png" alt="Three catalogue screens played through the catalog vocabulary at 1.2 s: text, material and field"></p>
+<h2 id="what-it-provides"><a class="anchor" href="#what-it-provides">What it provides</a></h2>
+<ul>
+<li><strong>157 ops</strong>, registered with a field table each
+(<a href="https://github.com/arf-io/nocturne-sdk/blob/main/catalog/vocabulary/op_tables.inc"><code>op_tables.inc</code></a>). In this
+build, 62 are translated by the catalog's glue, 13 are the scene's own
+value-layer ops under the same names (<code>define</code>, <code>set</code>, <code>bind</code>, <code>trigger</code>,
+<code>schedule</code>, <code>batch</code> and the rest), and 82 fail with
+<code>op NAME not supported by the catalog vocabulary</code>. A field an op does not
+list fails the same way, so nothing is silently dropped.</li>
+<li><strong>Records.</strong> Each object (widget 1, the environment, window 3) is a
+record element holding its fields merged over every command for it, so
+rollback, snapshots and restore cover it like any element.</li>
+<li><strong>The default screen</strong>, made on the first command: a screen panel, a
+world layer view with the environment and default starfield under the
+catalog camera, a content layer, a header and prompt, and the records.</li>
+<li><strong>Host ops.</strong> The catalog <code>time</code> op is the host's advance:
+<code>catalog_command</code> turns it into <code>nt_scene_advance</code>.</li>
+</ul>
+<p>The vocabulary uses one SDK addition of its own:
+<code>nt_scene_context_element_count</code>, <code>nt_scene_context_element_at</code> and
+<code>nt_scene_context_authored</code> in <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/scene.h"><code>&lt;nocturne/scene.h&gt;</code></a>
+let a command op read what earlier commands authored on an element.</p>
+<h2 id="running-a-document"><a class="anchor" href="#running-a-document">Running a document</a></h2>
+<pre><code class="language-sh">cmake -S . -B build &amp;&amp; cmake --build build -j &amp;&amp; cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-catalog -j
+./build-catalog/catalog_run catalog/scenes/atlas-material.json --time <span class="tok-n">1200000</span> --dump material.tsv
+./build-catalog/catalog_run catalog/scenes/effects-text-comet-stitch.json --time <span class="tok-n">900000</span>
+echo <span class="tok-s">'{"op":"widget","id":1,"kind":"donut","x":4,"y":3,"width":28,"height":12}'</span> | ./build-catalog/catalog_run --probe
+</code></pre>
+<p><code>catalog_run FILE</code> replays a JSON array of commands, or a document with
+<code>seed</code>, <code>timeUs</code>, <code>commands</code> and timed <code>actions</code>; <code>--probe</code> reads one
+command per line and prints <code>ok</code> or the error; <code>--coverage PATH</code> writes
+every op with its route and supported fields. In the Gallery page and the
+Workshop the same documents play in the WebAssembly module, and a
+<code>nocturne.project.v1</code> project opens in this vocabulary
+(<a href="../../docs/workshop-projects/">project format</a>).</p>
+<h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>wasm-parity.test.mjs</code> (<a href="https://github.com/arf-io/nocturne-sdk/tree/main/gallery/test"><code>gallery/test</code></a>)</td><td>Every catalogue entry with a check, catalog documents included, renders in the WebAssembly module exactly as <code>catalog_run</code> or the scene runner does natively, at each of its sample times</td></tr><tr><td><code>terminal.test.mjs</code></td><td>The terminal Gallery reaches each checked entry and its scene region equals the native runner's</td></tr><tr><td><code>export.test.mjs</code>, <code>workshop.test.mjs</code></td><td>The three <code>catalog-*.v1.json</code> projects open in the catalog vocabulary, compile to the command sequences in <code>catalog/scenes/projects-*.json</code>, export back to the same v1 bytes and export as TypeScript</td></tr><tr><td><code>scene_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_layer.c"><code>tests/consumer/scene_layer.c</code></a>)</td><td><code>authored()</code>: reads of authored fields merge across transactions, and a failing transaction that read the trial model leaves the snapshot unchanged</td></tr></tbody></table></div>
+<p>Run them with <code>node tools/gallery/build.mjs native wasm pages</code> and then
+<code>node --test gallery/test/</code>.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/catalogue-screens.md">docs/areas/catalogue-screens.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

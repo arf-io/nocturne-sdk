@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne for Go — Nocturne</title>
+<meta name="description" content="The Go module.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne for Go — Nocturne">
+<meta property="og:description" content="The Go module.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/go/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/go/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/" aria-current="page">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-for-go">Nocturne for Go</h1>
+<p>Build with Go 1.23 or newer, cgo, CMake 3.20 or newer, a C11 compiler
+and an installed Nocturne 2 C SDK. The configuration command
+resolves installed CMake targets, selects archives in dependency order
+and includes an SDK content hash in the Go build settings.</p>
+<p>Run these commands in a POSIX shell from the directory containing the
+SDK source checkout. On Windows, use a POSIX-compatible shell with a
+Windows GNU-targeting C compiler for cgo and a matching C SDK.</p>
+<pre><code class="language-sh"><span class="tok-k">cd</span> bindings/go
+sdk_profile=$(mktemp)
+go run ./cmd/nocturne-config -prefix /path/to/nocturne-install &gt; <span class="tok-s">"$sdk_profile"</span>
+. <span class="tok-s">"$sdk_profile"</span>
+rm <span class="tok-s">"$sdk_profile"</span>
+go test -tags <span class="tok-s">"$NOCTURNE_GO_TAGS"</span> ./...
+go run -tags <span class="tok-s">"$NOCTURNE_GO_TAGS"</span> ./examples/signal
+</code></pre>
+<p>Enter <code>+</code> or <code>-</code> to change the Signal meter level and <code>q</code> to quit.
+The example accepts line-oriented input and leaves terminal control with
+its host. Go 2.0.0 uses the module path
+<code>github.com/arf-io/nocturne-sdk/bindings/go/v2</code>. Use that path in imports and
+when running <code>go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.0</code>
+from a consumer.</p>
+<p>The configuration command selects the core by default. Use
+<code>-components posix_host,graph,spatial,simulation</code> to request optional
+modules from a full POSIX SDK. Select <code>windows_host</code> for a native
+Windows SDK. Simulation also selects spatial. A required
+component that is absent causes configuration to fail.
+<code>AvailableComponents()</code> reports the modules compiled into the package.</p>
+<p><code>Text</code> owns a counted UTF-8 value. Its cluster spans use byte offsets.
+<code>Tree</code> owns native components and publishes frames at caller-selected
+sizes. Call <code>Close</code> on owned text and trees. Mount a <code>Component</code> for Go
+behavior or use the stock box and label. Dispatch and tick with your
+clock and policy. Read published cells individually. Concurrent and
+reentrant tree operations report <code>WrongPhase</code>.</p>
+<p>Use <code>LineBreaks</code> and <code>ScriptRuns</code> on counted UTF-8 to get byte offsets
+and ISO 15924 script codes. <code>NewBidi</code> resolves paragraph direction and
+owns the scalar analysis. Inspect logical scalars with <code>Scalar</code>, then
+call <code>ReorderLine</code> on a half-open byte range within one paragraph to
+get visual order and mirrored scalars. Call <code>Close</code> when finished.
+<code>UnicodeVersion</code> reports the native data version.</p>
+<p>Call <code>MeasureGlyph</code> for the intrinsic width and display class of one
+grapheme. <code>LayoutText</code> lays out a UTF-8 string. <code>NewTextLayout</code>
+snapshots an existing <code>Text</code> with its cluster IDs. Layouts own their
+source and remain readable after the text is edited or closed. Use
+<code>Cluster</code> to read the display glyph, logical byte range, and cell
+position. <code>Hit</code> maps a visual grid edge to a logical caret and
+<code>CaretPosition</code> maps it back. Close the layout when done.</p>
+<p>For example, <code>LayoutText(&quot;ab cd&quot;, TextLayoutOptions{Wrap: WrapWord, Bounds: Constraints{Columns: Extent{Max: 4, Bounded: true}}})</code> wraps at
+byte offset 3. That offset's leading caret is on the second row and
+its trailing caret is on the first.</p>
+<p>Use <code>Surface.PaintText</code> or the mounted <code>Paint.PaintText</code> to draw
+that layout. Set a base <code>TextPaintStyle</code> and optional byte spans.
+The last span containing a cluster's first byte wins. A span can
+override either channel with a solid, gradient or palette
+<code>PaintSource</code>. Use opacity one for full opacity. Sampled colors
+move with the layout, and the same elapsed time and motion policy
+can be used with <code>Sample</code> or <code>SampleRGBA</code> to inspect the paint alone.
+A failed draw preserves the destination. Mounted draws use the
+component owner.</p>
+<p>Use <code>CompositeColor</code> for continuous straight-alpha channels or
+<code>CompositeRGBA</code> for quantized output. Pass nil options for normal
+source-over in linear sRGB. Call <code>DefaultCompositeOptions()</code> before setting
+individual fields to retain those defaults. A <code>CompositeOptions</code> struct
+literal with <code>Space</code> omitted selects encoded sRGB. Options select the blend
+mode, Porter–Duff operator, color space and gamut policy. Dissolve takes a caller-owned
+64-bit seed and sample index. The parse helpers accept native canonical
+lowercase names.</p>
+<p><code>DefaultRippleField</code> and <code>DefaultWaveField</code> provide authored defaults
+for a <code>Field</code>. Select one descriptor, then use <code>Sample</code> or <code>Color</code> at
+an explicit position and microsecond clock. <code>Field.Deadline</code> reports
+when to sample again under the chosen motion policy. In a mounted
+paint callback, <code>DrawField</code> samples solid or palette backgrounds at
+cell centers inside the component's clip.
+A per-cell error leaves earlier field cells painted if the callback
+handles the error and returns success.</p>
+<p>Use <code>Surface.PaintTextEffect</code> or <code>Paint.PaintTextEffect</code> with a
+<code>TextEffect</code> for reveal, hide, scramble, flipboard, and trails.
+Supply elapsed microseconds in <code>TextPaintOptions</code>. A transform
+receives a copied sample and a pose, and can use the sample's
+<code>Motion</code> and <code>Noise</code> helpers before returning the pose. Return
+a nil error on success. A nonzero native <code>Result</code> in the error
+is forwarded as its signed status. Other nonnil errors, including
+<code>OK</code> stored as an error, and recovered panics return <code>CallbackFailed</code>.
+A failed draw preserves the frame.
+Reduced motion settles the effect and skips transforms. Closing a
+layout during a transform invalidates later calls and lets the
+admitted draw finish.</p>
+<p>Each successfully mounted component receives one disposal callback.
+A retained callback context expires on return. Context operations on a
+different goroutine fail while the callback is active. Native status
+values and Go causes, including recovered panics, are available through
+<code>CallError</code>. A panic returns <code>CallbackFailed</code> to the native callback
+and preserves the panic value for Go. An error from a focus notification can accompany a
+committed focus change. An admitted dispatch returns its delivery
+report even on failure.</p>
+<p>Use <code>MountChoice</code> for a list, radio group or select and <code>MountItem</code>
+for an independent selectable item. Choice entries and labels are copied.
+The default selected index is zero. The initial selection must be enabled.
+Pass <code>ChoiceNone</code> to mount or clear a choice without a selection.
+Keyboard changes produce stock-control intents. Pass an intent from
+<code>PeekIntent</code> to <code>DecodeControlIntent</code> to read its event kind and value.
+Programmatic setters update state directly.</p>
+<p>Start with <code>DefaultNotificationOptions</code>, set a nonzero <code>ID</code>, then call
+<code>MountNotification</code>. The tree copies the title, message and action labels.
+<code>ExpiresAt</code> uses the same absolute microsecond clock as <code>Tick</code>. Use zero
+expiry, no actions and <code>Dismissible: false</code> for a persistent status card.
+Read <code>Notification</code> for status and selection. Decode the owned item from
+<code>PeekEventIntent</code> with <code>DecodeNotificationIntent</code> to handle a user action or
+dismissal. Expiry and <code>DismissNotification</code> change state without queuing an
+intent.</p>
+<p>Mount a cursor or wait indicator with a caller-timed phase in microseconds.
+A zero phase leaves the indicator steady. Scheduled ticks under reduced
+motion paint phase zero. <code>Scrollbar</code> reports the clamped offset, and user
+movement emits a scroll-changed intent. <code>Progress</code> reads the current meter
+configuration. <code>ButtonPressed</code> reports an active pointer press.</p>
+<p>Use <code>Editor.SetHistoryLimit</code> and <code>AddHistory</code> to keep submitted entries
+separate from the undo journal. <code>HistoryEntry(0)</code> reads the newest entry.
+<code>StepHistory</code> restores the draft and selection when it moves forward past
+the newest entry. <code>HandleKey</code> applies an explicit <code>EditorKeyMap</code> by exact
+normalized chord. Bindings opt in to repeats. A map can use an owned
+<code>EditorRegisters</code> bank for copy and paste. Register reads copy the UTF-8
+bytes and report occupancy separately. Close both the editor and bank
+after use.
+Use constants such as <code>KeyF12</code> and <code>ModControl</code> to name keys and
+combine modifier bits. A handled chord validates its matched action.</p>
+<p>Use <code>Tree.MountEditorView</code> with an editor, an optional key map, and the
+view options. An editable view can emit editor-changed and submission
+intents. A read-only editor with <code>ScrollKeys</code> gives a keyboard reader.
+<code>ScrollEditorView</code> requests an offset and <code>EditorViewOffset</code> reads the
+clamped offset from a successful publication. A stock panel can frame
+either view.</p>
+<p>The tree copies keys and styles and retains the editor and optional bank.
+Closing either handle makes its standalone methods stale. Mounted views
+keep their native resources until removal or tree close. Sharing the
+editor or bank across trees is supported. Concurrent or reentrant
+operations on resources borrowed by a tree return <code>WrongPhase</code>.
+After changing an editor directly, invalidate each affected view for
+layout on text changes or paint on selection changes before republishing.</p>
+<p>Plots support per-axis domains, sampling, dataset limits and
+caller-timed reveal. Bars space entries uniformly along the x-axis.
+<code>PlotViewport.Project</code> returns continuous cell-edge
+coordinates, and <code>PlotBounds.ClipSegment</code> returns directed endpoints
+and visibility. <code>MountDigits</code> displays a signed fixed-point integer
+with up to 18 fractional digits.</p>
+<p>Use <code>Tree.ApplyProperties</code> for atomic property writes and
+<code>Tree.NewBindingGraph</code> to combine inputs, pre-commit property reads and
+computed values. A compute function receives copied values, including text,
+and runs synchronously under the owner tree's mutation guard. Return a
+nonzero <code>Result</code> to preserve its native code. Returned errors and recovered
+panics are available in <code>CallError</code>. Removing a referenced node makes its
+graph stale before compute runs. Close the graph explicitly, even if the
+tree has closed. If a concurrent operation causes <code>Close</code> to return
+<code>WrongPhase</code>, call it after that operation finishes.</p>
+<p><code>ConfigureSchedule</code> sets capacity. <code>ScheduleBatch</code> copies its assignments,
+including text. <code>NextScheduled</code> gives the earliest deadline and
+<code>RunSchedule</code> runs due batches in deadline and registration order up to a
+caller-supplied budget. A failed batch is consumed. The returned
+<code>ScheduleRun</code> identifies it alongside the error. Keep deadlines and run
+times in microseconds on the same caller clock.</p>
+<p>In a routed event callback, use <code>Event.EmitFields</code> to stage typed fields or
+<code>Event.ApplyRules</code> to match an event kind and routing phase and derive an
+intent from current properties. A predicate or derivation receives copied
+property values and an owned <code>RuleEvent</code>. It runs synchronously and cannot
+change the event reply or stage more output. A failed rule discards all
+intents staged by that event callback, even when the callback handles the
+error. <code>Tree.PeekEventIntent</code> copies the head of the same FIFO used by
+<code>Tree.PopIntent</code>, including counted bytes or typed fields.</p>
+<p>Use <code>SubscribeIntent</code> and <code>DeliverIntents</code> for explicit dispatch of committed
+intents. Delivery consumes up to the caller's budget and invokes matching
+receivers in registration order. The count follows FIFO items, and
+receiver failures accompany it in <code>CallError</code>. <code>CancelSchedule</code>, removal of
+the subscription owner, and tree close release the registration. Other
+live subscriptions can still receive intents from a removed source.</p>
+<p>Create an immutable <code>StyleSheet</code> with <code>NewStyleSheet</code>. Pass sheets in
+declaration order. Override rules win first, then more specific selectors,
+then later declarations. <code>ResolveStyle</code> uses an explicit subject path and
+copies the winning property value. Use <code>Tree.ApplyStyles</code> to annotate
+mounted nodes with roles, regions and state masks and update the listed
+properties together. The tree uses its current parent links.</p>
+<p>Use <code>Surface.PaintStyledText</code> or <code>Paint.PaintStyledText</code> to overlay sheet
+colors on Unicode clusters. Text selectors use counted UTF-8 byte
+offsets, cluster IDs, named regions, or Unicode scalar intervals.
+A winning color replaces that channel's procedural paint. Close
+sheets when finished. A call already using a sheet keeps it live
+through the operation.</p>
+<p>Use <code>Tree.DefineProperties</code> to attach typed properties to a node with
+no property table. Each <code>PropertyDescriptor</code> declares its ID, value kind,
+invalidation and read callback. Omit <code>Finish</code> for a read-only property.
+An optional <code>Prepare</code> validates the write and returns a value for
+<code>Finish</code>. A successful preparation is finished once, with <code>commit</code>
+indicating whether to apply the write or discard the preparation.
+Update only that property during commit. Do all fallible work in
+<code>Prepare</code>. The originating call reports a panic in <code>Finish</code> through
+<code>CallError</code>, and the native transaction continues. <code>Tree.Properties</code>
+returns the metadata in declaration order for stock and custom nodes.</p>
+<p>Use <code>Tree.CaptureState</code> to save an ordered list of writable properties.
+<code>StateSnapshot.Bytes</code> returns a copy of the versioned binary encoding.
+<code>ImportStateSnapshot</code> validates and copies that encoding. Restore with
+<code>Tree.RestoreState</code> and an ordered list of live destinations that match
+the captured property IDs and types. The destination nodes may belong
+to a different tree. An invalid destination or value leaves all
+properties as they were. Close snapshots when finished.</p>
+<p>Use <code>Ease</code> for a normalized fraction and <code>SampleKeyframes</code> for a
+track of values on local microsecond time. Put the first key at zero
+and later keys in strictly increasing order. A key's easing applies
+to its outgoing segment, including when a ping-pong leg runs backward.</p>
+<p><code>NewPlayback</code> starts at local time zero on the supplied host clock.
+Use <code>Elapsed</code> to feed a track or spring. <code>Pause</code>, <code>Resume</code>, <code>Seek</code> and
+<code>Cancel</code> return a new playback value. Keep it to continue the transition,
+or keep the earlier value to branch. <code>NewSpring</code> takes a response time,
+position and velocity tolerances, and an initial segment.
+<code>Spring.Retarget</code> returns a new segment using the selected velocity
+policy. <code>Spring.Sample</code> accepts reduced motion and reports velocity in
+property units per second. Playback and spring values need no cleanup.</p>
+<p><code>NewTimeline</code> compiles a flat group of tween clips. Use
+<code>NewTimelineTree</code> for nested sequence and parallel groups, group
+delays, and tween, keyframe or seeded random sources. Set exactly
+one field of a clip's <code>TimelineSource</code>. The compiled timeline owns
+its keys and timing edits. <code>ChannelCount</code> and <code>ChannelAt</code> enumerate
+stable IDs in ascending order. Close the timeline after use.
+<code>LimitTrackRate</code>, <code>MapTrackTime</code>, <code>SampleRandomTrack</code> and
+<code>TrackSchedule.Slot</code> also work independently of a timeline.</p>
+<p>Use <code>Path.Length</code> and <code>Path.Sample</code> to move through continuous
+coordinates. A sample returns the position, travel tangent and
+resolved distance after clamping, wrapping or reflection. Use
+<code>PanelPose.Project</code> to map a point through the pose's anchor,
+scale, rotation and translation. For an identity pose, set scale
+to <code>ContinuousPoint{X: 1, Y: 1}</code> and opacity to one.
+<code>PanelTransition.Sample</code> takes caller-owned microseconds and
+returns the authored target under <code>MotionReduced</code>.</p>
+<p>In a custom paint callback, use <code>Paint.ProjectPanels</code> to project
+frame crops into viewport-local clips. Sources can come from an
+offscreen frame, another tree or the destination tree's prior publication.
+The call borrows each source until completion. Reentrant access to
+the borrowed trees or the active paint context reports <code>WrongPhase</code>.
+A <code>SurfaceMask</code> defines fixed viewport-local coverage. An optional
+<code>PanelRemap</code> receives a copied sample in viewport and region
+coordinates and returns its source coordinate and opacity.
+A remapper error or panic is reported through <code>CallError</code> and
+leaves the paint batch untouched. The callback can handle the error
+and continue painting. The mounted component owns all contributions.</p>
+<p>Use <code>NewOffscreenFrame</code> for a mutable frame with explicit size,
+grapheme placement, resize and clear operations. <code>Frame()</code> returns a
+readable reference that follows the current cells. <code>Frame.Background</code>
+reads the physical background and its separate owner. Close the owned
+frame when done.</p>
+<p><code>FrameFromCells</code> copies authored glyphs and backgrounds in slice order.
+Use zero columns, an empty glyph and zero foreground for a background-only
+cell. <code>ImageView.Sample</code> reads a straight RGBA8 image at normalized
+coordinates. <code>ImageView.Rasterize</code> samples it onto a physical grid and
+returns a frame you own. Set <code>Stride</code> in pixels, including row padding.
+The image input is read for each call. Close each resulting frame when done.</p>
+<p><code>OffscreenFrame.Surface</code> captures a root view. Child views capture
+parent-local bounds and copy any alpha samples. Existing views retain
+their captured bounds and clip against the current size after resize.
+Use <code>Fill</code>, <code>Glyph</code>, <code>EraseGlyph</code>, <code>Compose</code> and <code>ProjectPanels</code> on a
+view. Composition preserves whole glyphs and supports clear, shared
+or mapped owner tokens. Set a layer's <code>Opacity</code> to 1 for full opacity.
+The Go zero value is fully transparent. A layer may read the
+destination's pre-call cells. A failed owner map or remap rolls back
+the entire batch.
+Operations on its borrowed frames and surfaces report <code>WrongPhase</code>
+during the callback.</p>
+<p>Start with <code>DefaultParticleEmitterOptions</code> to configure a seeded emitter.
+<code>Sample</code> returns live particles within the presentation capacity. <code>Particle</code>
+inspects one birth independently of that capacity, and <code>Trail</code> samples its
+recent path in time order. All clocks and IDs are <code>uint64</code>. <code>Deadline</code>
+reports the next update under the caller's motion policy. Close the emitter
+to release its native state. The returned samples are copies.
+Use <code>DefaultParticleViewOptions</code> and <code>MountParticleView</code> for a leaf that
+copies its emitter and one-cell glyph settings. <code>Paint.DrawParticles</code>
+draws an owned emitter in an existing component's clip. Reduced motion
+keeps birth and expiry timing while drawing stationary particles without
+trails.</p>
+<p>Use <code>NewDeposits</code> to own the ABI 2 deposit store. Set per-surface limits,
+retention, fade and overflow policy with <code>SetRules</code>. <code>Add</code> returns the
+native outcome and the slot of a stored individual or tile. <code>Get</code> and
+<code>Tile</code> return copies. <code>Advance</code> expires entries under a caller-selected
+microsecond clock. An optional expiry callback can consume each entry
+before removal. Close the store when finished.</p>
+<p>For ABI 1 Go callers migrating from <code>ParticleDeposits</code>, configure tile
+merging with cell coordinates in the deposit key to group contacts by
+cell. Schedule any secondary emissions from the expiry callback and
+paint the held tiles and emitted particles from your component.</p>
+<p>Use <code>DefaultVisualBranchOptions</code> for a seeded visual branch.
+<code>Sample</code> returns a copied segment list in trunk-first order, with
+<code>VisualBranchNoParent</code> on its root. <code>Deadline</code> uses the caller's clock
+and motion policy. Use <code>Paint.DrawVisualBranch</code> to draw through the
+component clip using a one-cell glyph.</p>
+<p>With <code>nocturne_spatial</code> enabled, use <code>Vec3</code> for vector operations and
+<code>DefaultSpatialTransformOptions</code> to start an affine transform.
+<code>SpatialTransform.Point</code> applies translation and <code>Direction</code> uses the
+linear matrix. <code>Compose</code> applies the inner transform first.
+<code>SpatialLookAt</code> and <code>SpatialOrbit</code> construct camera poses.
+<code>SpatialCamera.ToView</code> converts world points to view coordinates.</p>
+<p><code>SpatialProjection</code> projects negative view Z into positive depth. Its
+screen coordinates increase right and up over −1 to +1.
+<code>ClipSegment</code> preserves endpoint order and <code>ClipTriangle</code> preserves
+triangle winding. Each returns weights for the original vertices.
+<code>Pick</code> returns the nearest hit with its
+original index and two unsigned 64-bit IDs. Use the Boolean from
+<code>Project</code>, <code>ClipSegment</code> and <code>Pick</code> to distinguish a miss.
+<code>NewSpatialPath</code> copies a 3D polyline. Sample signed distance using
+<code>Once</code>, <code>Loop</code> or <code>PingPong</code>, and close the path when finished.</p>
+<p>Use <code>NewSpatialMesh</code> with indexed triangles or <code>DecodeSpatialOBJ</code> with
+counted Wavefront OBJ bytes. <code>SpatialMesh.Data</code> returns copies.
+<code>RasterizeSpatial</code> draws ordered instances with optional transforms,
+camera and textures. Supply an opaque white tint to use a texture's own
+colors. Each snapshot owns its rendered samples, including geometric
+coverage, interpolated UVs, object and primitive IDs, and a separate
+frame owner. Close the input meshes when they are no longer needed.
+Closing a mesh refuses new operations and lets admitted draws finish.</p>
+<p>Use <code>CellSize</code> and <code>CellHit</code> on a <code>SpatialRaster</code> to map 2-by-4 sample
+tiles to terminal cells and retrieve the covered sample closest to the
+cell center. <code>Frame</code> returns an independent offscreen frame. In a mounted
+paint callback, <code>PaintRaster</code> draws through the component's clip with
+its mount owner. Close the raster and any frames when finished.</p>
+<p>Use <code>SpatialSurfaceMotion.Pose</code> to map time-zero world coordinates to
+signed elapsed seconds or <code>Sample</code> to get instantaneous point motion.
+<code>SweepSpatialPoint</code> returns the first contact of a point segment with
+linearly translating triangles over a closed interval. Coplanar entries
+count and exact time ties retain input order.</p>
+<p>With <code>nocturne_simulation</code> linked, <code>Flow.Sample</code> evaluates serial delay
+and reservoir stages at caller-supplied microseconds. Its ports begin
+with the inlet and continue through each stage, with retained volume
+reported per stage. <code>FlowSectionPoint</code> displaces a dry point along a unit
+depth direction. <code>EmitSpray</code> turns available volume into a copyable
+batch. Sample a drop by index and time. A drop is active from birth
+until its lifetime expires. The application owns the batch and clock.</p>
+<p>Use <code>TransportOptions.Step</code> to route water, foam and heat for an explicit
+interval. Select <code>TransportDrain</code> for edges that leave the network. A
+successful step returns independent cells and the external budget. The
+initial cells remain available for inspection or retry.</p>
+<p><code>NewHull</code> copies the vertices and faces of a convex body boundary. Use
+<code>ImmersePlane</code> for an infinite plane or <code>ImmerseWater</code> for a finite patch
+of water triangles. Pass the resulting immersion to <code>HullImmersion.Buoyancy</code>
+and use the force and torque to advance a <code>FloatingBody</code>. Close the hull
+when all queries are finished. Use <code>ExchangeLinearDrag</code> and
+<code>ExchangeAngularDrag</code> for pairwise velocity exchange and dissipated energy.</p>
+<p>Use <code>NativeAPI</code> for additional stock controls, editing, effects,
+composition and numeric operations. <code>Signature</code>, <code>Size</code>, <code>Field</code>
+and <code>Constant</code> describe the linked C API. <code>WithArena</code> owns temporary
+native storage while <code>Call</code> invokes functions using their C signatures.
+<code>Tree.WithNative</code> lends the native tree for stock mounting and
+configuration. Adopt a mount to use its node in the managed tree.
+Use <code>NewCallbacks</code> for C contracts that take a function and a context.
+Destroy native objects and close callback registrations in their
+documented ownership order.</p>
+<p><code>DecodeANSIArt</code> and <code>DecodeTDF</code> produce cell art for <code>MountCellArt</code>,
+<code>Paint.CellArt</code> and <code>Surface.CellArt</code>. <code>DecodeOutlineFont</code> produces a
+TrueType or OpenType CFF font for measuring and drawing canvas text.
+<code>DecodePalettes</code> returns copies of authored palettes. Use <code>CellLayer</code> for
+compositing resolved cells and <code>Tree.SetMaterial</code> for sampled node ink
+and fills. A <code>Material</code> can step its sample index along a node's glyphs
+(<code>IndexStep</code>) and fill cells (<code>FillIndexStep</code>), composite its ink and
+fills over what lies beneath (<code>InkComposite</code>, <code>FillComposite</code>) and apply
+<code>ColorEffect</code> lists (<code>InkEffects</code>, <code>FillEffects</code>). <code>ApplyEffects</code>,
+<code>ColorEffectsValid</code> and <code>ParseColorEffect</code> evaluate the same effects on
+one color.</p>
+<p><code>Twinkle</code> and <code>TwinkleLevel</code> give a light's brightness over time.
+<code>CellStars</code> is a sky of stock twinkling cells; <code>CellStars.Sample</code> is the
+pure function that places and lights them.</p>
+<p><code>Tree.MountPrompt</code> and <code>SetPrompt</code> draw an <code>Editor</code> with stock options,
+the flow, rows, insets and fill, text and selection tints. Its fill,
+selection and ink can be <code>PaintSource</code> values (<code>FillPaint</code>,
+<code>SelectionPaint</code>, <code>InkPaint</code>) sampled at <code>PaintOrigin</code>, the fill banded
+by row distance from the caret (<code>FillIndexRows</code>), the ink stepping by
+cluster (<code>InkIndex</code>, <code>InkIndexStep</code>), with <code>Stars</code> beneath the text and
+<code>BareMarks</code>. The node keeps the editor, paints and stars. Labels, chrome,
+key maps, the caret and input effects remain in <code>NativeAPI</code>.</p>
+<p>With the spatial component, <code>RenderBackdrop</code>, <code>Tree.MountBackdrop</code> and
+<code>SetBackdrop</code> draw data-only <code>BackdropLayer</code>s: a stock <code>StarLayer</code> with a
+<code>StarStyle</code> (color, palette, peak, glyph, alpha, trail and twinkle) and a
+<code>StarDrift</code>, or <code>CellStars</code>. A <code>BackdropView</code> with a <code>Flight</code> samples its
+<code>FlightPlan</code> (steps, cruise or orbit; <code>Pose</code> and <code>Duration</code>) at every
+render, with <code>ExposureUs</code> for trails, so a mounted backdrop with a zero
+<code>RepaintUs</code> that flies, twinkles or drifts repaints 30 times a second
+(<code>BackdropAnimates</code>). The node keeps its palettes, glyph lists and plan.
+Field layers and callback starfields remain in <code>NativeAPI</code>.</p>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/bindings/go/README.md">bindings/go/README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>

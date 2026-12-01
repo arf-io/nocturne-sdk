@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">
+<title>Nocturne component SDK — Nocturne</title>
+<meta name="description" content="What the SDK contains and what was built with it.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nocturne">
+<meta property="og:title" content="Nocturne component SDK — Nocturne">
+<meta property="og:description" content="What the SDK contains and what was built with it.">
+<meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/overview/">
+<link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/overview/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="topbar"><div class="inner">
+<a class="mark" href="../../">NOCTURNE</a><span class="where">Docs</span>
+<nav aria-label="Site"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/" aria-current="page">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</div></header>
+<div class="docs">
+<nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/" aria-current="page">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
+<article class="prose" id="content">
+<h1 id="nocturne-component-sdk">Nocturne component SDK</h1>
+<p>Nocturne is a software development kit for composing dynamic terminal interfaces
+from reusable components and documented contracts. Version 2.0.0 uses native ABI 2
+and includes bindings for Go, Rust, TypeScript and Python.</p>
+<p>The SDK provides animation, 2D path movement, Unicode 17 text layout,
+styled text, color and image sampling, subcell drawing and offscreen layers.
+Mount custom and stock components in rows, columns, stacks, panels and
+scrolling viewports. A frame sink presents the result as plain text or ANSI.
+Terminal adapters connect the tree to POSIX and Windows consoles. Optional
+packages add graph composition, spatial geometry and surface simulation.
+<a href="../../docs/install/">Install and compatibility</a> · <a href="../../docs/bindings/">Language bindings</a></p>
+<h2 id="see-it-running"><a class="anchor" href="#see-it-running">See it running</a></h2>
+<p><img src="../../assets/docs/gallery/nocturne-gallery.webp" alt="The Nocturne Gallery in a terminal: the hall, the Orrery turning, a change of palette and the Oblique Sky"></p>
+<p>The Gallery in a terminal: walking the hall, stepping into the Orrery, changing the palette and stepping into the Oblique Sky.</p>
+<p><img src="../../assets/docs/gallery/nocturne-studio.webp" alt="The Nocturne Studio in a terminal: the packs sheet, a placed prompt, the code sheet and the Operations sample"></p>
+<p>The Studio in a terminal: choosing a component from a pack, placing it, reading the program it writes, and opening the Operations sample.</p>
+<p><strong><a href="https://arf-io.github.io/nocturne-sdk/">arf-io.github.io/nocturne-sdk</a></strong> runs the
+SDK in your browser, compiled to WebAssembly. The two recordings above are from a terminal; the
+pages are not recordings: they host the same C programs.</p>
+<ul>
+<li>
+<p>The <a href="https://arf-io.github.io/nocturne-sdk/gallery/">Gallery</a> is a hall of
+running exhibits (<a href="https://github.com/arf-io/nocturne-sdk/tree/main/apps/gallery">apps/gallery</a>, <a href="../../docs/exhibits/">apps/exhibits</a>).
+Each exhibit is a scene document and a feed; Signal Desk's feed is written
+in C, Rust, Go, Python and TypeScript. <a href="https://github.com/arf-io/nocturne-sdk/tree/main/apps/players">apps/players</a> plays
+Signal Desk from C, Go, Rust and Python, and the four frame dumps are
+identical byte for byte. The other exhibits play in the C player
+today.</p>
+</li>
+<li>
+<p>Exhibits in the Gallery, each a scene document of stock components and a
+feed (<a href="../../docs/exhibits/">apps/exhibits</a>). In the hall, the digits 1 to 8
+redraw every exhibit in one of the SDK's page palettes and 0 gives each its
+own colours again.</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><img src="../../assets/docs/gallery/prompts.png" alt="Prompt Materials"></td><td><strong>Prompt Materials</strong>: the sixteen stock prompt materials, each live and typeable, with the record each name stands for and the scene command that gives it.</td></tr><tr><td><img src="../../assets/docs/gallery/oblique.png" alt="Oblique Sky"></td><td><strong>Oblique Sky</strong>: stars in a clear volume streaming at a slant over the stock haze sky field, with live heading, slant, speed, streak, density, twinkle, haze depth, hue turn and camera roam.</td></tr><tr><td><img src="../../assets/docs/gallery/palettes.png" alt="Page Palettes"></td><td><strong>Page Palettes</strong>: the eight stock page palettes, role by role, with a small screen drawn in each.</td></tr><tr><td><img src="../../assets/docs/gallery/radio.png" alt="Night Radio"></td><td><strong>Night Radio</strong>: eight pieces a small sequencer writes as it plays; each has its own stage background and title transition.</td></tr><tr><td><img src="../../assets/docs/gallery/writing.png" alt="Writing Room"></td><td><strong>Writing Room</strong>: a draft in a stepping ink over a paper of aurora, set in type by one of ten stock text transitions.</td></tr><tr><td><img src="../../assets/docs/gallery/tidewatch.png" alt="Tidewatch"></td><td><strong>Tidewatch</strong>: this machine's processors, memory, load, network and disk, read twice a second; the arrow keys and the wheel inspect past readings. Where there is no machine to read, as on the web page, it shows made-up readings and says so.</td></tr></tbody></table></div>
+</li>
+<li>
+<p>The <a href="https://arf-io.github.io/nocturne-sdk/studio/">Studio</a> composes a
+screen by hand, keys its values on a timeline and exports the scene
+document and a C program (<a href="https://github.com/arf-io/nocturne-sdk/tree/main/apps/studio">apps/studio</a>).</p>
+</li>
+<li>
+<p><a href="../../docs/site/">site/</a> builds the pages. In a terminal, the same programs
+are <code>nocturne-gallery</code>, <code>nocturne-studio</code> and <code>nocturne-front</code>:</p>
+</li>
+</ul>
+<pre><code class="language-sh">cmake -S . -B build -DNOCTURNE_BUILD_POSIX_HOST=ON &amp;&amp; cmake --build build -j
+cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span> &amp;&amp; cmake --build build-apps -j
+./build-apps/gallery/nocturne-gallery
+</code></pre>
+<h2 id="built-with-nocturne"><a class="anchor" href="#built-with-nocturne">Built with Nocturne</a></h2>
+<p><a href="https://github.com/arf-io/switchyard">Switchyard</a> uses one Nocturne component tree for its terminal and GTK window. Its live desk lets you hold a tool event for inspection while the agent continues in its terminal, and its Fleet Review uses the same renderer to show which agents changed the same file.</p>
+<h2 id="runnable-examples"><a class="anchor" href="#runnable-examples">Runnable examples</a></h2>
+<p><a href="../../assets/docs/gallery/gallery.png"><img src="../../assets/docs/gallery/gallery.png" alt="The Nocturne Gallery running the SDK in a browser"></a></p>
+<p>The <a href="../../docs/catalogue/">Gallery and Workshop</a> are two single-file web pages
+with the SDK embedded as WebAssembly. The Gallery plays every catalogue
+entry live, with controls generated from each component's field table. The
+Workshop composes scenes and exports runnable programs.
+<code>node tools/gallery/build.mjs</code> writes both pages to <code>dist/</code>.</p>
+<h3 id="a-look-is-data"><a class="anchor" href="#a-look-is-data">A look is data</a></h3>
+<p>Stock components draw nothing house-styled by themselves. Glyph sets,
+palettes, colour formulas and presets are values the caller passes in:
+options records, skins, paint hooks and callbacks. The examples build
+complete looks that way, each on the public API alone, and the catalogue
+plays them.</p>
+<p><a href="../../assets/docs/gallery/look-landscape.png"><img src="../../assets/docs/gallery/look-landscape.png" alt="Copper Causeway from examples/scenic-art: world-space art projected into the SDK depth canvas and reduced to braille"></a></p>
+<div class="table"><table><thead><tr><th>Example</th><th>What it builds from stock parts</th></tr></thead><tbody><tr><td><a href="../../docs/example-widget-sheet/">widget-sheet</a></td><td>18 widget kinds, each dressed only by its options and a paint hook</td></tr><tr><td><a href="../../docs/example-mixed-materials/">mixed-materials</a></td><td>A 160 × 52 screen of donuts in three samplings, a progress bar, a braille line and text over a wave background</td></tr><tr><td><a href="../../docs/example-stage-sheet/">stage-sheet</a></td><td>14 stage node kinds, status areas, the SDK's stage backgrounds and 16- or 256-colour reductions</td></tr><tr><td><a href="../../docs/example-scenic-art/">scenic-art</a></td><td>Five landscapes from world-space art, drawn into the depth canvas or the SDK's own 3D raster</td></tr><tr><td><a href="../../docs/example-model-view/">model-view</a></td><td>Any OBJ model in one call, in four draw modes</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/text-transitions/main.c">text-transitions</a></td><td>The SDK's 36 stock text transitions, every parameter on the command line</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/window-catalog/main.c">window-catalog</a></td><td>The SDK's 43 stock window transitions in three scenes, its 15 window backgrounds, title-bar chrome and a modal layer</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/weather-catalog/main.c">weather-catalog</a></td><td>The SDK's 28 stock weathers and 4 surface fields in the catalogue study, with electrical-arc studies</td></tr><tr><td><a href="../../docs/example-camera-sky/">camera-sky</a></td><td>Camera rigs, flight plans, and skies composed from the SDK's 7 sky fields, 2 starfields and 15 window backgrounds</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/prompt-catalog/main.c">prompt-catalog</a></td><td>Prompt presentations, caret styles, typing effects, status areas, vim-style editing and the SDK's 16 stock prompt materials</td></tr><tr><td><a href="../../docs/example-surface-flow-float/">surface-flow-float</a></td><td>Floating bodies, waves, flow, foam and deposits, each scene one simulation view</td></tr><tr><td><a href="../../docs/example-graph-3d/">graph-3d</a></td><td>A work graph laid out and drawn in 3D with cards, an inspector and stars</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/asset-lab/main.c">asset-lab</a></td><td>TheDraw and TrueType lettering, cell art, palettes and the SDK's 24 stock materials</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/scene-json/main.c">scene-json</a></td><td>22 of the example screens and 36 widget states as JSON documents</td></tr></tbody></table></div>
+<p>The same donut, with <code>--sampling cell</code>, <code>half</code> and <code>braille</code>:</p>
+<p><a href="../../assets/docs/gallery/look-samplings.png"><img src="../../assets/docs/gallery/look-samplings.png" alt="One donut from examples/widget-sheet in cell, half-block and braille sampling"></a></p>
+<p>Where a look is set:</p>
+<ul>
+<li><a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/skin.h"><code>&lt;nocturne/skin.h&gt;</code></a> holds the glyphs a
+component draws with: bar ramps, rule patterns, border sets, cursor and
+scrollbar glyphs, and the marks beside buttons, items and choices.</li>
+<li><code>nt_tree_set_paint_hook</code> restyles, augments or replaces what any mounted
+node paints, stock or custom: every glyph and every fill, including
+label, button and editor text.</li>
+<li><code>nt_tree_set_post_process</code> rewrites the finished frame.</li>
+<li><code>nt_cell_sample_with</code> and <a href="https://github.com/arf-io/nocturne-sdk/blob/main/include/nocturne/mix.h"><code>&lt;nocturne/mix.h&gt;</code></a>
+choose how subcell colours are averaged and mixed.</li>
+<li><a href="../../docs/scene/"><code>&lt;nocturne/scene.h&gt;</code></a> builds and changes all of it from
+JSON commands, with values, expressions, triggers and schedules.</li>
+</ul>
+<p>The <a href="../../docs/areas/">reference by area</a> has one page per area with
+its headers, options, example and tests.</p>
+<p>The <a href="../../docs/example-scene-gallery/">scene-gallery example</a> runs Flight
+Deck, Tidal Console, Signal Desk and an agent workspace with streamed text
+and file diffs.</p>
+<h2 id="build-and-run"><a class="anchor" href="#build-and-run">Build and run</a></h2>
+<p>Requires a C99 compiler and CMake 3.20 or newer. The core uses the target's
+C and math runtimes. The commands below run the POSIX motion example.</p>
+<pre><code class="language-sh">cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/nocturne_motion <span class="tok-n">750</span>
+./build/nocturne_motion --animate
+</code></pre>
+<p>The first example command prints a plain frame at 750 milliseconds. <code>--animate</code>
+runs a six-second terminal demonstration; Ctrl-C exits and restores the screen and cursor visibility.
+Its two custom labels use independent paths and brightness tracks, while a
+keyframe track drives a progress indicator.</p>
+<h2 id="use-the-components"><a class="anchor" href="#use-the-components">Use the components</a></h2>
+<pre><code class="language-c"><span class="tok-k">#include</span> &lt;nocturne/animation.h&gt;
+<span class="tok-k">#include</span> &lt;nocturne/motion.h&gt;
+
+<span class="tok-k">const</span> NtPoint points[] = {{<span class="tok-n">0</span>, <span class="tok-n">0</span>}, {<span class="tok-n">30</span>, <span class="tok-n">0</span>}, {<span class="tok-n">30</span>, <span class="tok-n">10</span>}};
+NtPath path = {points, <span class="tok-n">3</span>, <span class="tok-n">0</span>, NT_ONCE};
+NtTween movement = {<span class="tok-n">0</span>, <span class="tok-n">40</span>, <span class="tok-n">1000000</span>, <span class="tok-n">0</span>, NT_LINEAR, NT_ONCE};
+NtAnimationSample distance;
+NtPathSample position;
+
+<span class="tok-c">/* The application supplies time and chooses what property to update. */</span>
+<span class="tok-k">if</span> (<span class="tok-f">nt_tween_sample</span>(&amp;movement, <span class="tok-n">875000</span>, &amp;distance) == NT_OK &amp;&amp;
+    <span class="tok-f">nt_path_sample</span>(&amp;path, distance.value, &amp;position) == NT_OK) {
+    <span class="tok-c">/* position.position is (30, 5): apply it to any application object. */</span>
+}
+</code></pre>
+<p>Use <code>&lt;nocturne/timeline.h&gt;</code> to compile a sequence or parallel group of
+scalar tracks. Assign tracks to application channels and sample from
+<code>NtPlayback</code> or an explicit elapsed time. The same API provides bounded
+rates, quantized clocks, dwells, skips, and deterministic random tracks
+and stagger schedules. <a href="../../docs/contracts/#timelines-and-track-modifiers">Timeline contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/timeline.c">Installed timeline consumer</a></p>
+<p>Use <code>NtSpring</code> to animate a scalar property with a critically damped
+response. Retarget with the displayed position and velocity preserved,
+reset velocity at the same position, or settle immediately. Reduced motion
+samples the target with zero velocity. <a href="../../docs/contracts/#springs-and-retargeting">Spring contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spring.c">Installed spring consumer</a></p>
+<p><code>&lt;nocturne/text.h&gt;</code> validates counted UTF-8 and visits extended grapheme clusters
+as byte spans, using caller-owned iterator state. The installed C consumer
+exercises it with a combining mark and an emoji ZWJ sequence.</p>
+<p>Use <code>nocturne/text_layout.h</code> to measure mixed text without a scene or terminal.
+This layout borrows the source for its lifetime, uses four-column tab stops
+and constrains word wrapping to 20 columns. The resulting records expose
+visual positions and original UTF-8 byte spans. Use <code>nocturne/frame.h</code>
+when you need mutable cell storage with wide-glyph continuations.</p>
+<pre><code class="language-c"><span class="tok-k">#include</span> &lt;nocturne/text_layout.h&gt;
+
+<span class="tok-k">const</span> <span class="tok-k">char</span> source[] = <span class="tok-s">"Hello \xe4\xb8\xad \xd7\x90\xd7\x91"</span>;
+<span class="tok-k">const</span> NtTextLayoutOptions options = {
+    .width = {NT_WIDTH_ONE, NT_WIDTH_TWO},
+    .bounds.columns = {<span class="tok-n">0</span>, <span class="tok-n">20</span>, <span class="tok-k">true</span>},
+    .wrap = NT_WRAP_WORD,
+    .align = NT_TEXT_ALIGN_START,
+    .base_direction = NT_DIRECTION_AUTO,
+    .tab_stop = <span class="tok-n">4</span>
+};
+NtTextLayout *layout;
+<span class="tok-k">if</span> (<span class="tok-f">nt_text_layout_create_borrowed</span>(<span class="tok-k">NULL</span>, (NtByteView){source, <span class="tok-k">sizeof</span>(source) - <span class="tok-n">1</span>},
+                                   &amp;options, &amp;layout) == NT_RESULT_OK) {
+    NtCellSize size = <span class="tok-f">nt_text_layout_size</span>(layout);
+    <span class="tok-c">/* Use size and the visual glyph records to position content. */</span>
+    (<span class="tok-k">void</span>)size;
+    <span class="tok-f">nt_text_layout_destroy</span>(layout);
+}
+</code></pre>
+<p><a href="../../docs/contracts/#terminal-text-layout-and-caret-mapping">Layout and caret contracts</a></p>
+<p>Use <code>nocturne/text_effect.h</code> to reveal, move and substitute whole graphemes
+with an explicit clock, and <code>nocturne/text_transition.h</code> for 36 stock
+transitions by name. <a href="../../docs/contracts/#animated-text-effects">Animated text contract</a> ·
+<a href="../../docs/text-recipes/">Text effect recipes</a></p>
+<p>Use <code>&lt;nocturne/tdf.h&gt;</code> to read TheDraw <code>.tdf</code> fonts (colour, block and
+outline) and draw their lettering as cell art, and
+<code>&lt;nocturne/outline_font.h&gt;</code> for TrueType and CFF text on the sample grid.
+The TDF reader follows the font layout documented by
+<a href="https://github.com/arf-io/tdfiglet">tdfiglet</a>, the SDK author's fork of
+the tdfiglet figlet for TheDraw fonts. It renders all three font types, lists the fonts in a multi-font file with <code>-L</code>, and documents the
+format in <code>docs/TDF-CLASSIC.md</code>. Its repository carries a font collection:
+1198 TheDraw files holding 3711 fonts, in
+<a href="https://github.com/arf-io/tdfiglet/tree/master/fonts"><code>fonts/</code></a> and
+<a href="https://github.com/arf-io/tdfiglet/tree/master/unused-fonts"><code>unused-fonts/</code></a>.
+<code>nt_tdf_decode</code> reads all 1198 files (3711 fonts), descenders included; tdfiglet is a quick
+way to look through the collection before loading a font here.
+<a href="../../docs/assets/">Assets</a></p>
+<p>Use <code>nocturne/panel_transform.h</code> to move, scale and rotate offscreen content
+through fixed clips and animated masks. <a href="../../docs/contracts/#panel-projection-and-transitions">Panel projection contract</a> ·
+<a href="../../docs/panel-recipes/">Panel transition recipes</a></p>
+<p>Use <code>nocturne/text_paint.h</code> to paint spans onto a clipped surface. Use
+<code>nocturne/content.h</code> for caller-supplied cells and image textures, and
+<code>nocturne/present.h</code> to send a frame to a host. The installed presentation
+consumer moves a retained Unicode text layer through a viewport and
+draws a braille line. With tmux available, the presentation gate builds
+the consumer from a relocated installation and captures both placements
+from real terminal output.</p>
+<pre><code class="language-sh">python3 tools/check_presentation.py build
+</code></pre>
+<p>Use <code>&lt;nocturne/binding.h&gt;</code> to apply typed inputs and computed values to
+stock or custom component properties. A binding prepares every target
+before committing the changes, and a removed component makes its graph
+stale. <a href="../../docs/contracts/#typed-properties-and-explicit-bindings">Binding contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/binding.c">Installed binding consumer</a></p>
+<p>Use <code>&lt;nocturne/style.h&gt;</code> to resolve state, role, ancestry and Unicode
+text selectors. Apply matching values to chosen component properties or
+paint foreground and background rules over logical text regions.
+<a href="../../docs/contracts/#stylesheets-states-and-text-regions">Stylesheet contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/style.c">Installed style consumer</a></p>
+<p>Use <code>&lt;nocturne/event_rules.h&gt;</code> in a component event callback to match the
+event and routing phase, test a predicate against typed properties, and
+derive application intent fields. Drain typed and byte intents from the
+same tree queue. <a href="../../docs/contracts/#event-rules-and-typed-intents">Event rules contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/event_rules.c">Installed event rules consumer</a></p>
+<p>Use <code>&lt;nocturne/property.h&gt;</code> to apply explicit atomic assignments,
+<code>&lt;nocturne/schedule.h&gt;</code> for deadline-ordered batches and mount-scoped
+intent receivers, and <code>&lt;nocturne/state.h&gt;</code> to capture and restore versioned
+property snapshots. <a href="../../docs/contracts/#scheduled-batches-and-scoped-subscriptions">Scheduling contract</a> ·
+<a href="../../docs/contracts/#versioned-property-snapshots">Snapshot contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/state_update.c">Installed state update consumer</a></p>
+<p>Use <code>&lt;nocturne/plot.h&gt;</code> for bars, pie and donut charts, scatter and line
+plots, independent edges, and signed fixed-point digits. The mount owns
+its data and uses the component's assigned viewport. <a href="../../docs/contracts/#plot-and-numeric-components">Plot contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/plot.c">Installed plot consumer</a></p>
+<p>Use <code>&lt;nocturne/graph.h&gt;</code> with <code>Nocturne::graph</code> to arrange caller-supplied
+nodes and edges in layered, radial or force-directed layouts. The mounted
+view supports pinning, Unicode labels and selection by stable ID.
+<a href="../../docs/contracts/#graph-layout-and-mounted-graph-view">Graph contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/graph_workflow.c">Installed graph consumer</a></p>
+<p>Use <code>&lt;nocturne/window.h&gt;</code> for floating, docked and animated panels, and
+<code>&lt;nocturne/notification.h&gt;</code> for expiring notifications and persistent
+status cards. Windows can host ordinary components or a caller-authored
+panel content provider, and <code>&lt;nocturne/window_transition.h&gt;</code> gives 43 stock
+transitions by name for a window to enter and leave, and
+<code>&lt;nocturne/window_background.h&gt;</code> 15 animated backgrounds, a palette and glass.
+<a href="../../docs/contracts/#window-workspace-and-panel-content-providers">Window contract</a> ·
+<a href="../../docs/contracts/#notifications-and-persistent-status-cards">Notification contract</a></p>
+<p>Use <code>&lt;nocturne/pattern_material.h&gt;</code> for 24 stock materials by name, ready
+to install on any node: colours that move as channels in OKLCH, OKLab, HSL,
+HSV, RGB or CMYK, and 12 integer pattern fields (plasma, aurora, moire,
+chevrons, rings and more) each over a palette of its own.
+<a href="../../docs/contracts/#stock-materials-and-the-pattern-material">Stock material contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/pattern_material.c">Installed pattern material consumer</a></p>
+<p>Use <code>&lt;nocturne/prompt_material.h&gt;</code> for 16 stock prompt materials by name:
+a whole prompt surface as data, from a prompt under twinkling stars to a
+playground of menu, bars and an interference graph, with animated fields
+at cell, half-block, shade or braille resolution, cursors and per-character
+hue, laid out at any size around a typeable input row.
+<a href="../../docs/contracts/#stock-prompt-materials-and-the-prompt-surface">Prompt material contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/prompt_look.c">Installed prompt look consumer</a></p>
+<p>Use <code>&lt;nocturne/particle.h&gt;</code> for seeded emission, explicit-time particle
+motion, bounded trails, and a mounted view with reduced-motion support.
+<a href="../../docs/contracts/#seeded-particle-emission-motion-and-trails">Particle contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particles.c">Installed particle consumer</a></p>
+<p>Use <code>&lt;nocturne/particle_effect.h&gt;</code> for configurable bursts, nova,
+glitter, rain, snow, embers, leaves, sparks and fireworks. Sample or draw
+seeded visual branches at the same explicit caller time as other components.
+<a href="../../docs/contracts/#visual-particle-recipes-and-branches">Effect contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/particle_effects.c">Installed effect consumer</a></p>
+<p>Use <code>&lt;nocturne/field.h&gt;</code> to sample timed ripples and analytic waves for
+motion or palette color, or draw the result into clipped cell backgrounds.
+<a href="../../docs/contracts/#optical-fields-ripple-trains-and-analytic-waves">Field contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/fields.c">Installed field consumer</a></p>
+<p>Use <code>&lt;nocturne/weather.h&gt;</code> (spatial) for 28 stock weathers by name, from
+embers, sparks and rain to simulated snow that settles on a floor, 4 surface
+fields and electrical arcs, each drawn by a layer view.
+<a href="../../docs/contracts/#stock-weathers-surface-fields-and-electrical-arcs">Weather contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/weather.c">Installed weather consumer</a></p>
+<p>Use <code>&lt;nocturne/sky.h&gt;</code> (spatial) for 6 stock sky fields by name, from a flat
+background to plasma, caustics and contours, under a twinkling study
+starfield or glyph stars that streak behind a moving camera, as backdrop
+layers.
+<a href="../../docs/contracts/#stock-skies">Sky contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky.c">Installed sky consumer</a></p>
+<p>Use <code>&lt;nocturne/stage_background.h&gt;</code> (spatial) for 12 stage backgrounds by
+name, one per pattern kind: an integer pattern field with ripples spreading
+from impulses, under a twinkling star and nova lattice, in half blocks,
+whole cells or braille, as backdrop layers. Use
+<code>&lt;nocturne/color_reduction.h&gt;</code> to show any screen as a 16-colour or
+256-colour terminal would, or in a palette of its own, as a frame
+post-process or a node that reduces its tree while it is mounted.
+<code>&lt;nocturne/widget_look.h&gt;</code> gives any widget four named looks: a hue
+travelling along a rule, a hue for each digit segment, bars that brighten
+as they grow and a breathing fill, each also a stock scene callback.
+<a href="../../docs/contracts/#widget-looks">Widget looks</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/widget_look.c">Installed widget look consumer</a></p>
+<p><code>&lt;nocturne/stage_look.h&gt;</code> adds the stage's colour animations as a paint
+(integer HSV, a palette walked along the glyphs, fixed-point OKLCH, with a
+dim and a 1.6 s pulse) and its four-by-five block digit face.
+<a href="../../docs/contracts/#stage-backgrounds">Stage backgrounds</a> ·
+<a href="../../docs/contracts/#stage-inks-and-the-stage-digit-face">Stage inks</a> ·
+<a href="../../docs/contracts/#colour-reductions">Colour reductions</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/stage_background.c">Installed stage background consumer</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/color_reduction.c">Installed colour reduction consumer</a></p>
+<p>Use <code>&lt;nocturne/deposit.h&gt;</code> to aggregate timed contacts into
+cell piles and release seeded particles from them. The Aurora Survey
+consumer composes fields, particles and moving Unicode text with an
+editor, a selectable graph and a plot in a live terminal.
+<a href="../../docs/contracts/#deposits-tiles-and-re-emission">Deposit contract</a> ·
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/visual_terminal.c">Composed consumer</a></p>
+<h2 id="install-and-consume"><a class="anchor" href="#install-and-consume">Install and consume</a></h2>
+<pre><code class="language-sh">cmake --install build --prefix <span class="tok-s">"$PWD/install"</span>
+</code></pre>
+<p>A separate project's <code>CMakeLists.txt</code> can use:</p>
+<pre><code class="language-cmake"><span class="tok-k">find_package</span>(Nocturne <span class="tok-n">2.0</span> CONFIG REQUIRED)
+<span class="tok-k">target_link_libraries</span>(my_app PRIVATE Nocturne::nocturne)
+</code></pre>
+<p>Configure that project with <code>-DCMAKE_PREFIX_PATH=/absolute/path/to/install</code>.
+The package contains public headers, a static library, CMake metadata and the
+SDK and Unicode licenses. It builds and installs from this checkout alone.</p>
+<p>For 3D vectors, affine transforms, paths, camera poses, projection, clipping,
+picking, mesh rendering, surface poses and swept contact queries, request
+the <code>spatial</code> component and link
+<code>Nocturne::spatial</code>.</p>
+<pre><code class="language-cmake"><span class="tok-k">find_package</span>(Nocturne <span class="tok-n">2.0</span> CONFIG REQUIRED COMPONENTS spatial)
+<span class="tok-k">target_link_libraries</span>(my_app PRIVATE Nocturne::spatial)
+</code></pre>
+<p>Configure the SDK with <code>-DNOCTURNE_BUILD_SPATIAL=OFF</code> to omit that extension.
+<a href="../../docs/contracts/#spatial-transforms-paths-and-cameras">Spatial contract</a>
+· <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spatial_mesh.c">Mesh and raster example</a>
+· <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/spatial_surface.c">Surface motion and contact example</a>
+· <a href="../../docs/example-model-bench/">Model Bench terminal example</a></p>
+<p>For waves, channel flow, thickness, spray, and water, foam and heat transport, include
+<code>&lt;nocturne/simulation.h&gt;</code>. Request the <code>simulation</code> CMake component
+and link <code>Nocturne::simulation</code>. Simulation can be disabled with
+<code>-DNOCTURNE_BUILD_SIMULATION=OFF</code>. It depends on the spatial extension.
+<a href="../../docs/contracts/#water-waves-channel-flow-and-spray">Simulation contract</a>
+· <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_flow.c">Flow consumer</a>
+· <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/surface_transport.c">Transport consumer</a></p>
+<p>To verify installation with fresh C and C++ consumers in a temporary directory:</p>
+<pre><code class="language-sh">python3 tools/check_install.py build
+</code></pre>
+<p>The real terminal example can be checked in a pseudo-terminal for normal
+completion and interrupted cleanup with <code>python3 tools/check_terminal.py</code>.</p>
+<p>To run native contract checks with address and undefined-behavior sanitizers:</p>
+<pre><code class="language-sh">cmake -S . -B build-sanitize -DNOCTURNE_SANITIZE=ON
+cmake --build build-sanitize
+ctest --test-dir build-sanitize --output-on-failure
+</code></pre>
+<h2 id="custom-components"><a class="anchor" href="#custom-components">Custom components</a></h2>
+<p><code>&lt;nocturne/component.h&gt;</code> exposes mounted state, explicit updates and
+deadlines, child measurement and placement, and transactional frame
+publication. Consumer components use the same callbacks throughout the
+tree. See the <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/component.c">installed C consumer</a> for an
+animated component, and the <a href="../../docs/contracts/#component-tree-and-publication">component contract</a>
+for ownership and error behavior.</p>
+<p>Use <code>&lt;nocturne/layout.h&gt;</code> for row, column and stack layout,
+<code>&lt;nocturne/viewport.h&gt;</code> for clipped scrolling and anchors, and
+<code>&lt;nocturne/widgets.h&gt;</code> for labels, panels and rules. The installed consumer
+rearranges the same components in two layouts and links its custom indicator
+as a separate translation unit. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/composition.c">Installed composition</a></p>
+<p>On POSIX, link <code>Nocturne::posix_host</code> and include <code>&lt;nocturne/posix_host.h&gt;</code>
+to let the adapter own a tty. Open the host with the terminal capabilities
+and your clock's starting time, call <code>nt_posix_host_step</code> from your event
+loop, and close the host before handing the terminal back. A step drives
+component updates, key and pointer dispatch, terminal resize, and rendering.
+Use the same portable tree and frame APIs with a different host if your
+application already owns the terminal. <a href="../../docs/contracts/#posix-terminal-host">POSIX host contract</a></p>
+<p><code>nt_posix_terminal_probe</code> suggests color, glyph and input settings for the
+available descriptors. When output is redirected, use the reported capabilities
+with <code>NtAnsiPresenter</code> to emit plain text. The installed profile consumer shows
+both paths, with an explicit motion preference. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/terminal_profile.c">Capability and fallback example</a></p>
+<p>Use <code>&lt;nocturne/editor.h&gt;</code> for an owned editor buffer with grapheme-aware
+selection, movement and replacement. Create a layout from the buffer to
+map clicks and caret positions in wrapped or bidirectional text.
+<a href="../../docs/contracts/#editor-buffer-and-grapheme-selection">Editor contract</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/editor.c">Installed editor consumer</a></p>
+<p>Set editor limits to use undo and submitted history. Pass a caller-owned
+key map to bind commands and optionally share a register bank across
+editors. Text and paste input also work with an empty key map.
+<a href="../../docs/contracts/#editor-undo-and-submitted-history">Undo and history contract</a> · <a href="../../docs/contracts/#opt-in-editor-key-maps-and-registers">Key-map and register contract</a></p>
+<p>Mount buttons, items, choices, and indicators through <code>&lt;nocturne/controls.h&gt;</code>.
+Drain typed changes with <code>nt_control_event_decode</code> and keep application actions
+in the consumer. Mount an editor view in a panel for framed input, or use a
+read-only buffer for a scrollable reader.
+<a href="../../docs/contracts/#basic-controls-and-typed-intents">Basic controls contract</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/controls.c">Installed controls consumer</a></p>
+<p>Build and run Field Log against the installed SDK to try editable input,
+keyboard focus, a selectable list, progress, a scrollable reader and
+an animated custom component.
+<a href="../../docs/quickstart/">Quickstart</a> · <a href="../../docs/controls/">Control reference</a> · <a href="../../docs/custom-component/">Custom component tutorial</a></p>
+<h2 id="contributing"><a class="anchor" href="#contributing">Contributing</a></h2>
+<p>People and agents are both welcome. <a href="../../docs/contributing/">CONTRIBUTING.md</a> says
+what a pull request needs: tests that show the change works and tests that
+show it refuses bad input, at least 70% line coverage of what changed, and
+a green run of the checks. <a href="../../docs/llms/">LLMs.md</a> is a guide for language
+models making screens, components and effects with the SDK.
+<a href="../../docs/agents/">AGENTS.md</a> and <a href="../../docs/claude/">CLAUDE.md</a> are working instructions
+for agents in this repository. Report bugs at
+<a href="https://github.com/arf-io/nocturne-sdk/issues">https://github.com/arf-io/nocturne-sdk/issues</a>. The licence is
+<a href="../../docs/license/">MIT</a>.</p>
+<h2 id="sdk-documentation"><a class="anchor" href="#sdk-documentation">SDK documentation</a></h2>
+<ul>
+<li><a href="../../docs/install/">Installation and compatibility</a></li>
+<li><a href="../../docs/components/">Component catalog</a></li>
+<li><a href="../../docs/scene/">JSON scene layer</a></li>
+<li><a href="../../docs/packs/">Component packs</a></li>
+<li><a href="../../docs/areas/">Reference by area</a></li>
+<li><a href="../../docs/contracts/">Public contracts</a></li>
+<li><a href="../../docs/bindings/">Language bindings</a></li>
+<li><a href="../../docs/releases/">Release builds and package contents</a></li>
+<li><a href="../../docs/abi-2-renames/">Identifiers renamed in ABI 2</a></li>
+</ul>
+<p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/README.md">README.md</a> in the repository, rendered as it is.</p>
+</article>
+</div>
+<footer class="site">
+<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
+</footer>
+
+</body>
+</html>
