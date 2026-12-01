@@ -227,12 +227,20 @@ ${stage('play', `data-args='["signal"]' data-keys="none" data-wheel="never" data
 
 <section id="use" aria-labelledby="use-h">
 <p class="eyebrow"><b>05</b> In use</p>
-<h2 id="use-h">One component tree, in a terminal <em>and</em> a window.</h2>
-<p class="lede"><a href="https://github.com/arf-io/switchyard">Switchyard</a> uses a single Nocturne component tree for its terminal and its GTK window. Its live desk holds a tool event for inspection while the agent carries on in its terminal.</p>
-<div class="media">
-<figure><img src="${media('docs/gallery/switchyard-live.webp')}" alt="Switchyard Live showing a coloured patch and the events that produced it" loading="lazy"><figcaption>Switchyard Live follows a local Git observer through a coloured diff and its event history.</figcaption></figure>
-<figure><img src="${media('docs/gallery/switchyard-fleet-review.webp')}" alt="Fleet Review handing off a shared path and opening its Git diff" loading="lazy"><figcaption>Fleet Review shows which agents changed the same file, then the comparison between two revisions.</figcaption></figure>
+<h2 id="use-h">Whole applications, <em>running here</em>.</h2>
+<p class="lede">These two are complete screens, each a scene document and a feed, running on this page as WebAssembly. Tidewatch is a machine monitor: in a terminal it reads the machine it runs on, and here its readings are made up. Night Radio is a player with a sequencer behind it. Click one and it takes your keys.</p>
+<div class="pair">
+<figure>
+${stage('play', `data-args='["tidewatch"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"`, 'Tidewatch: processor load in large digits over a chart of each core, with memory, load averages, network and disk panels, updating twice a second.', 'Tidewatch')}
+<figcaption><strong>Tidewatch.</strong> Processor, memory, load, network and disk, read twice a second. <kbd>space</kbd> holds, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> look back through what it read.</figcaption>
+</figure>
+<figure>
+${stage('play', `data-args='["radio"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"`, 'Night Radio: elapsed time in large digits, the title of the piece, a spectrum of bars and a list of eight tracks over a moving background.', 'Night Radio')}
+<figcaption><strong>Night Radio.</strong> Eight pieces from a sequencer, with a spectrum and a track list. <kbd>space</kbd> plays and pauses, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> change the track, <kbd>+</kbd> <kbd>&minus;</kbd> the volume.</figcaption>
+</figure>
 </div>
+<p class="lede">Outside this page, <a href="https://github.com/arf-io/switchyard">Switchyard</a> uses a single Nocturne component tree for its terminal and its GTK window.</p>
+<a class="more" href="gallery/">Every exhibit, in the Gallery</a>
 </section>
 
 <section id="look" aria-labelledby="look-h">

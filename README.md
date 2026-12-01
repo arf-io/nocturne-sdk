@@ -12,21 +12,19 @@ Terminal adapters connect the tree to POSIX and Windows consoles. Optional
 packages add graph composition, spatial geometry and surface simulation.
 [Install and compatibility](docs/COMPATIBILITY.md) · [Language bindings](docs/BINDINGS.md)
 
-## Built with Nocturne
-
-[Switchyard](https://github.com/arf-io/switchyard) uses one Nocturne component tree for its terminal and GTK window. Its live desk lets you hold a tool event for inspection while the agent continues in its terminal. The recording below follows a local Git observer through a colored diff and its event history.
-
-![Switchyard Live showing a colored patch and inspecting the events that produced it](docs/gallery/switchyard-live.webp)
-
-Fleet Review uses the same renderer to show which agents changed the same file. This recording follows a review handoff into the comparison between two Git revisions.
-
-![Fleet Review handing off a shared path and opening its Git diff](docs/gallery/switchyard-fleet-review.webp)
-
 ## See it running
 
+![The Nocturne Gallery in a terminal: the hall, the Orrery turning, a change of palette and the Oblique Sky](docs/gallery/nocturne-gallery.webp)
+
+The Gallery in a terminal: walking the hall, stepping into the Orrery, changing the palette and stepping into the Oblique Sky.
+
+![The Nocturne Studio in a terminal: the packs sheet, a placed prompt, the code sheet and the Operations sample](docs/gallery/nocturne-studio.webp)
+
+The Studio in a terminal: choosing a component from a pack, placing it, reading the program it writes, and opening the Operations sample.
+
 **[arf-io.github.io/nocturne-sdk](https://arf-io.github.io/nocturne-sdk/)** runs the
-SDK in your browser, compiled to WebAssembly. The pages are not recordings:
-they host the same C programs that run in a terminal.
+SDK in your browser, compiled to WebAssembly. The two recordings above are from a terminal; the
+pages are not recordings: they host the same C programs.
 
 - The [Gallery](https://arf-io.github.io/nocturne-sdk/gallery/) is a hall of
   running exhibits ([apps/gallery](apps/gallery), [apps/exhibits](apps/exhibits/README.md)).
@@ -61,6 +59,10 @@ cmake --install build --prefix "$PWD/install"
 cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install" && cmake --build build-apps -j
 ./build-apps/gallery/nocturne-gallery
 ```
+
+## Built with Nocturne
+
+[Switchyard](https://github.com/arf-io/switchyard) uses one Nocturne component tree for its terminal and GTK window. Its live desk lets you hold a tool event for inspection while the agent continues in its terminal, and its Fleet Review uses the same renderer to show which agents changed the same file.
 
 ## Runnable examples
 

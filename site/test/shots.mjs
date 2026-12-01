@@ -15,7 +15,11 @@ async function shot(name, path, {width = 1500, height = 900, settle = 5000, scro
     const page = await browser.page('about:blank', {width, height});
     await page.call('Page.navigate', {url: base + path});
     await wait(1200);
-    if (scroll) { await page.evaluate(`document.querySelector(${JSON.stringify(scroll)}).scrollIntoView({block: 'center'})`); }
+    if (scroll) {
+        // The page may still be loading after the fixed wait: wait for the element, up to ten seconds.
+        for (let tries = 0; tries < 50 && !(await page.evaluate(`!!document.querySelector(${JSON.stringify(scroll)})`)); tries++) await wait(200);
+        await page.evaluate(`document.querySelector(${JSON.stringify(scroll)}).scrollIntoView({block: 'center'})`);
+    }
     await wait(settle);
     if (act) await act(page);
     await page.screenshot(join(out, `${name}.png`));
