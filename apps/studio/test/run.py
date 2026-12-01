@@ -504,8 +504,10 @@ def check_hostile_name(work, out):
                f'name {index}: the name added lines to the README:\n{readme[:200]}')
         expect('<script' not in readme and '`this`' not in readme, f'name {index}: markup of the name reached the README')
         if PREFIX and shutil.which('cc'):
-            check = subprocess.run(['cc', '-std=c99', '-Wall', '-Werror=trigraphs', '-fsyntax-only', '-I', os.path.join(PREFIX, 'include'),
-                                    os.path.join(target, 'c', 'main.c')], capture_output=True, text=True)
+            # The definitions are the ones the export's own CMake file gives the program.
+            check = subprocess.run(['cc', '-std=c99', '-D_POSIX_C_SOURCE=200809L', '-D_DARWIN_C_SOURCE', '-Wall', '-Werror=trigraphs',
+                                    '-fsyntax-only', '-I', os.path.join(PREFIX, 'include'), os.path.join(target, 'c', 'main.c')],
+                                   capture_output=True, text=True)
             expect(check.returncode == 0, f'name {index}: the exported program is not valid C:\n{check.stderr[:600]}')
 
 
