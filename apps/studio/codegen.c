@@ -68,6 +68,19 @@ static void slug(const char *name, char *out, size_t capacity)
     out[n] = 0;
 }
 
+/* A project's name is whatever its file says, and the file may come from
+ * anyone. Written into a comment, a string literal or a heading it must stay
+ * there: control characters, quotes, backslashes, the characters that end a
+ * comment and the '?' of a trigraph each become an apostrophe. Bytes of
+ * UTF-8 above ASCII are kept. */
+static void plain_name(const char *name, char *out, size_t capacity)
+{
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)name; *p && n + 1 < capacity; ++p)
+        out[n++] = (*p < 0x20 || *p == 0x7f || strchr("\"\\*/?`<>", *p)) ? '\'' : (char)*p;
+    out[n] = 0;
+}
+
 /* JSON text as a C string literal, one command per source line where it can be. */
 static void c_literal(SjBuffer *out, const char *json)
 {
@@ -80,6 +93,7 @@ static void c_literal(SjBuffer *out, const char *json)
         if (c == '\n' || c == '\r') continue;
         if (c == '"') sj_puts(out, "\\\"");
         else if (c == '\\') sj_puts(out, "\\\\");
+        else if (c == '?') sj_puts(out, "\\?");
         else if ((unsigned char)c >= 0x80) sj_printf(out, "\\x%02x\"\"", (unsigned char)c);
         else sj_put(out, &c, 1);
         if (string) {
@@ -101,8 +115,10 @@ static char *generate_c(const Project *project)
     char *steps = project_steps(project);
     if (!steps) return NULL;
     SjBuffer out = {0};
+    char title[160];
+    plain_name(project->name, title, sizeof title);
     sj_printf(&out, "/* %s\n * Made in Nocturne Studio. The scene is data: change it here, or reopen\n"
-                    " * project.json in the Studio. feed() is where live data comes in. */\n", project->name);
+                    " * project.json in the Studio. feed() is where live data comes in. */\n", title);
     if (uses(project, graph_ops)) sj_puts(&out, "#define NOCTURNE_APP_GRAPH\n");
     if (uses_spatial(project)) sj_puts(&out, "#define NOCTURNE_APP_SPATIAL\n");
     if (uses(project, simulation_ops)) sj_puts(&out, "#define NOCTURNE_APP_SIMULATION\n");
@@ -128,9 +144,6 @@ static char *generate_c(const Project *project)
                   "        fprintf(stderr, \"live data refused: %s\\n\", nocturne_feeds_error(live));\n"
                   "        exit(1);\n"
                   "    }\n}\n");
-    char title[160];
-    snprintf(title, sizeof title, "%s", project->name);
-    for (char *p = title; *p; ++p) if (*p == '"' || *p == '\\') *p = '\'';
     sj_printf(&out, "\nint main(void)\n{\n    return nocturne_app_run(\"%s\", scene, %d, %d, feed, NULL);\n}\n",
               title, project->columns, project->rows);
     free(steps);
@@ -200,6 +213,8 @@ bool codegen_export(const Project *project, const char *directory, char *message
     }
     char *saved = project_save(project), *document = codegen(project, LANG_JSON), *source = generate_c(project), *cmake = generate_cmake(project);
     SjBuffer readme = {0};
+    char heading[160];
+    plain_name(project->name, heading, sizeof heading);
     sj_printf(&readme, "# %s\n\nMade in Nocturne Studio.\n\n| File | What |\n|---|---|\n"
                        "| `project.json` | The Studio project: reopen it with `nocturne-studio project.json`. |\n"
                        "| `scene.json` | The compiled scene document. A player that registers the formulas in `c/nocturne_stock.h` plays it; the live data runs only in the C program. |\n"
@@ -207,7 +222,7 @@ bool codegen_export(const Project *project, const char *directory, char *message
                        "## Build the C application\n\n```sh\ncmake -S c -B c/build -DCMAKE_PREFIX_PATH=/path/to/nocturne-install\n"
                        "cmake --build c/build\n./c/build/%s\n```\n\nCtrl+Q leaves. `feed()` in `c/main.c` runs before every frame: send scene\n"
                        "commands from it to show live data.\n\n## Play the document elsewhere\n\n```sh\nnocturne-play ...            # see apps/players for the Rust, Go, Python, TypeScript and browser players\n```\n",
-              project->name, name);
+              heading, name);
     /* A Gallery screen: its feed comes with it, in every language it is written in. */
     const char *feed_names[8], *feed_texts[8];
     const int feeds = project->feed[0] ? example_feed_sources(project->feed, feed_names, feed_texts, 8) : 0;

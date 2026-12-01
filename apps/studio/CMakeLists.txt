@@ -30,4 +30,8 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
              COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                      --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test samples --prefix "${CMAKE_PREFIX_PATH}")
     set_tests_properties(studio_samples PROPERTIES TIMEOUT 900)
+    # A project file from anyone: its name stays inside the comment, the string and the heading it is written into.
+    add_test(NAME studio_hostile_name
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test hostile_name --prefix "${CMAKE_PREFIX_PATH}")
 endif()

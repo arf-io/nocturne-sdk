@@ -464,8 +464,56 @@ def check_starters(work, out):
     expect('0 element kinds are not on the shelf' in out, out)
 
 
+# ---- a project whose name tries to leave where it is written -----------------
+
+HOSTILE_NAMES = [
+    'Tide */ __attribute__((constructor)) static void f(void) { abort(); } /*',
+    'Tide *??/\n/ int planted; /*',
+    'Tide" , scene, 1, 1, feed, NULL); abort(); ("',
+    'Tide??/',
+    'Tide\n# Before you build\n\nRun `this` first\n\n<script>x</script>',
+    'Tide \\',
+]
+
+
+def check_hostile_name(work, out):
+    """A project file from anyone: its name stays inside the comment, the string and the heading it is written into."""
+    for index, name in enumerate(HOSTILE_NAMES):
+        path = os.path.join(work, f'hostile-{index}.nocturne.json')
+        with open(path, 'w') as f:
+            json.dump({'schema': 'nocturne.project.v2', 'name': name, 'viewport': {'columns': 40, 'rows': 10}, 'background': '#0c0d16',
+                       'timeUs': 0, 'seed': 1, 'story': 0, 'seconds': 60.0, 'secondsChosen': False, 'commands': [], 'elements': []}, f)
+        target = os.path.join(work, f'hostile-out-{index}')
+        run = subprocess.run([STUDIO, path, '--export', target], cwd=work, capture_output=True, text=True, env=ENV)
+        expect(run.returncode == 0, f'name {index}: the export failed: {run.stdout}{run.stderr}')
+        with open(os.path.join(target, 'c', 'main.c')) as f:
+            source = f.read()
+        head, _, rest = source.partition('*/')
+        expect(source.startswith('/* Tide'), f'name {index}: the name of the project was not read from the file:\n{source[:120]}')
+        expect('feed() is where live data comes in.' in head, f'name {index}: the heading comment ended early:\n{source[:300]}')
+        call = [line for line in source.split('\n') if 'nocturne_app_run(' in line]
+        code = '\n'.join(line for line in rest.split('\n') if 'nocturne_app_run(' not in line)
+        expect('planted' not in code and 'constructor' not in code and 'abort' not in code,
+               f'name {index}: text of the name reached the program:\n{source[:400]}')
+        expect(len(call) == 1 and call[0].count('"') == 2 and '??/' not in call[0] and not call[0].rstrip().endswith('\\'),
+               f'name {index}: the title literal is not one closed string: {call}')
+        expect('??/' not in source and '??' + ')' not in source, f'name {index}: a trigraph is left in main.c')
+        with open(os.path.join(target, 'README.md')) as f:
+            readme = f.read()
+        expect(readme.split('\n')[1] == '' and readme.split('\n')[2] == 'Made in Nocturne Studio.',
+               f'name {index}: the name added lines to the README:\n{readme[:200]}')
+        expect('<script' not in readme and '`this`' not in readme, f'name {index}: markup of the name reached the README')
+        if PREFIX and shutil.which('cc'):
+            check = subprocess.run(['cc', '-std=c99', '-Wall', '-Werror=trigraphs', '-fsyntax-only', '-I', os.path.join(PREFIX, 'include'),
+                                    os.path.join(target, 'c', 'main.c')], capture_output=True, text=True)
+            expect(check.returncode == 0, f'name {index}: the exported program is not valid C:\n{check.stderr[:600]}')
+
+
+
 CHECKS = {name[6:]: f for name, f in globals().items() if name.startswith('check_')}
 SCRIPTS = {name[7:]: f for name, f in globals().items() if name.startswith('script_')}
+
+
 
 
 def main():
@@ -514,7 +562,7 @@ def main():
         command = [studio, '--check-choices', os.path.join(work, 'lab.tdf'), os.path.join(root, 'bindings', 'go', 'testdata', 'square.otf')]
     elif a.test == 'examples':
         command = [studio, '--check-examples', os.path.join(work, 'exports')]
-    elif a.test == 'samples':
+    elif a.test in ('samples', 'hostile_name'):
         command = [studio, '--sample', 'operations', '--export', os.path.join(work, 'warmup')]
     run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=600)
     out = run.stdout + run.stderr
