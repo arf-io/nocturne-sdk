@@ -4,6 +4,8 @@
  *   nocturne-studio --serve [PORT]         also in a browser
  *   nocturne-studio --starters             try every shelf material and report
  *   nocturne-studio --check-fields         check every option of the vocabulary has an editor
+ *   nocturne-studio --check-packs          place, compare and apply every component of every pack
+ *   nocturne-studio --check-examples [DIR] open every Gallery screen as an example (and export each into DIR)
  *   nocturne-studio --sample NAME          open a sample screen (operations, form, logs, playing, viewer, agent)
  *   nocturne-studio --library DIR          keep saved screens in DIR (also NOCTURNE_STUDIO_LIBRARY; the default
  *                                          is ${XDG_DATA_HOME:-$HOME/.local/share}/nocturne/studio/screens)
@@ -14,6 +16,8 @@
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
 #include "nocturne_stock.h"
+
+#include <nocturne/page_palette.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -131,6 +135,276 @@ static int check_starters(Studio *studio)
     return failed ? 1 : 0;
 }
 
+/* ---- the component packs ------------------------------------------- */
+
+static NtScene *full_scene(void)
+{
+    NtScene *scene = NULL;
+    if (nt_scene_create(NULL, NULL, &scene) != NT_RESULT_OK) return NULL;
+    nt_scene_register_stock(scene);
+    nt_scene_register_graph(scene);
+    nt_scene_register_spatial(scene);
+    nt_scene_register_simulation(scene);
+    nocturne_stock_register(scene);
+    return scene;
+}
+
+/* The frame of a scene at a time, as text, to compare cell for cell. */
+static char *frame_text(NtScene *scene, double seconds, int columns, int rows)
+{
+    const NtFrame *frame;
+    if (nt_scene_advance(scene, (NtTimeUs)(seconds * 1e6), NT_MOTION_FULL) != NT_RESULT_OK ||
+        nt_scene_render(scene, (NtCellSize){(uint32_t)columns, (uint32_t)rows}, &frame) != NT_RESULT_OK) return NULL;
+    SjBuffer out = {0};
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x) {
+            NtCellView cell;
+            if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) continue;
+            sj_put(&out, cell.glyph.data ? cell.glyph.data : "", cell.glyph.count);
+            sj_printf(&out, "%02x%02x%02x%02x%02x%02x|", cell.style.foreground.red, cell.style.foreground.green, cell.style.foreground.blue,
+                      cell.style.background.red, cell.style.background.green, cell.style.background.blue);
+        }
+    return sj_take(&out);
+}
+
+/* Every component of every pack, through the Studio: placed in two palettes
+ * (refused is a failure), drawing in its box within four seconds, drawing
+ * cell for cell what the scene's own place op draws in the same screen,
+ * reading back from the saved project the same, and, for a component that
+ * applies to a backdrop, a layer view or a model view, applied to one. */
+static int check_packs(Studio *studio)
+{
+    int failed = 0, placed = 0, applied = 0, components = 0, rules_compared = 0, previews = 0;
+    const int count = pack_item_count();
+    for (int i = 0; i < count; ++i) {
+        const PackItem *item = pack_item(i);
+        ++components;
+        bool ok = true;
+        char problem[400] = "";
+        int drawn_most = 0;
+        for (int pass = 0; pass < 2 && ok; ++pass) {
+            const int story = pass ? (i + 3) % NK_STORY_COUNT : i % NK_STORY_COUNT;
+            project_clear(&studio->project);
+            project_init(&studio->project, "check", 120, 40, story);
+            studio->selected = studio->resource = -1;
+            studio->view_cols = studio->view_rows = 0;
+            studio->pan_x = studio->pan_y = 0;
+            studio->playhead = 0.0;
+            studio->playing = false;
+            studio->status[0] = studio->scene_error[0] = 0;
+            stage_rebuild(studio);
+            if (!pack_place(studio, i, false)) { ok = false; snprintf(problem, sizeof problem, "refused: %s", studio->status); break; }
+            ++placed;
+            const Piece *piece = &studio->project.pieces[studio->selected];
+            for (double t = 0.3; t <= 4.0; t += 0.9) {
+                studio->playhead = t;
+                stage_update(studio, 0);
+                const int n = drawn_cells(studio, piece->x, piece->y, piece->w, piece->h);
+                if (n > drawn_most) drawn_most = n;
+            }
+            /* The same screen with the piece made by the place op instead. */
+            Project bare = {0};
+            project_copy(&bare, &studio->project);
+            while (bare.count) project_remove(&bare, 0);
+            char *with = project_steps(&studio->project), *without = project_steps(&bare), *slot = piece_slot(piece);
+            project_clear(&bare);
+            NtPagePalette palette;
+            nt_page_palette_get((size_t)story, &palette);
+            SjBuffer other = {0};
+            if (without) sj_put(&other, without, strlen(without) - 1);
+            sj_printf(&other, ",%s,{\"op\":\"place\",\"pack\":\"%s\",\"component\":\"%s\",\"id\":\"%s\",\"parent\":\"%s__at\",\"palette\":\"%s\"}]",
+                      slot ? slot : "{}", item->pack, item->name, piece->id, piece->id, palette.name);
+            char *placed_steps = sj_take(&other);
+            NtScene *a = full_scene(), *b = full_scene();
+            const char *document = pack_document(item->pack);
+            const bool built = a && b && with && placed_steps && document &&
+                               nt_scene_command(a, (NtByteView){with, strlen(with)}) == NT_RESULT_OK &&
+                               nt_scene_register_pack(b, (NtByteView){document, strlen(document)}) == NT_RESULT_OK &&
+                               nt_scene_command(b, (NtByteView){placed_steps, strlen(placed_steps)}) == NT_RESULT_OK;
+            if (!built) { ok = false; snprintf(problem, sizeof problem, "the place op: %s", b ? nt_scene_error(b) : "no scene"); }
+            for (double t = 0.5; built && ok && t <= 3.0; t += 1.25) {
+                char *x = frame_text(a, t, 120, 40), *y = frame_text(b, t, 120, 40);
+                if (!x || !y || strcmp(x, y)) { ok = false; snprintf(problem, sizeof problem, "the Studio's frame differs from the place op's at %.2f s", t); }
+                free(x); free(y);
+            }
+            /* Each rule's event, sent to both: the screens must answer it the same way, rule by rule. */
+            for (int r = 0; built && ok && piece->data; ++r) {
+                char path[24], source[64] = "", when[48] = "";
+                snprintf(path, sizeof path, "rules.%d", r);
+                char *rule = sj_get(piece->data, path);
+                if (!rule) break;
+                char *v = sj_get(rule, "source");
+                if (!v || !sj_string(v, source, sizeof source)) snprintf(source, sizeof source, "%s", piece->id);
+                free(v);
+                v = sj_get(rule, "when");
+                if (!v || !sj_string(v, when, sizeof when)) snprintf(when, sizeof when, "activated");
+                free(v);
+                free(rule);
+                char event[256];
+                snprintf(event, sizeof event, "{\"op\":\"emit-intent\",\"event\":\"/element/%s/%s\",\"value\":1}", source, when);
+                const double t = 3.2 + 0.1 * r;
+                /* Both take the event, or both refuse it (a rule acting on a part that is gone), and then draw the same. */
+                const bool took_a = nt_scene_command(a, (NtByteView){event, strlen(event)}) == NT_RESULT_OK;
+                const bool took_b = nt_scene_command(b, (NtByteView){event, strlen(event)}) == NT_RESULT_OK;
+                const bool sent = took_a == took_b;
+                char *x = sent ? frame_text(a, t, 120, 40) : NULL, *y = sent ? frame_text(b, t, 120, 40) : NULL;
+                if (!x || !y || strcmp(x, y)) {
+                    ok = false;
+                    snprintf(problem, sizeof problem, "after the event of rule %d (%s %s) the screens differ", r, source, when);
+                    if (getenv("NOCTURNE_PACKS_DEBUG")) printf("ERRORS sent=%d a=[%s] b=[%s]\n", sent, nt_scene_error(a), nt_scene_error(b));
+                    if (getenv("NOCTURNE_PACKS_DEBUG") && x && y) {
+                        char *steps_a = project_steps(&studio->project);
+                        printf("STUDIO %s\n", steps_a ? steps_a : "");
+                        free(steps_a);
+                        NtJsonWriter *w;
+                        if (nt_json_writer_create(NULL, 0, &w) == NT_RESULT_OK) {
+                            if (nt_scene_info(a, w) == NT_RESULT_OK) printf("INFO A %.*s\n", (int)nt_json_writer_view(w).count, nt_json_writer_view(w).data);
+                            if (nt_scene_info(b, w) == NT_RESULT_OK) printf("INFO B %.*s\n", (int)nt_json_writer_view(w).count, nt_json_writer_view(w).data);
+                            nt_json_writer_destroy(w);
+                        }
+                    }
+                }
+                else ++rules_compared;
+                free(x); free(y);
+            }
+            if (a) nt_scene_destroy(a);
+            if (b) nt_scene_destroy(b);
+            /* The preview the packs sheet shows: the place op in a scene of its own, at two times. */
+            char why[200] = "";
+            const NtFrame *first = pack_preview(i, story, 1000, why, sizeof why);
+            const NtFrame *later = first ? pack_preview(i, story, 1000 + (NtTimeUs)(item->at * 1e6), why, sizeof why) : NULL;
+            if (ok && (!first || !later)) { ok = false; snprintf(problem, sizeof problem, "the preview: %s", why[0] ? why : "no frame"); }
+            else if (ok) ++previews;
+            free(with); free(without); free(slot); free(placed_steps);
+            /* The saved project reads back the same. */
+            char *saved = project_save(&studio->project), error[120] = "";
+            Project again = {0};
+            char *steps = project_steps(&studio->project);
+            const bool round = saved && project_load(&again, saved, error, sizeof error);
+            char *steps_again = round ? project_steps(&again) : NULL;
+            if (ok && (!round || !steps_again || !steps || strcmp(steps, steps_again))) { ok = false; snprintf(problem, sizeof problem, "the saved project reads back differently"); }
+            project_clear(&again);
+            free(saved); free(steps); free(steps_again);
+            /* Applied: onto the piece just placed when it is of a kind the component takes, and onto a host of every other kind. */
+            static const char *const hosts[][2] = {{"layer-view", "Layer field"}, {"model-view", "Model"}};
+            if (ok && pass == 0 && item->targets[0]) {
+                if (pack_applies(item, piece->op)) {
+                    if (pack_place(studio, i, true)) ++applied;
+                    else { ok = false; snprintf(problem, sizeof problem, "applied to its own %s: %s", piece->op, studio->status); }
+                }
+                for (size_t h = 0; ok && h < sizeof hosts / sizeof hosts[0]; ++h) {
+                    if (!pack_applies(item, hosts[h][0])) continue;
+                    int starter = -1;
+                    for (int k = 0; k < starter_count(); ++k) if (!strcmp(starter_at(k)->label, hosts[h][1])) starter = k;
+                    const Starter *host = starter_at(starter);
+                    if (!host) continue;
+                    Piece *made = project_add(&studio->project, host->op, "{}", 0, 0, host->w, host->h);
+                    char *fields = made ? starter_resolve(host->fields, studio->project.story, made->id) : NULL;
+                    if (fields) piece_set_fields(made, fields);
+                    free(fields);
+                    if (made && host->commands) {
+                        char *parts = starter_resolve(host->commands, studio->project.story, made->id);
+                        piece_set_parts(made, parts);
+                        free(parts);
+                    }
+                    studio->selected = studio->project.count - 1;
+                    stage_rebuild(studio);
+                    char *before = sj_dup(studio->project.pieces[studio->selected].fields);
+                    if (!pack_place(studio, i, true)) { ok = false; snprintf(problem, sizeof problem, "applied to a %s: %s", hosts[h][0], studio->status); }
+                    else if (before && !strcmp(before, studio->project.pieces[studio->selected].fields)) { ok = false; snprintf(problem, sizeof problem, "applied to a %s, nothing changed", hosts[h][0]); }
+                    else ++applied;
+                    free(before);
+                }
+            }
+        }
+        if (ok && drawn_most == 0) { ok = false; snprintf(problem, sizeof problem, "draws nothing in its box"); }
+        if (!ok) ++failed;
+        printf("%-8s %-12s %-26s %4d cells%s%s\n", ok ? "ok" : "FAILED", item->pack, item->name, drawn_most, ok ? "" : "  ", problem);
+    }
+    /* How many components with rules one screen holds: each rule is a scene trigger, and a scene made with stock options holds 32. */
+    project_clear(&studio->project);
+    project_init(&studio->project, "check", 240, 120, 0);
+    studio->selected = -1;
+    studio->view_cols = studio->view_rows = 0;
+    stage_rebuild(studio);
+    int together = 0, with_rules = 0, rules_together = 0;
+    char refusal[240] = "";
+    for (int i = 0; i < count; ++i) {
+        const PackItem *item = pack_item(i);
+        if (!item->rules) continue;
+        ++with_rules;
+        studio->pan_x = (together % 6) * 40;
+        studio->pan_y = (together / 6) * 12;
+        studio->selected = -1;
+        if (!refusal[0] && pack_place(studio, i, false)) { ++together; rules_together += item->rules; }
+        else if (!refusal[0]) snprintf(refusal, sizeof refusal, "%s", studio->status);
+    }
+    printf("one screen holds %d of the %d components with rules (%d rules)%s%s\n", together, with_rules, rules_together,
+           refusal[0] ? "; the next is refused: " : "", refusal);
+    studio->pan_x = studio->pan_y = 0;
+    printf("%d components in %d packs: %d placed (two palettes each), %d previews drawn, %d rules answered alike, "
+           "%d applied to a backdrop, layer view or model view; %d failed\n",
+           components, pack_group_count(), placed, previews, rules_compared, applied, failed);
+    project_clear(&studio->project);
+    studio->selected = -1;
+    return failed || !components ? 1 : 0;
+}
+
+/* ---- the Gallery's screens -------------------------------------------- */
+
+/* Every Gallery screen opened as a Studio example: the scene takes it with
+ * its feed's formulas, its feed's commands are taken while it plays four
+ * seconds, it draws, its saved project reads back the same and keeps its
+ * feed, and its export writes. One line each; a refused command fails. */
+static int check_examples(Studio *studio, const char *export_root)
+{
+    int failed = 0;
+    const int first = sample_count() - example_count();
+    for (int i = 0; i < example_count(); ++i) {
+        char id[48], title[96], line[400], problem[300] = "";
+        example_info(i, id, sizeof id, title, sizeof title, line, sizeof line);
+        studio->scene_error[0] = studio->status[0] = 0;
+        studio->feeds_failed = false;
+        bool ok = studio_open_sample(studio, first + i);
+        if (!ok) snprintf(problem, sizeof problem, "%s", studio->status);
+        if (ok) { studio->playhead = 0.0; stage_rebuild(studio); }
+        if (ok && studio->scene_error[0]) { ok = false; snprintf(problem, sizeof problem, "refused: %s", studio->scene_error); }
+        int drawn = 0;
+        for (double t = 0.0; ok && t <= 4.0; t += 0.25) {
+            studio->playhead = t;
+            stage_update(studio, 0);
+            if (studio->scene_error[0]) { ok = false; snprintf(problem, sizeof problem, "refused at %.2f s: %s", t, studio->scene_error); }
+            else if (studio->example && example_feed_error(studio->example)[0]) { ok = false; snprintf(problem, sizeof problem, "its feed was refused at %.2f s: %s", t, example_feed_error(studio->example)); }
+            else if (!studio->frame) { ok = false; snprintf(problem, sizeof problem, "no frame at %.2f s", t); }
+        }
+        if (ok) drawn = drawn_cells(studio, 0, 0, studio->project.columns, studio->project.rows);
+        if (ok && drawn < studio->project.columns) { ok = false; snprintf(problem, sizeof problem, "draws only %d cells", drawn); }
+        const int parts = ok && studio->project.count ? studio->project.pieces[0].part_count : 0;
+        if (ok) {
+            char *saved = project_save(&studio->project), error[160] = "";
+            Project again = {0};
+            char *steps = project_steps(&studio->project);
+            const bool round = saved && project_load(&again, saved, error, sizeof error);
+            char *steps_again = round ? project_steps(&again) : NULL;
+            if (!round || !steps_again || !steps || strcmp(steps, steps_again) || strcmp(again.feed, id)) {
+                ok = false;
+                snprintf(problem, sizeof problem, "the saved project reads back differently");
+            }
+            project_clear(&again);
+            free(saved); free(steps); free(steps_again);
+        }
+        if (ok && export_root) {
+            char directory[700], message[900];
+            snprintf(directory, sizeof directory, "%s/%s", export_root, id);
+            if (!codegen_export(&studio->project, directory, message, sizeof message)) { ok = false; snprintf(problem, sizeof problem, "export: %.200s", message); }
+        }
+        if (!ok) ++failed;
+        printf("%-8s %-12s %4d parts, %5d cells drawn%s%s\n", ok ? "ok" : "FAILED", id, parts, drawn, ok ? "" : "  ", problem);
+    }
+    printf("%d Gallery screens opened as examples, %d failed\n", example_count(), failed);
+    return failed || !example_count() ? 1 : 0;
+}
+
 /* ---- the vocabulary, field by field ----------------------------------- */
 
 static uint32_t member_count(const NtJson *json, uint32_t at)
@@ -190,8 +464,6 @@ static int check_fields(Studio *studio)
         if (strcmp(kind, "element") && strcmp(kind, "resource")) continue;
         const Op *op = vocab_op(name);
         if (!op) { printf("NO OP     %s\n", name); ++problems; continue; }
-        /* palette-set's one field is a JSON document; no material brings one. */
-        if (!strcmp(name, "palette-set")) { printf("skipped   %s: its one field is a JSON document, and no material uses it\n", name); continue; }
         problems += check_table(json, nt_json_field(json, at, "fields"), op->fields, op->field_count, name);
         ++checked;
         if (strcmp(kind, "element")) continue;
@@ -210,9 +482,13 @@ static int check_fields(Studio *studio)
             for (int r = 0; r < studio->options.count; ++r)
                 if (studio->options.rows[r].depth == 0 && studio->options.rows[r].field) ++seen;
         }
-        const int wanted = op->field_count + common_count;
+        /* Options that need another to be set first (lookOptions needs look) are not offered until then. */
+        int waiting = 0;
+        for (int i = 0; i < op->field_count; ++i) waiting += !relation_offered(name, "{}", op->fields[i].name);
+        for (int i = 0; i < common_count; ++i) waiting += !relation_offered(name, "{}", common[i].name);
+        const int wanted = op->field_count + common_count - waiting;
         options += seen;
-        if (seen != wanted) { printf("SHEET     %s shows %d of its %d options\n", name, seen, wanted); ++problems; }
+        if (seen != wanted) { printf("SHEET     %s shows %d of its %d options (%d wait for another)\n", name, seen, wanted, waiting); ++problems; }
     }
     printf("%d element and resource kinds, %d options on their sheets, %d problems\n", checked, options, problems);
     nt_json_destroy(json);
@@ -221,14 +497,343 @@ static int check_fields(Studio *studio)
     return problems ? 1 : 0;
 }
 
+/* ---- the layout, field by field ------------------------------------- */
+
+/* A target with every object present and one row in every list, so every
+ * field of the op has a row: objects as {}, list rows as a new row is made. */
+static char *filled(const char *json, const Field *fields, int count, int depth)
+{
+    char *out = sj_dup(json);
+    for (int i = 0; out && i < count && depth < 6; ++i) {
+        const Field *field = &fields[i];
+        if (field->kind != FIELD_OBJECT && field->kind != FIELD_TUPLE) continue;
+        char *value = sj_get(out, field->name), *next = NULL;
+        if (field->list) {
+            char *item = value && value[0] == '[' ? sj_get(value, "0") : NULL;
+            if (!item) item = sj_dup(field->kind == FIELD_OBJECT ? "{}" : "[]");
+            char *inner = field->kind == FIELD_OBJECT ? filled(item, field->fields, field->field_count, depth + 1) : sj_dup(item);
+            SjBuffer list = {0};
+            sj_printf(&list, "[%s]", inner ? inner : "{}");
+            char *array = sj_take(&list);
+            next = array ? sj_set(out, field->name, array) : NULL;
+            free(array); free(inner); free(item);
+        } else if (field->kind == FIELD_OBJECT) {
+            char *inner = filled(value && value[0] == '{' ? value : "{}", field->fields, field->field_count, depth + 1);
+            next = inner ? sj_set(out, field->name, inner) : NULL;
+            free(inner);
+        }
+        free(value);
+        if (next) { free(out); out = next; }
+    }
+    return out;
+}
+
+/* Joined pieces, and the original, with runs of spaces as one: wrapping breaks at spaces. */
+static void squeeze(const char *in, char *out, size_t capacity)
+{
+    size_t n = 0;
+    bool space = true;
+    for (const char *p = in; *p && n + 1 < capacity; ++p) {
+        if (*p == ' ') { if (!space) out[n++] = ' '; space = true; }
+        else { out[n++] = *p; space = false; }
+    }
+    while (n && out[n - 1] == ' ') --n;
+    out[n] = 0;
+}
+
+static bool joined_is(const Form *form, int row, char part, const char *want, int limit, int *widest)
+{
+    static char got[4096], a[4096], b[4096];
+    size_t used = 0;
+    got[0] = 0;
+    for (int k = 0; k < form->segment_count; ++k) {
+        const Segment *segment = &form->segments[k];
+        if (segment->row != row || segment->part != part) continue;
+        used += (size_t)snprintf(got + used, sizeof got - used, "%s%s", used && !segment->glued ? " " : "", segment->text);
+        const int right = segment->x + nk_measure(segment->text, 0);
+        if (right > *widest) *widest = right;
+        if (right > limit) return false;
+    }
+    squeeze(got, a, sizeof a);
+    squeeze(want, b, sizeof b);
+    if (strcmp(a, b) && getenv("NOCTURNE_LAYOUT_DEBUG")) printf("  got  [%s]\n  want [%s]\n", a, b);
+    return !strcmp(a, b);
+}
+
+/* Every op's every field, laid out at the width of the bar and of the All
+ * options sheet at 100x30, 150x44 and 220x60: each label, value and
+ * description must be there whole, within its column. */
+static int check_layout(Studio *studio)
+{
+    static const int sizes[3][2] = {{100, 30}, {150, 44}, {220, 60}};
+    int problems = 0, rows_checked = 0, ops = 0;
+    for (int o = 0; o < vocab_count(); ++o) {
+        const Op *op = vocab_at(o);
+        if (!op->element && !op->resource) continue;
+        ++ops;
+        /* The op as the shelf starts it, when the shelf has it, and filled out. */
+        const char *base = "{}";
+        char *resolved = NULL;
+        for (int k = 0; k < starter_count() && !resolved; ++k)
+            if (!strcmp(starter_at(k)->op, op->name) && starter_at(k)->fields) resolved = starter_resolve(starter_at(k)->fields, 0, "piece1");
+        if (resolved) base = resolved;
+        char *fields = filled(base, op->fields, op->field_count, 0);
+        free(resolved);
+        project_clear(&studio->project);
+        project_init(&studio->project, "check", 96, 28, 0);
+        if (op->element) {
+            project_add(&studio->project, op->name, fields ? fields : "{}", 0, 0, 10, 4);
+            studio->selected = 0;
+            studio->resource = -1;
+        } else {
+            char *command = sj_set(fields ? fields : "{}", "op", NULL), *quoted = sj_quote(op->name);
+            char *with_op = command && quoted ? sj_set(command, "op", quoted) : NULL;
+            char *with_id = with_op ? sj_set(with_op, "id", "\"resource1\"") : NULL;
+            project_command_put(&studio->project, 0, with_id ? with_id : "{}");
+            free(command); free(quoted); free(with_op); free(with_id);
+            studio->selected = -1;
+            studio->resource = 0;
+        }
+        free(fields);
+        studio->part = -1;
+        for (int z = 0; z < 3; ++z) {
+            const int w = sizes[z][0];
+            const int bar = w >= 200 ? 66 : w >= 150 ? 54 : w >= 120 ? 46 : w >= 100 ? 40 : 36;
+            const int sheet = (w - 6 < 150 ? w - 6 : 150) - 2;
+            const int widths[2] = {bar - 1, sheet - 1};
+            for (int layer = 0; layer < LAYER_COUNT; ++layer) {
+                studio->options.all = true;
+                studio->options.layer = layer;
+                studio->options.open_count = 0;
+                studio->options.focus = -1;
+                if (op->resource && layer) break;
+                if (op->resource) {
+                    /* A resource is edited on the desk, every field of it. */
+                    studio->desk.all = false;
+                    studio->desk.open_count = 0;
+                    form_build(studio, &studio->desk);
+                    /* Every group and list of it open. */
+                    for (int pass = 0; pass < 8; ++pass) {
+                        bool opened = false;
+                        for (int r = 0; r < studio->desk.count; ++r) {
+                            const Row *row = &studio->desk.rows[r];
+                            const bool folds = row->kind == ROW_GROUP || row->kind == ROW_LIST ||
+                                               (row->kind == ROW_ITEM && (row->value_kind == FIELD_OBJECT || row->value_kind == FIELD_TUPLE)) ||
+                                               (row->kind == ROW_VALUE && row->value_kind == FIELD_COLOR && !row->special && !row->keyed);
+                            if (folds && !row->open && studio->desk.open_count < FORM_OPEN) {
+                                snprintf(studio->desk.open[studio->desk.open_count++], sizeof studio->desk.open[0], "%s", row->path);
+                                opened = true;
+                            }
+                        }
+                        form_build(studio, &studio->desk);
+                        if (!opened) break;
+                    }
+                }
+                Form *form = op->resource ? &studio->desk : &studio->options;
+                if (!op->resource) form_build(studio, form);
+                if (form->count >= ROWS_MAX) { printf("ROWS      %s: more rows than the form holds\n", op->name); ++problems; }
+                for (int k = 0; k < 2; ++k) {
+                    form_layout(studio, form, 0, widths[k]);
+                    if (form->segment_count >= SEGMENTS_MAX) { printf("SEGMENTS  %s: more text than the layout holds\n", op->name); ++problems; }
+                    const int text_end = widths[k] - 2;
+                    for (int r = 0; r < form->count; ++r) {
+                        const Row *row = &form->rows[r];
+                        if (!row->field) continue;
+                        ++rows_checked;
+                        int widest = 0;
+                        char value[600], help[1600];
+                        form_value_text(studio, form, row, r, value, sizeof value);
+                        field_describe(row->field, help, sizeof help);
+                        const bool has_value = row->kind == ROW_VALUE || (row->kind == ROW_ITEM && row->value_kind != FIELD_OBJECT && row->value_kind != FIELD_TUPLE);
+                        const char *what = !joined_is(form, r, 'l', row->label, text_end, &widest) ? "label"
+                                         : has_value && !joined_is(form, r, 'v', value, text_end - 8, &widest) ? "value"
+                                         : row->kind != ROW_ITEM && !joined_is(form, r, 'd', help, text_end, &widest) ? "description" : NULL;
+                        if (what) {
+                            if (problems < 40) printf("CLIPPED   %s %s at %dx%d (%s, %d columns): its %s\n", op->name, row->path, w, sizes[z][1], k ? "sheet" : "bar", widths[k], what);
+                            ++problems;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    printf("%d element and resource kinds, %d rows laid out at three sizes, %d clipped\n", ops, rows_checked, problems);
+    studio->selected = studio->resource = -1;
+    return problems ? 1 : 0;
+}
+
+/* ---- every value a form offers ----------------------------------------- */
+
+typedef struct Tally { int bases, values, refused, adds_refused, withheld; } Tally;
+
+/* Every choice and callback the forms offer for the target the Studio has
+ * selected, each set through the form as a pick sets it, from the same
+ * starting point: the scene must accept each. A list with no row gets one
+ * first, through its "+ add". */
+static void try_offers(Studio *studio, const char *name, Tally *tally)
+{
+    ++tally->bases;
+    Project base = {0};
+    const bool resource = studio->resource >= 0;
+    for (int layer = 0; layer < (resource ? 1 : LAYER_COUNT); ++layer) {
+        /* An element's every option is on the sheet, layer by layer; a resource's on the desk, every group opened. */
+        Form *form = resource ? &studio->desk : &studio->options;
+        form->all = !resource;
+        form->layer = layer;
+        form->open_count = 0;
+        form->focus = -1;
+        int refused_lists[64], refused_count = 0;
+        /* Every list holds a row, and on the desk every group is open. */
+        for (int pass = 0; pass < 10; ++pass) {
+            form_build(studio, form);
+            bool added = false;
+            for (int r = 0; resource && r < form->count; ++r) {
+                const Row *row = &form->rows[r];
+                const bool folds = row->kind == ROW_GROUP || row->kind == ROW_LIST ||
+                                   (row->kind == ROW_ITEM && (row->value_kind == FIELD_OBJECT || row->value_kind == FIELD_TUPLE)) ||
+                                   (row->kind == ROW_VALUE && row->value_kind == FIELD_COLOR && !row->special && !row->keyed);
+                if (folds && !row->open && form->open_count < FORM_OPEN) {
+                    snprintf(form->open[form->open_count++], sizeof form->open[0], "%s", row->path);
+                    added = true;
+                }
+            }
+            if (added) continue;
+            for (int r = 0; r < form->count; ++r) {
+                const Row row = form->rows[r];
+                bool tried = false;
+                for (int k = 0; k < refused_count; ++k) tried = tried || !strcmp(form->rows[refused_lists[k]].path, row.path);
+                if (row.kind != ROW_LIST || row.items || row.data || tried) continue;
+                if (form_list_add(studio, form, &row)) { added = true; break; }
+                if (tally->adds_refused++ < 5000) printf("ADD       %s %s: %s\n", name, row.path, studio->status);
+                /* Refused once is enough: the next passes leave it. */
+                refused_lists[refused_count < 64 ? refused_count++ : 63] = r;
+            }
+            if (!added) break;
+        }
+        form_build(studio, form);
+        project_copy(&base, &studio->project);
+        static Row rows[ROWS_MAX];
+        const int count = form->count;
+        memcpy(rows, form->rows, (size_t)count * sizeof *rows);
+        for (int r = 0; r < count; ++r) {
+            const Row *row = &rows[r];
+            if (row->kind != ROW_VALUE || row->data || (row->value_kind != FIELD_CHOICE && row->value_kind != FIELD_CALLBACK && row->value_kind != FIELD_NAMED)) continue;
+            const int n = picker_count(studio, row);
+            for (int k = 0; k < n; ++k) {
+                char label[64], json[160];
+                if (!picker_option(studio, row, k, label, sizeof label, json, sizeof json) || json[0] == '\001') continue;
+                /* As the picker does: a value the component would not take as it stands is not offered. */
+                /* The value it holds is tried too: shown on an absent colour, setting it makes one. */
+                const bool same = false;
+                char why[200];
+                if (!same && !form_accepts(studio, row, json, why, sizeof why)) {
+                    if (getenv("NOCTURNE_CHOICES_WITHHELD")) printf("WITHHELD  %s %s = %s: %s\n", name, row->path, label, why);
+                    ++tally->withheld;
+                    continue;
+                }
+                ++tally->values;
+                studio->status[0] = 0;
+                if (!form_set(studio, row, !strcmp(json, "null") ? NULL : json)) {
+                    if (tally->refused++ < 5000) printf("REFUSED   %s %s = %s: %s\n", name, row->path, label, studio->status);
+                }
+                project_copy(&studio->project, &base);
+                stage_rebuild(studio);
+            }
+        }
+    }
+    project_clear(&base);
+}
+
+static int check_choices(Studio *studio, const char *tdf, const char *otf)
+{
+    Tally tally = {0};
+    /* Every element kind, as the shelf starts it, its parts too. */
+    for (int i = 0; i < starter_count(); ++i) {
+        const Starter *starter = starter_at(i);
+        project_clear(&studio->project);
+        project_init(&studio->project, "check", 96, 28, 0);
+        Piece *piece = project_add(&studio->project, starter->op, "{}", 2, 2, starter->w, starter->h);
+        char *fields = starter_resolve(starter->fields, 0, piece->id);
+        piece_set_fields(piece, fields);
+        free(fields);
+        if (starter->commands) {
+            char *parts = starter_resolve(starter->commands, 0, piece->id);
+            piece_set_parts(piece, parts);
+            free(parts);
+        }
+        studio->scene_error[0] = 0;
+        stage_rebuild(studio);
+        if (studio->scene_error[0]) { printf("BASE      %s refused: %s\n", starter->label, studio->scene_error); ++tally.refused; continue; }
+        studio->selected = 0;
+        studio->resource = -1;
+        for (int part = -1; part < studio->project.pieces[0].part_count; ++part) {
+            studio->part = part;
+            char name[120];
+            snprintf(name, sizeof name, "%s%s%s", starter->label, part >= 0 ? " part " : "", part >= 0 ? studio->project.pieces[0].parts[part] + 0 : "");
+            if (part >= 0) { char op[32], id[64]; command_op_id(studio->project.pieces[0].parts[part], op, sizeof op, id, sizeof id); snprintf(name, sizeof name, "%s/%s", starter->label, id); }
+            try_offers(studio, name, &tally);
+        }
+    }
+    /* Every resource kind, as + new makes it (fonts from the given files). */
+    for (int o = 0; o < vocab_count(); ++o) {
+        const Op *op = vocab_at(o);
+        if (!op->resource) continue;
+        project_clear(&studio->project);
+        project_init(&studio->project, "check", 96, 28, 0);
+        char why[300];
+        const char *font_op = !strcmp(op->name, "tdf-text") ? "tdf-font" : !strcmp(op->name, "outline-text") ? "outline-font" : NULL;
+        const char *file = !strcmp(op->name, "tdf-font") || !strcmp(op->name, "tdf-text") ? tdf : !strcmp(op->name, "outline-font") || !strcmp(op->name, "outline-text") ? otf : NULL;
+        char *bytes = file ? file_base64(file, why, sizeof why, NULL) : NULL;
+        if (resource_needs_file(op->name) || font_op) {
+            if (!bytes) { printf("SKIPPED   %s: no font file given\n", op->name); continue; }
+            if (font_op) {
+                char *font = resource_seed(&studio->project, font_op, "font1", bytes, why, sizeof why);
+                if (font) project_command_put(&studio->project, 0, font);
+                free(font);
+            }
+        }
+        char *command = resource_seed(&studio->project, op->name, "resource1", resource_needs_file(op->name) ? bytes : NULL, why, sizeof why);
+        free(bytes);
+        if (!command) { printf("SEED      %s: %s\n", op->name, why); ++tally.refused; continue; }
+        project_command_put(&studio->project, studio->project.command_count, command);
+        free(command);
+        studio->scene_error[0] = 0;
+        stage_rebuild(studio);
+        if (studio->scene_error[0]) { printf("BASE      %s refused: %s\n", op->name, studio->scene_error); ++tally.refused; continue; }
+        studio->selected = -1;
+        studio->part = -1;
+        studio->resource = studio->project.command_count - 1;
+        /* A resource is edited on the desk: every value of every field, reached as the sheet reaches an element's. */
+        try_offers(studio, op->name, &tally);
+    }
+    printf("%d starting points, %d offered values set, %d refused, %d not offered (the element does not take them as it stands), %d rows the scene would not add\n",
+           tally.bases, tally.values, tally.refused, tally.withheld, tally.adds_refused);
+    studio->selected = studio->resource = -1;
+    /* Rows the scene would not add are reported, not failed: their "+ add" says why when pressed. */
+    return tally.refused ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     static Studio studio;
     const char *file = NULL, *export_to = NULL, *sample = NULL, *library = NULL;
-    bool starters = false, fields = false;
+    bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false;
+    const char *examples_export = NULL;
+    const char *tdf = NULL, *otf = NULL, *check_open = NULL;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--starters")) starters = true;
+        else if (!strcmp(argv[i], "--check-packs")) packs = true;
+        else if (!strcmp(argv[i], "--check-examples")) {
+            examples = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') examples_export = argv[++i];
+        }
         else if (!strcmp(argv[i], "--check-fields")) fields = true;
+        else if (!strcmp(argv[i], "--check-layout")) layout = true;
+        else if (!strcmp(argv[i], "--check-open") && i + 1 < argc) check_open = argv[++i];
+        else if (!strcmp(argv[i], "--check-choices")) {
+            choices = true;
+            if (i + 2 < argc && argv[i + 1][0] != '-') { tdf = argv[++i]; otf = argv[++i]; }
+        }
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) export_to = argv[++i];
         else if (!strcmp(argv[i], "--sample") && i + 1 < argc) sample = argv[++i];
         else if (!strcmp(argv[i], "--library") && i + 1 < argc) library = argv[++i];
@@ -244,6 +849,32 @@ int main(int argc, char **argv)
         return 1;
     }
     if (starters) return check_starters(&studio);
+    if (packs) return check_packs(&studio);
+    if (examples) return check_examples(&studio, examples_export);
+    if (check_open) {
+        /* A saved screen opens, and the scene takes and draws it. */
+        if (!studio_open(&studio, check_open)) { fprintf(stderr, "%s: %s\n", check_open, studio.status); return 1; }
+        studio.scene_error[0] = 0;
+        stage_rebuild(&studio);
+        for (double t = 0.0; !studio.scene_error[0] && t <= 3.0; t += 1.0) {
+            studio.playhead = t;
+            stage_update(&studio, 0);
+            if (!studio.frame && !studio.scene_error[0]) snprintf(studio.scene_error, sizeof studio.scene_error, "no frame at %.0f s", t);
+        }
+        if (studio.scene_error[0]) { printf("refused: %s\n", studio.scene_error); return 1; }
+        printf("opened %s: %d pieces, drawn at 0 to 3 s\n", check_open, studio.project.count);
+        return 0;
+    }
+    if (choices) {
+        studio.desk.index = 0;
+        studio.options.index = 1;
+        return check_choices(&studio, tdf, otf);
+    }
+    if (layout) {
+        studio.desk.index = 0;
+        studio.options.index = 1;
+        return check_layout(&studio);
+    }
     if (fields) {
         studio.desk.index = 0;
         studio.options.index = 1;

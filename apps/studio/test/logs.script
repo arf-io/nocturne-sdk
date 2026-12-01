@@ -7,10 +7,10 @@ wait 300
 key tab
 wait 300
 dump logs-0.cells
-click 48 17
+click-on @from=60 error.log
 wait 500
 dump logs-1.cells
-click 83 23
+click-on @from=60 @dx=4 @dy=1 filter ❯
 wait 200
 text ERROR
 wait 2500

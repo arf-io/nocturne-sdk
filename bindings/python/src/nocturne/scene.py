@@ -658,6 +658,24 @@ class Scene(CallbackOwner):
             self._after()
             self._raise(result)
 
+    def register_pack(self, pack):
+        """Read a component pack (docs/PACKS.md: JSON text, bytes or a dict) and keep it; the place op makes its components."""
+        with self._lock:
+            owner, view = counted(pack if isinstance(pack, (str, bytes)) else json.dumps(pack))
+            self._raise(lib.nt_scene_register_pack(self._handle(), view))
+
+    def unregister_pack(self, name):
+        """Forget a pack; what was placed from it stays."""
+        with self._lock:
+            self._raise(lib.nt_scene_unregister_pack(self._handle(), name.encode("utf-8")))
+
+    def expand(self, request):
+        """What a place request would run, without running it, as a dict: commands, hidden parts, rules and target fields."""
+        owner, view = counted(request if isinstance(request, (str, bytes)) else json.dumps(request))
+        with self._lock, JsonWriter() as writer:
+            self._raise(lib.nt_scene_expand(self._handle(), view, writer._handle()))
+            return json.loads(writer.bytes())
+
     def name_node(self, node, name):
         """Name a node the host mounted itself so its intents become events "/host/<name>/<what>"."""
         with self._lock:

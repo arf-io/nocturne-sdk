@@ -41,6 +41,15 @@ if (want('gallery-orrery')) await shot('gallery-orrery', 'gallery/#orrery', {set
 for (const id of ['prompts', 'oblique', 'palettes', 'radio', 'writing', 'tidewatch'])
     if (want(`gallery-${id}`)) await shot(`gallery-${id}`, `gallery/#${id}`, {settle: 6000});
 if (want('studio')) await shot('studio', 'studio/');
+// The component packs, opened with p over the web Studio: the sheet lists them and previews the first.
+if (want('studio-packs')) await shot('studio-packs', 'studio/', {act: async page => {
+    await page.mouse('mousePressed', 700, 450);
+    await page.mouse('mouseReleased', 700, 450);
+    await wait(300);
+    await page.key('keyDown', {key: 'p', code: 'KeyP', text: 'p', windowsVirtualKeyCode: 80});
+    await page.key('keyUp', {key: 'p', code: 'KeyP', windowsVirtualKeyCode: 80});
+    await wait(2500);
+}});
 if (want('docs')) await shot('docs', 'docs/', {settle: 600});
 if (want('docs-scene')) await shot('docs-scene', 'docs/scene/', {settle: 600});
 if (want('docs-areas')) await shot('docs-areas', 'docs/areas/', {settle: 1200});

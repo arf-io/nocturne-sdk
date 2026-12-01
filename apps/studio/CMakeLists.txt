@@ -1,5 +1,5 @@
-add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c)
-target_link_libraries(nocturne-studio PRIVATE nocturne_kit Nocturne::graph Nocturne::simulation)
+add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c resources.c colors.c relations.c packs.c examples.c)
+target_link_libraries(nocturne-studio PRIVATE nocturne_kit nocturne_exhibits Nocturne::graph Nocturne::simulation)
 nocturne_app_program(nocturne-studio)
 if(NK_WEB_PAGE)
     target_compile_definitions(nocturne-studio PRIVATE NK_WEB_PAGE)
@@ -10,12 +10,16 @@ nocturne_embed(nocturne-studio embedded_nocturne_stock_h ${CMAKE_CURRENT_SOURCE_
 nocturne_embed(nocturne-studio embedded_nocturne_feed_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_feed.h)
 nocturne_embed(nocturne-studio embedded_starters_json ${CMAKE_CURRENT_SOURCE_DIR}/starters.json)
 nocturne_embed(nocturne-studio embedded_samples_json ${CMAKE_CURRENT_SOURCE_DIR}/samples.json)
+# The component packs that ship with the SDK (docs/PACKS.md).
+foreach(pack operations writing sky windows motion interaction)
+    nocturne_embed(nocturne-studio embedded_pack_${pack} ${CMAKE_CURRENT_SOURCE_DIR}/../../packs/${pack}.json)
+endforeach()
 target_include_directories(nocturne-studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../players/c)
 
 # Each test is test/NAME.script run in a fresh directory (HOME and
 # XDG_DATA_HOME inside it), then checked by test/run.py.
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
-    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin)
+    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin resources readable choices published packs pack_sheet examples gallery_sample)
     foreach(test ${studio_tests})
         add_test(NAME studio_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>

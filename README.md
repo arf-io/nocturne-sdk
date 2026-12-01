@@ -485,6 +485,7 @@ for agents in this repository. Report bugs at
 - [Installation and compatibility](docs/COMPATIBILITY.md)
 - [Component catalog](docs/COMPONENTS.md)
 - [JSON scene layer](docs/SCENE.md)
+- [Component packs](docs/PACKS.md)
 - [Reference by area](docs/areas/README.md)
 - [Public contracts](docs/CONTRACTS.md)
 - [Language bindings](docs/BINDINGS.md)

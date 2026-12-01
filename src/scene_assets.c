@@ -87,6 +87,7 @@ static NtResult op_cell_art_resource(NtSceneContext *c, const NtSceneArgs *a, vo
     } else if (nt_scene_present(nt_scene_get(a, "words"))) {
         const NtSceneArg list = nt_scene_get(a, "words");
         const size_t n = nt_scene_items(list);
+        if ((uint64_t)size.columns * size.rows * 3 != n) return nt_scene_context_fail(c, "words", "Three words a cell: columns times rows times three required");
         uint32_t *words = malloc((n ? n : 1) * sizeof *words);
         if (!words) return NT_RESULT_ALLOCATION_FAILED;
         for (size_t i = 0; i < n; i++) words[i] = (uint32_t)nt_scene_integer(nt_scene_item(list, i));

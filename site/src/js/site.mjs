@@ -94,15 +94,18 @@ const DEMOS = {
     // shelf (each lands at the centre), move the bar under the title, make
     // the timeline 4 s, key the bar's value at the start, move the playhead
     // to 3 s and type 96, play it, then show the code. The cells are those
-    // of that layout; apps/studio/test/demo.script runs the same steps.
+    // of that layout (the shelf and the configurator share the bar on the
+    // left: the second placement goes back to the shelf tab first);
+    // apps/studio/test/demo.script runs the same steps, and NK_SCRIPT_TRACE=1
+    // prints the cells its text-anchored steps land on.
     studio: [
         ['wait', 1400], ['key', 'space'], ['key', 'home'],
-        ['click', 8, 9], ['wait', 400], ['click', 8, 35], ['wait', 400],
-        ['drag', 78, 22, 78, 26, 500], ['wait', 900],
-        ['click', 53, 43], ['wait', 100], ['click', 53, 43], ['text', '4'], ['key', 'enter'], ['wait', 600],
-        ['click', 140, 15], ['wait', 600], ['key', 'k'], ['wait', 700],
-        ['click', 105, 44], ['wait', 700],
-        ['click', 140, 15], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
+        ['click', 8, 9], ['wait', 400], ['click', 3, 4], ['wait', 300], ['click', 8, 35], ['wait', 400],
+        ['drag', 113, 22, 113, 26, 500], ['wait', 900],
+        ['click', 81, 43], ['wait', 100], ['click', 81, 43], ['text', '4'], ['key', 'enter'], ['wait', 600],
+        ['click', 3, 20], ['wait', 600], ['key', 'k'], ['wait', 700],
+        ['click', 143, 44], ['wait', 700],
+        ['click', 3, 20], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
         ['key', 'home'], ['key', 'space'], ['wait', 7000],
         ['key', 'c'], ['wait', 5000], ['key', 'c'], ['wait', 1500],
     ],

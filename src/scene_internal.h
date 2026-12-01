@@ -156,6 +156,8 @@ struct NtScene {
     bool resettling;               /* Inside the second sync pass. */
     struct HostName { NtNodeId node; char name[SCENE_ID_BYTES + 1]; } *host_names;
     size_t host_name_count;
+    struct ScenePack *packs;       /* Registered component packs (scene_pack.c). */
+    size_t pack_count, pack_capacity;
 };
 
 struct NtSceneArgs {
@@ -193,6 +195,11 @@ Model *scene_model_new(NtScene *scene);
 NtResult scene_element_remove(NtScene *scene, Model *model, const char *id);
 NtResult scene_bind_write(NtScene *scene, Model *model, uint32_t slot);
 const NtExpressionHost *scene_host(NtScene *scene);
+/* Help for a field whose table gives none (scene_help_text.c): by "op:path"
+ * (list items have no index in path), else by "parent.name". NULL when the
+ * table has none. */
+enum { SCENE_HELP_PATH = 256 };
+const char *scene_help_text(const char *op, const char *path, const char *parent, const char *name);
 bool scene_text_valid_id(const char *id);
 bool scene_event_path(const char *path);
 bool scene_value_in_use(NtScene *scene, const Model *model, uint32_t slot);
@@ -226,5 +233,12 @@ NtResult scene_check_field(NtScene *scene, Model *model, const char *op, const c
 
 /* scene_stock.c */
 NtResult scene_register_components(NtScene *scene);
+
+/* scene_pack.c: component packs (docs/PACKS.md), vocabulary beside the model. */
+typedef struct ScenePack { char *name; NtJson *json; } ScenePack;
+NtResult scene_register_place(NtScene *scene);
+void scene_packs_free(NtScene *scene);
+/* The "packs" member of help, when any pack is registered. */
+void scene_write_packs(const NtScene *scene, NtJsonWriter *w);
 
 #endif

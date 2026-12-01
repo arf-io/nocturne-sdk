@@ -36,9 +36,21 @@ static const char *const graph_ops[] = {"graph", NULL};
 static const char *const spatial_ops[] = {"model-view", "backdrop", "graph-scene", "layer-view", "mesh", "image", NULL};
 static const char *const simulation_ops[] = {"simulation-view", NULL};
 
+/* Whether one of the screen's own commands is of this op. */
+static bool commands_use(const Project *project, const char *op)
+{
+    for (int k = 0; k < project->command_count; ++k) {
+        char *name = sj_get(project->commands[k], "op"), text[32] = "";
+        if (name) sj_string(name, text, sizeof text);
+        free(name);
+        if (!strcmp(text, op)) return true;
+    }
+    return false;
+}
+
 static bool uses_spatial(const Project *project)
 {
-    return uses(project, spatial_ops) || (project->commands && strstr(project->commands, "\"mesh\"") != NULL);
+    return uses(project, spatial_ops) || commands_use(project, "mesh") || commands_use(project, "image");
 }
 
 /* A name safe to use as a file and target name. */
@@ -196,8 +208,26 @@ bool codegen_export(const Project *project, const char *directory, char *message
                        "cmake --build c/build\n./c/build/%s\n```\n\nCtrl+Q leaves. `feed()` in `c/main.c` runs before every frame: send scene\n"
                        "commands from it to show live data.\n\n## Play the document elsewhere\n\n```sh\nnocturne-play ...            # see apps/players for the Rust, Go, Python, TypeScript and browser players\n```\n",
               project->name, name);
+    /* A Gallery screen: its feed comes with it, in every language it is written in. */
+    const char *feed_names[8], *feed_texts[8];
+    const int feeds = project->feed[0] ? example_feed_sources(project->feed, feed_names, feed_texts, 8) : 0;
+    bool feeds_written = true;
+    if (feeds) {
+        const bool needs = example_needs_feed(project->feed);
+        sj_printf(&readme, "\n## The feed\n\nThis is the Gallery's `%s`. Its feed, the code that keeps it supplied with live data%s, is in `feed/`"
+                           " (", project->feed, needs ? " and registers formulas the document names" : "");
+        for (int k = 0; k < feeds; ++k) sj_printf(&readme, "%s`%s`", k ? ", " : "", feed_names[k]);
+        sj_printf(&readme, "), as it runs in the Gallery, on the Gallery's exhibit runtime (`apps/gallery/exhibit.h`). The programs above play"
+                           " the document without it: %s\n",
+                  needs ? "they cannot load it until the feed's formulas are registered, as the Gallery's player does." :
+                          "the screen draws and moves as the document says, and the live data arrives when the feed runs beside it.");
+        char feed_directory[1024];
+        snprintf(feed_directory, sizeof feed_directory, "%s/feed", directory);
+        feeds_written = make_directory(feed_directory);
+        for (int k = 0; feeds_written && k < feeds; ++k) feeds_written = write_file(feed_directory, feed_names[k], feed_texts[k]);
+    }
     char *readme_text = sj_take(&readme);
-    const bool ok = saved && document && source && cmake && readme_text &&
+    const bool ok = feeds_written && saved && document && source && cmake && readme_text &&
                     write_file(directory, "project.json", saved) && write_file(directory, "scene.json", document) &&
                     write_file(directory, "README.md", readme_text) && write_file(c_directory, "main.c", source) &&
                     write_file(c_directory, "CMakeLists.txt", cmake) &&

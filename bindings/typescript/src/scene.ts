@@ -149,6 +149,12 @@ export interface Scene {
   help(): unknown;
   snapshot(): string;
   restore(snapshot: string): void;
+  /** Read a component pack (docs/PACKS.md, nocturne.pack.v1) and keep it; the place op makes its components. */
+  registerPack(pack: string | object): void;
+  /** Forget a pack; what was placed from it stays. */
+  unregisterPack(name: string): void;
+  /** What a place request would run, without running it: commands, hidden parts, rules and target fields. */
+  expand(request: string | object): unknown;
   registerOp(op: SceneOp): void;
   unregisterOp(name: string): void;
   registerCallback(callback: SceneCallback): void;
@@ -625,6 +631,25 @@ export function createScene(runtime: SceneRuntime, options: SceneOptions = {}): 
     snapshot: () => writer("nt_scene_snapshot", text => text),
     restore(snapshot) {
       use((arena, scene) => arena.result("nt_scene_restore", scene, arena.byteView(snapshot)), true, true);
+    },
+    registerPack(pack) {
+      use((arena, scene) => arena.result("nt_scene_register_pack", scene, arena.byteView(json(pack))), false, true);
+    },
+    unregisterPack(name) {
+      use((arena, scene) => arena.result("nt_scene_unregister_pack", scene, cString(arena, name)), false);
+    },
+    expand(request) {
+      return use((arena, scene) => {
+        const out = arena.value("pointer");
+        arena.result("nt_json_writer_create", pointerSlot(arena, 0), arena.value("size_t"), pointerSlot(arena, out));
+        const writer = pointerSlot(arena, arena.pointer(out));
+        try {
+          arena.result("nt_scene_expand", scene, arena.byteView(json(request)), writer);
+          return JSON.parse(readByteView(arena, arena.call("nt_json_writer_view", writer)));
+        } finally {
+          arena.call("nt_json_writer_destroy", writer);
+        }
+      }, false, true);
     },
     registerOp(op) {
       if (typeof op?.apply !== "function" || typeof op.name !== "string") throw runtime.failure(1);

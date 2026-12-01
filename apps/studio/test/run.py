@@ -59,6 +59,16 @@ def screen(grid):
     return '\n'.join(text(grid, y) for y in range(h))
 
 
+def canvas_origin(grid):
+    """Where design cell (0, 0) is drawn: inside the corner of the canvas frame, right of the bar."""
+    w, h = size(grid)
+    for y in range(2, min(h, 20)):
+        for x in range(30, w - 1):
+            if grid.get((x, y), (0,))[0] == 0x256d and grid.get((x + 1, y), (0,))[0] in (0x252c, 0x2500):
+                return x + 1, y + 1
+    raise Failure('no canvas in the frame')
+
+
 def unspaced(s):
     """Letter-spaced capitals read as words: 'S H E L F' -> 'SHELF'."""
     return s.replace(' ', '')
@@ -103,7 +113,8 @@ def check_select_cover(work, out):
 def check_keyed_select(work, out):
     grid = cells(os.path.join(work, 'keyed.cells'))
     desk = screen(grid)
-    expect('label1' in text(grid, 6, 129), 'a click where the keyed label is drawn did not select it:\n' + text(grid, 6, 129))
+    # The configurator in the bar names the selection under its tabs.
+    expect('label1' in text(grid, 6, 0, 56), 'a click where the keyed label is drawn did not select it:\n' + text(grid, 6, 0, 56))
     doc = project(work)
     keys = element(doc, 'label1').get('motion', {}).get('x', {}).get('track', {}).get('keys', [])
     at = {k.get('atUs', 0): k['value'] for k in keys}
@@ -132,9 +143,10 @@ def check_layout(work, out):
         expect(f'{w}x{h}' == name, f'dump is {w}x{h}, not {name}')
         s = screen(grid)
         flat = unspaced(s)
-        for word in ('NOCTURNE', 'SHELF', 'DESK', 'LAYERS'):
+        for word in ('NOCTURNE', 'SHELF'):
             expect(word in flat, f'{name}: {word} is missing')
-        for word in ('A quiet line', 'pause', 'save', 'label1'):
+        # The placed label is selected: the bar configures it, with what each option does.
+        for word in ('A quiet line', 'pause', 'save', 'label1', 'The column of the piece'):
             expect(word in s, f'{name}: "{word}" is missing')
 
 
@@ -171,7 +183,7 @@ def script_every_kind(source):
     lines = ['# size 170x50', '# Every material: found with the shelf filter, placed at the centre,',
              '# dragged right 6 and down 3, then made a cell wider and taller.', 'wait 200']
     for step in every_kind_plan(source):
-        lines += ['key /', f'text {step["query"]}', 'key enter', 'wait 150', 'drag 78 22 84 25 200',
+        lines += ['key /', f'text {step["query"]}', 'key enter', 'wait 150', 'drag 113 22 119 25 200',
                   'key right shift', 'key down shift', 'wait 50']
     lines += ['wait 1500', 'dump every_kind.cells', 'key s ctrl']
     return '\n'.join(lines) + '\n'
@@ -304,21 +316,147 @@ def check_logs(work, out):
     first, second = screen(frames[0]), screen(frames[1])
     expect('access.log \u00b7 2.4 MB' in first, 'the detail pane does not start on access.log')
     expect('error.log \u00b7 180 KB' in second, 'selecting error.log did not change the detail pane')
-    # The tail: design rows 15..25, columns 33..95, at view origin (43, 12).
-    lines = [text(frames[2], 12 + y, 43 + 33, 43 + 96).strip(' >') for y in range(15, 26)]
+    # The tail: design rows 15..25, columns 33..95.
+    ox, oy = canvas_origin(frames[2])
+    lines = [text(frames[2], oy + y, ox + 33, ox + 96).strip(' >') for y in range(15, 26)]
     lines = [l.strip() for l in lines if l.strip()]
     expect(lines and all('ERROR' in l for l in lines), f'the filtered tail holds other lines: {lines}')
     print('  filtered tail:\n' + '\n'.join('    ' + l for l in lines))
 
 
 def check_inkin(work, out):
-    rows = [text(cells(os.path.join(work, f'inkin-{k}.cells')), 17, 46, 80).strip() for k in 'abd']
+    grids = [cells(os.path.join(work, f'inkin-{k}.cells')) for k in 'abd']
+    rows = []
+    for grid in grids:
+        ox, oy = canvas_origin(grid)
+        # The sky's stars share the row: read the title alone.
+        row = ''.join(' ' if (0x2800 <= ord(c) <= 0x28ff or c in '\u00b7.+*\u22c6\u2726\u2727') else c for c in text(grid, oy + 5, ox + 3, ox + 37))
+        rows.append(' '.join(row.split()))
     expect(rows[0] == 'Velvet Circuitry' and rows[2] == 'Lantern Protocol', f'the track did not change: {rows}')
     expect(rows[1] not in ('Velvet Circuitry', 'Lantern Protocol'), f'the new track appeared without its entrance: {rows}')
 
 
+def label_inks(path):
+    """The foreground of the first cell of each "A quiet line" on the stage, top to bottom."""
+    grid = cells(path)
+    inks = []
+    x0 = canvas_origin(grid)[0]
+    for y in range(size(grid)[1]):
+        row = text(grid, y, x0)
+        if 'A quiet line' in row:
+            inks.append(grid[(x0 + row.index('A quiet line'), y)][1])
+    return inks
+
+
+def check_resources(work, out):
+    doc = project(work)
+    commands = {c['id']: c for c in doc['commands']}
+    paint, material = commands.get('paint1'), commands.get('material1')
+    expect(paint and paint['op'] == 'paint' and paint['kind'] == 'solid' and paint['solid']['space'] == 'oklch',
+           f'no solid OKLCH paint made from nothing: {doc["commands"]}')
+    expect(material and material['op'] == 'material' and material.get('ink') == 'paint1', f'the material is not inked with paint1: {material}')
+    expect(element(doc, 'label1')['fields'].get('material') == 'material1', 'the material was not assigned to label1')
+    ink = element(doc, 'label2')['fields']['foreground']
+    expect(isinstance(ink, dict) and ink.get('space') == 'oklch' and ink.get('gamut') == 'clip', f'the keyed colour is not an OKLCH colour: {ink}')
+    tracks = [c['expression']['track']['keys'] for c in ink['channels']]
+    times = [k['atUs'] for k in tracks[0]]
+    expect(len(times) == 2 and times[0] == 0 and 1500000 < times[1] < 3000000 and all([k['atUs'] for k in t] == times for t in tracks),
+           f'the colour is not keyed at 0 s and near 2 s on every channel: {tracks}')
+    expect([t[1]['value'] for t in tracks] == [0.8, 0.15, 30], f'the second key is not the typed oklch 0.8 0.15 30: {tracks}')
+    # The frames: label1 in the paint's blue; label2 at its first colour, then at the typed one.
+    # 0x59aaf8 and 0xff9783 are nt_color_to_rgba of oklch 0.72 0.14 250 and oklch 0.8 0.15 30.
+    start, later = label_inks(os.path.join(work, 'resources-start.cells')), label_inks(os.path.join(work, 'resources-later.cells'))
+    print(f'  inks at 0 s {[hex(i) for i in start]}, at {times[1] / 1e6:.2f} s {[hex(i) for i in later]}')
+    # The frame is drawn a microsecond either side of the key: a step either way in a channel.
+    def near(got, want):
+        return len(got) == len(want) and all(all(abs((g >> s & 255) - (w >> s & 255)) <= 2 for s in (0, 8, 16)) for g, w in zip(got, want))
+    expect(near(start, [0x59aaf8, 0xb7b8d2]) and near(later, [0x59aaf8, 0xff9783]), 'the frames do not show the material and the keyed colour')
+
+
 def check_fields(work, out):
     expect(' 0 problems' in out, out[-3000:])
+
+
+def check_readable(work, out):
+    """Every op's every field laid out at 100x30, 150x44 and 220x60, in the bar and the sheet: nothing cut off."""
+    expect(' 0 clipped' in out, out[-3000:])
+    print('  ' + out.strip().split('\n')[-1])
+
+
+def check_choices(work, out):
+    """Every choice and callback value the forms offer, for every starter and resource, set through the form: none refused."""
+    expect(' 0 refused' in out, out[-4000:])
+    # A camera flight's "+ add" makes a step the scene takes (a step needs a duration).
+    refused_steps = [line for line in out.split('\n') if line.startswith('ADD') and 'flight.steps' in line]
+    expect(not refused_steps, 'a flight step could not be added:\n' + '\n'.join(refused_steps[:5]))
+    print('  ' + out.strip().split('\n')[-1])
+
+
+def check_published(work, out):
+    """A screen saved by the published Studio (fixtures/published-every-kind: its 47 starters placed by its own every_kind
+    run) opens, and the scene takes and draws it."""
+    expect('opened' in out and '47 pieces' in out, out)
+    print('  ' + out.strip())
+
+
+def check_packs(work, out):
+    """Every component of every pack placed through the Studio in two palettes, drawing in its box, drawing what the
+    scene's place op draws in the same screen cell for cell, reading back from the saved project, and applied to a
+    backdrop, a layer view and a model view where it says it applies."""
+    expect(' 0 failed' in out, out[-4000:])
+    print('  ' + out.strip().split('\n')[-1])
+
+
+def check_pack_sheet(work, out):
+    opened = screen(cells(os.path.join(work, 'pack-0.cells')))
+    expect('PACKS' in unspaced(opened) and 'ready components' in opened and 'Smooth gauge' in opened, 'the packs sheet did not open on its list')
+    expect('CPU %' in screen(cells(os.path.join(work, 'pack-1.cells'))), 'the metric tile was not placed on the stage')
+    doc = project(work)
+    pieces = {e['id']: e for e in doc['elements']}
+    tile = next((e for e in doc['elements'] if any(p.get('id', '').endswith('-value') for p in e.get('parts', []))), None)
+    expect(tile is not None and tile['op'] == 'panel', f'no metric tile with its parts in the saved screen: {list(pieces)}')
+    button = next((e for e in doc['elements'] if any(p.get('id', '').endswith('-state') for p in e.get('parts', []))), None)
+    expect(button is not None, 'the arm button was not placed with its parts')
+    rules = (button.get('data') or {}).get('rules', [])
+    expect(len(rules) == 2 and rules[0]['do'] == 'set' and rules[0]['when'] == 'activated' and rules[0]['source'].endswith('-button'),
+           f'the arm button did not bring its rules: {rules}')
+    sky = next((e for e in doc['elements'] if e['op'] == 'backdrop'), None)
+    expect(sky is not None, 'no backdrop on the screen')
+    flight = sky['fields'].get('view', {}).get('camera', {}).get('flight', {})
+    expect(flight.get('kind') == 'orbit' and sky['fields']['view'].get('background'), f'the orbit flight was not merged into the backdrop: {sky["fields"].get("view")}')
+    path = os.path.join(library(work), 'packs', 'my-components.json')
+    expect(os.path.exists(path), 'saving the selection did not write the pack of your own')
+    with open(path) as f:
+        mine = json.load(f)
+    component = mine['components'][0]
+    expect(mine['format'] == 'nocturne.pack.v1' and component['commands'][0]['id'] == '$id' and
+           component['commands'][0]['view']['background'].startswith('$'), f'the saved component is not tokenized: {component["commands"][0]}')
+    listed = screen(cells(os.path.join(work, 'pack-2.cells')))
+    expect('(yours)' in listed and 'from Untitled' in listed, 'the saved component is not listed as yours')
+
+
+def check_examples(work, out):
+    """Every Gallery screen (apps/exhibits/ORDER) opens as an example: the scene takes it with its feed's formulas and
+    the feed's commands while it plays, it draws, its saved project reads back the same, and its export writes, its
+    feed with it."""
+    expect(' 0 failed' in out and 'Gallery screens opened as examples' in out, out[-3000:])
+    exports = os.path.join(work, 'exports')
+    for screen_id in ('signal', 'orrery', 'tidewatch'):
+        expect(os.path.exists(os.path.join(exports, screen_id, 'scene.json')), f'{screen_id} was not exported')
+        expect(os.path.exists(os.path.join(exports, screen_id, 'feed', 'feed.c')), f'the export of {screen_id} does not carry its feed')
+    expect(len(os.listdir(os.path.join(exports, 'signal', 'feed'))) == 5, 'the signal desk export does not carry its feed in five languages')
+    print('  ' + out.strip().split('\n')[-1])
+
+
+def check_gallery_sample(work, out):
+    listed = screen(cells(os.path.join(work, 'gallery-0.cells')))
+    expect('GALLERY' in unspaced(listed) and 'ORRERY' in listed and 'TIDEWATCH' in listed, 'the samples sheet does not list the Gallery screens')
+    shown = screen(cells(os.path.join(work, 'gallery-1.cells')))
+    expect('ORRERY' in unspaced(shown) and 'vertices' in shown, 'the orrery did not open on the stage with its feed')
+    doc = project(work, 'orrery.nocturne.json')
+    expect(doc.get('feed') == 'orrery', f'the saved orrery does not keep its feed: {doc.get("feed")}')
+    root = doc['elements'][0]
+    expect(root['id'] == 'screen' and len(root.get('parts', [])) > 12, f'the orrery is not one piece with all its parts: {root["id"]}, {len(root.get("parts", []))}')
 
 
 def check_starters(work, out):
@@ -361,8 +499,21 @@ def main():
     for d in ('home', 'data'):
         os.makedirs(os.path.join(work, d), exist_ok=True)
     command = [studio, '--size', size_arg, '--script', script] + extra
-    if a.test in ('starters', 'fields'):
-        command = [studio, '--starters' if a.test == 'starters' else '--check-fields']
+    if a.test in ('starters', 'fields', 'readable', 'packs'):
+        command = [studio, {'starters': '--starters', 'fields': '--check-fields', 'readable': '--check-layout', 'packs': '--check-packs'}[a.test]]
+    elif a.test == 'published':
+        command = [studio, '--check-open', os.path.join(source, 'fixtures', 'published-every-kind.nocturne.json')]
+    elif a.test == 'choices':
+        # Fonts for the lettering resources: the TheDraw font of the scene examples, and the outline font of the Go tests.
+        root = os.path.join(source, '..', '..', '..')
+        with open(os.path.join(root, 'examples', 'scene-json', 'scenes', 'tdf-text.json')) as f:
+            font = next(s['base64'] for s in json.load(f)['steps'] if s['op'] == 'tdf-font')
+        import base64
+        with open(os.path.join(work, 'lab.tdf'), 'wb') as f:
+            f.write(base64.b64decode(font))
+        command = [studio, '--check-choices', os.path.join(work, 'lab.tdf'), os.path.join(root, 'bindings', 'go', 'testdata', 'square.otf')]
+    elif a.test == 'examples':
+        command = [studio, '--check-examples', os.path.join(work, 'exports')]
     elif a.test == 'samples':
         command = [studio, '--sample', 'operations', '--export', os.path.join(work, 'warmup')]
     run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=600)

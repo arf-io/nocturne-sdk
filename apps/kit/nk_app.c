@@ -156,10 +156,43 @@ static uint32_t named_key(const char *name)
     return scalar;
 }
 
+/* Where text is drawn in the frame: the n-th match (1-based) within
+ * columns [from, to), as the cell its first character is in. A cell's
+ * glyph is read as its bytes, an empty cell as a space. */
+static bool find_text(const NtFrame *frame, NtCellSize size, const char *text, int n, int from, int to, int top, int *x, int *y)
+{
+    static char row[16384];
+    static int column[16384];
+    for (int r = top; r < (int)size.rows; ++r) {
+        size_t used = 0;
+        for (int c = 0; c < (int)size.columns && used + 8 < sizeof row; ++c) {
+            NtCellView cell;
+            const bool drawn = nt_frame_cell(frame, (NtCellPoint){c, r}, &cell) == NT_RESULT_OK && cell.glyph.count;
+            const size_t k = drawn ? cell.glyph.count : 1;
+            if (k > 7) continue;
+            memcpy(row + used, drawn ? (const char *)cell.glyph.data : " ", k);
+            for (size_t i = 0; i < k; ++i) column[used + i] = c;
+            used += k;
+        }
+        row[used] = 0;
+        for (const char *p = row; (p = strstr(p, text)) != NULL; ++p) {
+            const int c = column[p - row];
+            if (c < from || c >= to) continue;
+            if (--n == 0) { *x = c; *y = r; return true; }
+        }
+    }
+    return false;
+}
+
 /* One step per line:
  *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | move X Y | down X Y | up X Y
  *   click X Y [ctrl] [shift] [alt] [right] | drag X0 Y0 X1 Y1 [MS] [ctrl] [shift] [alt] [right]
- *   wheel X Y DY [ctrl] [shift] [alt] | size C R | dump PATH | # comment */
+ *   wheel X Y DY [ctrl] [shift] [alt] | size C R | dump PATH | # comment
+ *   click-on [@dx=N] [@dy=N] [@n=N] [@from=X] [@to=X] [@top=Y] [@right] TEXT
+ *       click where TEXT is drawn (its first cell, moved by dx and dy): the
+ *       n-th match between columns from and to, from row top; fails when it is not drawn
+ *   drag-on @by=DX,DY [@ms=N] [@dx=N] [@dy=N] [@n=N] [@from=X] [@to=X] [@right] TEXT
+ *       drag from where TEXT is drawn by DX, DY cells */
 static bool run_script(Headless *h, const char *path)
 {
     FILE *file = fopen(path, "r");
@@ -237,6 +270,50 @@ static bool run_script(Headless *h, const char *path)
         } else if (!strcmp(word, "size") && sscanf(rest, "%d %d", &a, &b) == 2) {
             h->size = (NtCellSize){(uint32_t)a, (uint32_t)b};
             ok = headless_frame(h);
+        } else if (!strcmp(word, "click-on") || !strcmp(word, "drag-on")) {
+            const bool drag = word[0] == 'd';
+            int dx = 0, dy = 0, nth = 1, from = 0, to = 1 << 30, top = 0, by_x = 0, by_y = 0, duration = 400;
+            uint32_t button = NT_BUTTON_PRIMARY;
+            while (*rest == '@') {
+                if (sscanf(rest, "@by=%d,%d", &a, &b) == 2) { by_x = a; by_y = b; }
+                else if (sscanf(rest, "@ms=%d", &a) == 1) duration = a;
+                else if (sscanf(rest, "@dx=%d", &a) == 1) dx = a;
+                else if (sscanf(rest, "@dy=%d", &a) == 1) dy = a;
+                else if (sscanf(rest, "@n=%d", &a) == 1) nth = a;
+                else if (sscanf(rest, "@from=%d", &a) == 1) from = a;
+                else if (sscanf(rest, "@to=%d", &a) == 1) to = a;
+                else if (sscanf(rest, "@top=%d", &a) == 1) top = a;
+                else if (!strncmp(rest, "@right", 6)) button = NT_BUTTON_SECONDARY;
+                rest += strcspn(rest, " \t");
+                rest += strspn(rest, " \t");
+            }
+            int x = 0, y = 0;
+            ok = headless_frame(h);
+            if (ok && !find_text(nt_tree_frame(h->options->tree), h->size, rest, nth, from, to, top, &x, &y)) {
+                fprintf(stderr, "script: %s: \"%s\" is not drawn\n", word, rest);
+                ok = false;
+            }
+            /* NK_SCRIPT_TRACE: where each step landed, for demos written in fixed cells. */
+            if (ok && getenv("NK_SCRIPT_TRACE")) fprintf(stderr, "%s %s -> %d %d\n", word, rest, x + dx, y + dy);
+            if (ok && drag) {
+                a = x + dx; b = y + dy; c = a + by_x; d = b + by_y;
+                pointer_with(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0, 0);
+                pointer_with(h, NT_EVENT_POINTER_DOWN, a, b, button, button, 0);
+                const int steps = duration / 33 > 1 ? duration / 33 : 2;
+                for (int i = 1; i <= steps && ok; ++i) {
+                    const double t = nk_smooth((double)i / (double)steps);
+                    pointer_with(h, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, button, 0);
+                    ok = headless_run(h, 0.033);
+                }
+                pointer_with(h, NT_EVENT_POINTER_UP, c, d, button, 0, 0);
+                ok = ok && headless_run(h, 0.05);
+            } else if (ok) {
+                pointer_with(h, NT_EVENT_POINTER_MOVE, x + dx, y + dy, 0, 0, 0);
+                pointer_with(h, NT_EVENT_POINTER_DOWN, x + dx, y + dy, button, button, 0);
+                ok = headless_run(h, 0.05);
+                pointer_with(h, NT_EVENT_POINTER_UP, x + dx, y + dy, button, 0, 0);
+                ok = ok && headless_run(h, 0.05);
+            }
         } else if (!strcmp(word, "dump")) {
             ok = headless_frame(h) && nk_dump_frame(nt_tree_frame(h->options->tree), h->options->matte, rest);
         } else {

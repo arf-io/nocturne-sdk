@@ -426,6 +426,16 @@ static void hulls(void)
     const NtSimulationOptions o = {.triangles=water,.triangle_count=2,.surfaces=&pool,.surface_count=1,.bodies=&body,.body_count=1,
                                    .camera={.position={0,4,8},.pitch=-25}};
     NtSimulation *a, *b;
+    /* A hull with no inertia on an axis cannot be stepped, so it is refused when made. */
+    {
+        NtSimHull still = cube;
+        still.inertia.y = 0;
+        NtSimBody stuck = body;
+        stuck.hull = &still;
+        NtSimulationOptions bad = o;
+        bad.bodies = &stuck;
+        CHECK(nt_simulation_create(NULL,&bad,&a) == NT_RESULT_INVALID_ARGUMENT);
+    }
     OK(nt_simulation_create(NULL,&o,&a));
     OK(nt_simulation_create(NULL,&o,&b));
     OK(nt_simulation_advance(a,2000000));
@@ -607,6 +617,85 @@ static void scene_layer(void)
     CHECK(!strcmp(before,after));
     free(saved);
     nt_scene_destroy(copy);
+    nt_scene_destroy(scene);
+}
+
+/* A row the simulation would refuse is refused by name: the scene says
+ * which row and member, and why. The same lists with the rows put right are
+ * taken. */
+static void scene_rows(void)
+{
+    NtScene *scene = simulation_scene();
+    static const char *const head = "{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\","
+        "\"surfaces\":[{\"id\":1,\"flow\":1,\"referenceFlux\":2},{\"id\":2}],"
+        "\"flows\":[{\"id\":1,\"stages\":[{\"transitUs\":100000,\"residenceUs\":200000}],\"rates\":[{\"atUs\":0,\"rate\":1}]}]";
+    static const struct { const char *more, *at, *why; } bad[] = {
+        {"\"sinks\":[{}]", "sinks[0].surface", "Required"},
+        {"\"sinks\":[{\"surface\":1}]", "sinks[0].flow", "Required"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1}]", "sinks[0].fraction", "Required"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":0.5}]", "sinks[0].capacity", "Required"},
+        {"\"sinks\":[{\"surface\":7,\"flow\":1,\"fraction\":0.5,\"capacity\":1}]", "sinks[0].surface", "No surface has this id"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":9,\"fraction\":0.5,\"capacity\":1}]", "sinks[0].flow", "No flow has this id"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":0,\"capacity\":1}]", "sinks[0].fraction", "Above 0 and at most 1"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":1.5,\"capacity\":1}]", "sinks[0].fraction", "Above 0 and at most 1"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":0.5,\"capacity\":0}]", "sinks[0].capacity", "Above zero"},
+        {"\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":0.5,\"capacity\":1},{\"surface\":1,\"flow\":1,\"fraction\":0.5,\"capacity\":1}]",
+         "sinks[1].surface", "Another sink"},
+        {"\"bodies\":[{}]", "bodies[0].id", "Required"},
+        {"\"bodies\":[{\"id\":4},{\"id\":4}]", "bodies[1].id", "Another body"},
+        {"\"bodies\":[{\"id\":1,\"hull\":{}}]", "bodies[0].hull.vertices", "corners"},
+        {"\"bodies\":[{\"id\":1,\"hull\":{\"vertices\":[[0,0,0],[1,0,0],[0,1,0],[0,0,1]]}}]", "bodies[0].hull.triangles", "faces"},
+        {"\"bodies\":[{\"id\":1,\"hull\":{\"vertices\":[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],"
+         "\"triangles\":[[0,2,1],[0,1,3],[1,2,3],[2,0,3]]}}]", "bodies[0].hull.inertia", "Above zero on every axis"},
+        {"\"bodies\":[{\"id\":1,\"hull\":{\"vertices\":[[0,0,0],[1,0,0],[0,1,0],[0,0,1]],"
+         "\"triangles\":[[0,2,1],[0,1,3],[1,2,3],[2,0,3]],\"inertia\":[1,0,1]}}]", "bodies[0].hull.inertia", "Above zero on every axis"},
+        {"\"emitters\":[{}]", "emitters[0].id", "Required"},
+        {"\"emitters\":[{\"id\":1},{\"id\":1}]", "emitters[1].id", "Another emitter"},
+        {"\"emitters\":[{\"id\":1,\"rate\":4,\"count\":4}]", "emitters[0].rate", "not both"},
+        {"\"emitters\":[{\"id\":1,\"lifeMinUs\":9,\"lifeMaxUs\":3}]", "emitters[0].lifeMaxUs", "lifeMinUs"},
+        {"\"emitters\":[{\"id\":1,\"sizeMin\":2,\"sizeMax\":1}]", "emitters[0].sizeMax", "sizeMin"},
+        {"\"emitters\":[{\"id\":1,\"sprayFlow\":9,\"particleVolume\":1}]", "emitters[0].sprayFlow", "No flow"},
+        {"\"emitters\":[{\"id\":1,\"sprayFlow\":1}]", "emitters[0].particleVolume", "above zero"},
+        {"\"thickness\":[{\"surface\":7}]", "thickness[0].surface", "No surface"},
+        {"\"thickness\":[{\"surface\":2}]", "thickness[0].surface", "no flow"},
+        {"\"thickness\":[{\"surface\":1},{\"surface\":1}]", "thickness[1].surface", "Another row"},
+    };
+    static char command[2048];
+    for (size_t i = 0; i < sizeof bad/sizeof *bad; ++i) {
+        snprintf(command,sizeof command,"%s,%s}",head,bad[i].more);
+        const NtResult r = run(scene,command);
+        const char *error = nt_scene_error(scene);
+        if (r == NT_RESULT_OK || !strstr(error,bad[i].at) || !strstr(error,bad[i].why)) {
+            fprintf(stderr,"rows: %s gave %d \"%s\", expected %s: %s\n",bad[i].more,(int)r,error,bad[i].at,bad[i].why);
+            exit(EXIT_FAILURE);
+        }
+    }
+    /* Whole-list mistakes: ids repeated or missing in surfaces and flows, a flow that is not there, rates out of order. */
+    static const struct { const char *document, *at, *why; } whole[] = {
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"surfaces\":[{}]}", "surfaces[0].id", "Required"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"surfaces\":[{\"id\":1},{\"id\":1}]}", "surfaces[1].id", "Another surface"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"surfaces\":[{\"id\":1,\"flow\":3}]}", "surfaces[0].flow", "No flow"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"surfaces\":[{\"id\":1,\"flow\":1,\"flowStage\":2,\"referenceFlux\":1}],"
+         "\"flows\":[{\"id\":1,\"stages\":[{\"transitUs\":1,\"residenceUs\":1}]}]}", "surfaces[0].flowStage", "no such stage"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"surfaces\":[{\"id\":1,\"flow\":1}],"
+         "\"flows\":[{\"id\":1,\"stages\":[{\"transitUs\":1,\"residenceUs\":1}]}]}", "surfaces[0].referenceFlux", "above zero"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"flows\":[{}]}", "flows[0].id", "Required"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"flows\":[{\"id\":2},{\"id\":2}]}", "flows[1].id", "Another flow"},
+        {"{\"op\":\"simulation-view\",\"id\":\"rows\",\"parent\":\"row\",\"flows\":[{\"id\":2,\"rates\":[{\"atUs\":5,\"rate\":1},{\"atUs\":5,\"rate\":2}]}]}",
+         "flows[0].rates", "later"},
+    };
+    for (size_t i = 0; i < sizeof whole/sizeof *whole; ++i) {
+        const NtResult r = run(scene,whole[i].document);
+        const char *error = nt_scene_error(scene);
+        if (r == NT_RESULT_OK || !strstr(error,whole[i].at) || !strstr(error,whole[i].why)) {
+            fprintf(stderr,"rows: %s gave %d \"%s\", expected %s: %s\n",whole[i].document,(int)r,error,whole[i].at,whole[i].why);
+            exit(EXIT_FAILURE);
+        }
+    }
+    snprintf(command,sizeof command,"%s,\"sinks\":[{\"surface\":1,\"flow\":1,\"fraction\":0.5,\"capacity\":1}],\"bodies\":[{\"id\":1}],"
+             "\"emitters\":[{\"id\":1}]}",head);
+    if (run(scene,command)) { fprintf(stderr,"rows: the right rows were refused: %s\n",nt_scene_error(scene)); exit(EXIT_FAILURE); }
+    OK(nt_scene_advance(scene,400000,NT_MOTION_FULL));
     nt_scene_destroy(scene);
 }
 
@@ -1007,6 +1096,7 @@ int main(void)
     history();
     hulls();
     scene_layer();
+    scene_rows();
     scheduled();
     invalid_scheduled_definition();
     draw_parts_and_hooks();

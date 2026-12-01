@@ -69,29 +69,11 @@
     "fields": {
      "text": "O P E R A T I O N S",
      "foreground": "#e6f6f5",
-     "effect": {
-      "durationUs": 420000,
-      "schedule": {
-       "staggerUs": 30000
-      },
-      "visibility": "reveal",
-      "opacityEasing": "ease-out",
-      "glyphs": {
-       "kind": "scramble",
-       "alphabet": [
-        "a",
-        "e",
-        "n",
-        "r",
-        "s",
-        "t",
-        "·",
-        ":"
-       ],
-       "intervalUs": 40000
-      }
-     },
-     "frameUs": 16000
+     "frameUs": 16000,
+     "transition": "station-board",
+     "transitionOptions": {
+      "jitterUs": 90000
+     }
     },
     "activation": []
    },
@@ -768,6 +750,72 @@
   "commands": [],
   "elements": [
    {
+    "id": "sky",
+    "op": "backdrop",
+    "name": "sky",
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 30,
+    "fields": {
+     "layers": [
+      {
+       "kind": "field",
+       "field": {
+        "sky": "haze",
+        "skyOptions": {
+         "background": "#0d0e11",
+         "hazeDepth": 0.7,
+         "hazeTurnSeconds": 60
+        }
+       }
+      },
+      {
+       "kind": "stars",
+       "stars": {
+        "sky": "source"
+       }
+      }
+     ],
+     "view": {
+      "background": "#0d0e11",
+      "camera": {
+       "flight": {
+        "kind": "steps",
+        "origin": {
+         "position": [
+          0,
+          0,
+          0
+         ],
+         "yaw": 20,
+         "pitch": -6,
+         "roll": -8
+        },
+        "lookPitchMin": -90,
+        "lookPitchMax": 90,
+        "steps": [
+         {
+          "kind": "turn",
+          "durationUs": 24000000,
+          "speed": 7,
+          "degrees": 60,
+          "bank": 18,
+          "coordinated": true
+         }
+        ]
+       },
+       "exposureUs": 100000
+      },
+      "fovDegrees": 70,
+      "nearDepth": 0.1,
+      "farDepth": 1000
+     },
+     "frameUs": 33000
+    },
+    "activation": []
+   },
+   {
     "id": "panel1",
     "op": "panel",
     "name": "panel1",
@@ -783,7 +831,7 @@
      "border": {
       "foreground": "#2f333b"
      },
-     "fill": "#131519",
+     "fill": "#131519d8",
      "title": {
       "text": " NEW ACCOUNT ",
       "style": {
@@ -804,29 +852,13 @@
     "fields": {
      "text": "Create your account",
      "foreground": "#f4f5f8",
-     "effect": {
-      "durationUs": 420000,
-      "schedule": {
-       "staggerUs": 30000
-      },
-      "visibility": "reveal",
-      "opacityEasing": "ease-out",
-      "glyphs": {
-       "kind": "scramble",
-       "alphabet": [
-        "a",
-        "e",
-        "n",
-        "r",
-        "s",
-        "t",
-        "·",
-        ":"
-       ],
-       "intervalUs": 40000
-      }
-     },
-     "frameUs": 16000
+     "frameUs": 16000,
+     "transition": "prism-weave",
+     "transitionOptions": {
+      "distance": 3,
+      "scatter": 3,
+      "hueSpread": 140
+     }
     },
     "activation": []
    },
@@ -1341,8 +1373,48 @@
   "commands": [],
   "elements": [
    {
+    "id": "sky",
+    "op": "backdrop",
+    "name": "sky",
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 30,
+    "fields": {
+     "layers": [
+      {
+       "kind": "field",
+       "field": {
+        "sky": "plasma",
+        "skyOptions": {
+         "background": "#110c0a"
+        }
+       }
+      }
+     ],
+     "view": {
+      "background": "#110c0a",
+      "camera": {
+       "pose": {
+        "position": [
+         0,
+         10,
+         48
+        ],
+        "pitch": -8
+       }
+      },
+      "fovDegrees": 65,
+      "nearDepth": 0.15,
+      "farDepth": 500
+     },
+     "frameUs": 33000
+    },
+    "activation": []
+   },
+   {
     "id": "title",
-    "op": "label",
+    "op": "text-effect",
     "name": "title",
     "x": 3,
     "y": 1,
@@ -1350,7 +1422,9 @@
     "height": 1,
     "fields": {
      "text": "L O G S",
-     "foreground": "#f7ece2"
+     "foreground": "#f7ece2",
+     "transition": "station-board",
+     "frameUs": 16000
     },
     "activation": []
    },
@@ -1383,7 +1457,7 @@
      "border": {
       "foreground": "#3a2a21"
      },
-     "fill": "#19120f",
+     "fill": "#19120fd8",
      "title": {
       "text": " FILES ",
       "style": {
@@ -1463,7 +1537,7 @@
      "border": {
       "foreground": "#3a2a21"
      },
-     "fill": "#19120f",
+     "fill": "#19120fd8",
      "title": {
       "text": " DETAIL ",
       "style": {
@@ -1566,7 +1640,7 @@
      "border": {
       "foreground": "#3a2a21"
      },
-     "fill": "#19120f",
+     "fill": "#19120fd8",
      "title": {
       "text": " TAIL ",
       "style": {
@@ -1678,46 +1752,56 @@
     "fields": {
      "layers": [
       {
+       "kind": "field",
+       "field": {
+        "sky": "solid",
+        "skyOptions": {
+         "background": "#0c0d16"
+        }
+       }
+      },
+      {
        "kind": "stars",
        "stars": {
-        "source": "lattice",
-        "cellSize": 18,
-        "radius": 90,
-        "perCell": 2,
-        "output": "glyphs"
+        "sky": "source"
        }
       }
      ],
      "view": {
       "background": "#0c0d16",
       "camera": {
-       "pose": {
-        "position": [
-         0,
-         0,
+       "flight": {
+        "kind": "steps",
+        "origin": {
+         "position": [
+          0,
+          0,
+          0
+         ],
+         "yaw": -18,
+         "pitch": 8,
+         "roll": 12
+        },
+        "lookPitchMin": -90,
+        "lookPitchMax": 90,
+        "steps": [
          {
-          "expression": {
-           "multiply": [
-            {
-             "time": "s"
-            },
-            1.2
-           ]
-          }
+          "kind": "turn",
+          "durationUs": 18000000,
+          "speed": 9,
+          "degrees": -90,
+          "bank": 32,
+          "coordinated": true
          }
         ]
-       }
+       },
+       "exposureUs": 100000
       },
       "fovDegrees": 70,
-      "nearDepth": 0.2,
-      "farDepth": 300
+      "nearDepth": 0.1,
+      "farDepth": 1000
      },
-     "frameUs": 33000,
-     "clock": {
-      "expression": {
-       "time": "s"
-      }
-     }
+     "frameUs": 33000
     },
     "activation": []
    },
@@ -2261,64 +2345,58 @@
     "fields": {
      "layers": [
       {
+       "kind": "field",
+       "field": {
+        "sky": "haze",
+        "skyOptions": {
+         "background": "#061118",
+         "hazeDepth": 0.7,
+         "hazeTurnSeconds": 60
+        }
+       }
+      },
+      {
        "kind": "stars",
        "stars": {
-        "source": "lattice",
-        "cellSize": 16,
-        "radius": 80,
-        "perCell": 2,
-        "output": "glyphs"
+        "sky": "source"
        }
       }
      ],
      "view": {
       "background": "#061118",
       "camera": {
-       "rig": {
-        "kind": "orbit",
-        "target": [
-         0,
-         0,
-         0
-        ],
-        "body": {
+       "flight": {
+        "kind": "steps",
+        "origin": {
          "position": [
-          {
-           "expression": {
-            "wave": {
-             "shape": "sine",
-             "periodUs": 20000000,
-             "min": -40,
-             "max": 40
-            }
-           }
-          },
-          6,
-          {
-           "expression": {
-            "wave": {
-             "shape": "sine",
-             "periodUs": 20000000,
-             "min": -40,
-             "max": 40,
-             "phase": 0.25
-            }
-           }
-          }
-         ]
-        }
-       }
+          0,
+          0,
+          0
+         ],
+         "yaw": 20,
+         "pitch": -6,
+         "roll": -8
+        },
+        "lookPitchMin": -90,
+        "lookPitchMax": 90,
+        "steps": [
+         {
+          "kind": "turn",
+          "durationUs": 24000000,
+          "speed": 7,
+          "degrees": 60,
+          "bank": 18,
+          "coordinated": true
+         }
+        ]
+       },
+       "exposureUs": 100000
       },
       "fovDegrees": 70,
-      "nearDepth": 0.2,
-      "farDepth": 300
+      "nearDepth": 0.1,
+      "farDepth": 1000
      },
-     "frameUs": 33000,
-     "clock": {
-      "expression": {
-       "time": "s"
-      }
-     }
+     "frameUs": 33000
     },
     "activation": []
    },
@@ -2424,29 +2502,8 @@
     "fields": {
      "text": "Torus",
      "foreground": "#e6f6f5",
-     "effect": {
-      "durationUs": 420000,
-      "schedule": {
-       "staggerUs": 30000
-      },
-      "visibility": "reveal",
-      "opacityEasing": "ease-out",
-      "glyphs": {
-       "kind": "scramble",
-       "alphabet": [
-        "a",
-        "e",
-        "n",
-        "r",
-        "s",
-        "t",
-        "·",
-        ":"
-       ],
-       "intervalUs": 40000
-      }
-     },
-     "frameUs": 16000
+     "frameUs": 16000,
+     "transition": "cipher-resolve"
     },
     "activation": []
    },
@@ -2737,8 +2794,72 @@
   "commands": [],
   "elements": [
    {
+    "id": "sky",
+    "op": "backdrop",
+    "name": "sky",
+    "x": 0,
+    "y": 0,
+    "width": 100,
+    "height": 30,
+    "fields": {
+     "layers": [
+      {
+       "kind": "field",
+       "field": {
+        "sky": "contours",
+        "skyOptions": {
+         "background": "#0d0e11"
+        }
+       }
+      },
+      {
+       "kind": "stars",
+       "stars": {
+        "sky": "source"
+       }
+      }
+     ],
+     "view": {
+      "background": "#0d0e11",
+      "camera": {
+       "flight": {
+        "kind": "steps",
+        "origin": {
+         "position": [
+          0,
+          0,
+          0
+         ],
+         "yaw": 20,
+         "pitch": -6,
+         "roll": -8
+        },
+        "lookPitchMin": -90,
+        "lookPitchMax": 90,
+        "steps": [
+         {
+          "kind": "turn",
+          "durationUs": 24000000,
+          "speed": 7,
+          "degrees": 60,
+          "bank": 18,
+          "coordinated": true
+         }
+        ]
+       },
+       "exposureUs": 100000
+      },
+      "fovDegrees": 70,
+      "nearDepth": 0.1,
+      "farDepth": 1000
+     },
+     "frameUs": 33000
+    },
+    "activation": []
+   },
+   {
     "id": "title",
-    "op": "label",
+    "op": "text-effect",
     "name": "title",
     "x": 3,
     "y": 1,
@@ -2746,7 +2867,9 @@
     "height": 1,
     "fields": {
      "text": "A G E N T",
-     "foreground": "#f4f5f8"
+     "foreground": "#f4f5f8",
+     "transition": "glyph-rain",
+     "frameUs": 16000
     },
     "activation": []
    },
@@ -2809,7 +2932,7 @@
      "border": {
       "foreground": "#2f333b"
      },
-     "fill": "#131519",
+     "fill": "#131519d8",
      "title": {
       "text": " CONVERSATION ",
       "style": {
@@ -2850,7 +2973,7 @@
      "border": {
       "foreground": "#2f333b"
      },
-     "fill": "#131519",
+     "fill": "#131519d8",
      "title": {
       "text": " ACTIVITY ",
       "style": {
@@ -2988,7 +3111,7 @@
      "border": {
       "foreground": "#2f333b"
      },
-     "fill": "#131519",
+     "fill": "#131519d8",
      "title": {
       "text": " TIMELINE ",
       "style": {

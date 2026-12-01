@@ -95,6 +95,9 @@ static NtResult validate(const NtSimulationOptions *o)
         for (size_t j = 0; j < i; ++j) if (o->bodies[j].id == b->id) return NT_RESULT_INVALID_ARGUMENT;
         if (b->hull && (!b->hull->vertices || !b->hull->triangles || b->hull->vertex_count > NT_HULL_MAX_VERTICES ||
                         b->hull->triangle_count > NT_HULL_MAX_TRIANGLES)) return NT_RESULT_INVALID_ARGUMENT;
+        /* A hull turns by torque over inertia: an axis of none cannot be stepped. */
+        if (b->hull && (!finite3(b->hull->inertia) || !(b->hull->inertia.x > 0) || !(b->hull->inertia.y > 0) ||
+                        !(b->hull->inertia.z > 0))) return NT_RESULT_INVALID_ARGUMENT;
     }
     for (size_t i = 0; i < o->emitter_count; ++i) {
         const NtSimEmitter *e = &o->emitters[i];

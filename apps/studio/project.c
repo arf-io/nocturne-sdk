@@ -22,13 +22,27 @@ void project_init(Project *project, const char *name, int columns, int rows, int
     project->seconds = 60.0;
     project->seconds_chosen = false;
     hex_color(nk_story(story)->ink, project->background);
-    project->commands = sj_dup("[]");
 }
 
 static void free_parts(Piece *piece)
 {
     for (int k = 0; k < piece->part_count; ++k) free(piece->parts[k]);
-    piece->part_count = 0;
+    free(piece->parts);
+    piece->parts = NULL;
+    piece->part_count = piece->part_capacity = 0;
+}
+
+/* Room for one more part; false when the piece is full or memory is not there. */
+static bool part_room(Piece *piece)
+{
+    if (piece->part_count < piece->part_capacity) return true;
+    if (piece->part_capacity >= PIECE_PARTS) return false;
+    const int next = piece->part_capacity ? piece->part_capacity * 2 : 8;
+    char **grown = realloc(piece->parts, (size_t)next * sizeof *grown);
+    if (!grown) return false;
+    piece->parts = grown;
+    piece->part_capacity = next;
+    return true;
 }
 
 void project_clear(Project *project)
@@ -39,21 +53,86 @@ void project_clear(Project *project)
         free(project->pieces[i].data);
         free_parts(&project->pieces[i]);
     }
+    for (int k = 0; k < project->command_count; ++k) free(project->commands[k]);
     free(project->commands);
     free(project->note);
     memset(project, 0, sizeof *project);
+}
+
+bool project_command_put(Project *project, int at, const char *command)
+{
+    if (at < 0 || at > project->command_count) return false;
+    if (!command) {
+        if (at == project->command_count) return false;
+        free(project->commands[at]);
+        memmove(&project->commands[at], &project->commands[at + 1], (size_t)(project->command_count - at - 1) * sizeof(char *));
+        --project->command_count;
+        return true;
+    }
+    char *copy = sj_dup(command);
+    if (!copy) return false;
+    if (at < project->command_count) { free(project->commands[at]); project->commands[at] = copy; return true; }
+    char **grown = realloc(project->commands, (size_t)(project->command_count + 1) * sizeof(char *));
+    if (!grown) { free(copy); return false; }
+    project->commands = grown;
+    project->commands[project->command_count++] = copy;
+    return true;
+}
+
+bool project_commands_set(Project *project, const char *array)
+{
+    for (int k = 0; k < project->command_count; ++k) free(project->commands[k]);
+    project->command_count = 0;
+    for (int k = 0; array; ++k) {
+        char path[16];
+        snprintf(path, sizeof path, "%d", k);
+        char *command = sj_get(array, path);
+        if (!command) break;
+        const bool ok = project_command_put(project, project->command_count, command);
+        free(command);
+        if (!ok) return false;
+    }
+    return true;
+}
+
+char *project_commands_json(const Project *project)
+{
+    SjBuffer out = {0};
+    sj_puts(&out, "[");
+    for (int k = 0; k < project->command_count; ++k) {
+        if (k) sj_puts(&out, ",");
+        sj_puts(&out, project->commands[k]);
+    }
+    sj_puts(&out, "]");
+    return sj_take(&out);
+}
+
+int project_command_find(const Project *project, const char *id)
+{
+    for (int k = 0; k < project->command_count; ++k) {
+        char *text = sj_get(project->commands[k], "id"), name[64] = "";
+        if (text) sj_string(text, name, sizeof name);
+        free(text);
+        if (name[0] && !strcmp(name, id)) return k;
+    }
+    return -1;
 }
 
 bool project_copy(Project *to, const Project *from)
 {
     project_clear(to);
     *to = *from;
-    to->commands = sj_dup(from->commands ? from->commands : "[]");
+    to->commands = NULL;
+    to->command_count = 0;
+    for (int k = 0; k < from->command_count; ++k) project_command_put(to, k, from->commands[k]);
     to->note = from->note ? sj_dup(from->note) : NULL;
     for (int i = 0; i < from->count; ++i) {
         to->pieces[i].fields = sj_dup(from->pieces[i].fields ? from->pieces[i].fields : "{}");
         to->pieces[i].motion = from->pieces[i].motion ? sj_dup(from->pieces[i].motion) : NULL;
-        for (int k = 0; k < from->pieces[i].part_count; ++k) to->pieces[i].parts[k] = sj_dup(from->pieces[i].parts[k]);
+        to->pieces[i].parts = NULL;
+        to->pieces[i].part_count = to->pieces[i].part_capacity = 0;
+        for (int k = 0; k < from->pieces[i].part_count && part_room(&to->pieces[i]); ++k)
+            to->pieces[i].parts[to->pieces[i].part_count++] = sj_dup(from->pieces[i].parts[k]);
         to->pieces[i].data = from->pieces[i].data ? sj_dup(from->pieces[i].data) : NULL;
     }
     return true;
@@ -122,11 +201,12 @@ bool piece_set_fields(Piece *piece, const char *fields)
 bool piece_set_parts(Piece *piece, const char *array)
 {
     free_parts(piece);
-    for (int k = 0; array && k < PIECE_PARTS; ++k) {
+    for (int k = 0; array; ++k) {
         char path[16];
         snprintf(path, sizeof path, "%d", k);
         char *part = sj_get(array, path);
         if (!part) break;
+        if (!part_room(piece)) { free(part); return false; }
         piece->parts[piece->part_count++] = part;
     }
     return true;
@@ -258,7 +338,7 @@ static void periods_in(const char *text, Periods *periods)
 double project_natural_loop(const Project *project)
 {
     Periods periods = {0};
-    periods_in(project->commands, &periods);
+    for (int k = 0; k < project->command_count; ++k) periods_in(project->commands[k], &periods);
     for (int i = 0; i < project->count; ++i) {
         const Piece *piece = &project->pieces[i];
         periods_in(piece->fields, &periods);
@@ -431,7 +511,7 @@ static bool text_member(const char *json, const char *name, char *out, size_t ca
 /* Whether a part starts hidden: it, or the part it is inside, is listed. */
 static bool part_hidden(const Piece *piece, int k, int depth)
 {
-    if (!piece->data || depth > PIECE_PARTS) return false;
+    if (!piece->data || depth > 64) return false;
     char id[64], parent[64];
     text_member(piece->parts[k], "id", id, sizeof id);
     for (int i = 0; i < 64; ++i) {
@@ -465,6 +545,21 @@ static void piece_commands(SjBuffer *out, const Piece *piece, bool comma)
     element(out, piece);
     for (int k = 0; k < piece->part_count; ++k)
         if (part_is_element(piece->parts[k]) && !part_hidden(piece, k, 0)) { sj_puts(out, ","); sj_puts(out, piece->parts[k]); }
+}
+
+/* The fields of an element of the project by id (a piece's fields, or a part command); borrowed. */
+static const char *fields_of(const Project *project, const char *id)
+{
+    for (int i = 0; i < project->count; ++i) {
+        const Piece *piece = &project->pieces[i];
+        if (!strcmp(piece->id, id)) return piece->fields;
+        for (int k = 0; k < piece->part_count; ++k) {
+            char part[64];
+            text_member(piece->parts[k], "id", part, sizeof part);
+            if (!strcmp(part, id)) return piece->parts[k];
+        }
+    }
+    return NULL;
 }
 
 /* The op of an element of the project by id: a piece or a part. */
@@ -525,8 +620,9 @@ static void rules(SjBuffer *out, const Project *project)
             snprintf(path, sizeof path, "rules.%d", r);
             char *rule = sj_get(piece->data, path);
             if (!rule) break;
-            char when[40], action[16], target[64], field[64], value[400], source[64], op[32];
+            char when[40], action[16], target[64], field[112], value[400], source[64], op[32], from[16], extra[64] = "";
             text_member(rule, "when", when, sizeof when);
+            text_member(rule, "from", from, sizeof from);
             text_member(rule, "do", action, sizeof action);
             text_member(rule, "target", target, sizeof target);
             text_member(rule, "field", field, sizeof field);
@@ -540,19 +636,47 @@ static void rules(SjBuffer *out, const Project *project)
             else if (!strcmp(action, "show")) show_commands(&commands, project, target, &comma);
             else if (!strcmp(action, "focus")) sj_printf(&commands, "{\"op\":\"focus\",\"id\":\"%s\"}", target), comma = true;
             else if (field[0] && op_of(project, target, op, sizeof op)) {
+                /* The value: typed, or read from the value the trigger writes (the event's value or its time). */
+                const bool live = !strcmp(from, "event-value") || !strcmp(from, "event-time");
+                SjBuffer set = {0};
+                if (live) sj_printf(&set, "{\"expression\":{\"path\":\"/studio/rule/%d\"}}", trigger);
+                else typed_value(&set, value);
+                char *json = sj_take(&set);
+                /* A nested option (emitter.startUs) sets its whole top-level option, the rest as authored. */
+                char top[112];
+                snprintf(top, sizeof top, "%s", field);
+                char *dot = strchr(top, '.');
+                char *member = NULL;
+                if (dot) {
+                    *dot = 0;
+                    const char *fields = fields_of(project, target);
+                    char *base = fields ? sj_get(fields, top) : NULL;
+                    member = json ? sj_set(base && base[0] == '{' ? base : "{}", dot + 1, json) : NULL;
+                    free(base);
+                }
                 sj_printf(&commands, "{\"op\":\"%s\",\"id\":\"%s\",", op, target);
-                sj_put_string(&commands, field);
+                sj_put_string(&commands, top);
                 sj_puts(&commands, ":");
-                typed_value(&commands, value);
+                sj_puts(&commands, member ? member : json ? json : "null");
                 sj_puts(&commands, "}");
+                free(member);
+                free(json);
                 comma = true;
+                if (live) {
+                    /* Written by the trigger before its commands run. */
+                    sj_printf(out, ",{\"op\":\"define\",\"path\":\"/studio/rule/%d\",\"value\":0}", trigger);
+                    snprintf(extra, sizeof extra, "%s", !strcmp(from, "event-value") ? ",\"valueFrom\":\"intentValue\"" : ",\"expression\":{\"time\":\"us\"}");
+                }
             }
             char *list = sj_take(&commands);
             if (comma && list) {
                 /* An event rule rides on a scalar that always holds: the value /studio/rules, 1. */
                 if (trigger == 1) sj_puts(out, ",{\"op\":\"define\",\"path\":\"/studio/rules\",\"value\":1,\"readonly\":true}");
-                sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":\"/element/%s/%s\",\"commands\":[%s]}",
-                          trigger++, source, when, list);
+                if (extra[0]) sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":\"/element/%s/%s\","
+                                            "\"target\":\"/studio/rule/%d\"%s,\"commands\":[%s]}", trigger, source, when, trigger, extra, list);
+                else sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":\"/element/%s/%s\",\"commands\":[%s]}",
+                               trigger, source, when, list);
+                ++trigger;
             }
             free(list);
             free(rule);
@@ -598,6 +722,15 @@ char *piece_steps(const Piece *piece)
     return sj_take(&out);
 }
 
+static bool text_member_of(const char *json, const char *name, char *out, size_t capacity)
+{
+    char *value = sj_get(json, name);
+    const bool ok = value && sj_string(value, out, capacity);
+    free(value);
+    if (!ok) out[0] = 0;
+    return ok;
+}
+
 static void steps(SjBuffer *out, const Project *project)
 {
     loop_us = (project->seconds > 0.0 ? project->seconds : 60.0) * 1e6;
@@ -605,16 +738,44 @@ static void steps(SjBuffer *out, const Project *project)
     sj_printf(out, "{\"op\":\"box\",\"id\":\"__layers\",\"parent\":\"__screen\",\"kind\":\"stack\",\"item\":{\"columns\":{\"min\":%d,\"max\":%d,"
                    "\"bounded\":true},\"rows\":{\"min\":%d,\"max\":%d,\"bounded\":true}}}",
               project->columns, project->columns, project->rows, project->rows);
-    /* The project's own commands, spliced in as they are. */
-    const char *commands = project->commands ? project->commands : "[]";
-    const char *open = strchr(commands, '['), *close = strrchr(commands, ']');
-    if (open && close) {
-        const char *inner = open + 1;
-        while (inner < close && (*inner == ' ' || *inner == '\n')) ++inner;
-        if (inner < close) { sj_puts(out, ","); sj_put(out, inner, (size_t)(close - inner)); }
+    /* The screen's own commands, each after the ones it names: a material
+     * after its paints, lettering after its font. */
+    const int n = project->command_count;
+    char (*ids)[64] = calloc((size_t)(n ? n : 1), sizeof *ids);
+    bool *done = calloc((size_t)(n ? n : 1), sizeof *done);
+    for (int k = 0; ids && k < n; ++k) {
+        char *text = sj_get(project->commands[k], "id");
+        if (!text || !sj_string(text, ids[k], sizeof ids[k])) ids[k][0] = 0;
+        free(text);
     }
+    for (int emitted = 0, pass = 0; ids && done && emitted < n && pass <= n; ++pass)
+        for (int k = 0; k < n; ++k) {
+            if (done[k]) continue;
+            /* Waiting on another command it names that is not out yet (a cycle goes out as it stands). */
+            bool waiting = false;
+            for (int other = 0; other < n && !waiting && pass < n; ++other) {
+                if (other == k || done[other] || !ids[other][0]) continue;
+                char quoted[70];
+                snprintf(quoted, sizeof quoted, "\"%s\"", ids[other]);
+                const char *found = strstr(project->commands[k], quoted);
+                waiting = found != NULL;
+            }
+            if (waiting) continue;
+            sj_puts(out, ",");
+            sj_puts(out, project->commands[k]);
+            done[k] = true;
+            ++emitted;
+        }
+    free(ids);
+    free(done);
     for (int i = 0; i < project->count; ++i) piece_commands(out, &project->pieces[i], true);
     rules(out, project);
+    /* The element a piece gives the focus to when the screen opens (a Gallery screen's prompt). */
+    for (int i = 0; i < project->count; ++i) {
+        char focus[64];
+        if (project->pieces[i].data && text_member_of(project->pieces[i].data, "focus", focus, sizeof focus) && focus[0])
+            sj_printf(out, ",{\"op\":\"focus\",\"id\":\"%s\"}", focus);
+    }
     sj_puts(out, "]");
 }
 
@@ -641,17 +802,19 @@ char *project_save(const Project *project)
     SjBuffer out = {0};
     sj_puts(&out, "{\"schema\":\"nocturne.project.v2\",\"name\":");
     sj_put_string(&out, project->name);
+    char *commands = project_commands_json(project);
     sj_printf(&out, ",\"viewport\":{\"columns\":%d,\"rows\":%d},\"background\":\"%s\",\"timeUs\":0,\"seed\":2030,"
                     "\"story\":%d,\"seconds\":%.3f,\"secondsChosen\":%s,\"commands\":%s,\"elements\":[",
               project->columns, project->rows, project->background, project->story, project->seconds,
-              project->seconds_chosen ? "true" : "false",
-              project->commands ? project->commands : "[]");
-    if (project->note || project->share[0]) {
+              project->seconds_chosen ? "true" : "false", commands ? commands : "[]");
+    free(commands);
+    if (project->note || project->share[0] || project->feed[0]) {
         /* Before the elements, where a reader of the file meets them. */
         out.count -= strlen(",\"elements\":[");
         out.text[out.count] = 0;
         if (project->note) { sj_puts(&out, ",\"note\":"); sj_put_string(&out, project->note); }
         if (project->share[0]) sj_printf(&out, ",\"gallery\":{\"share\":\"%s\",\"answered\":\"%s\"}", project->share, project->share_date);
+        if (project->feed[0]) sj_printf(&out, ",\"feed\":\"%s\"", project->feed);
         sj_puts(&out, ",\"elements\":[");
     }
     for (int i = 0; i < project->count; ++i) {
@@ -714,9 +877,11 @@ bool project_load(Project *project, const char *json, char *error, size_t capaci
     free(chosen);
     if (!(loaded.seconds > 0.0)) loaded.seconds = 60.0;
     char *commands = sj_get(json, "commands");
-    if (commands) { free(loaded.commands); loaded.commands = commands; }
+    if (commands) project_commands_set(&loaded, commands);
+    free(commands);
     read_text(json, "gallery.share", loaded.share, sizeof loaded.share);
     read_text(json, "gallery.answered", loaded.share_date, sizeof loaded.share_date);
+    read_text(json, "feed", loaded.feed, sizeof loaded.feed);
     char *note = sj_get(json, "note");
     if (note) {
         char text[2048];

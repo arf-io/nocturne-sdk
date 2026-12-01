@@ -772,3 +772,42 @@ fn cached_prompt_modal_keeps_its_factory_context_across_prompt_updates() {
     scene.command(r#"{"op":"remove","id":"p"}"#).unwrap();
     assert_eq!(releases.get(), 1);
 }
+
+const PACK: &str = r##"{"format": "nocturne.pack.v1", "name": "binding-test", "title": "Binding test", "version": "1",
+ "description": "One label.", "components": [
+  {"name": "word", "title": "Word", "description": "A word.", "size": [10, 1],
+   "params": {"text": {"default": "night"}},
+   "commands": [{"op": "label", "id": "$id", "text": "$(text)", "foreground": "$bright"}]}]}"##;
+
+/// Component packs (docs/PACKS.md): register, expand, place in two palettes, unregister.
+#[test]
+fn packs_register_expand_and_place() {
+    let mut scene = fresh();
+    let refused = scene.register_pack(r#"{"format": "nocturne.pack.v0"}"#).unwrap_err();
+    assert!(refused.message.starts_with("$.format"), "{}", refused.message);
+    scene.register_pack(PACK).unwrap();
+    assert!(scene.help().unwrap().contains(r#""packs":[{"name":"binding-test""#));
+    let expanded = scene
+        .expand(r#"{"pack": "binding-test", "component": "word", "id": "w", "palette": "ember"}"#)
+        .unwrap();
+    assert!(expanded.contains(r#""root":"w""#) && expanded.contains(r#""text":"night""#), "{expanded}");
+    let mut inks = Vec::new();
+    for palette in ["ember", "frost"] {
+        scene
+            .command(&format!(
+                r#"[{{"op": "reset"}}, {{"op": "place", "pack": "binding-test", "component": "word", "id": "w", "palette": "{palette}", "params": {{"text": "dawn"}}}}]"#
+            ))
+            .unwrap();
+        assert!(row_has(&mut scene, 0, "dawn"));
+        let frame = scene.render(SIZE).unwrap();
+        let ink = frame.cell(nocturne::Point { x: 0, y: 0 }).unwrap().style.foreground;
+        inks.push((ink.red, ink.green, ink.blue));
+    }
+    assert_ne!(inks[0], inks[1]);
+    scene.unregister_pack("binding-test").unwrap();
+    assert!(scene.unregister_pack("binding-test").is_err());
+    let gone = scene
+        .command(r#"{"op": "place", "pack": "binding-test", "component": "word", "id": "v"}"#)
+        .unwrap_err();
+    assert!(gone.message.starts_with("$.pack"), "{}", gone.message);
+}

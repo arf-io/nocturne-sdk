@@ -3,16 +3,18 @@
 # panned with the wheel, Shift+wheel and a right-button drag, then a label
 # placed at the centre of what shows.
 wait 200
-click 135 11
+click-on SCREEN
+wait 100
+click-on Width of the screen
 text 400
 key enter
-click 135 12
+click-on Height of the screen
 text 120
 key enter
 wait 200
-wheel 80 20 5
-wheel 80 20 10 shift
-drag 90 20 60 10 300 right
+wheel 115 20 5
+wheel 115 20 10 shift
+drag 125 20 95 10 300 right
 key /
 text Label
 key enter

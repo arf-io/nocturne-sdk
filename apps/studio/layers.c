@@ -108,12 +108,6 @@ static NtResult options_paint(const void *state, NtPaintContext *paint, NtCellSi
     nk_type(&ink, sx + 3, sy + sh - 2,
             sw >= 100 ? "tab: next layer \xc2\xb7 enter: edit or open \xc2\xb7 drag or arrows: change a number \xc2\xb7 + adds a row \xc2\xb7 delete: back to default \xc2\xb7 esc: close"
                       : "tab: next layer \xc2\xb7 enter: edit \xc2\xb7 delete: default \xc2\xb7 esc: close", &hint);
-    if (sw < 100 && form->focus >= 0 && form->focus < form->count && form->rows[form->focus].field) {
-        char line[240];
-        field_describe(form->rows[form->focus].field, line, sizeof line);
-        const NkType help = {.fg = s->dim, .max = sw - 6};
-        nk_type(&ink, sx + 3, sy + sh - 3, line, &help);
-    }
     return NT_RESULT_OK;
 }
 
@@ -198,8 +192,10 @@ static int picker_matches(Studio *studio, int *indexes, int capacity)
     const int n = picker_count(studio, &studio->picker_row);
     int count = 0;
     for (int i = 0; i < n && count < capacity; ++i) {
-        char label[64], json[128];
+        char label[64], json[160];
         if (!picker_option(studio, &studio->picker_row, i, label, sizeof label, json, sizeof json)) continue;
+        /* What the component would refuse as it stands is not offered. */
+        if (i < 320 && studio->picker_refused[i]) continue;
         bool match = true;
         if (studio->picker_filter[0]) {
             match = false;
@@ -214,6 +210,21 @@ static int picker_matches(Studio *studio, int *indexes, int capacity)
     return count;
 }
 
+/* Help in whole lines of at most room columns (at spaces); the lines used. */
+static int help_lines(const char *text, int room, char lines[][240], int capacity)
+{
+    int n = 0;
+    for (const char *p = text; *p && n < capacity;) {
+        int k = 0, last = -1;
+        while (p[k] && k < room) { if (p[k] == ' ') last = k; ++k; }
+        if (p[k] && last > 0) k = last;
+        snprintf(lines[n++], 240, "%.*s", k, p);
+        p += k;
+        while (*p == ' ') ++p;
+    }
+    return n;
+}
+
 static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
 {
     Studio *studio = (Studio *)state;
@@ -222,17 +233,37 @@ static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSiz
     NkInk ink = nk_ink(paint, assigned);
     const int w = nk_w(&ink), h = nk_h(&ink);
     nk_hits_clear(&studio->picker_hits);
-    static int indexes[256];
-    const int n = picker_matches(studio, indexes, 256);
+    static int indexes[320];
+    const int n = picker_matches(studio, indexes, 320), total = picker_count(studio, &studio->picker_row);
     int bw = 22;
+    bool helped = false;
     for (int k = 0; k < n; ++k) {
-        char label[64], json[128];
+        char label[64], json[160], help[240];
         picker_option(studio, &studio->picker_row, indexes[k], label, sizeof label, json, sizeof json);
         if (nk_measure(label, 0) + 6 > bw) bw = nk_measure(label, 0) + 6;
+        helped = helped || picker_help(studio, &studio->picker_row, indexes[k], help, sizeof help);
     }
+    /* Room for the count of values the element does not take as it stands. */
+    int withheld = 0;
+    for (int i = 0; i < total && i < 320; ++i) withheld += studio->picker_refused[i];
+    char note[80] = "";
+    if (withheld) snprintf(note, sizeof note, " %d not taken with these options ", withheld);
+    if (withheld && bw < nk_measure(note, 0) + 4) bw = nk_measure(note, 0) + 4;
+    /* Room for a line of help under the list, and for the search hint of a long list. */
+    if (helped && bw < 56) bw = 56;
+    if (total > 12 && bw < 40) bw = 40;
     if (bw > w - 4) bw = w - 4;
-    const int rows = n < 1 ? 1 : n, list_h = rows + 1 < h - 6 ? rows : h - 7;
-    const int bh = list_h + 4;
+    /* As many lines as the longest help takes. */
+    int extra = 0;
+    for (int k = 0; helped && k < n; ++k) {
+        char help[240], lines[8][240];
+        if (picker_help(studio, &studio->picker_row, indexes[k], help, sizeof help)) {
+            const int used = help_lines(help, (bw > w - 4 ? w - 4 : bw) - 4, lines, 8) + 1;
+            if (used > extra) extra = used;
+        }
+    }
+    const int rows = n < 1 ? 1 : n, list_h = rows + 1 + extra < h - 6 ? rows : h - 7 - extra;
+    const int bh = list_h + 4 + extra;
     int bx = studio->picker_x, by = studio->picker_y + 1;
     if (bx + bw > w - 1) bx = w - 1 - bw;
     if (by + bh > h - 1) by = studio->picker_y - bh;
@@ -245,14 +276,15 @@ static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSiz
     /* The filter. */
     nk_glyph(&ink, bx + 2, by + 1, "/", s->faint, none);
     const NkType typed = {.fg = studio->picker_filter[0] ? s->bright : s->faint, .max = bw - 6};
-    nk_type(&ink, bx + 4, by + 1, studio->picker_filter[0] ? studio->picker_filter : studio->picker_row.label, &typed);
+    nk_type(&ink, bx + 4, by + 1, studio->picker_filter[0] ? studio->picker_filter : total > 12 ? "type to search" : studio->picker_row.label, &typed);
+    if (total > 12) nk_textf(&ink, bx + bw - 12, by + 1, s->faint, "%3d of %d", n, total);
     if (studio->picker_focus >= n) studio->picker_focus = n - 1;
     if (studio->picker_focus < 0) studio->picker_focus = 0;
     if (studio->picker_focus < studio->picker_scroll) studio->picker_scroll = studio->picker_focus;
     if (studio->picker_focus >= studio->picker_scroll + list_h) studio->picker_scroll = studio->picker_focus - list_h + 1;
     char *current = form_value(studio, &studio->picker_row);
     for (int k = studio->picker_scroll; k < n && k - studio->picker_scroll < list_h; ++k) {
-        char label[64], json[128];
+        char label[64], json[160];
         picker_option(studio, &studio->picker_row, indexes[k], label, sizeof label, json, sizeof json);
         const int ry = by + 3 + k - studio->picker_scroll;
         const bool focus = k == studio->picker_focus, chosen = current && !strcmp(current, json);
@@ -264,22 +296,33 @@ static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSiz
     }
     if (!n) {
         const NkType quiet = {.fg = s->dim, .max = bw - 4};
-        nk_type(&ink, bx + 2, by + 3, studio->picker_row.value_kind == FIELD_RESOURCE ? "No resource of that kind on this screen." : "Nothing to pick.", &quiet);
+        nk_type(&ink, bx + 2, by + 3, "Nothing by that name.", &quiet);
+    }
+    /* What the focused option is, in two lines. */
+    char help[240];
+    if (helped && n && picker_help(studio, &studio->picker_row, indexes[studio->picker_focus], help, sizeof help)) {
+        const int hy = by + bh - extra, room = bw - 4;
+        for (int x = bx + 1; x < bx + bw - 1; ++x) nk_glyph(&ink, x, hy - 1, "\xe2\x94\x80", s->line, none);
+        char lines[8][240];
+        const int count = help_lines(help, room, lines, 8);
+        for (int line = 0; line < count; ++line) nk_text(&ink, bx + 2, hy + line, lines[line], s->dim);
     }
     free(current);
+    /* How many values the element does not take as it stands, said on the frame. */
+    if (withheld) nk_text(&ink, bx + 2, by + bh - 1, note, s->dim);
     return NT_RESULT_OK;
 }
 
 static void pick(Studio *studio, int k)
 {
-    static int indexes[256];
-    const int n = picker_matches(studio, indexes, 256);
+    static int indexes[320];
+    const int n = picker_matches(studio, indexes, 320);
     if (k < 0 || k >= n) return;
-    char label[64], json[128];
+    char label[64], json[160];
     if (!picker_option(studio, &studio->picker_row, indexes[k], label, sizeof label, json, sizeof json)) return;
     const Row row = studio->picker_row;
-    form_set(studio, &row, !strcmp(json, "null") ? NULL : json);
     studio->close_picker = true;
+    form_pick(studio, &row, json);
 }
 
 static NtResult picker_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -356,11 +399,21 @@ static NtResult samples_paint(const void *state, NtPaintContext *paint, NtCellSi
     if (studio->samples_focus < 0) studio->samples_focus = 0;
     if (studio->samples_focus >= n) studio->samples_focus = n - 1;
     const int list_w = 24;
+    /* A row apart when they fit so, else one a line, scrolled to keep the focused one in view; the Gallery's screens after a heading. */
+    const int gallery = sample_count() - example_count();
+    const int room = sh - 5, step = (n + 1) * 2 <= room ? 2 : 1;
+    const int lines = (n + 1) * step;
+    int first_line = 0;
+    const int focus_line = (studio->samples_focus + (studio->samples_focus >= gallery)) * step;
+    if (lines > room && focus_line >= room) first_line = focus_line - room + step;
     for (int i = 0; i < n; ++i) {
         char slug[48], name[64], note[1024];
         if (!sample_info(i, slug, sizeof slug, name, sizeof name, note, sizeof note)) continue;
-        const int ry = sy + 3 + i * 2;
-        if (ry >= sy + sh - 1) break;
+        const int at = (i + (i >= gallery)) * step - first_line;
+        if (i == gallery && at - step >= 0 && at - step < room) nk_spaced(&ink, sx + 2, sy + 3 + at - step, "GALLERY", s->faint);
+        if (at < 0) continue;
+        const int ry = sy + 3 + at;
+        if (ry >= sy + sh - 2) break;
         const bool focus = i == studio->samples_focus;
         if (focus) nk_fill(&ink, sx + 1, ry, list_w, 1, nk_alpha(s->c, 0.9));
         nk_text(&ink, sx + 3, ry, name, focus ? s->ink : s->text);
@@ -412,6 +465,212 @@ static NtResult samples_event(void *state, NtEventContext *context, const NtEven
 static const NtComponentOps samples_ops = {.measure = fill_measure, .layout = no_layout, .paint = samples_paint, .event = samples_event};
 
 void samples_open(Studio *studio) { studio->want_samples = true; }
+
+/* ---- the component packs --------------------------------------------- */
+
+static bool contains_folded(const char *text, const char *word)
+{
+    for (const char *p = text; *p; ++p) {
+        size_t k = 0;
+        while (word[k] && p[k] && (p[k] | 32) == (word[k] | 32)) ++k;
+        if (!word[k]) return true;
+    }
+    return false;
+}
+
+static bool pack_item_holds(const PackItem *item, const char *words)
+{
+    return contains_folded(item->title, words) || contains_folded(item->name, words) || contains_folded(item->pack_title, words) ||
+           contains_folded(item->description, words) || contains_folded(item->targets, words);
+}
+
+/* Every word of the filter somewhere in the item, in any order: "prompt nebula" finds "Nebula prompt". */
+static bool pack_item_holds_words(const PackItem *item, const char *filter)
+{
+    char words[sizeof ((Studio *)0)->packs_filter];
+    snprintf(words, sizeof words, "%s", filter);
+    char *save = NULL;
+    for (char *word = strtok_r(words, " ", &save); word; word = strtok_r(NULL, " ", &save))
+        if (!pack_item_holds(item, word)) return false;
+    return true;
+}
+
+/* The components the filter shows: those holding the filter as typed, in
+ * pack order, then those holding its words in another order. */
+static int packs_matches(Studio *studio, int *indexes, int capacity)
+{
+    int n = 0;
+    const char *filter = studio->packs_filter;
+    for (int pass = 0; pass < (filter[0] ? 2 : 1); ++pass)
+        for (int i = 0; i < pack_item_count() && n < capacity; ++i) {
+            const PackItem *item = pack_item(i);
+            const bool whole = !filter[0] || pack_item_holds(item, filter);
+            if (pass ? whole || !pack_item_holds_words(item, filter) : !whole) continue;
+            indexes[n++] = i;
+        }
+    return n;
+}
+
+static NtResult packs_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
+{
+    Studio *studio = (Studio *)state;
+    const NkStory *s = nk_now();
+    NkInk ink = nk_ink(paint, assigned);
+    const int w = nk_w(&ink), h = nk_h(&ink);
+    nk_hits_clear(&studio->picker_hits);
+    nk_glass(&ink, 0, 0, w, h, s->ink, 0.6);
+    const int sw = w - 4 < 170 ? w - 4 : 170, sh = h - 2, sx = (w - sw) / 2, sy = 1;
+    nk_clear(&ink, sx, sy, sw, sh, s->deep);
+    nk_hits_add(&studio->picker_hits, &ink, sx, sy, sw, sh, HIT_INSIDE, 0);
+    const NkFrame frame = {.line = s->line, .line_to = nk_mix(s->line, s->c, 0.5), .sheen = nk_alpha(s->bright, 0.7), .sheen_at = ink.t * 0.05};
+    nk_frame(&ink, sx, sy, sw, sh, &frame);
+    const int title = nk_spaced(&ink, sx + 3, sy + 1, "PACKS", s->dim);
+    char line[240];
+    snprintf(line, sizeof line, "%d ready components with their motion, palette colours and rules. Type to filter.", pack_item_count());
+    const NkType sub = {.fg = s->faint, .max = sw - title - 9};
+    nk_type(&ink, sx + 6 + title, sy + 1, line, &sub);
+    static int indexes[1024];
+    const int n = packs_matches(studio, indexes, 1024);
+    if (studio->packs_focus >= n) studio->packs_focus = n - 1;
+    if (studio->packs_focus < 0) studio->packs_focus = 0;
+    const int list_w = sw / 3 > 40 ? 40 : sw / 3 > 24 ? sw / 3 : 24, list_y = sy + 3, list_h = sh - 5;
+    /* The filter line, then the list with each pack's title over its components. */
+    nk_textf(&ink, sx + 3, list_y, studio->packs_filter[0] ? s->text : s->faint, "\xe2\x8c\x95 %s", studio->packs_filter[0] ? studio->packs_filter : "type to filter");
+    static int row_item[2048];
+    int rows = 0, focus_row = 0;
+    const char *pack = "";
+    for (int k = 0; k < n && rows < 2046; ++k) {
+        const PackItem *item = pack_item(indexes[k]);
+        if (strcmp(pack, item->pack)) { pack = item->pack; row_item[rows++] = -1 - indexes[k]; }
+        if (k == studio->packs_focus) focus_row = rows;
+        row_item[rows++] = k;
+    }
+    const int visible = list_h - 2;
+    if (focus_row < studio->packs_scroll + 1) studio->packs_scroll = focus_row > 0 ? focus_row - 1 : 0;
+    if (focus_row >= studio->packs_scroll + visible) studio->packs_scroll = focus_row - visible + 1;
+    if (studio->packs_scroll < 0) studio->packs_scroll = 0;
+    const NkInk list = nk_sub(&ink, sx + 1, list_y + 2, list_w, visible > 0 ? visible : 1);
+    for (int r = studio->packs_scroll; r < rows && r - studio->packs_scroll < visible; ++r) {
+        const int y = r - studio->packs_scroll;
+        if (row_item[r] < 0) {
+            const PackItem *item = pack_item(-1 - row_item[r]);
+            const NkType heading = {.fg = s->dim, .max = list_w - 2};
+            char text[120];
+            snprintf(text, sizeof text, "%s%s", item->pack_title, item->own ? " (yours)" : "");
+            nk_type(&list, 1, y, text, &heading);
+            continue;
+        }
+        const int position = row_item[r];
+        const PackItem *item = pack_item(indexes[position]);
+        const bool focus = position == studio->packs_focus;
+        if (focus) nk_fill(&list, 0, y, list_w, 1, nk_alpha(s->c, 0.9));
+        const NkType name = {.fg = focus ? s->ink : s->text, .max = list_w - 4};
+        nk_type(&list, 3, y, item->title, &name);
+        nk_hits_add(&studio->picker_hits, &list, 0, y, list_w, 1, HIT_OPTION, position);
+    }
+    if (!n) { nk_text(&ink, sx + 3, list_y + 2, "Nothing matches the filter.", s->dim); return NT_RESULT_OK; }
+    /* The focused component: what it is, what it takes, and itself, running. */
+    const PackItem *item = pack_item(indexes[studio->packs_focus]);
+    const int dx = sx + list_w + 4, dw = sx + sw - 3 - dx;
+    if (dw < 20) return NT_RESULT_OK;
+    const NkType head = {.fg = s->bright, .max = dw};
+    nk_type(&ink, dx, list_y, item->title, &head);
+    snprintf(line, sizeof line, "%s / %s \xc2\xb7 %d\xc3\x97%d cells", item->pack, item->name, item->w, item->h);
+    const NkType quiet = {.fg = s->faint, .max = dw};
+    nk_type(&ink, dx, list_y + 1, line, &quiet);
+    static char lines[8][240];
+    const int count = help_lines(item->description, dw < 238 ? dw : 238, lines, 4);
+    for (int k = 0; k < count; ++k) nk_text(&ink, dx, list_y + 3 + k, lines[k], s->text);
+    int y = list_y + 4 + count;
+    const bool chosen = studio->selected >= 0 && studio->selected < studio->project.count;
+    const bool applies = chosen && pack_applies(item, studio->project.pieces[studio->selected].op);
+    if (item->targets[0]) {
+        snprintf(line, sizeof line, "applies to a %s%s", item->targets, applies ? " \xc2\xb7 enter flies the selected one with it" : "");
+        const NkType note = {.fg = applies ? s->c : s->dim, .max = dw};
+        nk_type(&ink, dx, y++, line, &note);
+    }
+    if (item->rules) {
+        snprintf(line, sizeof line, "%d interaction rule%s, on the Interaction layer once placed", item->rules, item->rules == 1 ? "" : "s");
+        nk_type(&ink, dx, y++, line, &quiet);
+    }
+    ++y;
+    /* The component itself, at its preview size, clipped to the room there is. */
+    char why[200] = "";
+    const NtFrame *preview = pack_preview(indexes[studio->packs_focus], studio->project.story, ink.now, why, sizeof why);
+    const int room_w = dw, room_h = sy + sh - 4 - y;
+    if (preview && room_h > 2) {
+        const int pw = item->pw < room_w ? item->pw : room_w, ph = item->ph < room_h ? item->ph : room_h;
+        const NkInk view = nk_sub(&ink, dx, y, pw, ph);
+        nk_blit(&view, 0, 0, item->pw, item->ph, preview, 1.0);
+        const NkFrame edge = {.line = nk_alpha(s->line, 0.8)};
+        nk_frame(&ink, dx - 1, y - 1, pw + 2, ph + 2, &edge);
+    } else if (why[0]) {
+        const NkType bad = {.fg = s->bad, .max = dw};
+        nk_type(&ink, dx, y, why, &bad);
+    }
+    snprintf(line, sizeof line, "enter %s%s \xc2\xb7 ctrl+s saves the selection as a component of your own \xc2\xb7 esc closes",
+             applies ? "applies it to the selection" : item->standalone ? "places it" : "applies it to a selected piece",
+             applies && item->standalone ? " \xc2\xb7 tab places it on its own" : "");
+    nk_type(&ink, dx, sy + sh - 2, line, &quiet);
+    return NT_RESULT_OK;
+}
+
+static NtResult packs_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
+{
+    Studio *studio = state;
+    if (nt_event_phase(context) != NT_EVENT_TARGET) return NT_RESULT_OK;
+    reply->invalidate = NT_INVALIDATE_PAINT;
+    reply->consume = true;
+    static int indexes[1024];
+    const int n = packs_matches(studio, indexes, 1024);
+    NtCellPoint at = {0, 0};
+    const bool positioned = nt_event_local_position(context, &at);
+    if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
+        const uint32_t code = event->data.key.key;
+        const size_t length = strlen(studio->packs_filter);
+        if (code == NT_KEY_ESCAPE) {
+            if (length) studio->packs_filter[0] = 0;
+            else studio->close_packs = true;
+        } else if (code == NT_KEY_UP) --studio->packs_focus;
+        else if (code == NT_KEY_DOWN) ++studio->packs_focus;
+        else if (code == NT_KEY_PAGE_UP) studio->packs_focus -= 10;
+        else if (code == NT_KEY_PAGE_DOWN) studio->packs_focus += 10;
+        else if (code == NT_KEY_BACKSPACE) { if (length) studio->packs_filter[length - 1] = 0; studio->packs_focus = 0; }
+        else if (code == NT_KEY_ENTER || code == NT_KEY_TAB) {
+            /* Enter applies it to the selection when the selection takes it (a flight onto a backdrop); Tab places it on its own. */
+            const PackItem *item = n ? pack_item(indexes[studio->packs_focus]) : NULL;
+            const bool chosen = studio->selected >= 0 && studio->selected < studio->project.count;
+            const bool apply = code == NT_KEY_ENTER && item && chosen && pack_applies(item, studio->project.pieces[studio->selected].op);
+            if (item && pack_place(studio, indexes[studio->packs_focus], apply)) studio->close_packs = true;
+        } else if (code == 's' && (!length || (event->data.key.modifiers & NT_MOD_CONTROL))) {
+            char message[400];
+            const bool saved = pack_save_selection(studio, message, sizeof message);
+            studio_status(studio, !saved, "%s", message);
+        } else if (code >= 32 && code < 127 && length + 1 < sizeof studio->packs_filter) {
+            studio->packs_filter[length] = (char)code;
+            studio->packs_filter[length + 1] = 0;
+            studio->packs_focus = 0;
+        }
+    } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
+        const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
+        if (!hit) studio->close_packs = true;
+        else if (hit->id == HIT_OPTION) {
+            if (studio->packs_focus == hit->data && n) { if (pack_place(studio, indexes[hit->data], false)) studio->close_packs = true; }
+            else studio->packs_focus = hit->data;
+        }
+    }
+    return NT_RESULT_OK;
+}
+
+static const NtComponentOps packs_ops = {.measure = fill_measure, .layout = no_layout, .paint = packs_paint, .event = packs_event};
+
+void packs_open(Studio *studio) { studio->want_packs = true; studio->packs_filter[0] = 0; studio->packs_focus = 0; }
+
+void packs_open_filtered(Studio *studio, const char *filter)
+{
+    packs_open(studio);
+    snprintf(studio->packs_filter, sizeof studio->packs_filter, "%s", filter ? filter : "");
+}
 
 /* ---- the library ----------------------------------------------------- */
 
@@ -644,8 +903,15 @@ void picker_open(Studio *studio, Form *form, const Row *row, int x, int y)
     studio->picker_focus = 0;
     char *current = form_value(studio, row);
     const int n = picker_count(studio, row);
+    /* Each value tried on a copy of the screen: only what the component takes is offered. */
+    memset(studio->picker_refused, 0, sizeof studio->picker_refused);
+    for (int i = 0; i < n && i < 320 && (row->value_kind == FIELD_CHOICE || row->value_kind == FIELD_CALLBACK || row->value_kind == FIELD_NAMED) && row->special != SPECIAL_NEW; ++i) {
+        char label[64], json[160];
+        if (!picker_option(studio, row, i, label, sizeof label, json, sizeof json) || json[0] == '\001') continue;
+        studio->picker_refused[i] = !form_accepts(studio, row, json, studio->picker_why[i], sizeof studio->picker_why[i]);
+    }
     for (int i = 0; current && i < n; ++i) {
-        char label[64], json[128];
+        char label[64], json[160];
         if (picker_option(studio, row, i, label, sizeof label, json, sizeof json) && !strcmp(json, current)) studio->picker_focus = i;
     }
     free(current);
@@ -703,6 +969,14 @@ void layers_frame(Studio *studio)
             studio->library_in_history = false;
             push(studio, &library_ops, &studio->library_layer, &studio->library_node);
         }
+    }
+    if (studio->close_packs) {
+        if (studio->packs_node.tree) pop(studio, &studio->packs_layer, &studio->packs_node);
+        studio->close_packs = false;
+    }
+    if (studio->want_packs) {
+        studio->want_packs = false;
+        if (!studio->packs_node.tree && !studio->options_node.tree && packs_load()) push(studio, &packs_ops, &studio->packs_layer, &studio->packs_node);
     }
     if (studio->close_samples) {
         if (studio->samples_node.tree) pop(studio, &studio->samples_layer, &studio->samples_node);

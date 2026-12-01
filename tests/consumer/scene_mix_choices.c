@@ -86,6 +86,21 @@ static void cell_art(void)
         }
     for (int i = 0; i < 4; ++i)
         for (int j = i + 1; j < 4; ++j) CHECK(!same(seen[i], seen[j]));
+    /* The packed form is three words a cell: any other count is refused and says so; the right count is taken. */
+    NtScene *scene;
+    CHECK(nt_scene_create(NULL, NULL, &scene) == NT_RESULT_OK && nt_scene_register_stock(scene) == NT_RESULT_OK);
+    static const char *const short_art[] = {
+        "{\"op\":\"art\",\"id\":\"packed\",\"size\":{\"columns\":1,\"rows\":1},\"words\":[65]}",
+        "{\"op\":\"art\",\"id\":\"packed\",\"size\":{\"columns\":2,\"rows\":1},\"words\":[65,16777215,255]}",
+        "{\"op\":\"art\",\"id\":\"packed\",\"size\":{\"columns\":1,\"rows\":1},\"words\":[65,16777215,255,66]}",
+    };
+    for (size_t i = 0; i < sizeof short_art / sizeof *short_art; ++i) {
+        CHECK(nt_scene_command(scene, (NtByteView){short_art[i], strlen(short_art[i])}) != NT_RESULT_OK);
+        CHECK(strstr(nt_scene_error(scene), "words") && strstr(nt_scene_error(scene), "Three words a cell"));
+    }
+    static const char packed[] = "{\"op\":\"art\",\"id\":\"packed\",\"size\":{\"columns\":1,\"rows\":1},\"words\":[65,16777215,255]}";
+    CHECK(nt_scene_command(scene, (NtByteView){packed, strlen(packed)}) == NT_RESULT_OK);
+    nt_scene_destroy(scene);
 }
 
 /* text-effect's effect.mix reaches the FLATTEN ink's rules: the background

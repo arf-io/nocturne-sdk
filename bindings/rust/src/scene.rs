@@ -887,6 +887,33 @@ impl Scene {
         self.finish(result)
     }
 
+    /// Read a component pack (docs/PACKS.md, `nocturne.pack.v1`) and keep
+    /// it, replacing a pack of the same name: the `place` op then makes its
+    /// components by name. Packs are vocabulary; snapshots never hold them.
+    pub fn register_pack(&mut self, pack: &str) -> Result<(), SceneError> {
+        let result = unsafe { raw::nt_scene_register_pack(self.raw(), bytes(pack)) };
+        self.finish(result)
+    }
+
+    /// Forget a pack; what was placed from it stays.
+    pub fn unregister_pack(&mut self, name: &str) -> Result<(), NativeError> {
+        let c_name = c_string(name)?;
+        status(unsafe { raw::nt_scene_unregister_pack(self.raw(), c_name.as_ptr()) })
+    }
+
+    /// What a `place` request would run, without running it, as JSON: the
+    /// component's commands with its tokens replaced, its hidden parts, its
+    /// rules and, with `targetOp`, the fields it merges into a target.
+    pub fn expand(&mut self, request: &str) -> Result<String, SceneError> {
+        let scene = self.raw();
+        self.document(|writer| unsafe { raw::nt_scene_expand(scene, bytes(request), writer) })
+            .map_err(|native| SceneError {
+                native: Some(native),
+                message: self.error().to_owned(),
+                callbacks: Vec::new(),
+            })
+    }
+
     /// Register an op, replacing one of the same name.
     pub fn register_op(&mut self, op: SceneOp) -> Result<(), NativeError> {
         let name = c_string(&op.name)?;

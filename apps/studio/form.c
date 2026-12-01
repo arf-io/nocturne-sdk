@@ -10,6 +10,8 @@
  * Nobody types JSON: what is typed is a number, a colour or text. */
 #include "studio.h"
 
+#include <nocturne/tdf.h>
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +33,12 @@ static Field wave_field = {.name = "wave", .help = "A number that oscillates ove
 
 const char *const layer_names[LAYER_COUNT] = {"Basics", "Layout", "Style", "Motion", "Data", "Interaction"};
 static const char *const geometry_names[4] = {"x", "y", "width", "height"};
+static Field geometry_fields[4] = {
+    {.name = "x", .help = "The column of the piece's left edge on the screen.", .kind = FIELD_INTEGER},
+    {.name = "y", .help = "The row of the piece's top edge on the screen.", .kind = FIELD_INTEGER},
+    {.name = "width", .help = "How many columns the piece takes.", .kind = FIELD_INTEGER},
+    {.name = "height", .help = "How many rows the piece takes.", .kind = FIELD_INTEGER},
+};
 
 /* ---- what a piece does when the screen runs -------------------------- */
 
@@ -56,24 +64,38 @@ static Field feed_members[] = {
     {.name = "from", .help = "For follow: the list whose selection picks the line. For log: the prompt or editor whose text filters it.", .kind = FIELD_ELEMENT},
     {.name = "seed", .help = "Starts the numbers somewhere else.", .kind = FIELD_INTEGER, .bounded = true, .minimum = 0, .maximum = 4294967295.0},
 };
-static char *rule_events[] = {"activated", "choice-changed", "checkbox-changed", "item-changed", "editor-submitted", "editor-changed", "scroll-changed"};
+/* Every event an element raises: the seven control events of
+ * nt_scene_dispatch, and the prompt's input-effect records (with "effects"
+ * on). test/run.py checks this list against the SDK's sources. */
+static char *rule_events[] = {"activated", "choice-changed", "checkbox-changed", "item-changed", "editor-submitted", "editor-changed",
+                              "scroll-changed", "input-effect"};
+static const char *const rule_event_help[] = {
+    "A button, item or notification action is pressed.", "A choice list, radio group or select changes.", "A checkbox is checked or cleared.",
+    "A list item is chosen.", "Enter in an editor or prompt that submits.", "The text of an editor or prompt changes.",
+    "A scrollbar or scroll view moves.", "Each character typed, pasted, drafted or deleted in a prompt with effects on: typing can drive particles."};
 static char *rule_actions[] = {"set", "show", "hide", "focus"};
+static char *rule_sources[] = {"typed", "event-value", "event-time"};
 static Field rule_members[] = {
-    {.name = "when", .help = "What the person does: press it, change a choice, check a box, submit text...", .kind = FIELD_CHOICE, .choices = rule_events, .choice_count = 7, .fallback = "\"activated\""},
+    {.name = "when", .help = "What happens: a press, a change, a submitted line, a typed character (input-effect)...", .kind = FIELD_CHOICE, .choices = rule_events, .choice_count = 8, .fallback = "\"activated\""},
     {.name = "source", .help = "Whose event: this piece, or one of its parts.", .kind = FIELD_ELEMENT},
     {.name = "do", .help = "set an option, show a hidden part, hide an element, or move focus.", .kind = FIELD_CHOICE, .choices = rule_actions, .choice_count = 4, .fallback = "\"set\""},
     {.name = "target", .help = "The element it acts on.", .kind = FIELD_ELEMENT},
-    {.name = "field", .help = "For set: the option, such as text, value or checked.", .kind = FIELD_STRING},
-    {.name = "value", .help = "For set: a number, true or false, or text.", .kind = FIELD_STRING},
+    {.name = "field", .help = "For set: any option of the target, nested ones as emitter.startUs.", .kind = FIELD_MEMBER},
+    {.name = "value", .help = "For set, when from is typed: a number, true or false, or text.", .kind = FIELD_STRING},
+    {.name = "from", .help = "For set: the typed value, the event's value (a typed character's serial...), or the time of the event in microseconds.",
+     .kind = FIELD_CHOICE, .choices = rule_sources, .choice_count = 3, .fallback = "\"typed\""},
 };
 static Field data_fields[] = {
     {.name = "feeds", .help = "Live data written into this piece while the screen runs, in the Studio and the exported program.",
      .kind = FIELD_OBJECT, .list = true, .max_items = 32, .fields = feed_members, .field_count = 17},
     {.name = "rules", .help = "What happens when the person uses this piece: compiled to scene triggers.",
-     .kind = FIELD_OBJECT, .list = true, .max_items = 32, .fields = rule_members, .field_count = 6},
+     .kind = FIELD_OBJECT, .list = true, .max_items = 32, .fields = rule_members, .field_count = 7},
     {.name = "hidden", .help = "Parts that start hidden, for a rule to show.", .kind = FIELD_ELEMENT, .list = true, .max_items = 12},
 };
 static bool building_data;      /* rows being built edit the piece's data */
+static bool building_resource;  /* rows being built edit one of the screen's resources */
+static const char *building_op; /* the op whose fields are being built, for the rules of what it takes together */
+static char relation_note[300]; /* what the last change cleared */
 
 int form_hit(void) { return HIT_FORM; }
 Form *form_of(Studio *studio, int data) { return (data >> 24) == 1 ? &studio->options : &studio->desk; }
@@ -140,7 +162,19 @@ void field_describe(const Field *field, char *out, size_t capacity)
     char lo[32], hi[32];
     number_text(field->minimum, lo, sizeof lo);
     number_text(field->maximum, hi, sizeof hi);
-    if (field->help[0]) snprintf(out, capacity, "%s", field->help);
+    if (field->help[0]) {
+        snprintf(out, capacity, "%s", field->help);
+        /* A closed set is listed, unless the help already names every value. */
+        bool named_all = true;
+        for (int i = 0; field->kind == FIELD_CHOICE && i < field->choice_count && named_all; ++i) named_all = strstr(field->help, field->choices[i]) != NULL;
+        if (field->kind == FIELD_CHOICE && !named_all && field->choice_count) {
+            size_t used = strlen(out);
+            used += (size_t)snprintf(out + used, capacity > used ? capacity - used : 0, "%sOne of ", out[0] && out[used - 1] != ' ' ? " " : "");
+            for (int i = 0; i < field->choice_count && used + 2 < capacity; ++i)
+                used += (size_t)snprintf(out + used, capacity - used, "%s%s", i ? ", " : "", field->choices[i]);
+            if (used + 2 < capacity) snprintf(out + used, capacity - used, ".");
+        }
+    }
     else if (field->list) snprintf(out, capacity, "A list of %s.", field->kind == FIELD_OBJECT ? "rows, each a group of options" :
                                                                   field->kind == FIELD_TUPLE ? "rows of numbers" :
                                                                   field->kind == FIELD_COLOR ? "colours" : field->kind == FIELD_GLYPH ? "glyphs" : "values");
@@ -165,7 +199,12 @@ void field_describe(const Field *field, char *out, size_t capacity)
         if (used + 2 < capacity) snprintf(out + used, capacity - used, ".");
         break;
     }
-    case FIELD_COLOR: snprintf(out, capacity, "A colour: a story swatch or an exact #rrggbb."); break;
+    case FIELD_COLOR:
+        snprintf(out, capacity, field->hex_only ? "A colour as #rrggbb: a story swatch or typed."
+                                                : "A colour: a story swatch, #rrggbb, or a space and channels (oklch 0.7 0.12 250). Open it for its parts.");
+        break;
+    case FIELD_MEMBER: snprintf(out, capacity, "An option of the target, picked from its list."); break;
+    case FIELD_NAMED: snprintf(out, capacity, "One of what the screen holds, picked from its list."); break;
     case FIELD_GLYPH: snprintf(out, capacity, "One character cell."); break;
     case FIELD_OBJECT: snprintf(out, capacity, "A group of %d options.", field->field_count); break;
     case FIELD_TUPLE: {
@@ -191,7 +230,7 @@ bool field_editable(const Field *field, char *why, size_t capacity)
 {
     switch (field->kind) {
     case FIELD_NUMBER: case FIELD_INTEGER: case FIELD_BOOLEAN: case FIELD_STRING: case FIELD_COLOR: case FIELD_GLYPH:
-    case FIELD_RESOURCE: case FIELD_CALLBACK: case FIELD_ELEMENT: case FIELD_PATH:
+    case FIELD_RESOURCE: case FIELD_CALLBACK: case FIELD_ELEMENT: case FIELD_PATH: case FIELD_MEMBER: case FIELD_NAMED:
         return true;
     case FIELD_CHOICE:
         if (field->choice_count > 0) return true;
@@ -217,6 +256,12 @@ bool field_editable(const Field *field, char *why, size_t capacity)
 
 char **desk_target(Studio *studio, const Op **op)
 {
+    if (studio->resource >= 0 && studio->resource < studio->project.command_count) {
+        char name[32];
+        command_op_id(studio->project.commands[studio->resource], name, sizeof name, NULL, 0);
+        if (op) *op = vocab_op(name);
+        return &studio->project.commands[studio->resource];
+    }
     Piece *piece = &studio->project.pieces[studio->selected];
     if (studio->part >= 0 && studio->part < piece->part_count) {
         char *name = sj_get(piece->parts[studio->part], "op"), text[32] = "";
@@ -231,6 +276,7 @@ char **desk_target(Studio *studio, const Op **op)
 
 static const char *target_text(const Studio *studio)
 {
+    if (studio->resource >= 0 && studio->resource < studio->project.command_count) return studio->project.commands[studio->resource];
     if (studio->selected < 0 || studio->selected >= studio->project.count) return "{}";
     return *desk_target((Studio *)studio, NULL);
 }
@@ -287,6 +333,7 @@ static Row *add_row(Form *form, RowKind kind, const char *path, const char *labe
     Row *row = &form->rows[form->count++];
     memset(row, 0, sizeof *row);
     row->data = building_data;
+    row->resource = building_resource;
     row->kind = kind;
     row->depth = depth;
     row->item = -1;
@@ -315,6 +362,49 @@ static int array_length(const char *json)
 static void add_field(Studio *studio, Form *form, const char *target, const Field *field, const char *path, const char *label, int depth,
                       const Field *tuple, const char *tuple_path);
 
+/* The parts of a colour, under it: its space, and in a space other than
+ * hex its channels, alpha and gamut policy. */
+static void color_rows(Form *form, const char *value, const Field *field, const char *path, int depth)
+{
+    NtColor color;
+    bool hex = true;
+    if (!value || !color_read(value, &color, NULL, &hex)) hex = true;
+    Row *row = add_row(form, ROW_VALUE, path, "space", depth);
+    if (!row) return;
+    row->special = SPECIAL_SPACE;
+    row->field = color_space_field(field->hex_only);
+    row->value_kind = FIELD_CHOICE;
+    row->set = value != NULL;
+    snprintf(row->color_path, sizeof row->color_path, "%s", path);
+    if (hex) return;
+    for (int k = 0; k < color_channel_count(color.space); ++k) {
+        char sub[112];
+        snprintf(sub, sizeof sub, "%s.channels.%d", path, k);
+        const Field *channel = color_channel_field(color.space, k);
+        row = add_row(form, ROW_VALUE, sub, channel->name, depth);
+        if (!row) return;
+        row->special = SPECIAL_CHANNEL;
+        row->field = channel;
+        row->value_kind = FIELD_NUMBER;
+        row->set = true;
+        snprintf(row->color_path, sizeof row->color_path, "%s", path);
+    }
+    static const RowSpecial specials[2] = {SPECIAL_ALPHA, SPECIAL_GAMUT};
+    for (int i = 0; i < 2; ++i) {
+        char sub[112];
+        snprintf(sub, sizeof sub, "%s.%s", path, i ? "gamut" : "alpha");
+        row = add_row(form, ROW_VALUE, sub, i ? "gamut" : "alpha", depth);
+        if (!row) return;
+        row->special = specials[i];
+        row->field = i ? color_gamut_field() : color_alpha_field();
+        row->value_kind = i ? FIELD_CHOICE : FIELD_NUMBER;
+        char *member = sj_get(value, i ? "gamut" : "alpha");
+        row->set = member != NULL;
+        free(member);
+        snprintf(row->color_path, sizeof row->color_path, "%s", path);
+    }
+}
+
 /* The members of an object or the positions of a tuple, under path. */
 static void add_members(Studio *studio, Form *form, const char *target, const Field *field, const char *path, int depth)
 {
@@ -331,6 +421,8 @@ static void add_members(Studio *studio, Form *form, const char *target, const Fi
 static void add_field(Studio *studio, Form *form, const char *target, const Field *field, const char *path, const char *label, int depth,
                       const Field *tuple, const char *tuple_path)
 {
+    /* Only what the component takes beside its other options. */
+    if (!building_data && building_op && !relation_offered(building_op, target, path)) return;
     char *value = sj_get(target, path);
     const bool moving = is_expression(value);
     if (field->list) {
@@ -401,8 +493,12 @@ static void add_field(Studio *studio, Form *form, const char *target, const Fiel
     if (group) {
         row->open = form_open(form, path);
         if (row->open && depth < 6) add_members(studio, form, target, field, path, depth + 1);
-    } else if (row->value_kind == FIELD_COLOR && form->focus == form->count - 1)
-        add_row(form, ROW_SWATCHES, path, "", depth);
+    } else if (row->value_kind == FIELD_COLOR) {
+        const bool unfolds = !row->keyed && !row->moving;
+        row->open = unfolds && form_open(form, path);
+        if (form->focus == form->count - 1) add_row(form, ROW_SWATCHES, path, "", depth);
+        if (row->open) color_rows(form, value, field, path, depth + 1);
+    }
     free(value);
 }
 
@@ -457,11 +553,108 @@ static void screen_rows(Form *form)
     }
 }
 
+/* "+ new resource": a choice of every resource kind the scene knows. */
+static Field new_field = {.name = "new", .help = "A new resource of the screen: pick its kind.", .kind = FIELD_CHOICE};
+
+static const Field *new_resource_field(void)
+{
+    if (!new_field.choices) {
+        int n = 0;
+        for (int i = 0; i < vocab_count(); ++i) n += vocab_at(i)->resource;
+        new_field.choices = calloc((size_t)(n ? n : 1), sizeof *new_field.choices);
+        for (int i = 0; new_field.choices && i < vocab_count(); ++i)
+            if (vocab_at(i)->resource) new_field.choices[new_field.choice_count++] = (char *)vocab_at(i)->name;
+    }
+    return &new_field;
+}
+
+static Row *action_row(Form *form, const char *label, RowSpecial special)
+{
+    Row *row = add_row(form, ROW_ACTION, "", label, 0);
+    if (row) row->special = special;
+    return row;
+}
+
+/* The screen's resources, each a row that opens it on the desk, and "+ new resource". */
+static void resource_list_rows(Studio *studio, Form *form)
+{
+    add_row(form, ROW_SECTION, "", "RESOURCES", 0);
+    for (int k = 0; k < studio->project.command_count; ++k) {
+        if (!command_is_resource(studio->project.commands[k])) continue;
+        char op[32], id[64];
+        command_op_id(studio->project.commands[k], op, sizeof op, id, sizeof id);
+        Row *row = add_row(form, ROW_RESOURCE, op, id, 0);
+        if (!row) return;
+        row->item = k;
+    }
+    Row *row = action_row(form, "+ new resource", SPECIAL_NEW);
+    if (row) { row->field = new_resource_field(); row->value_kind = FIELD_CHOICE; }
+}
+
+/* One of the screen's resources: its id, the file it can be read from, every option, who names it. */
+static void resource_rows(Studio *studio, Form *form)
+{
+    const Op *op;
+    char **target = desk_target(studio, &op);
+    if (!op) return;
+    add_row(form, ROW_SECTION, "", "RESOURCE", 0);
+    building_resource = true;
+    Row *row = add_row(form, ROW_VALUE, "id", "id", 0);
+    if (row) { row->special = SPECIAL_RENAME; row->value_kind = FIELD_STRING; row->set = true; }
+    if (resource_file_field(op) && (row = add_row(form, ROW_VALUE, resource_file_field(op), "from a file", 0))) {
+        row->special = SPECIAL_FILE;
+        row->value_kind = FIELD_STRING;
+        row->set = true;
+    }
+    for (int i = 0; i < op->field_count; ++i)
+        add_field(studio, form, *target, &op->fields[i], op->fields[i].name, op->fields[i].name, 0, NULL, NULL);
+    building_resource = false;
+    char id[64], users[400];
+    command_op_id(*target, NULL, 0, id, sizeof id);
+    const int n = resource_consumers(&studio->project, id, users, sizeof users);
+    add_row(form, ROW_SECTION, "", "NAMED BY", 0);
+    char line[44];
+    snprintf(line, sizeof line, "%.43s", n ? users : "nothing yet");
+    row = add_row(form, ROW_NOTE, "", line, 0);
+    if (row) row->items = -1;
+    action_row(form, "remove this resource", SPECIAL_DELETE);
+}
+
+/* A font waits for the path of its file. */
+static void pending_rows(Studio *studio, Form *form)
+{
+    char title[44];
+    snprintf(title, sizeof title, "NEW %s", studio->pending_op);
+    add_row(form, ROW_SECTION, "", title, 0);
+    Row *row = add_row(form, ROW_VALUE, "file", "file", 0);
+    if (row) { row->special = SPECIAL_PENDING; row->value_kind = FIELD_STRING; }
+    row = add_row(form, ROW_NOTE, "", "Type its path, or drag the file", 0);
+    if (row) row->items = -1;
+    row = add_row(form, ROW_NOTE, "", "here; Enter reads it.", 0);
+    if (row) row->items = -1;
+    action_row(form, "cancel", SPECIAL_PENDING);
+}
+
 void form_build(Studio *studio, Form *form)
 {
     form->count = 0;
+    building_op = NULL;
+    if (studio->resource >= 0 || (studio->selected >= 0 && studio->selected < studio->project.count)) {
+        const Op *op = NULL;
+        if (studio->resource < studio->project.command_count) desk_target(studio, &op);
+        building_op = op ? op->name : NULL;
+    }
+    if (studio->pending_op[0]) {
+        if (!form->all) pending_rows(studio, form);
+        return;
+    }
+    if (studio->resource >= studio->project.command_count) studio->resource = -1;
+    if (studio->resource >= 0) {
+        if (!form->all) resource_rows(studio, form);
+        return;
+    }
     if (studio->selected < 0 || studio->selected >= studio->project.count) {
-        if (!form->all) { note_rows(studio, form); screen_rows(form); }
+        if (!form->all) { note_rows(studio, form); screen_rows(form); resource_list_rows(studio, form); }
         return;
     }
     const Piece *piece = &studio->project.pieces[studio->selected];
@@ -493,6 +686,7 @@ void form_build(Studio *studio, Form *form)
             if (!row) return;
             row->geometry = true;
             row->set = true;
+            row->field = &geometry_fields[i];
             row->value_kind = FIELD_INTEGER;
             char *track = piece->motion ? sj_get(piece->motion, geometry_names[i]) : NULL;
             row->keyed = track != NULL;
@@ -569,6 +763,21 @@ char *form_value(const Studio *studio, const Row *row)
         snprintf(text, sizeof text, "%d", !strcmp(row->path, "columns") ? project->columns : project->rows);
         return sj_dup(text);
     }
+    if (row->special == SPECIAL_SPACE) {
+        char *color = sj_get(target_text(studio), row->color_path);
+        NtColor c;
+        bool hex = true;
+        if (color && color_read(color, &c, NULL, &hex) && !hex) { free(color); return sj_quote(color_space_name(c.space)); }
+        free(color);
+        return sj_quote("hex");
+    }
+    if (row->special == SPECIAL_RENAME) {
+        char id[64];
+        command_op_id(target_text(studio), NULL, 0, id, sizeof id);
+        return sj_quote(id);
+    }
+    if (row->special == SPECIAL_PENDING) return NULL;
+    if (row->resource) return studio->resource >= 0 ? sj_get(target_text(studio), row->path) : NULL;
     if (studio->selected < 0 || studio->selected >= studio->project.count) return NULL;
     const Piece *piece = &studio->project.pieces[studio->selected];
     if (row->geometry) {
@@ -587,6 +796,10 @@ char *form_value(const Studio *studio, const Row *row)
     char *value = sj_get(row->data ? (owner->data ? owner->data : "{}") : target_text(studio), row->path);
     if (value && row->keyed) {
         Lane lane;
+        if (lane_read(value, &lane) && lane.color) {
+            free(value);
+            return color_write(lane_sample_color(&lane, studio->playhead), lane.space, lane.gamut);
+        }
         if (lane_read(value, &lane)) {
             double sampled = lane_sample(&lane, studio->playhead);
             if (row->value_kind == FIELD_INTEGER) sampled = floor(sampled + 0.5);
@@ -612,6 +825,16 @@ static char *zero_of(const Field *field)
     case FIELD_CHOICE: return sj_quote(field->choice_count ? field->choices[0] : "");
     case FIELD_COLOR: return sj_dup("\"#ffffff\"");
     case FIELD_GLYPH: return sj_dup("\" \"");
+    case FIELD_STRING:
+        /* Text with a least length: that many letters to start from. */
+        if (field->bounded && field->minimum >= 1 && field->minimum <= 16) {
+            char text[20];
+            const int n = (int)field->minimum;
+            for (int i = 0; i < n; ++i) text[i] = 'a';
+            text[n] = 0;
+            return sj_quote(text);
+        }
+        return sj_dup("\"\"");
     case FIELD_TUPLE: {
         SjBuffer out = {0};
         sj_puts(&out, "[");
@@ -669,8 +892,8 @@ static void apply_change(Studio *studio, void *context)
         }
         return;
     }
-    Piece *piece = &studio->project.pieces[studio->selected];
     if (change->row->geometry) {
+        Piece *piece = &studio->project.pieces[studio->selected];
         double value;
         if (!sj_number(change->value, &value)) return;
         int *slot = geometry_slot(piece, geometry_index(change->row->path));
@@ -679,8 +902,12 @@ static void apply_change(Studio *studio, void *context)
         if (*slot < (extent ? 1 : 0)) *slot = extent ? 1 : 0;
         return;
     }
-    if (change->row->data && !piece->data) piece->data = sj_dup("{}");
-    char **target = change->row->data ? &piece->data : desk_target(studio, NULL);
+    char **target;
+    if (change->row->data) {
+        Piece *piece = &studio->project.pieces[studio->selected];
+        if (!piece->data) piece->data = sj_dup("{}");
+        target = &piece->data;
+    } else target = desk_target(studio, NULL);
     /* A position of an absent tuple: the whole tuple first. */
     if (change->row->tuple && change->value) {
         char *whole = sj_get(*target, change->row->tuple_path);
@@ -694,19 +921,79 @@ static void apply_change(Studio *studio, void *context)
     }
     char *fields = sj_set(*target, change->row->path, change->value);
     if (fields) { free(*target); *target = fields; }
+    relation_note[0] = 0;
+    const Op *op = NULL;
+    if (!change->row->data) desk_target(studio, &op);
+    if (op) relation_apply(op->name, target, change->row->path, change->value != NULL, relation_note, sizeof relation_note);
 }
 
-void form_set(Studio *studio, const Row *row, const char *value)
+/* A colour's space row sets the whole colour, converted. */
+static char *space_change(Studio *studio, const Row *row, const char *value, Row *color)
 {
-    if ((studio->selected < 0 || studio->selected >= studio->project.count) && !row->screen) return;
+    char space[24] = "hex";
+    if (value) sj_string(value, space, sizeof space);
+    *color = *row;
+    color->special = SPECIAL_NONE;
+    color->value_kind = FIELD_COLOR;
+    snprintf(color->path, sizeof color->path, "%s", row->color_path);
+    char *current = sj_get(target_text(studio), row->color_path);
+    NtColor c = {.space = NT_COLOR_SRGB, .channel = {1, 1, 1, 0}, .alpha = 1};
+    int gamut = -1;
+    if (current) color_read(current, &c, &gamut, NULL);
+    free(current);
+    const int index = color_space_index(space);
+    return color_write(c, index, index < 0 ? -1 : gamut);
+}
+
+bool form_accepts(Studio *studio, const Row *row, const char *json, char *why, size_t capacity)
+{
+    if (why) why[0] = 0;
+    if (row->special == SPECIAL_SPACE) {
+        Row color;
+        char *whole = space_change(studio, row, json, &color);
+        const bool ok = whole && form_accepts(studio, &color, whole, why, capacity);
+        free(whole);
+        return ok;
+    }
+    Project before = {0};
+    project_copy(&before, &studio->project);
+    Change change = {row, json && strcmp(json, "null") ? json : NULL};
+    apply_change(studio, &change);
+    const bool ok = stage_accepts(&studio->project, studio->playhead, why, capacity);
+    project_clear(&studio->project);
+    studio->project = before;
+    return ok;
+}
+
+bool form_set(Studio *studio, const Row *row, const char *value)
+{
+    const bool piece = studio->selected >= 0 && studio->selected < studio->project.count;
+    const bool resource = studio->resource >= 0 && studio->resource < studio->project.command_count;
+    if (!row->screen && !(row->resource ? resource : piece)) return false;
+    if (row->special == SPECIAL_RENAME || row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING ||
+        row->special == SPECIAL_NEW || row->special == SPECIAL_DELETE) return false;
+    if (row->special == SPECIAL_SPACE) {
+        /* Another space: the colour converted, its gamut policy kept. */
+        Row color;
+        char *json = space_change(studio, row, value, &color);
+        const bool ok = json && form_set(studio, &color, json);
+        free(json);
+        return ok;
+    }
+    if (row->keyed && value && row->value_kind == FIELD_COLOR) { key_set_color(studio, row, value); return true; }
     if (row->keyed && value) {
         double number;
-        if (sj_number(value, &number)) { key_set(studio, row, number); return; }
+        if (sj_number(value, &number)) { key_set(studio, row, number); return true; }
     }
     Change change = {row, value};
     char what[160];
     snprintf(what, sizeof what, "%s", row->label);
-    stage_try(studio, apply_change, &change, what);
+    relation_note[0] = 0;
+    const bool ok = stage_try(studio, apply_change, &change, what);
+    if (ok && relation_note[0])
+        studio_status(studio, false, value ? "%s set; %s cleared, which %s does not take beside it." : "%s cleared, and %s with it, which needed it.",
+                      row->label, relation_note, row->label);
+    return ok;
 }
 
 /* ---- list rows ------------------------------------------------------- */
@@ -717,9 +1004,12 @@ typedef struct ListChange { const Row *row; int op, item; } ListChange;
 static void apply_list(Studio *studio, void *context)
 {
     const ListChange *change = context;
-    Piece *owner = &studio->project.pieces[studio->selected];
-    if (change->row->data && !owner->data) owner->data = sj_dup("{}");
-    char **target = change->row->data ? &owner->data : desk_target(studio, NULL);
+    char **target;
+    if (change->row->data) {
+        Piece *owner = &studio->project.pieces[studio->selected];
+        if (!owner->data) owner->data = sj_dup("{}");
+        target = &owner->data;
+    } else target = desk_target(studio, NULL);
     const char *path = change->row->path;
     char list_path[112];
     snprintf(list_path, sizeof list_path, "%s", path);
@@ -737,12 +1027,31 @@ static void apply_list(Studio *studio, void *context)
         items[k] = sj_get(list, at);
     }
     int count = n;
+    const Op *op = NULL;
+    if (!change->row->data) desk_target(studio, &op);
+    /* A list that must hold several rows starts with that many. */
+    const Field *list_field = change->row->field;
+    while (change->op == SUB_ADD && !n && count + 1 < list_field->min_items) {
+        char **grown = realloc(items, (size_t)(count + 2) * sizeof *items);
+        if (!grown) break;
+        items = grown;
+        items[count++] = zero_of(&(Field){.kind = list_field->kind, .fields = list_field->fields, .field_count = list_field->field_count,
+                                          .choices = list_field->choices, .choice_count = list_field->choice_count,
+                                          .bounded = list_field->bounded, .minimum = list_field->minimum, .maximum = list_field->maximum});
+    }
     if (change->op == SUB_ADD) {
         /* A new row copies the last one, with a fresh "id" when the rows are numbered. */
-        char *row = n ? sj_dup(items[n - 1]) : zero_of(&(Field){.kind = change->row->field->kind, .fields = change->row->field->fields,
+        char *row = count ? sj_dup(items[count - 1]) : zero_of(&(Field){.kind = change->row->field->kind, .fields = change->row->field->fields,
                                                                  .field_count = change->row->field->field_count,
                                                                  .choices = change->row->field->choices,
-                                                                 .choice_count = change->row->field->choice_count});
+                                                                 .choice_count = change->row->field->choice_count,
+                                                                 .bounded = list_field->bounded, .minimum = list_field->minimum,
+                                                                 .maximum = list_field->maximum});
+        if (op && row && row[0] == '{' && !count) {
+            char item_path[128];
+            snprintf(item_path, sizeof item_path, "%s.%d", list_path, count);
+            relation_seed(op->name, item_path, &row);
+        }
         char *id = row && row[0] == '{' ? sj_get(row, "id") : NULL;
         double number;
         if (id && sj_number(id, &number)) {
@@ -757,6 +1066,25 @@ static void apply_list(Studio *studio, void *context)
             sj_number_text(top + 1, text, sizeof text);
             char *renumbered = sj_set(row, "id", text);
             if (renumbered) { free(row); row = renumbered; }
+        } else if (id && id[0] == '"') {
+            /* Named rows (palettes): the name with the lowest free number. */
+            char stem[64], name[80];
+            sj_string(id, stem, sizeof stem);
+            for (size_t k = strlen(stem); k > 0 && stem[k - 1] >= '0' && stem[k - 1] <= '9'; --k) stem[k - 1] = 0;
+            for (int number = 2; number < 10000; ++number) {
+                snprintf(name, sizeof name, "%s%d", stem, number);
+                bool taken = false;
+                for (int k = 0; k < n && !taken; ++k) {
+                    char *other = sj_get(items[k], "id"), text[80] = "";
+                    if (other) sj_string(other, text, sizeof text);
+                    taken = !strcmp(text, name);
+                    free(other);
+                }
+                if (!taken) break;
+            }
+            char *quoted = sj_quote(name), *renamed = quoted ? sj_set(row, "id", quoted) : NULL;
+            if (renamed) { free(row); row = renamed; }
+            free(quoted);
         }
         free(id);
         items[count++] = row;
@@ -782,6 +1110,16 @@ static void apply_list(Studio *studio, void *context)
     char *fields = array ? sj_set(*target, list_path, array) : NULL;
     if (fields) { free(*target); *target = fields; }
     free(array);
+    relation_note[0] = 0;
+    if (op) relation_apply(op->name, target, list_path, count > 0, relation_note, sizeof relation_note);
+}
+
+bool form_list_add(Studio *studio, Form *form, const Row *row)
+{
+    ListChange change = {row, SUB_ADD, row->item};
+    const bool ok = stage_try(studio, apply_list, &change, row->label);
+    if (ok && !form_open(form, row->path)) toggle_open(form, row->path);
+    return ok;
 }
 
 static void list_change(Studio *studio, Form *form, const Row *row, int op)
@@ -801,8 +1139,8 @@ static void list_change(Studio *studio, Form *form, const Row *row, int op)
 static void item_summary(const Studio *studio, const Row *row, char *out, size_t capacity)
 {
     out[0] = 0;
-    const Piece *owner = &studio->project.pieces[studio->selected];
-    char *item = sj_get(row->data ? (owner->data ? owner->data : "{}") : target_text(studio), row->path);
+    const Piece *owner = row->data ? &studio->project.pieces[studio->selected] : NULL;
+    char *item = sj_get(owner ? (owner->data ? owner->data : "{}") : target_text(studio), row->path);
     if (!item) return;
     static const char *const names[] = {"label", "text", "title", "name", "id", "action", "kind", "node", "source", NULL};
     if (item[0] == '{') {
@@ -840,16 +1178,6 @@ static void item_summary(const Studio *studio, const Row *row, char *out, size_t
 
 /* ---- painting -------------------------------------------------------- */
 
-static bool parse_hex(const char *value, NtRgba *out)
-{
-    char text[32];
-    if (!sj_string(value, text, sizeof text) || text[0] != '#' || strlen(text) < 7) return false;
-    unsigned r, g, b, a = 255;
-    if (sscanf(text + 1, "%2x%2x%2x%2x", &r, &g, &b, &a) < 3) return false;
-    *out = (NtRgba){(uint8_t)r, (uint8_t)g, (uint8_t)b, (uint8_t)a};
-    return true;
-}
-
 static int swatches(const NkStory *s, NtRgba out[16])
 {
     const NtRgba all[16] = {s->ink, s->deep, s->raised, s->line, s->faint, s->dim, s->text, s->bright,
@@ -861,249 +1189,471 @@ static int swatches(const NkStory *s, NtRgba out[16])
 static bool picks(const Row *row)
 {
     return row->value_kind == FIELD_CHOICE || row->value_kind == FIELD_RESOURCE || row->value_kind == FIELD_CALLBACK ||
-           row->value_kind == FIELD_ELEMENT || row->value_kind == FIELD_PATH;
+           row->value_kind == FIELD_ELEMENT || row->value_kind == FIELD_PATH || row->value_kind == FIELD_MEMBER || row->value_kind == FIELD_NAMED;
+}
+
+/* A colour row that folds open to its parts. */
+static bool color_folds(const Row *row)
+{
+    return row->kind == ROW_VALUE && row->value_kind == FIELD_COLOR && !row->keyed && !row->moving && !row->screen && !row->special;
 }
 
 static int hit_data(const Form *form, int row, int sub) { return form->index << 24 | row << 8 | sub; }
 
-static void value_paint(Studio *studio, const Form *form, const Row *row, int index, const NkInk *ink, int vx, int ry, int room)
+/* ---- layout ---------------------------------------------------------- */
+
+static bool callback_fits(const Field *field, const Callback *callback);
+static bool callback_fits_kind(const Field *field, const Callback *callback) { return callback_fits(field, callback); }
+static void item_summary(const Studio *studio, const Row *row, char *out, size_t capacity);
+
+/* Whether a callback field has nothing of its kind registered. */
+static bool callbacks_none(const Row *row)
 {
-    const NkStory *s = nk_now();
-    const NtRgba none = {0, 0, 0, 0};
-    const bool focus = index == form->focus;
-    if (focus && studio->editing && studio->edit_form == form) {
-        nk_fill(ink, vx - 1, ry, room + 2, 1, s->ink);
-        const NkType edit = {.fg = s->bright, .max = room};
-        const int n = nk_type(ink, vx, ry, studio->edit, &edit);
-        if (((int)(ink->t * 2.0)) % 2 == 0) nk_glyph(ink, vx + (n < room ? n : room), ry, "\xe2\x96\x8f", s->c, none);
+    if (row->value_kind != FIELD_CALLBACK || !row->field) return false;
+    for (int i = 0; i < vocab_callback_count(); ++i)
+        if (callback_fits_kind(row->field, vocab_callback_at(i))) return false;
+    return true;
+}
+
+void form_value_text(Studio *studio, const Form *form, const Row *row, int index, char *out, size_t capacity)
+{
+    out[0] = 0;
+    if (index == form->focus && studio->editing && studio->edit_form == form) { snprintf(out, capacity, "%s", studio->edit); return; }
+    if (row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING) {
+        char *bytes = row->special == SPECIAL_FILE ? sj_get(target_text(studio), row->path) : NULL;
+        if (bytes && strlen(bytes) > 2) snprintf(out, capacity, "%zu bytes \xc2\xb7 enter a path to replace them", (strlen(bytes) - 2) / 4 * 3);
+        else snprintf(out, capacity, "enter a path, or drag the file here");
+        free(bytes);
         return;
     }
+    if (row->moving) { snprintf(out, capacity, "\xe2\x88\xbf moves with time"); return; }
     char *value = form_value(studio, row);
-    if (row->moving) {
-        const NkType moving = {.fg = s->d, .max = room};
-        nk_type(ink, vx, ry, "\xe2\x88\xbf moves with time", &moving);
-    } else if (!value) {
-        /* Absent: the default the SDK applies, quietly. */
+    if (!value) {
+        /* Absent: the default the SDK applies. */
         char text[64] = "";
         if (row->field && row->field->fallback[0] && !sj_string(row->field->fallback, text, sizeof text))
             snprintf(text, sizeof text, "%s", row->field->fallback);
-        if (text[0]) {
-            const NkType quiet = {.fg = s->faint, .max = room};
-            nk_type(ink, vx, ry, text, &quiet);
-        } else nk_glyph(ink, vx, ry, "\xe2\x80\x94", s->faint, none);
-        if (picks(row)) nk_glyph(ink, vx + room, ry, "\xe2\x96\xbe", s->faint, none);
-    } else if (row->value_kind == FIELD_BOOLEAN) {
-        const bool on = !strcmp(value, "true");
-        nk_glyph(ink, vx, ry, on ? "\xe2\x97\x8f" : "\xe2\x97\x8b", on ? s->c : s->dim, none);
-        nk_text(ink, vx + 2, ry, on ? "on" : "off", on ? s->text : s->dim);
-    } else if (row->value_kind == FIELD_COLOR) {
+        if (callbacks_none(row)) snprintf(out, capacity, "none \xc2\xb7 this program registers no formula of this kind");
+        else snprintf(out, capacity, "%s", text[0] ? text : "\xe2\x80\x94");
+    } else if (row->value_kind == FIELD_BOOLEAN) snprintf(out, capacity, "%s", !strcmp(value, "true") ? "\xe2\x97\x8f on" : "\xe2\x97\x8b off");
+    else if (row->value_kind == FIELD_COLOR) {
         NtRgba color;
-        char text[32] = "";
-        if (parse_hex(value, &color)) {
-            nk_fill(ink, vx, ry, 2, 1, color);
-            sj_string(value, text, sizeof text);
-            nk_text(ink, vx + 3, ry, text, s->text);
-        } else {
-            const NkType quiet = {.fg = s->dim, .max = room};
-            nk_type(ink, vx, ry, "a colour in another space", &quiet);
-        }
+        if (color_rgba(value, &color)) color_label(value, out, capacity);
+        else snprintf(out, capacity, "not a colour");
     } else if (picks(row)) {
-        char text[64] = "";
-        if (!sj_string(value, text, sizeof text)) snprintf(text, sizeof text, "%s", value[0] == '{' ? "with parameters" : value);
-        const NkType choice = {.fg = s->text, .max = room - 2};
-        nk_type(ink, vx, ry, text, &choice);
-        nk_glyph(ink, vx + room, ry, "\xe2\x96\xbe", s->dim, none);
-    } else if (row->value_kind == FIELD_STRING || row->value_kind == FIELD_GLYPH) {
-        char text[400] = "";
-        const NkType string = {.fg = s->text, .max = room};
-        if (sj_string(value, text, sizeof text)) {
-            for (char *p = text; *p; ++p) if (*p == '\n') *p = ' ';
-            nk_type(ink, vx, ry, text[0] ? text : "\xc2\xb7", &string);
+        if (!sj_string(value, out, capacity)) {
+            char *name = value[0] == '{' ? sj_get(value, "callback") : NULL;
+            char text[64] = "";
+            if (name && sj_string(name, text, sizeof text)) snprintf(out, capacity, "%s with parameters", text);
+            else snprintf(out, capacity, "%s", value[0] == '{' ? "with parameters" : value);
+            free(name);
         }
-    } else if (row->value_kind == FIELD_NUMBER || row->value_kind == FIELD_INTEGER) {
-        const NkType number = {.fg = row->keyed ? s->d : s->text, .max = room};
-        nk_type(ink, vx, ry, value, &number);
-    } else {
-        const NkType quiet = {.fg = s->dim, .max = room};
-        nk_type(ink, vx, ry, "set", &quiet);
-    }
+    } else if ((row->value_kind == FIELD_STRING || row->value_kind == FIELD_GLYPH) && strlen(value) > 380) {
+        /* File contents: their size. */
+        const size_t n = strlen(row->path);
+        const bool encoded = n >= 5 && !strcmp(row->path + n - 5, "ase64");
+        snprintf(out, capacity, "%zu %s", encoded ? (strlen(value) - 2) / 4 * 3 : strlen(value) - 2, encoded ? "bytes" : "characters");
+    } else if (row->value_kind == FIELD_STRING || row->value_kind == FIELD_GLYPH) {
+        if (sj_string(value, out, capacity)) {
+            for (char *p = out; *p; ++p) if (*p == '\n' || *p == '\t') *p = ' ';
+            if (!out[0]) snprintf(out, capacity, "\xc2\xb7");
+        }
+    } else if (row->value_kind == FIELD_NUMBER || row->value_kind == FIELD_INTEGER) snprintf(out, capacity, "%s", value);
+    else snprintf(out, capacity, "set");
     free(value);
 }
 
+/* The width of the first n bytes of text. */
+static int measure_bytes(const char *text, size_t n)
+{
+    char buffer[400];
+    if (n >= sizeof buffer) n = sizeof buffer - 1;
+    memcpy(buffer, text, n);
+    buffer[n] = 0;
+    return nk_measure(buffer, 0);
+}
+
+/* Break text into pieces no wider than width, at spaces when it can, and add
+ * each as a segment on its own line from line on. Returns the lines used. */
+static int wrap(Form *form, int row, char part, int line, int x, int width, const char *text)
+{
+    if (width < 4) width = 4;
+    int used = 0;
+    const char *p = text;
+    bool glued = false;
+    if (!*p) return 0;
+    while (*p) {
+        /* The longest prefix that fits, in whole scalars; it breaks at a
+         * space, else after a hyphen, slash or dot, else where it must. */
+        size_t fit = 0, space = 0, mark = 0;
+        for (size_t k = 0; p[k];) {
+            size_t next = k + 1;
+            while (p[next] && ((unsigned char)p[next] & 0xc0) == 0x80) ++next;
+            if (measure_bytes(p, next) > width || next >= sizeof form->segments[0].text - 1) break;
+            k = next;
+            fit = k;
+            if (p[k] == ' ') space = k;
+            if (p[k - 1] == '-' || p[k - 1] == '/' || p[k - 1] == '.') mark = k;
+        }
+        if (!fit) {
+            /* One scalar wider than the room: it goes alone. */
+            fit = 1;
+            while (p[fit] && ((unsigned char)p[fit] & 0xc0) == 0x80) ++fit;
+        }
+        bool at_space = !p[fit] || p[fit] == ' ';
+        if (!at_space && space > 0) { fit = space; at_space = true; }
+        else if (!at_space && mark > 0) fit = mark;
+        if (form->segment_count < SEGMENTS_MAX) {
+            Segment *segment = &form->segments[form->segment_count++];
+            segment->row = (short)row;
+            segment->line = (short)(line + used);
+            segment->x = (short)x;
+            segment->part = part;
+            segment->glued = glued;
+            snprintf(segment->text, sizeof segment->text, "%.*s", (int)fit, p);
+        }
+        glued = !at_space;
+        ++used;
+        p += fit;
+        while (*p == ' ') ++p;
+    }
+    return used;
+}
+
+static void segment(Form *form, int row, char part, int line, int x, const char *text)
+{
+    if (form->segment_count >= SEGMENTS_MAX) return;
+    Segment *segment = &form->segments[form->segment_count++];
+    segment->row = (short)row;
+    segment->line = (short)line;
+    segment->x = (short)x;
+    segment->part = part;
+    segment->glued = false;
+    snprintf(segment->text, sizeof segment->text, "%s", text);
+}
+
+/* The columns a form lays out in: where labels start (by depth), where values start and end. */
+typedef struct Columns { int x, w, value_x, value_end, text_end; } Columns;
+
+static Columns columns_of(int x, int w)
+{
+    int label = w * 2 / 5;
+    if (label < 12) label = 12;
+    if (label > 30) label = 30;
+    /* Values end before the key, wave and list controls on the right. */
+    return (Columns){x, w, x + 2 + label, x + w - 10, x + w - 2};
+}
+
+static int label_x(const Columns *c, const Row *row)
+{
+    const int lx = c->x + 2 + row->depth * 2;
+    return lx < c->value_x - 6 ? lx : c->value_x - 6;
+}
+
+void form_layout(Studio *studio, Form *form, int x, int w)
+{
+    form->segment_count = 0;
+    const Columns c = columns_of(x, w);
+    int line = 0;
+    for (int i = 0; i < form->count; ++i) {
+        const Row *row = &form->rows[i];
+        const int lx = label_x(&c, row), first = line;
+        form->row_line[i] = (short)line;
+        switch (row->kind) {
+        case ROW_SECTION: segment(form, i, 'h', line++, c.x + 2, row->label); break;
+        case ROW_SWATCHES: ++line; break;
+        case ROW_NOTE: {
+            /* A pager keeps "prev" and "next" on its right. */
+            const int end = row->items > LIST_PAGE ? c.x + c.w - 14 : c.text_end;
+            line += wrap(form, i, 'n', line, lx, end - lx, row->label);
+            break;
+        }
+        case ROW_ACTION: {
+            char label[64];
+            snprintf(label, sizeof label, "%s \xe2\x80\xba", row->label);
+            line += wrap(form, i, 'a', line, lx + 1, c.text_end - lx - 1, label);
+            break;
+        }
+        case ROW_PART: case ROW_RESOURCE: {
+            /* The id, and its op beside it or under it. */
+            const int lines = wrap(form, i, 'p', line, lx + 2, c.text_end - lx - 2, row->label);
+            if (lines == 1 && lx + 2 + nk_measure(row->label, 0) + 1 <= c.value_x) {
+                line += wrap(form, i, 'o', line, c.value_x, c.text_end - c.value_x, row->path);
+            } else {
+                line += lines;
+                line += wrap(form, i, 'o', line, lx + 4, c.text_end - lx - 4, row->path);
+            }
+            break;
+        }
+        default: {
+            const bool folds = row->kind == ROW_GROUP || row->kind == ROW_LIST || color_folds(row) ||
+                               (row->kind == ROW_ITEM && (row->value_kind == FIELD_OBJECT || row->value_kind == FIELD_TUPLE));
+            const int at = folds ? lx + 2 : lx;
+            /* The label, whole: on the value's line when it fits before the value column, else above it. */
+            const int label_lines = wrap(form, i, 'l', line, at, c.text_end - at, row->label);
+            const bool beside = label_lines == 1 && at + nk_measure(row->label, 0) < c.value_x - 1;
+            int value_line = beside ? line : line + label_lines;
+            char text[600] = "";
+            int vx = c.value_x;
+            char part = 'v';
+            if (row->kind == ROW_LIST) {
+                snprintf(text, sizeof text, row->items == 1 ? "1 row" : "%d rows", row->items);
+                part = 'c';
+            } else if (row->kind == ROW_GROUP || (row->kind == ROW_ITEM && folds)) {
+                if (row->moving) snprintf(text, sizeof text, "\xe2\x88\xbf wave");
+                else if (row->kind == ROW_ITEM || (row->set && !row->open && row->value_kind == FIELD_TUPLE)) item_summary(studio, row, text, sizeof text);
+                part = 's';
+            } else {
+                form_value_text(studio, form, row, i, text, sizeof text);
+                if (row->value_kind == FIELD_COLOR && !(i == form->focus && studio->editing && studio->edit_form == form)) vx += 3;   /* the swatch */
+            }
+            const int room = (row->kind == ROW_LIST ? c.text_end - 9 : c.value_end) - vx;
+            const int value_lines = text[0] ? wrap(form, i, part, value_line, vx, room, text) : 0;
+            line = value_line + (value_lines ? value_lines : beside ? 1 : 0);
+            if (line == first) line = first + 1;
+            /* What the setting does, whole, under it. */
+            if (row->field && row->kind != ROW_ITEM) {
+                char help[1600];
+                field_describe(row->field, help, sizeof help);
+                line += wrap(form, i, 'd', line, at + 2, c.text_end - at - 2, help);
+            }
+            break;
+        }
+        }
+        if (line == first) line = first + 1;
+        form->row_lines[i] = (short)(line - first);
+    }
+    form->line_count = line;
+}
+
+/* ---- painting -------------------------------------------------------- */
+
 void form_paint(Studio *studio, Form *form, const NkInk *ink, int x, int y, int w, int h, NkHits *hits, bool describe)
 {
+    (void)describe;
     const NkStory *s = nk_now();
     const NtRgba none = {0, 0, 0, 0};
+    form_layout(studio, form, x, w - 1);
+    const Columns c = columns_of(x, w - 1);
     form->visible = h;
     form->paint_x = x + ink->ox;
     form->paint_y = y + ink->oy;
     form->paint_w = w;
+    /* The focused row in view, whole when it fits. */
     if (form->focus >= 0 && form->focus < form->count) {
-        if (form->focus < form->scroll) form->scroll = form->focus;
-        if (form->focus >= form->scroll + h) form->scroll = form->focus - h + 1;
+        const int top = form->row_line[form->focus], bottom = top + form->row_lines[form->focus];
+        if (top < form->scroll) form->scroll = top;
+        if (bottom > form->scroll + h) form->scroll = bottom - h < top ? bottom - h : top;
     }
-    if (form->scroll > form->count - h) form->scroll = form->count - h;
+    if (form->scroll > form->line_count - h) form->scroll = form->line_count - h;
     if (form->scroll < 0) form->scroll = 0;
-    const int label_w = describe ? (w * 3 / 10 > 30 ? 30 : w * 3 / 10) : w * 9 / 20 - 2;
-    const int value_x = x + 2 + label_w;
-    const int value_w = describe ? (w * 3 / 10 > 34 ? 34 : w * 3 / 10) : x + w - 5 - value_x;
-    const int help_x = value_x + value_w + 4;
-    for (int i = form->scroll; i < form->count && i - form->scroll < h; ++i) {
+    const bool editing = studio->editing && studio->edit_form == form;
+    for (int i = 0; i < form->count; ++i) {
         const Row *row = &form->rows[i];
-        const int ry = y + i - form->scroll, lx = x + 2 + row->depth * 2;
+        const int top = form->row_line[i] - form->scroll, lines = form->row_lines[i];
+        if (top + lines <= 0 || top >= h) continue;
         const bool focus = i == form->focus;
-        switch (row->kind) {
-        case ROW_SECTION: nk_spaced(ink, x + 2, ry, row->label, s->faint); continue;
-        case ROW_NOTE: {
-            const NkType quiet = {.fg = row->items < 0 ? s->text : s->faint, .max = w - (lx - x) - 2};
-            if (row->items > LIST_PAGE) {
-                nk_type(ink, lx, ry, row->label, &quiet);
-                nk_text(ink, x + w - 12, ry, "\xe2\x80\xb9 prev", s->dim);
-                nk_text(ink, x + w - 6, ry, "next \xe2\x80\xba", s->dim);
-                nk_hits_add(hits, ink, x + w - 12, ry, 6, 1, HIT_FORM, hit_data(form, i, SUB_UP));
-                nk_hits_add(hits, ink, x + w - 6, ry, 6, 1, HIT_FORM, hit_data(form, i, SUB_DOWN));
-            } else nk_type(ink, lx, ry, row->label, &quiet);
-            continue;
-        }
-        case ROW_SWATCHES: {
+        const int ry = y + top, lx = label_x(&c, row);
+        if (row->kind == ROW_SECTION || row->kind == ROW_NOTE) {
+            if (row->kind == ROW_NOTE && row->items > LIST_PAGE && top >= 0) {
+                nk_text(ink, x + w - 13, ry, "\xe2\x80\xb9 prev", s->dim);
+                nk_text(ink, x + w - 7, ry, "next \xe2\x80\xba", s->dim);
+                nk_hits_add(hits, ink, x + w - 13, ry, 6, 1, HIT_FORM, hit_data(form, i, SUB_UP));
+                nk_hits_add(hits, ink, x + w - 7, ry, 6, 1, HIT_FORM, hit_data(form, i, SUB_DOWN));
+            }
+        } else if (row->kind == ROW_SWATCHES) {
             NtRgba colors[16];
             const int count = swatches(s, colors);
-            for (int k = 0; k < count && lx + 1 + k * 2 + 1 < x + w - 1; ++k) {
+            for (int k = 0; k < count && lx + 1 + k * 2 + 1 < x + w - 1 && top >= 0; ++k) {
                 nk_fill(ink, lx + 1 + k * 2, ry, 2, 1, colors[k]);
                 nk_hits_add(hits, ink, lx + 1 + k * 2, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_SWATCH + k));
             }
-            continue;
+        } else {
+            /* The row's lines: focus and a hit on each. */
+            for (int k = 0; k < lines; ++k) {
+                if (top + k < 0 || top + k >= h) continue;
+                if (focus || (row->kind == ROW_PART && row->set)) nk_fill(ink, x + 1, ry + k, w - 2, 1, nk_alpha(s->raised, focus ? 0.9 : 0.95));
+                nk_hits_add(hits, ink, x + 1, ry + k, w - 2, 1, HIT_FORM, hit_data(form, i, row->kind == ROW_ACTION ? SUB_ALL : SUB_BODY));
+            }
+        }
+        if (top < 0) goto segments;
+        /* What sits on the row's first line besides its text: fold marks, swatches, controls. */
+        switch (row->kind) {
+        case ROW_PART: nk_glyph(ink, lx, ry, row->set ? "\xe2\x96\xb8" : " ", s->c, none); break;
+        case ROW_RESOURCE: nk_glyph(ink, lx, ry, "\xe2\x97\x87", s->c, none); break;
+        case ROW_ACTION: break;
+        case ROW_GROUP: case ROW_LIST: case ROW_ITEM: case ROW_VALUE: {
+            const bool folds = row->kind == ROW_GROUP || row->kind == ROW_LIST || color_folds(row) ||
+                               (row->kind == ROW_ITEM && (row->value_kind == FIELD_OBJECT || row->value_kind == FIELD_TUPLE));
+            if (folds) nk_glyph(ink, lx, ry, row->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", s->dim, none);
+            if (row->kind == ROW_LIST) {
+                nk_fill(ink, c.text_end - 8, ry, 7, 1, nk_alpha(s->raised, 0.95));
+                nk_text(ink, c.text_end - 7, ry, "+ add", s->c);
+                nk_hits_add(hits, ink, c.text_end - 8, ry, 7, 1, HIT_FORM, hit_data(form, i, SUB_ADD));
+            }
+            if (row->kind == ROW_ITEM) {
+                /* Move up, move down, remove. */
+                const int ax = x + w - 9;
+                nk_glyph(ink, ax, ry, "\xe2\x86\x91", row->item > 0 ? s->dim : s->line, none);
+                nk_glyph(ink, ax + 2, ry, "\xe2\x86\x93", row->item + 1 < row->items ? s->dim : s->line, none);
+                nk_glyph(ink, ax + 5, ry, "\xc3\x97", s->bad, none);
+                nk_hits_add(hits, ink, ax, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_UP));
+                nk_hits_add(hits, ink, ax + 2, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_DOWN));
+                nk_hits_add(hits, ink, ax + 4, ry, 3, 1, HIT_FORM, hit_data(form, i, SUB_REMOVE));
+            }
+            if (row->kind == ROW_GROUP && row->moving) {
+                nk_glyph(ink, x + w - 5, ry, "\xe2\x88\xbf", s->d, none);
+                nk_hits_add(hits, ink, x + w - 6, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_WAVE));
+            }
+            if (row->kind != ROW_VALUE && !(row->kind == ROW_ITEM && !folds)) break;
+            /* The value's line: a swatch, a pick mark, and key and wave. */
+            int vy = ry;
+            for (int k = 0; k < form->segment_count; ++k)
+                if (form->segments[k].row == i && form->segments[k].part == 'v') { vy = y + form->segments[k].line - form->scroll; break; }
+            if (row->value_kind == FIELD_COLOR && !(focus && editing)) {
+                char *value = form_value(studio, row);
+                NtRgba color;
+                if (value && color_rgba(value, &color)) {
+                    if (color.alpha < 255) { nk_fill(ink, c.value_x, vy, 1, 1, s->faint); nk_fill(ink, c.value_x + 1, vy, 1, 1, s->dim); }
+                    nk_fill(ink, c.value_x, vy, 2, 1, color);
+                }
+                free(value);
+            }
+            if (picks(row) && !callbacks_none(row) && !(focus && editing)) nk_glyph(ink, c.value_end + 1, vy, "\xe2\x96\xbe", s->dim, none);
+            const bool keys = (row->value_kind == FIELD_NUMBER || row->value_kind == FIELD_INTEGER ||
+                               (row->value_kind == FIELD_COLOR && !row->moving)) && !row->special && row->kind == ROW_VALUE;
+            if (keys && !row->screen && !row->resource && !strstr(row->path, ".expression.")) {
+                nk_glyph(ink, x + w - 3, vy, row->keyed ? "\xe2\x97\x86" : "\xe2\x97\x87", row->keyed ? s->d : s->faint, none);
+                nk_hits_add(hits, ink, x + w - 4, vy, 2, 1, HIT_FORM, hit_data(form, i, SUB_KEY));
+                if (!row->geometry && !row->keyed && row->value_kind != FIELD_COLOR) {
+                    nk_glyph(ink, x + w - 5, vy, "\xe2\x88\xbf", s->faint, none);
+                    nk_hits_add(hits, ink, x + w - 6, vy, 2, 1, HIT_FORM, hit_data(form, i, SUB_WAVE));
+                }
+            }
+            break;
         }
         default: break;
         }
-        if (focus) nk_fill(ink, x + 1, ry, w - 2, 1, nk_alpha(s->raised, 0.9));
-        nk_hits_add(hits, ink, x + 1, ry, w - 2, 1, HIT_FORM, hit_data(form, i, SUB_BODY));
-        if (row->kind == ROW_ACTION) {
-            nk_fill(ink, lx, ry, nk_measure(row->label, 0) + 4, 1, nk_alpha(s->raised, 0.95));
-            nk_textf(ink, lx + 1, ry, s->c, "%s \xe2\x80\xba", row->label);
-            nk_hits_add(hits, ink, lx, ry, nk_measure(row->label, 0) + 4, 1, HIT_FORM, hit_data(form, i, SUB_ALL));
-            continue;
-        }
-        if (row->kind == ROW_PART) {
-            if (row->set) nk_fill(ink, x + 1, ry, w - 2, 1, nk_alpha(s->raised, 0.95));
-            nk_glyph(ink, lx, ry, row->set ? "\xe2\x96\xb8" : " ", s->c, none);
-            const NkType label = {.fg = row->set ? s->bright : s->text, .max = value_x - lx - 3};
-            nk_type(ink, lx + 2, ry, row->label, &label);
-            const NkType op = {.fg = s->c, .max = x + w - 2 - value_x};
-            nk_type(ink, value_x, ry, row->path, &op);
-            continue;
-        }
-        if (row->kind == ROW_GROUP || row->kind == ROW_LIST || (row->kind == ROW_ITEM && !(row->value_kind != FIELD_OBJECT && row->value_kind != FIELD_TUPLE))) {
-            nk_glyph(ink, lx, ry, row->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", s->dim, none);
-            const NkType label = {.fg = row->set ? s->text : s->dim, .max = value_x - lx - 3};
-            nk_type(ink, lx + 2, ry, row->label, &label);
-            if (row->kind == ROW_LIST) {
-                char count[32];
-                snprintf(count, sizeof count, row->items == 1 ? "1 row" : "%d rows", row->items);
-                nk_text(ink, value_x, ry, count, row->items ? s->text : s->faint);
-                nk_fill(ink, value_x + nk_measure(count, 0) + 2, ry, 7, 1, nk_alpha(s->raised, 0.95));
-                nk_text(ink, value_x + nk_measure(count, 0) + 3, ry, "+ add", s->c);
-                nk_hits_add(hits, ink, value_x + nk_measure(count, 0) + 2, ry, 7, 1, HIT_FORM, hit_data(form, i, SUB_ADD));
-            } else if (row->kind == ROW_ITEM) {
-                char summary[80];
-                item_summary(studio, row, summary, sizeof summary);
-                const NkType quiet = {.fg = s->dim, .max = x + w - 11 - value_x};
-                nk_type(ink, value_x, ry, summary, &quiet);
-            } else if (row->moving) {
-                const NkType wave = {.fg = s->d, .max = value_w};
-                nk_type(ink, value_x, ry, "\xe2\x88\xbf wave", &wave);
-                if (!describe) {
-                    nk_glyph(ink, x + w - 5, ry, "\xe2\x88\xbf", s->d, none);
-                    nk_hits_add(hits, ink, x + w - 6, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_WAVE));
-                }
-            } else if (row->set && !row->open) {
-                if (row->value_kind == FIELD_TUPLE) {
-                    char summary[80];
-                    Row as_item = *row;
-                    item_summary(studio, &as_item, summary, sizeof summary);
-                    const NkType quiet = {.fg = s->dim, .max = x + w - 5 - value_x};
-                    nk_type(ink, value_x, ry, summary, &quiet);
-                } else nk_glyph(ink, x + w - 3, ry, "\xc2\xb7", s->c, none);
+    segments:
+        /* The text, exactly as laid out. */
+        for (int k = 0; k < form->segment_count; ++k) {
+            const Segment *seg = &form->segments[k];
+            if (seg->row != i) continue;
+            const int sy = y + seg->line - form->scroll;
+            if (sy < y || sy >= y + h) continue;
+            NtRgba fg = s->text;
+            switch (seg->part) {
+            case 'h': nk_spaced(ink, seg->x, sy, seg->text, s->faint); continue;
+            case 'n': fg = row->items < 0 ? s->text : s->faint; break;
+            case 'a': fg = s->c; nk_fill(ink, seg->x - 1, sy, nk_measure(seg->text, 0) + 2, 1, nk_alpha(s->raised, 0.95)); break;
+            case 'p': fg = row->set ? s->bright : s->text; break;
+            case 'o': fg = s->c; break;
+            case 'l': fg = row->set ? s->text : s->dim; break;
+            case 'd': fg = s->faint; break;
+            case 'c': fg = row->items ? s->text : s->faint; break;
+            case 's': fg = row->moving ? s->d : s->dim; break;
+            case 'v':
+                if (focus && editing) { fg = s->bright; nk_fill(ink, seg->x - 1, sy, c.value_end - seg->x + 2, 1, s->ink); }
+                else if (row->moving || row->keyed) fg = s->d;
+                else if (!row->set && !row->screen && !row->special) fg = s->faint;
+                else if (row->value_kind == FIELD_BOOLEAN) fg = strstr(seg->text, "on") ? s->c : s->dim;
+                else if (row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING) fg = s->dim;
+                break;
+            default: break;
             }
-        } else if (row->kind == ROW_ITEM) {
-            /* A list of plain values: the value on its own row. */
-            const NkType label = {.fg = s->dim, .max = value_x - lx - 1};
-            nk_type(ink, lx, ry, row->label, &label);
-            value_paint(studio, form, row, i, ink, value_x, ry, x + w - 11 - value_x);
-        } else {
-            const NkType label = {.fg = row->set ? s->text : s->dim, .max = value_x - lx - 1};
-            nk_type(ink, lx, ry, row->label, &label);
-            value_paint(studio, form, row, i, ink, value_x, ry, value_w);
-            /* Key and wave act on a value; inside a wave they would nest one motion in another. */
-            if ((row->value_kind == FIELD_NUMBER || row->value_kind == FIELD_INTEGER) && !row->screen && !describe && !strstr(row->path, ".expression.")) {
-                nk_glyph(ink, x + w - 3, ry, row->keyed ? "\xe2\x97\x86" : "\xe2\x97\x87", row->keyed ? s->d : s->faint, none);
-                nk_hits_add(hits, ink, x + w - 4, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_KEY));
-                if (!row->geometry && !row->keyed) {
-                    nk_glyph(ink, x + w - 5, ry, "\xe2\x88\xbf", s->faint, none);
-                    nk_hits_add(hits, ink, x + w - 6, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_WAVE));
+            nk_text(ink, seg->x, sy, seg->text, fg);
+        }
+        if (focus && editing && top >= 0 && ((int)(ink->t * 2.0)) % 2 == 0) {
+            /* The caret after the last piece of the typed value. */
+            int cx = c.value_x, cy = ry;
+            for (int k = 0; k < form->segment_count; ++k)
+                if (form->segments[k].row == i && form->segments[k].part == 'v') {
+                    cx = form->segments[k].x + nk_measure(form->segments[k].text, 0);
+                    cy = y + form->segments[k].line - form->scroll;
                 }
-            }
-        }
-        if (row->kind == ROW_ITEM) {
-            /* Move up, move down, remove. */
-            const int ax = x + w - 9;
-            nk_glyph(ink, ax, ry, "\xe2\x86\x91", row->item > 0 ? s->dim : s->line, none);
-            nk_glyph(ink, ax + 2, ry, "\xe2\x86\x93", row->item + 1 < row->items ? s->dim : s->line, none);
-            nk_glyph(ink, ax + 5, ry, "\xc3\x97", s->bad, none);
-            nk_hits_add(hits, ink, ax, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_UP));
-            nk_hits_add(hits, ink, ax + 2, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_DOWN));
-            nk_hits_add(hits, ink, ax + 4, ry, 3, 1, HIT_FORM, hit_data(form, i, SUB_REMOVE));
-        }
-        if (describe && row->field && help_x + 12 < x + w && row->kind != ROW_ITEM) {
-            char line[240];
-            field_describe(row->field, line, sizeof line);
-            const NkType quiet = {.fg = s->faint, .max = x + w - 2 - help_x};
-            nk_type(ink, help_x, ry, line, &quiet);
+            if (cy >= y && cy < y + h) nk_glyph(ink, cx, cy, "\xe2\x96\x8f", s->c, none);
         }
     }
-    if (form->count > h) {
-        /* Where the visible rows sit in the whole. */
-        const int len = h * h / form->count > 1 ? h * h / form->count : 1;
-        const int at = (int)((double)form->scroll / (double)(form->count - h) * (h - len) + 0.5);
+    if (form->line_count > h) {
+        /* Where the visible lines sit in the whole. */
+        const int len = h * h / form->line_count > 1 ? h * h / form->line_count : 1;
+        const int at = (int)((double)form->scroll / (double)(form->line_count - h) * (h - len) + 0.5);
         for (int j = 0; j < h; ++j) nk_glyph(ink, x + w - 1, y + j, j >= at && j < at + len ? "\xe2\x94\x83" : "\xe2\x94\x82", j >= at && j < at + len ? s->dim : s->line, none);
     }
 }
 
+/* Text in lines no wider than w, whole; the lines used. */
+static int paint_wrapped(const NkInk *ink, int x, int y, int w, const char *text, NtRgba fg)
+{
+    static Form scratch;
+    scratch.segment_count = 0;
+    const int lines = wrap(&scratch, 0, 'd', 0, x, w, text);
+    for (int k = 0; k < scratch.segment_count; ++k) nk_text(ink, scratch.segments[k].x, y + scratch.segments[k].line, scratch.segments[k].text, fg);
+    return lines;
+}
+
+/* The configurator: what is selected, what it is, and its form. */
 void desk_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h)
 {
     const NkStory *s = nk_now();
-    nk_glass(ink, x, y, w, h, s->deep, 0.80);
-    nk_spaced(ink, x + 2, y + 1, w >= 30 ? "MATERIAL DESK" : "DESK", s->dim);
-    const NkType name = {.fg = s->bright, .max = w - 4};
-    const NkType help = {.fg = s->dim, .max = w - 4};
-    if (studio->selected < 0 || studio->selected >= studio->project.count) {
-        nk_type(ink, x + 2, y + 3, "The screen", &name);
-        nk_type(ink, x + 2, y + 4, "Click a material on the shelf to place it.", &help);
+    char name[64] = "", kind[48] = "";
+    const char *about = NULL;
+    if (studio->pending_op[0]) {
+        snprintf(name, sizeof name, "new %s", studio->pending_op);
+        const Op *op = vocab_op(studio->pending_op);
+        about = op ? op->help : NULL;
+    } else if (studio->resource >= 0 && studio->resource < studio->project.command_count) {
+        command_op_id(studio->project.commands[studio->resource], kind, sizeof kind, name, sizeof name);
+        const Op *op = vocab_op(kind);
+        about = op ? op->help : NULL;
+    } else if (studio->selected < 0 || studio->selected >= studio->project.count) {
+        snprintf(name, sizeof name, "The screen");
+        about = "Its size, background and note, and the resources its pieces share. Click a material on the shelf to place it.";
     } else {
         const Piece *piece = &studio->project.pieces[studio->selected];
         const Op *op;
         desk_target(studio, &op);
-        nk_type(ink, x + 2, y + 3, piece->id, &name);
-        nk_text(ink, x + 2 + nk_measure(piece->id, 0) + 2, y + 3, op ? op->name : piece->op, s->c);
-        if (op) nk_type(ink, x + 2, y + 4, op->help, &help);
+        snprintf(name, sizeof name, "%s", piece->id);
+        snprintf(kind, sizeof kind, "%s", op ? op->name : piece->op);
+        about = op ? op->help : NULL;
     }
+    int line = y;
+    nk_text(ink, x + 2, line, name, s->bright);
+    if (kind[0]) {
+        if (x + 4 + nk_measure(name, 0) + nk_measure(kind, 0) < x + w - 1) nk_text(ink, x + 4 + nk_measure(name, 0), line, kind, s->c);
+        else nk_text(ink, x + 2, ++line, kind, s->c);
+    }
+    ++line;
+    if (about) line += paint_wrapped(ink, x + 2, line, w - 4, about, s->dim);
+    ++line;
     Form *form = &studio->desk;
-    form_paint(studio, form, ink, x, y + 6, w, h - 8, &studio->hits, false);
-    /* What the focused option is, under the rows. */
-    if (form->focus >= 0 && form->focus < form->count && form->rows[form->focus].field) {
-        char line[240];
-        field_describe(form->rows[form->focus].field, line, sizeof line);
-        nk_type(ink, x + 2, y + h - 1, line, &help);
-    }
+    form_paint(studio, form, ink, x, line, w, y + h - line, &studio->hits, true);
 }
 
 /* ---- input ----------------------------------------------------------- */
 
 static void begin_edit(Studio *studio, Form *form, const Row *row)
 {
-    char *value = form_value(studio, row);
+    char *value = row->special == SPECIAL_FILE ? NULL : form_value(studio, row);
     studio->edit[0] = 0;
-    if (value && !row->moving) {
+    NtColor color;
+    bool hex;
+    if (value && !row->moving && row->value_kind == FIELD_COLOR && color_read(value, &color, NULL, &hex) && !hex) {
+        /* A colour in a space is typed as its space and channels. */
+        char *plain = color_write(color, color.space, -1), *words = plain;
+        size_t used = (size_t)snprintf(studio->edit, sizeof studio->edit, "%s", color_space_name(color.space));
+        for (int k = 0; k < color_channel_count(color.space) && words; ++k) {
+            char path[24];
+            snprintf(path, sizeof path, "channels.%d", k);
+            char *channel = sj_get(plain, path);
+            if (channel) used += (size_t)snprintf(studio->edit + used, sizeof studio->edit - used, " %s", channel);
+            free(channel);
+        }
+        char *alpha = plain ? sj_get(plain, "alpha") : NULL;
+        if (alpha && strcmp(alpha, "1")) snprintf(studio->edit + used, sizeof studio->edit - used, " %s", alpha);
+        free(alpha);
+        free(plain);
+    } else if (value && !row->moving) {
         if (value[0] == '"') { if (!sj_string(value, studio->edit, sizeof studio->edit)) studio->edit[0] = 0; }
         else if (value[0] != '{' && value[0] != '[') snprintf(studio->edit, sizeof studio->edit, "%s", value);
     }
@@ -1120,6 +1670,22 @@ static void commit_edit(Studio *studio)
     if (form->focus < 0 || form->focus >= form->count) return;
     const Row row = form->rows[form->focus];
     const char *typed = studio->edit;
+    if (row.special == SPECIAL_RENAME) { resource_rename(studio, typed); return; }
+    if (row.special == SPECIAL_FILE) { if (typed[0]) resource_load_file(studio, typed); return; }
+    if (row.special == SPECIAL_PENDING) {
+        if (!typed[0]) return;
+        char op[32];
+        snprintf(op, sizeof op, "%s", studio->pending_op);
+        const Row assign = studio->pending_assign;
+        const bool assigns = studio->pending_assigns;
+        studio->pending_op[0] = 0;
+        if (!resource_create(studio, op, typed, assigns ? &assign : NULL)) {
+            /* Not read: ask again. */
+            snprintf(studio->pending_op, sizeof studio->pending_op, "%s", op);
+            studio->editing = true;
+        }
+        return;
+    }
     if (!typed[0] && row.value_kind != FIELD_STRING) { form_set(studio, &row, NULL); return; }
     char *value = NULL;
     switch (row.value_kind) {
@@ -1134,12 +1700,13 @@ static void commit_edit(Studio *studio)
         break;
     }
     case FIELD_COLOR: {
-        char hex[16];
-        snprintf(hex, sizeof hex, "%s%s", typed[0] == '#' ? "" : "#", typed);
-        bool ok = strlen(hex) == 7 || strlen(hex) == 9;
-        for (const char *p = hex + 1; *p && ok; ++p) ok = (*p >= '0' && *p <= '9') || ((*p | 0x20) >= 'a' && (*p | 0x20) <= 'f');
-        if (!ok) { studio_status(studio, true, "%s takes a colour as #rrggbb or #rrggbbaa.", row.label); return; }
-        value = sj_quote(hex);
+        const bool hex_only = row.field && row.field->hex_only;
+        value = color_typed(typed, hex_only);
+        if (!value) {
+            studio_status(studio, true, hex_only ? "%s takes a colour as #rrggbb." : "%s takes #rrggbb[aa], or a space and its channels: oklch 0.7 0.12 250, hsl 200 0.5 0.6 0.8.",
+                          row.label);
+            return;
+        }
         break;
     }
     default: value = sj_quote(typed); break;
@@ -1180,6 +1747,33 @@ static void toggle(Studio *studio, const Row *row)
     free(value);
 }
 
+/* What an action row does. */
+static void action(Studio *studio, Form *form, int index, int x)
+{
+    const Row row = form->rows[index];
+    switch (row.special) {
+    case SPECIAL_NEW: picker_open(studio, form, &form->rows[index], x, 0); return;
+    case SPECIAL_DELETE: resource_delete(studio); return;
+    case SPECIAL_PENDING: studio->pending_op[0] = 0; studio->editing = false; return;
+    default: options_open(studio); return;
+    }
+}
+
+/* The next choice the element takes, from at in a direction: the ones it would refuse are passed by. */
+static void step_choice(Studio *studio, const Row *row, int at, int direction)
+{
+    const int n = row->field->choice_count;
+    for (int k = 1; k < n; ++k) {
+        const int next = ((at + direction * k) % n + n) % n;
+        char *quoted = sj_quote(row->field->choices[next]);
+        const bool taken = quoted && form_accepts(studio, row, quoted, NULL, 0);
+        if (taken) form_set(studio, row, quoted);
+        free(quoted);
+        if (taken) return;
+    }
+    studio_status(studio, false, "%s takes no other value with these options.", row->label);
+}
+
 void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
 {
     const int index = (data >> 8) & 0xffff, sub = data & 0xff;
@@ -1201,7 +1795,7 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
     switch (sub) {
     case SUB_KEY: key_toggle(studio, &row); return;
     case SUB_WAVE: form_wave(studio, form); return;
-    case SUB_ALL: options_open(studio); return;
+    case SUB_ALL: action(studio, form, index, x); return;
     case SUB_ADD: list_change(studio, form, &row, SUB_ADD); return;
     case SUB_UP: case SUB_DOWN:
         if (row.kind == ROW_NOTE) {
@@ -1218,7 +1812,8 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
         form->focus = -1;
         studio->key_lane = studio->key_index = -1;
         return;
-    case ROW_ACTION: options_open(studio); return;
+    case ROW_ACTION: action(studio, form, index, x); return;
+    case ROW_RESOURCE: resource_select(studio, row.item); return;
     case ROW_GROUP: case ROW_LIST: toggle_open(form, row.path); return;
     case ROW_ITEM:
         if (row.value_kind == FIELD_OBJECT || row.value_kind == FIELD_TUPLE) { toggle_open(form, row.path); return; }
@@ -1227,9 +1822,10 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
     default: return;
     }
     if (row.moving) { studio_status(studio, false, "%s moves with time; type a number to hold it still.", row.label); begin_edit(studio, form, &row); return; }
+    if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING) { begin_edit(studio, form, &row); return; }
     switch (row.value_kind) {
     case FIELD_BOOLEAN: toggle(studio, &row); break;
-    case FIELD_CHOICE: case FIELD_RESOURCE: case FIELD_CALLBACK: case FIELD_ELEMENT: case FIELD_PATH:
+    case FIELD_CHOICE: case FIELD_RESOURCE: case FIELD_CALLBACK: case FIELD_ELEMENT: case FIELD_PATH: case FIELD_MEMBER: case FIELD_NAMED:
         if (secondary && row.value_kind == FIELD_CHOICE) {
             /* The previous choice, without the list. */
             char *value = form_value(studio, &row), current[64] = "";
@@ -1237,9 +1833,7 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
             free(value);
             int at = 0;
             for (int i = 0; i < row.field->choice_count; ++i) if (!strcmp(row.field->choices[i], current)) at = i;
-            char *quoted = sj_quote(row.field->choices[(at + row.field->choice_count - 1) % row.field->choice_count]);
-            if (quoted) form_set(studio, &row, quoted);
-            free(quoted);
+            step_choice(studio, &row, at, -1);
         } else picker_open(studio, form, &form->rows[index], x, 0);
         break;
     case FIELD_NUMBER: case FIELD_INTEGER: {
@@ -1253,7 +1847,10 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
         studio->drag = DRAG_SCRUB;
         break;
     }
-    case FIELD_COLOR: break;      /* the swatches open under it; Enter takes an exact colour */
+    case FIELD_COLOR:
+        /* The swatches open under it and a click folds its parts open; Enter takes a typed colour. */
+        if (color_folds(&row) && row.kind == ROW_VALUE) toggle_open(form, row.path);
+        break;
     default: begin_edit(studio, form, &row); break;
     }
 }
@@ -1341,23 +1938,24 @@ bool form_key(Studio *studio, Form *form, const NtEvent *event)
         free(value);
         int at = -1;
         for (int i = 0; i < row.field->choice_count; ++i) if (!strcmp(row.field->choices[i], current)) at = i;
-        const int n = row.field->choice_count;
-        at = ((at < 0 ? 0 : at) + (code == NT_KEY_LEFT ? n - 1 : 1)) % n;
-        char *quoted = sj_quote(row.field->choices[at]);
-        if (quoted) form_set(studio, &row, quoted);
-        free(quoted);
+        step_choice(studio, &row, at < 0 ? 0 : at, code == NT_KEY_LEFT ? -1 : 1);
         return true;
     }
     if (code == NT_KEY_ENTER || code == ' ') {
         if (row.kind == ROW_VALUE && row.value_kind == FIELD_BOOLEAN) { toggle(studio, &row); return true; }
         if (code == ' ') return false;
-        if (row.kind == ROW_VALUE && picks(&row)) { picker_open(studio, form, &form->rows[form->focus], -1, -1); return true; }
+        if (row.kind == ROW_VALUE && picks(&row) && !row.special) { picker_open(studio, form, &form->rows[form->focus], -1, -1); return true; }
+        if (row.kind == ROW_VALUE && (row.special == SPECIAL_SPACE || row.special == SPECIAL_GAMUT)) {
+            picker_open(studio, form, &form->rows[form->focus], -1, -1);
+            return true;
+        }
         if (row.kind == ROW_VALUE || (row.kind == ROW_ITEM && row.value_kind != FIELD_OBJECT && row.value_kind != FIELD_TUPLE)) {
             begin_edit(studio, form, &row);
             return true;
         }
         if (row.kind == ROW_GROUP || row.kind == ROW_LIST || row.kind == ROW_ITEM) { toggle_open(form, row.path); return true; }
-        if (row.kind == ROW_ACTION) { options_open(studio); return true; }
+        if (row.kind == ROW_ACTION) { action(studio, form, form->focus, form->paint_x + form->paint_w / 3); return true; }
+        if (row.kind == ROW_RESOURCE) { resource_select(studio, row.item); return true; }
         if (row.kind == ROW_PART) { studio->part = row.part; form->focus = -1; return true; }
         return false;
     }
@@ -1369,7 +1967,8 @@ bool form_key(Studio *studio, Form *form, const NtEvent *event)
     }
     if (code == NT_KEY_BACKSPACE || code == NT_KEY_DELETE) {
         if (row.kind == ROW_ITEM) { list_change(studio, form, &row, SUB_REMOVE); return true; }
-        if ((row.kind == ROW_VALUE || row.kind == ROW_GROUP || row.kind == ROW_LIST) && !row.geometry && !row.screen) {
+        if ((row.kind == ROW_VALUE || row.kind == ROW_GROUP || row.kind == ROW_LIST) && !row.geometry && !row.screen &&
+            (!row.special || row.special == SPECIAL_ALPHA || row.special == SPECIAL_GAMUT)) {
             form_set(studio, &row, NULL);
             studio_status(studio, false, "%s is back to its default.", row.label);
             return true;
@@ -1379,7 +1978,11 @@ bool form_key(Studio *studio, Form *form, const NtEvent *event)
     if (nk_key_types(event) && (row.kind == ROW_VALUE || row.kind == ROW_ITEM) && code != ' ') {
         const bool digit = (code >= '0' && code <= '9') || code == '-';
         const FieldKind kind = row.value_kind;
-        if ((numeric && digit) || kind == FIELD_STRING || kind == FIELD_GLYPH || kind == FIELD_COLOR) {
+        /* A colour is typed as #rrggbb, rrggbb or a space name: other keys (k keys it) stay commands. */
+        const bool colorish = kind == FIELD_COLOR && (code == '#' || (code >= '0' && code <= '9') || ((code | 0x20) >= 'a' && (code | 0x20) <= 'f') ||
+                                                      strchr("slhoc", (int)(code | 0x20)) != NULL);
+        if ((numeric && digit) || kind == FIELD_STRING || kind == FIELD_GLYPH || colorish) {
+            if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING) { begin_edit(studio, form, &row); studio->edit[0] = 0; return true; }
             studio->editing = true;
             studio->edit_form = form;
             studio->edit[0] = 0;
@@ -1425,33 +2028,30 @@ void form_wave(Studio *studio, Form *form)
 
 /* ---- pickers --------------------------------------------------------- */
 
-/* The resources of the project an op may name: parts of every piece, and the project's own commands. */
-static int resource_ids(const Studio *studio, const Field *field, char ids[][48], int capacity)
+/* The resources of the project an op may name: parts of every piece, and
+ * the screen's own. A screen resource can name only another screen
+ * resource: the parts are made after it. */
+static int resource_ids(const Studio *studio, const Row *row, char ids[][48], int capacity)
 {
+    const Field *field = row->field;
     int n = 0;
-    for (int i = 0; i < studio->project.count && n < capacity; ++i) {
+    for (int i = 0; i < studio->project.count && n < capacity && !row->resource; ++i) {
         const Piece *piece = &studio->project.pieces[i];
         for (int k = 0; k < piece->part_count && n < capacity; ++k) {
-            char *op = sj_get(piece->parts[k], "op"), *id = sj_get(piece->parts[k], "id"), name[32] = "";
-            if (op) sj_string(op, name, sizeof name);
+            char name[32], id[64];
+            command_op_id(piece->parts[k], name, sizeof name, id, sizeof id);
             bool wanted = false;
             for (int c = 0; c < field->choice_count; ++c) wanted = wanted || !strcmp(field->choices[c], name);
-            if (wanted && id && sj_string(id, ids[n], 48)) ++n;
-            free(op);
-            free(id);
+            if (wanted && id[0]) snprintf(ids[n++], 48, "%s", id);
         }
     }
-    for (int k = 0; k < 512 && n < capacity && studio->project.commands; ++k) {
-        char at[16];
-        snprintf(at, sizeof at, "%d", k);
-        char *command = sj_get(studio->project.commands, at);
-        if (!command) break;
-        char *op = sj_get(command, "op"), *id = sj_get(command, "id"), name[32] = "";
-        if (op) sj_string(op, name, sizeof name);
+    for (int k = 0; k < studio->project.command_count && n < capacity; ++k) {
+        if (row->resource && k == studio->resource) continue;
+        char name[32], id[64];
+        command_op_id(studio->project.commands[k], name, sizeof name, id, sizeof id);
         bool wanted = false;
         for (int c = 0; c < field->choice_count; ++c) wanted = wanted || !strcmp(field->choices[c], name);
-        if (wanted && id && sj_string(id, ids[n], 48)) ++n;
-        free(op); free(id); free(command);
+        if (wanted && id[0]) snprintf(ids[n++], 48, "%s", id);
     }
     return n;
 }
@@ -1462,85 +2062,315 @@ static bool callback_fits(const Field *field, const Callback *callback)
     return !strcmp(field->choices[0], callback->kind) || !strcmp(field->choices[0], callback->signature);
 }
 
-int picker_count(Studio *studio, const Row *row)
+/* The op of an element of the screen by id: a piece or one of its parts. */
+static const Op *element_op(const Studio *studio, const char *id)
 {
-    const Field *field = row->field;
-    if (!field) return 0;
-    switch (row->value_kind) {
-    case FIELD_CHOICE: return field->choice_count;
-    case FIELD_RESOURCE: { static char ids[64][48]; return resource_ids(studio, field, ids, 64); }
-    case FIELD_CALLBACK: {
-        int n = 0;
-        for (int i = 0; i < vocab_callback_count(); ++i) n += callback_fits(field, vocab_callback_at(i));
-        return n + 1;             /* and "none" */
+    for (int i = 0; i < studio->project.count; ++i) {
+        const Piece *piece = &studio->project.pieces[i];
+        if (!strcmp(piece->id, id)) return vocab_op(piece->op);
+        for (int k = 0; k < piece->part_count; ++k) {
+            char op[32], part[64];
+            command_op_id(piece->parts[k], op, sizeof op, part, sizeof part);
+            if (!strcmp(part, id)) return vocab_op(op);
+        }
     }
-    case FIELD_PATH: return studio->project.count;
-    case FIELD_ELEMENT: {
-        int n = studio->project.count;
-        for (int i = 0; i < studio->project.count; ++i)
-            for (int k = 0; k < studio->project.pieces[i].part_count; ++k) {
-                char *parent = sj_get(studio->project.pieces[i].parts[k], "parent");
-                n += parent != NULL;
-                free(parent);
-            }
+    return NULL;
+}
+
+enum { OPTIONS_MAX = 320 };
+typedef struct Option { char label[64], json[160], help[240]; } Option;
+static Option options[OPTIONS_MAX];
+
+static int option_add(int n, const char *label, const char *json, const char *help)
+{
+    if (n >= OPTIONS_MAX) return n;
+    snprintf(options[n].label, sizeof options[n].label, "%s", label);
+    snprintf(options[n].json, sizeof options[n].json, "%s", json);
+    snprintf(options[n].help, sizeof options[n].help, "%s", help ? help : "");
+    return n + 1;
+}
+
+static int option_text(int n, const char *text, const char *help)
+{
+    char *quoted = sj_quote(text);
+    n = option_add(n, text, quoted ? quoted : "\"\"", help);
+    free(quoted);
+    return n;
+}
+
+/* The options of an element's op: every field, nested object members as paths (a.b). */
+static int member_options(int n, const Field *fields, int count, const char *prefix, int depth)
+{
+    for (int i = 0; i < count && n < OPTIONS_MAX; ++i) {
+        const Field *field = &fields[i];
+        char path[112];
+        snprintf(path, sizeof path, "%s%s%s", prefix, *prefix ? "." : "", field->name);
+        if (field->kind == FIELD_OBJECT && !field->list && depth < 3) n = member_options(n, field->fields, field->field_count, path, depth + 1);
+        else {
+            char help[240];
+            field_describe(field, help, sizeof help);
+            n = option_text(n, path, help);
+        }
+    }
+    return n;
+}
+
+/* A command of the screen (or a part) by id; borrowed, or NULL. */
+static const char *command_named(const Studio *studio, const char *id)
+{
+    const int k = project_command_find(&studio->project, id);
+    if (k >= 0) return studio->project.commands[k];
+    for (int i = 0; i < studio->project.count; ++i)
+        for (int p = 0; p < studio->project.pieces[i].part_count; ++p) {
+            char part[64];
+            command_op_id(studio->project.pieces[i].parts[p], NULL, 0, part, sizeof part);
+            if (!strcmp(part, id)) return studio->project.pieces[i].parts[p];
+        }
+    return NULL;
+}
+
+/* base64 to bytes; malloc'd. */
+static unsigned char *unbase64(const char *text, size_t *count)
+{
+    const size_t n = strlen(text);
+    unsigned char *out = malloc(n / 4 * 3 + 3);
+    if (!out) return NULL;
+    size_t o = 0;
+    uint32_t bits = 0;
+    int have = 0;
+    for (size_t i = 0; i < n; ++i) {
+        const char c = text[i];
+        const int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+        if (v < 0) continue;
+        bits = bits << 6 | (uint32_t)v;
+        if ((have += 6) >= 8) { have -= 8; out[o++] = (unsigned char)(bits >> have); }
+    }
+    *count = o;
+    return out;
+}
+
+/* The sibling member of a row's path ("palette.named.set" for "palette.named.palette"), as text. */
+static bool sibling(const Studio *studio, const Row *row, const char *name, char *out, size_t capacity)
+{
+    char path[160];
+    snprintf(path, sizeof path, "%s", row->path);
+    char *dot = strrchr(path, '.');
+    if (dot) snprintf(dot + 1, sizeof path - (size_t)(dot + 1 - path), "%s", name);
+    else snprintf(path, sizeof path, "%s", name);
+    char *value = sj_get(target_text(studio), path);
+    const bool ok = value && sj_string(value, out, capacity);
+    free(value);
+    return ok;
+}
+
+static int named_options(Studio *studio, const Row *row, int n)
+{
+    const char *name = row->field->name;
+    if (!strcmp(name, "palette")) {
+        /* The palettes of the set named beside it. */
+        char set[64];
+        const char *command = sibling(studio, row, "set", set, sizeof set) ? command_named(studio, set) : NULL;
+        for (int k = 0; command && k < 4096; ++k) {
+            char path[48], id[64] = "", title[64] = "";
+            snprintf(path, sizeof path, "json.%d.id", k);
+            char *value = sj_get(command, path);
+            if (!value) break;
+            sj_string(value, id, sizeof id);
+            free(value);
+            snprintf(path, sizeof path, "json.%d.name", k);
+            value = sj_get(command, path);
+            if (value) sj_string(value, title, sizeof title);
+            free(value);
+            n = option_text(n, id, title[0] ? title : NULL);
+        }
         return n;
     }
+    if (!strcmp(name, "fontIndex")) {
+        /* The fonts of the TheDraw file it letters with. */
+        char font[64];
+        const char *command = sibling(studio, row, "font", font, sizeof font) ? command_named(studio, font) : NULL;
+        char *base64 = command ? sj_get(command, "base64") : NULL;
+        char *text = base64 ? malloc(strlen(base64) + 1) : NULL;
+        size_t count = 0;
+        unsigned char *bytes = text && sj_string(base64, text, strlen(base64) + 1) ? unbase64(text, &count) : NULL;
+        NtTdfFontSet *fonts = NULL;
+        if (bytes && nt_tdf_decode((NtByteView){(const char *)bytes, count}, NULL, &fonts) == NT_RESULT_OK) {
+            for (size_t i = 0; i < nt_tdf_font_count(fonts) && n < OPTIONS_MAX; ++i) {
+                NtTdfFontInfo info;
+                if (nt_tdf_font_info(fonts, i, &info) != NT_RESULT_OK) continue;
+                char label[64], json[16], help[96];
+                snprintf(label, sizeof label, "%zu Â· %.*s", i, (int)info.name.count, info.name.data);
+                snprintf(json, sizeof json, "%zu", i);
+                snprintf(help, sizeof help, "%u rows tall, %u of the 94 characters drawn.", info.height, info.glyphs);
+                n = option_add(n, label, json, help);
+            }
+            nt_tdf_destroy(fonts);
+        }
+        free(bytes); free(text); free(base64);
+        return n;
+    }
+    /* The modes of the prompt's modal editing by their labels: initialMode
+     * counts from zero; returnMode and nextMode are one-based, nextMode 0
+     * staying in the mode it is in (<nocturne/modal_edit.h>). */
+    const bool one_based = strcmp(name, "initialMode") != 0;
+    if (!strcmp(name, "nextMode")) n = option_add(n, "stay", "0", "Stay in the current mode.");
+    for (int k = 0; k < 64; ++k) {
+        char path[48];
+        snprintf(path, sizeof path, "modal.modes.%d", k);
+        char *mode = sj_get(target_text(studio), path);
+        if (!mode) break;
+        char *label = sj_get(mode, "label"), text[48] = "";
+        if (label) sj_string(label, text, sizeof text);
+        free(label);
+        free(mode);
+        char shown[64], json[16];
+        snprintf(shown, sizeof shown, "mode %d%s%s", k, text[0] ? " \xc2\xb7 " : "", text);
+        snprintf(json, sizeof json, "%d", one_based ? k + 1 : k);
+        n = option_add(n, shown, json, NULL);
+    }
+    return n;
+}
+
+/* Everything a picker offers for a row, in order: its label, the JSON it
+ * sets (or an action: \001new:op, \001make:op, \001edit:id) and a line of help. */
+static int options_for(Studio *studio, const Row *row)
+{
+    const Field *field = row->field;
+    int n = 0;
+    if (!field) return 0;
+    if (row->special == SPECIAL_NEW) {
+        for (int i = 0; i < field->choice_count; ++i) {
+            char json[64];
+            snprintf(json, sizeof json, "\001make:%s", field->choices[i]);
+            const Op *op = vocab_op(field->choices[i]);
+            n = option_add(n, field->choices[i], json, op ? op->help : NULL);
+        }
+        return n;
+    }
+    switch (row->value_kind) {
+    case FIELD_CHOICE:
+        for (int i = 0; i < field->choice_count; ++i)
+            n = option_text(n, field->choices[i], field->choices == rule_events && i < 8 ? rule_event_help[i] : NULL);
+        return n;
+    case FIELD_RESOURCE: {
+        static char ids[128][48];
+        const int count = resource_ids(studio, row, ids, 128);
+        for (int i = 0; i < count; ++i) n = option_text(n, ids[i], NULL);
+        /* Edit the one it names, when that is the screen's own; or make a new one for it. */
+        char *current = form_value(studio, row), id[64] = "";
+        if (current && sj_string(current, id, sizeof id) && project_command_find(&studio->project, id) >= 0) {
+            char label[64], json[80];
+            snprintf(label, sizeof label, "edit %s \xe2\x80\xba", id);
+            snprintf(json, sizeof json, "\001edit:%s", id);
+            n = option_add(n, label, json, "Open it on the desk.");
+        }
+        free(current);
+        for (int c = 0; c < field->choice_count; ++c) {
+            char label[64], json[64];
+            snprintf(label, sizeof label, "+ new %s", field->choices[c]);
+            snprintf(json, sizeof json, "\001new:%s", field->choices[c]);
+            const Op *op = vocab_op(field->choices[c]);
+            n = option_add(n, label, json, op ? op->help : NULL);
+        }
+        return n;
+    }
+    case FIELD_CALLBACK:
+        n = option_add(n, "none", "null", "No formula: the element's own drawing.");
+        for (int i = 0; i < vocab_callback_count(); ++i) {
+            const Callback *callback = vocab_callback_at(i);
+            if (!callback_fits(field, callback)) continue;
+            char help[300];
+            snprintf(help, sizeof help, "%s%s", callback->help, callback->parameters ? " Its params keep their defaults until set." : "");
+            n = option_text(n, callback->name, help);
+        }
+        return n;
+    case FIELD_PATH:
+        for (int i = 0; i < studio->project.count; ++i) {
+            char path[64];
+            snprintf(path, sizeof path, "/%s", studio->project.pieces[i].id);
+            n = option_text(n, path, NULL);
+        }
+        return n;
+    case FIELD_ELEMENT:
+        /* The pieces, each followed by its element parts. */
+        for (int i = 0; i < studio->project.count; ++i) {
+            const Piece *piece = &studio->project.pieces[i];
+            n = option_text(n, piece->id, piece->op);
+            for (int k = 0; k < piece->part_count; ++k) {
+                char *parent = sj_get(piece->parts[k], "parent");
+                char op[32], id[64];
+                command_op_id(piece->parts[k], op, sizeof op, id, sizeof id);
+                if (parent && id[0]) n = option_text(n, id, op);
+                free(parent);
+            }
+        }
+        return n;
+    case FIELD_MEMBER: {
+        /* The options of the rule's target (this piece when it names none). */
+        char sibling[112], target[64] = "";
+        snprintf(sibling, sizeof sibling, "%s", row->path);
+        char *dot = strrchr(sibling, '.');
+        if (dot) snprintf(dot + 1, sizeof sibling - (size_t)(dot + 1 - sibling), "target");
+        const Piece *piece = studio->selected >= 0 && studio->selected < studio->project.count ? &studio->project.pieces[studio->selected] : NULL;
+        char *named = piece && piece->data ? sj_get(piece->data, sibling) : NULL;
+        if (!named || !sj_string(named, target, sizeof target) || !target[0]) snprintf(target, sizeof target, "%s", piece ? piece->id : "");
+        free(named);
+        const Op *op = element_op(studio, target);
+        if (!op) return 0;
+        n = member_options(n, op->fields, op->field_count, "", 0);
+        int common_count = 0;
+        const Field *common = vocab_common(&common_count);
+        return member_options(n, common, common_count, "", 0);
+    }
+    case FIELD_NAMED: return named_options(studio, row, n);
     default: return 0;
     }
 }
 
+int picker_count(Studio *studio, const Row *row) { return options_for(studio, row); }
+
 bool picker_option(Studio *studio, const Row *row, int index, char *label, size_t label_size, char *json, size_t json_size)
 {
-    const Field *field = row->field;
-    char text[64] = "";
-    switch (row->value_kind) {
-    case FIELD_CHOICE:
-        if (index < 0 || index >= field->choice_count) return false;
-        snprintf(text, sizeof text, "%s", field->choices[index]);
-        break;
-    case FIELD_RESOURCE: {
-        static char ids[64][48];
-        const int n = resource_ids(studio, field, ids, 64);
-        if (index < 0 || index >= n) return false;
-        snprintf(text, sizeof text, "%s", ids[index]);
-        break;
-    }
-    case FIELD_CALLBACK: {
-        if (index == 0) { snprintf(label, label_size, "none"); snprintf(json, json_size, "null"); return true; }
-        int n = 0;
-        for (int i = 0; i < vocab_callback_count(); ++i) {
-            const Callback *callback = vocab_callback_at(i);
-            if (!callback_fits(field, callback)) continue;
-            if (++n == index) { snprintf(text, sizeof text, "%s", callback->name); break; }
-        }
-        if (!text[0]) return false;
-        break;
-    }
-    case FIELD_PATH:
-        if (index < 0 || index >= studio->project.count) return false;
-        snprintf(text, sizeof text, "/%s", studio->project.pieces[index].id);
-        break;
-    case FIELD_ELEMENT: {
-        /* The pieces, each followed by its element parts. */
-        int n = 0;
-        for (int i = 0; i < studio->project.count && !text[0]; ++i) {
-            const Piece *piece = &studio->project.pieces[i];
-            if (n++ == index) { snprintf(text, sizeof text, "%s", piece->id); break; }
-            for (int k = 0; k < piece->part_count && !text[0]; ++k) {
-                char *parent = sj_get(piece->parts[k], "parent"), *id = sj_get(piece->parts[k], "id");
-                if (parent && n++ == index && id) sj_string(id, text, sizeof text);
-                free(parent);
-                free(id);
-            }
-        }
-        if (!text[0]) return false;
-        break;
-    }
-    default: return false;
-    }
-    snprintf(label, label_size, "%s", text);
-    char *quoted = sj_quote(text);
-    snprintf(json, json_size, "%s", quoted ? quoted : "\"\"");
-    free(quoted);
+    if (index < 0 || index >= options_for(studio, row)) return false;
+    snprintf(label, label_size, "%s", options[index].label);
+    snprintf(json, json_size, "%s", options[index].json);
     return true;
+}
+
+bool picker_help(Studio *studio, const Row *row, int index, char *help, size_t capacity)
+{
+    help[0] = 0;
+    if (index < 0 || index >= options_for(studio, row)) return false;
+    snprintf(help, capacity, "%s", options[index].help);
+    return help[0] != 0;
+}
+
+void form_pick(Studio *studio, const Row *picked, const char *json)
+{
+    const Row row = *picked;
+    if (json[0] != '\001') { form_set(studio, &row, !strcmp(json, "null") ? NULL : json); return; }
+    const char *what = json + 1;
+    if (!strncmp(what, "edit:", 5)) {
+        const int index = project_command_find(&studio->project, what + 5);
+        if (index >= 0) { resource_select(studio, index); studio->close_options = true; }
+        return;
+    }
+    const bool assign = !strncmp(what, "new:", 4);
+    const char *op = strchr(what, ':') + 1;
+    if (resource_needs_file(op)) {
+        /* A font: the desk asks for its file. */
+        snprintf(studio->pending_op, sizeof studio->pending_op, "%s", op);
+        studio->pending_assign = row;
+        studio->pending_assigns = assign;
+        studio->desk.focus = 1;
+        studio->desk.scroll = 0;
+        studio->editing = true;
+        studio->edit_form = &studio->desk;
+        studio->edit[0] = 0;
+        studio->close_options = true;
+        studio->bar_shelf = false;
+        studio_status(studio, false, "A %s is read from a file: type its path, or drag the file into the terminal.", op);
+        return;
+    }
+    resource_create(studio, op, NULL, assign ? &row : NULL);
 }

@@ -16,6 +16,7 @@ export const DOCS = [
         {slug: 'components', source: 'docs/COMPONENTS.md', title: 'Component catalog', line: 'Every stock component and the fields it takes.'},
         {slug: 'custom-component', source: 'docs/CUSTOM-COMPONENT.md', title: 'A custom component', line: 'Mount your own clock-driven component beside the stock ones.'},
         {slug: 'scene', source: 'docs/SCENE.md', title: 'Scene documents', line: 'The whole tree as JSON commands: values, expressions, triggers, schedules.'},
+        {slug: 'packs', source: 'docs/PACKS.md', title: 'Component packs', line: 'Ready components with motion, palette colours and rules, placed by name.'},
         {slug: 'controls', source: 'docs/CONTROL-REFERENCE.md', title: 'Control reference', line: 'Buttons, lists, editors and the keys they answer.'},
         {slug: 'text-recipes', source: 'docs/TEXT-RECIPES.md', title: 'Text effect recipes', line: 'The text transitions, with the options that make each.'},
         {slug: 'panel-recipes', source: 'docs/PANEL-RECIPES.md', title: 'Panel transition recipes', line: 'Window and panel transitions as recipes.'},

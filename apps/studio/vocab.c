@@ -131,6 +131,66 @@ void vocab_free(void)
     op_count = common_count = callback_count = 0;
 }
 
+/* palette-set's one field is a palettes.json document (<nocturne/palette.h>):
+ * an array of palettes, each an id, a name, colours as #rrggbb, an optional
+ * background and ink, a group and a note. The Studio edits it as that list. */
+static void palettes_editable(void)
+{
+    for (int i = 0; i < op_count; ++i) {
+        if (strcmp(ops[i].name, "palette-set")) continue;
+        for (int f = 0; f < ops[i].field_count; ++f) {
+            Field *field = &ops[i].fields[f];
+            if (strcmp(field->name, "json") || field->kind != FIELD_JSON) continue;
+            static const struct { const char *name, *help; FieldKind kind; bool list, required; } members[] = {
+                {"id", "The palette's id, which a paint's palette.named.palette names.", FIELD_STRING, false, true},
+                {"name", "What it is called.", FIELD_STRING, false, false},
+                {"colors", "Its colours, in order.", FIELD_COLOR, true, false},
+                {"background", "The background it suggests.", FIELD_COLOR, false, false},
+                {"ink", "The ink it suggests.", FIELD_COLOR, false, false},
+                {"group", "A group to file it under.", FIELD_STRING, false, false},
+                {"note", "A line about it.", FIELD_STRING, false, false},
+            };
+            const int n = (int)(sizeof members / sizeof members[0]);
+            Field *list = calloc((size_t)n, sizeof *list);
+            if (!list) return;
+            for (int k = 0; k < n; ++k) {
+                snprintf(list[k].name, sizeof list[k].name, "%s", members[k].name);
+                snprintf(list[k].help, sizeof list[k].help, "%s", members[k].help);
+                snprintf(list[k].type, sizeof list[k].type, "%s", members[k].kind == FIELD_COLOR ? "color" : "string");
+                list[k].kind = members[k].kind;
+                list[k].list = members[k].list;
+                list[k].required = members[k].required;
+                list[k].hex_only = members[k].kind == FIELD_COLOR;
+                list[k].max_items = members[k].list ? 256 : 0;
+                list[k].min_items = members[k].list ? 1 : 0;
+            }
+            field->kind = FIELD_OBJECT;
+            field->list = true;
+            field->min_items = 1;
+            field->max_items = 4096;
+            field->fields = list;
+            field->field_count = n;
+            snprintf(field->help, sizeof field->help, "The palettes of the set, each with an id and its colours.");
+        }
+    }
+}
+
+/* Values that are a closed set the screen holds rather than the registry:
+ * the palette ids of a named palette set, the fonts of a TheDraw file, the
+ * modes of a modal prompt. Their pickers list what is there. */
+static void named_sets(void)
+{
+    static const struct { const char *op, *path; } named[] = {
+        {"paint", "palette.named.palette"}, {"tdf-text", "fontIndex"}, {"prompt", "modal.initialMode"},
+        {"prompt", "modal.modes.0.returnMode"}, {"prompt", "modal.modes.0.bindings.0.nextMode"},
+    };
+    for (size_t i = 0; i < sizeof named / sizeof named[0]; ++i) {
+        const Op *op = vocab_op(named[i].op);
+        Field *field = op ? (Field *)vocab_field(op, named[i].path) : NULL;
+        if (field) field->kind = FIELD_NAMED;
+    }
+}
+
 bool vocab_load(NtScene *scene)
 {
     NtJsonWriter *writer;
@@ -177,7 +237,10 @@ bool vocab_load(NtScene *scene)
             text_at(json, at, "kind", callback->kind, sizeof callback->kind);
             text_at(json, at, "signature", callback->signature, sizeof callback->signature);
             text_at(json, at, "help", callback->help, sizeof callback->help);
+            callback->parameters = flag_at(json, at, "parameters");
         }
+        palettes_editable();
+        named_sets();
     }
     nt_json_destroy(json);
     nt_json_writer_destroy(writer);

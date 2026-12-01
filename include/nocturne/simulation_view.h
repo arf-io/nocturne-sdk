@@ -136,8 +136,8 @@ typedef struct NtSimSink {
 } NtSimSink;
 
 /* A convex hull body (nt_hull_create geometry, body space): principal
- * inertia, center of mass, orientation quaternion (x, y, z, w; zero is
- * identity) and local angular velocity. */
+ * inertia (above zero on every axis), center of mass, orientation
+ * quaternion (x, y, z, w; zero is identity) and local angular velocity. */
 typedef struct NtSimHull {
     const NtVec3 *vertices;
     size_t vertex_count;

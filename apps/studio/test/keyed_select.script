@@ -7,16 +7,17 @@ text Label
 key enter
 key space
 key home
-click 140 10
+click-on The column of the piece's left edge
 key k
+wait 100
 text ....................
 text 70
 key enter
 key escape
 key escape
 wait 100
-click 105 22
+click 140 22
 wait 1500
 dump keyed.cells
-drag 105 22 95 22 300
+drag 140 22 130 22 300
 key s ctrl

@@ -1,0 +1,52 @@
+package nocturne
+
+import (
+	"strings"
+	"testing"
+)
+
+// A pack of one component: a label in the palette's bright role with a word
+// as a parameter (docs/PACKS.md).
+const testPack = `{"format": "nocturne.pack.v1", "name": "binding-test", "title": "Binding test", "version": "1",
+ "description": "One label.", "components": [
+  {"name": "word", "title": "Word", "description": "A word.", "size": [10, 1],
+   "params": {"text": {"default": "night"}},
+   "commands": [{"op": "label", "id": "$id", "text": "$(text)", "foreground": "$bright"}]}]}`
+
+func TestScenePacks(t *testing.T) {
+	scene, err := NewScene(nil)
+	mustOK(t, err)
+	defer scene.Close()
+	if err := scene.RegisterPack(`{"format": "nocturne.pack.v0"}`); err == nil || !strings.Contains(scene.LastError(), "$.format") {
+		t.Fatalf("a pack of another format was taken: %v %q", err, scene.LastError())
+	}
+	mustOK(t, scene.RegisterPack(testPack))
+	help, err := scene.Help()
+	mustOK(t, err)
+	if !strings.Contains(help, `"packs":[{"name":"binding-test"`) {
+		t.Fatal("help does not list the pack")
+	}
+	expanded, err := scene.Expand(`{"pack": "binding-test", "component": "word", "id": "w", "palette": "ember"}`)
+	mustOK(t, err)
+	if !strings.Contains(expanded, `"text":"night"`) || !strings.Contains(expanded, `"root":"w"`) {
+		t.Fatalf("expand wrote %s", expanded)
+	}
+	mustOK(t, scene.Command(`{"op": "place", "pack": "binding-test", "component": "word", "id": "w", "palette": "ember", "params": {"text": "dawn"}}`))
+	if row := strings.TrimRight(sceneRow(t, scene, 0), " "); row != "dawn" {
+		t.Fatalf("placed row reads %q", row)
+	}
+	frame, err := scene.Render(sceneSize)
+	mustOK(t, err)
+	cell, err := frame.Cell(Point{0, 0})
+	mustOK(t, err)
+	if cell.Style.Foreground == (Color{}) {
+		t.Fatal("the word has no colour")
+	}
+	mustOK(t, scene.UnregisterPack("binding-test"))
+	if err := scene.UnregisterPack("binding-test"); err == nil {
+		t.Fatal("an unknown pack was forgotten")
+	}
+	if err := scene.Command(`{"op": "place", "pack": "binding-test", "component": "word", "id": "v"}`); err == nil {
+		t.Fatal("a forgotten pack placed")
+	}
+}

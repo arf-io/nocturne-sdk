@@ -1256,7 +1256,14 @@ static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
         o.count += NT_STAGE_LAYERS;
     }
     if (nt_scene_present(window)) {
-        /* The warp's two layers first, then the document's own. */
+        /* The warp's two layers first, then the document's own, which draw over
+         * them on cells as over a stage: a samples field or dot stars there was
+         * taken and then could not be drawn. */
+        for (size_t i = 0; i < o.count; i++)
+            if ((layers[i].kind == NT_BACKDROP_LAYER_FIELD && layers[i].field.grid == NT_BACKDROP_SAMPLES) ||
+                (layers[i].kind == NT_BACKDROP_LAYER_STARS && layers[i].stars.output == NT_STARS_DOTS))
+                return nt_scene_context_fail(c, "layers", "Layers over a window background draw on cells: a field on the half, vertical, "
+                                                          "cell or dither grid, glyph stars, cells or paint");
         NtWindowBackground *background;
         NtBackdropLayer *all;
         if ((r = scene_window_background(c, "windowBackground", window, nt_scene_get(a, "windowBackgroundOptions"), &background))) return r;

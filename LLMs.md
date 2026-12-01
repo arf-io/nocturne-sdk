@@ -44,7 +44,7 @@ build-scene/scene_json any.json --help-doc help.json
 ```
 
 `help.json` lists every op, every field with its type, choices and help
-text, and every registered callback. There are 73 ops. Read the fields of
+text, and every registered callback. There are 74 ops. Read the fields of
 an op before you use it. [docs/SCENE.md](docs/SCENE.md) explains the model;
 [docs/COMPONENTS.md](docs/COMPONENTS.md) lists the components;
 `apps/studio/starters.json` has 137 small working fragments, one per
@@ -68,6 +68,24 @@ The effects are in the SDK by name. Choose one with a field:
 
 The names are in `help.json` as each field's choices. The pages under
 [docs/areas/](docs/areas/README.md) describe each family.
+
+## Ready components: packs
+
+`packs/` holds six component packs (operations, writing, sky and
+atmosphere, windows, motion, interaction) of ready components with their
+motion, colours from a page palette and interaction rules, among them
+camera flights to drop on a backdrop, a layer view or a model view.
+Register a pack and place a component by name:
+
+```sh
+build-scene/scene_json screen.json --pack packs/operations.json --time 2000 --dump out.cells
+```
+
+```json
+{"op": "place", "pack": "operations", "component": "metric-tile", "id": "cpu", "parent": "page", "palette": "tidal"}
+```
+
+[docs/PACKS.md](docs/PACKS.md) describes the format and the `place` op.
 
 ## A simple, reserved screen
 

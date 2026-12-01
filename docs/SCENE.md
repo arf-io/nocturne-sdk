@@ -98,7 +98,12 @@ Both yield numbers, so they compose with the numeric operators
 (`{"round": {"track": ...}}` for an integer field, `{"add": [...]}` to
 offset one motion by another) and can drive any field at any depth: a
 progress value, a box `padding.left` (position), a plot sample, an OKLCH
-channel of a color. Unknown members, an empty or unordered key list and a
+channel of a color. In an element's color, and in each color of a color
+list, every channel and the `alpha` of the object form may be an expression
+of its own, so a color is keyed as numbers are:
+`{"space":"oklch","channels":[{"expression":{"track":...}},0.12,{"expression":{"track":...}}],"alpha":1}`
+resolves to a plain color at each settle. Resource colors hold still.
+Unknown members, an empty or unordered key list and a
 zero period are refused when the command is validated. Snapshots carry the
 expressions, so restored scenes keep moving
 (`tests/consumer/scene_motion.c`).
@@ -146,6 +151,16 @@ successful realization or on removal. Providers (signatures such as
 `panel-mesh`, `backdrop-field`, `backdrop-stars`, `layer-draw`,
 `layer-paint`, `text-effect`, `camera-math`, `particle-program`) fill the
 callback members of the component's record from their instance.
+
+## Component packs
+
+A component pack is a named, versioned set of ready components in this
+vocabulary: commands with their resources, colours named by page palette
+role, parameters and interaction rules. `nt_scene_register_pack` keeps a
+pack beside the model (like an op, never in a snapshot) and the `place`
+command op makes one of its components, or merges a motion component into
+an element that is there. [PACKS.md](PACKS.md) has the format and the
+packs that ship in `packs/`.
 
 ## Resources
 
@@ -379,6 +394,7 @@ What an op can use from its context:
 | A material or paint resource's `stock` and `stockOptions` draw the frames `nt_material_stock` does | `tests/consumer/pattern_material.c` |
 | A prompt's `look` and `lookOptions` draw the frames `nt_prompt_surface_mount` does, update in place, switch between a look and a plain prompt, and take typing through focus | `tests/consumer/prompt_look.c` |
 | A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly | `tests/consumer/simulation_view.c` |
+| Packs register, place in a palette, roll back, keep their rules apart, merge into a target, survive reset and restore and stay out of snapshots | `tests/consumer/scene_pack.c`, `scene_pack_shipped.c` |
 | Op override, unregister and op composition | `scene.c` |
 | A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back | `scene.c` |
 | Element expressions re-evaluate on values, time and element state; bindings write element fields | `scene.c` |

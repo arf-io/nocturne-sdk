@@ -8,15 +8,15 @@ key /
 text Choice list
 key enter
 wait 200
-click 135 16
+click-on @to=12 entries
 wait 200
-click 157 16
+click-on + add
 wait 200
-click 165 17
+click-on @from=40 @to=56 @top=3 @n=1 ×
 wait 200
-click 160 18
+click-on @from=40 @to=56 @top=3 @n=2 ↑
 wait 200
-click 150 15
+click-on @to=12 kind
 wait 200
 text sel
 key enter

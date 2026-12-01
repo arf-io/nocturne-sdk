@@ -628,7 +628,7 @@ static NtResult register_trigger(NtSceneContext *c, const NtSceneArgs *a, int fo
         for (uint32_t i = 0; i < s->options.triggers; i++) if (m->triggers[i].used && m->triggers[i].id == id) { slot = (int)i; break; }
         if (slot < 0) for (uint32_t i = 0; i < s->options.triggers; i++) if (!m->triggers[i].used) { slot = (int)i; break; }
     }
-    if (slot < 0) return fail(c, NULL, "Component capacity reached");
+    if (slot < 0) return fail(c, NULL, "Rule capacity reached: the scene holds NtSceneOptions.triggers rules (stock 32)");
     const NtJson *xj = NULL, *wj = NULL, *gj = NULL;
     uint32_t xt = 0, wt = 0, gt = 0;
     const NtJsonToken *expression = token_of(a, "expression", &xj, &xt), *when = token_of(a, "when", &wj, &wt),
@@ -913,24 +913,26 @@ static NtResult op_focus(NtSceneContext *c, const NtSceneArgs *a, void *user)
 
 #define IN_MODIFIERS "shift alt control super hyper meta caps-lock num-lock"
 #define IN_FLD(n, t, fl, lo, hi, ch, help_) {.name = n, .type = t, .flags = fl, .minimum = lo, .maximum = hi, .choices = ch, .fallback = NULL, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
-#define IN_MODS {.name = "modifiers", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = IN_MODIFIERS, .fallback = NULL, .help = NULL, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 8, .property = 0}
+#define IN_MODS {.name = "modifiers", .type = NT_SCENE_CHOICE, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = IN_MODIFIERS, .fallback = NULL, .help = "The modifier keys held with it; absent is none.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 8, .property = 0}
 static const NtSceneField pointer_fields[] = {
     IN_FLD("kind", NT_SCENE_CHOICE, NT_SCENE_REQUIRED, 0, 0, "down move up cancel", "A press, a move (a drag while a button is held), a release, or a cancelled gesture."),
     IN_FLD("x", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Column, in cells of the last rendered frame."),
     IN_FLD("y", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Row."),
-    IN_FLD("button", NT_SCENE_CHOICE, 0, 0, 0, "primary middle secondary", NULL),
+    IN_FLD("button", NT_SCENE_CHOICE, 0, 0, 0, "primary middle secondary", "The button pressed or released, and the one held during a drag; absent is primary."),
     IN_FLD("held", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, "A move with the button held is a drag; a down holds it and an up releases it."),
     IN_FLD("id", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, 0, 4294967295.0, NULL, "Pointer identity; zero is one pointer."),
     IN_MODS,
 };
 static const NtSceneField wheel_fields[] = {
-    IN_FLD("x", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL), IN_FLD("y", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL),
-    IN_FLD("dx", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL), IN_FLD("dy", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, NULL),
+    IN_FLD("x", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Column the pointer is over, in cells of the last rendered frame."),
+    IN_FLD("y", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Row the pointer is over."),
+    IN_FLD("dx", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Steps turned sideways; positive is right."),
+    IN_FLD("dy", NT_SCENE_INTEGER, NT_SCENE_BOUNDED, -65536, 65536, NULL, "Steps turned vertically; positive is down."),
     IN_MODS,
 };
 static const NtSceneField key_input_fields[] = {
     IN_FLD("key", NT_SCENE_STRING, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 1, 16, NULL, "escape enter tab backspace insert delete home end page-up page-down up down left right f1..f12, or one character."),
-    IN_MODS, IN_FLD("state", NT_SCENE_CHOICE, 0, 0, 0, "press repeat release", NULL),
+    IN_MODS, IN_FLD("state", NT_SCENE_CHOICE, 0, 0, 0, "press repeat release", "Whether the key went down, repeats while held, or came up; absent is press."),
     IN_FLD("text", NT_SCENE_STRING, 0, 0, 0, NULL, "The text the key produces, when it produces any."),
 };
 static const NtSceneField text_input_fields[] = {
@@ -938,7 +940,7 @@ static const NtSceneField text_input_fields[] = {
 };
 static const NtSceneField time_fields[] = {
     IN_FLD("us", NT_SCENE_INTEGER, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 0, 86400000000.0, NULL, "The scene time to advance to, in microseconds; never earlier than now."),
-    IN_FLD("motion", NT_SCENE_CHOICE, 0, 0, 0, "full reduced", NULL),
+    IN_FLD("motion", NT_SCENE_CHOICE, 0, 0, 0, "full reduced", "Whether animations play or show their settled state, for a person who asked for less motion; absent is full."),
 };
 
 static NtResult input_slot(NtSceneContext *c, SceneInput **out)

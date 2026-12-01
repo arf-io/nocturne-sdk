@@ -2257,504 +2257,507 @@ static const char schema_nocturne[] =
     ",\"type\":\"NtScene **\"}],\"id\":503},\"nt_scene_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":504},\"nt_scene_dispatch\":{\"result\":\"NtRes"
     "ult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"event\",\"type\":\"const NtEvent *\"},{\"name\":\"key_text\",\"type\":\"NtByteView\"},{\"name\":\"policy\",\"type\":\"cons"
     "t NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtDispatchResult *\"}],\"id\":505},\"nt_scene_error\":{\"result\":\"const char *\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtS"
-    "cene *\"}],\"id\":506},\"nt_scene_find_callback\":{\"result\":\"const NtSceneCallback *\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"},{\"name\":\"name\",\"type\":\"const "
-    "char *\"}],\"id\":507},\"nt_scene_find_op\":{\"result\":\"const NtSceneOp *\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"i"
-    "d\":508},\"nt_scene_get\":{\"result\":\"NtSceneArg\",\"args\":[{\"name\":\"args\",\"type\":\"const NtSceneArgs *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":509},\"nt_scene_gl"
-    "yph\":{\"result\":\"NtGlyph\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":510},\"nt_scene_help\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScen"
-    "e *\"},{\"name\":\"out\",\"type\":\"NtJsonWriter *\"}],\"id\":511},\"nt_scene_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"out\",\"type\":\"N"
-    "tJsonWriter *\"}],\"id\":512},\"nt_scene_integer\":{\"result\":\"int64_t\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":513},\"nt_scene_item\":{\"result\":\"NtSceneArg\",\""
-    "args\":[{\"name\":\"list\",\"type\":\"NtSceneArg\"},{\"name\":\"index\",\"type\":\"size_t\"}],\"id\":514},\"nt_scene_items\":{\"result\":\"size_t\",\"args\":[{\"name\":\"list\",\"type\":\"NtScen"
-    "eArg\"}],\"id\":515},\"nt_scene_json\":{\"result\":\"const NtJson *\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"},{\"name\":\"token\",\"type\":\"uint32_t *\"}],\"id\":516},\"nt_scen"
-    "e_member\":{\"result\":\"NtSceneArg\",\"args\":[{\"name\":\"object\",\"type\":\"NtSceneArg\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":517},\"nt_scene_name_node\":{\"result\":\""
-    "NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":518},\"nt_scene_number\":{\"res"
-    "ult\":\"double\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":519},\"nt_scene_present\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":520},\""
-    "nt_scene_register\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"op\",\"type\":\"const NtSceneOp *\"}],\"id\":521},\"nt_scene_register_callb"
-    "ack\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"callback\",\"type\":\"const NtSceneCallback *\"}],\"id\":522},\"nt_scene_register_stock\":"
-    "{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":523},\"nt_scene_render\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{"
-    "\"name\":\"size\",\"type\":\"NtCellSize\"},{\"name\":\"out\",\"type\":\"const NtFrame **\"}],\"id\":524},\"nt_scene_restore\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"N"
-    "tScene *\"},{\"name\":\"snapshot\",\"type\":\"NtByteView\"}],\"id\":525},\"nt_scene_snapshot\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"out\""
-    ",\"type\":\"NtJsonWriter *\"}],\"id\":526},\"nt_scene_text\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":527},\"nt_scene_time\":{\"result\":\"NtT"
-    "imeUs\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"}],\"id\":528},\"nt_scene_tree\":{\"result\":\"NtTree *\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":529},"
-    "\"nt_scene_unregister\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":530},\"nt_scene_unregister_cal"
-    "lback\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":531},\"nt_script_runs\":{\"result\":\"NtResult\",\""
-    "args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"runs\",\"type\":\"NtScriptRun *\"},{\"name\":\"capacity\",\"type\":\""
-    "size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":532},\"nt_scroll_resolve\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"options\",\"type\":\"NtViewportOptions\"},{\"name\":"
-    "\"viewport\",\"type\":\"NtCellSize\"},{\"name\":\"content\",\"type\":\"NtCellSize\"}],\"id\":533},\"nt_scrollbar_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const N"
-    "tTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtScrollBarOptions *\"}],\"id\":534},\"nt_scrollbar_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"t"
-    "ree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"NtScrollBarOptions\"},{\"name\":\"out"
-    "\",\"type\":\"NtNodeId *\"}],\"id\":535},\"nt_scrollbar_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"o"
-    "ptions\",\"type\":\"NtScrollBarOptions\"}],\"id\":536},\"nt_segment_hue_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"segment\",\"type\":\"Nt"
-    "DigitsSegment\"},{\"name\":\"color\",\"type\":\"NtRgba *\"}],\"id\":537},\"nt_segment_hue_ink\":{\"result\":\"NtDigitsInk\",\"args\":[{\"name\":\"hue\",\"type\":\"const NtSegmentHue *\"}]"
-    ",\"id\":538},\"nt_segment_hue_stock\":{\"result\":\"NtSegmentHue\",\"args\":[],\"id\":539},\"nt_series_cos\":{\"result\":\"double\",\"args\":[{\"name\":\"radians\",\"type\":\"double\"}],\"i"
-    "d\":540},\"nt_series_exp_negative\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"}],\"id\":541},\"nt_series_pow\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type"
-    "\":\"double\"},{\"name\":\"power\",\"type\":\"double\"}],\"id\":542},\"nt_series_pow_unit\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"},{\"name\":\"power\",\"type\":\"dou"
-    "ble\"}],\"id\":543},\"nt_series_sin\":{\"result\":\"double\",\"args\":[{\"name\":\"radians\",\"type\":\"double\"}],\"id\":544},\"nt_shade_glyph\":{\"result\":\"NtShadeCell\",\"args\":[{\"nam"
-    "e\":\"cell\",\"type\":\"NtShadeCell\"},{\"name\":\"glyph\",\"type\":\"NtByteView\"},{\"name\":\"color\",\"type\":\"NtRgba\"},{\"name\":\"alpha\",\"type\":\"double\"},{\"name\":\"rules\",\"type\":\"c"
-    "onst NtMixRules *\"}],\"id\":545},\"nt_shade_subcells\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"paint\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtShadeSample *\""
-    "},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":546},\"nt_shade_tint\":{\"result\":\"NtShadeCell\",\"args\":[{\"name\":\"cell\",\"type\":\"NtSha"
-    "deCell\"},{\"name\":\"color\",\"type\":\"NtRgba\"},{\"name\":\"alpha\",\"type\":\"double\"},{\"name\":\"flatten\",\"type\":\"_Bool\"},{\"name\":\"rules\",\"type\":\"const NtMixRules *\"}],\"id\":"
-    "547},\"nt_shade_view_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOpt"
-    "ions\"},{\"name\":\"options\",\"type\":\"const NtShadeViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":548},\"nt_shade_view_set\":{\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtShadeViewOptions *\"}],\"id\":549},\"nt_sin\":{\"result\":\"double\",\""
-    "args\":[{\"name\":\"x\",\"type\":\"double\"}],\"id\":550},\"nt_spring_init\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"NtSpring *\"},{\"name\":\"tuning\",\"type\":\"NtSp"
-    "ringTuning\"},{\"name\":\"value\",\"type\":\"double\"},{\"name\":\"velocity\",\"type\":\"double\"},{\"name\":\"target\",\"type\":\"double\"},{\"name\":\"start_us\",\"type\":\"uint64_t\"}],\"id\":"
-    "551},\"nt_spring_retarget\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"NtSpring *\"},{\"name\":\"now_us\",\"type\":\"uint64_t\"},{\"name\":\"target\",\"type\":\"double"
-    "\"},{\"name\":\"policy\",\"type\":\"NtRetargetPolicy\"}],\"id\":552},\"nt_spring_sample\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"const NtSpring *\"},{\"name\":\"n"
-    "ow_us\",\"type\":\"uint64_t\"},{\"name\":\"reduced_motion\",\"type\":\"_Bool\"},{\"name\":\"out\",\"type\":\"NtSpringSample *\"}],\"id\":553},\"nt_stage_digit_cell\":{\"result\":\"NtResult"
-    "\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"character\",\"type\":\"char\"},{\"name\":\"x\",\"type\":\"uint32_t\"},{\"name\":\"y\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":"
-    "\"NtDigitsCell *\"}],\"id\":554},\"nt_stage_digit_face\":{\"result\":\"NtDigitsCellFace\",\"args\":[],\"id\":555},\"nt_stage_ink_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"i"
-    "nk\",\"type\":\"const NtStageInk *\"},{\"name\":\"index\",\"type\":\"int64_t\"},{\"name\":\"time_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":556},\"nt_stage_in"
-    "k_count\":{\"result\":\"size_t\",\"args\":[],\"id\":557},\"nt_stage_ink_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"s"
-    "ize_t *\"}],\"id\":558},\"nt_stage_ink_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStageInkInfo *\"}],\"id\":559},\"nt_s"
-    "tage_ink_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"NtPaintSample\"},{\"name\":\"index\",\"type\":\"double\"},{\"name\":\""
-    "out\",\"type\":\"NtColor *\"}],\"id\":560},\"nt_stage_ink_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"out\",\"type\":\"NtStageInk *\"}"
-    "],\"id\":561},\"nt_stage_ink_valid\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"ink\",\"type\":\"const NtStageInk *\"}],\"id\":562},\"nt_stage_pulse\":{\"result\":\"int32_t\",\"args\":[{\""
-    "name\":\"time_us\",\"type\":\"NtTimeUs\"}],\"id\":563},\"nt_state_snapshot_bytes\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"snapshot\",\"type\":\"const NtStateSnapshot *\"}],\"id"
-    "\":564},\"nt_state_snapshot_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"snapshot\",\"type\":\"NtStateSnapshot *\"}],\"id\":565},\"nt_state_snapshot_import\":{\"result\":\"NtRe"
-    "sult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"bytes\",\"type\":\"NtByteView\"},{\"name\":\"out\",\"type\":\"NtStateSnapshot **\"}],\"id\":566},\"nt_s"
-    "tatus_acknowledge\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_t\"}],\"id\":567},\""
-    "nt_status_area_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\""
-    "},{\"name\":\"options\",\"type\":\"const NtStatusAreaOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":568},\"nt_status_area_set\":{\"result\":\"NtResult\",\"args\":[{\"name"
-    "\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtStatusAreaOptions *\"}],\"id\":569},\"nt_status_dismiss\":{\"result\":\""
-    "NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_t\"}],\"id\":570},\"nt_status_event_decode\":{\"resu"
-    "lt\":\"NtResult\",\"args\":[{\"name\":\"intent\",\"type\":\"NtEventIntentView\"},{\"name\":\"out\",\"type\":\"NtStatusEvent *\"}],\"id\":571},\"nt_status_post\":{\"result\":\"NtResult\",\"ar"
-    "gs\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"message\",\"type\":\"const NtStatusMessage *\"},{\"name\":\"id\",\"type\":\"uint64_t *\"}],"
-    "\"id\":572},\"nt_status_record\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_"
-    "t\"},{\"name\":\"out\",\"type\":\"NtStatusRecord *\"}],\"id\":573},\"nt_store_clone\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"out\",\"t"
-    "ype\":\"NtStore **\"}],\"id\":574},\"nt_store_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtStore **\""
-    "}],\"id\":575},\"nt_store_define\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"path\",\"type\":\"const char *\"},{\"name\":\"kind\",\"type\":\"NtD"
-    "ataKind\"},{\"name\":\"literal\",\"type\":\"NtByteView\"},{\"name\":\"slot\",\"type\":\"uint32_t *\"}],\"id\":576},\"nt_store_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"store\",\"typ"
-    "e\":\"NtStore *\"}],\"id\":577},\"nt_store_find\":{\"result\":\"uint32_t\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"path\",\"type\":\"const char *\"}],\"id\":57"
-    "8},\"nt_store_json\":{\"result\":\"const NtJson *\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":579},\"nt_store_kind\":{\"r"
-    "esult\":\"NtDataKind\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":580},\"nt_store_number\":{\"result\":\"double\",\"args\":["
-    "{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":581},\"nt_store_path\":{\"result\":\"const char *\",\"args\":[{\"name\":\"store\",\"type\":\""
-    "const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":582},\"nt_store_remove\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"slot\""
-    ",\"type\":\"uint32_t\"}],\"id\":583},\"nt_store_set_json\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"},{\"name\":\"j"
-    "son\",\"type\":\"const NtJson *\"},{\"name\":\"token\",\"type\":\"uint32_t\"}],\"id\":584},\"nt_store_set_number\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *"
-    "\"},{\"name\":\"slot\",\"type\":\"uint32_t\"},{\"name\":\"value\",\"type\":\"double\"}],\"id\":585},\"nt_store_slots\":{\"result\":\"uint32_t\",\"args\":[{\"name\":\"store\",\"type\":\"const NtS"
-    "tore *\"}],\"id\":586},\"nt_store_used\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":587},\"nt_store_w"
-    "rite\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtJsonWriter *\"}],\"id\":588}"
-    ",\"nt_style_resolve\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sheets\",\"type\":\"NtStyleSheets\"},{\"name\":\"subject\",\"type\":\"const NtStyleSubject *\"},{\"name\":\"property\","
-    "\"type\":\"NtPropertyId\"},{\"name\":\"matched\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtValue *\"}],\"id\":589},\"nt_style_sheet_create\":{\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"rules\",\"type\":\"const NtStyleRule *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStyleSheet"
-    " **\"}],\"id\":590},\"nt_style_sheet_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"sheet\",\"type\":\"NtStyleSheet *\"}],\"id\":591},\"nt_style_text_paint\":{\"result\":\"NtResult"
-    "\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"paint"
-    "\",\"type\":\"const NtTextPaintOptions *\"},{\"name\":\"styles\",\"type\":\"const NtTextStyles *\"}],\"id\":592},\"nt_surface_cell_art\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vi"
-    "ew\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"at\",\"type\":\"NtCellPoint\"},{\"name\":\"options\",\"type\":\"const NtCellArtOptions *\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken"
-    "\"}],\"id\":593},\"nt_surface_child\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"parent\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"placement\",\"type\":\"NtCellRect\"},{\"name\":"
-    "\"mask\",\"type\":\"const NtSurfaceMask *\"},{\"name\":\"out\",\"type\":\"NtSurfaceView *\"}],\"id\":594},\"nt_surface_clip\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\""
-    "const NtSurfaceView *\"},{\"name\":\"out_frame_bounds\",\"type\":\"NtCellRect *\"}],\"id\":595},\"nt_surface_compose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"co"
-    "nst NtSurfaceView *\"},{\"name\":\"layers\",\"type\":\"const NtSurfaceLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":596},\"nt_surface_coverage\":{\"result\":\"NtResult\",\""
-    "args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":597},\"nt_surface_erase_glyph\""
-    ":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"}],\"id\":598},\"nt_surface_fill\":{\"result\":\"NtRes"
-    "ult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellRect\"},{\"name\":\"background\",\"type\":\"NtRgba\"},{\"name\":\"owner\",\"type\":\"N"
-    "tOwnerToken\"}],\"id\":599},\"nt_surface_glyph\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"},{\""
-    "name\":\"glyph\",\"type\":\"NtByteView\"},{\"name\":\"columns\",\"type\":\"uint8_t\"},{\"name\":\"style\",\"type\":\"NtCellStyle\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":600},\""
-    "nt_surface_project_meshes\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"meshes\",\"type\":\"const NtPanelMesh *\"},{\"name\":\"c"
-    "ount\",\"type\":\"size_t\"},{\"name\":\"depth\",\"type\":\"NtMeshDepth *\"}],\"id\":601},\"nt_surface_project_panels\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const "
-    "NtSurfaceView *\"},{\"name\":\"layers\",\"type\":\"const NtPanelLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":602},\"nt_surface_root\":{\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"frame\",\"type\":\"NtFrame *\"},{\"name\":\"out\",\"type\":\"NtSurfaceView *\"}],\"id\":603},\"nt_surface_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const"
-    " NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellRect\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"shade\",\"type\":\"NtCel"
-    "lShade\"},{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":604},\"nt_surface_splat_panels\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vi"
-    "ew\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"splats\",\"type\":\"const NtPanelSplat *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"depth\",\"type\":\"NtMeshDepth *\"}],\"i"
-    "d\":605},\"nt_table_cos\":{\"result\":\"double\",\"args\":[{\"name\":\"degrees\",\"type\":\"double\"}],\"id\":606},\"nt_table_sin\":{\"result\":\"double\",\"args\":[{\"name\":\"degrees\",\"typ"
-    "e\":\"double\"}],\"id\":607},\"nt_tan\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"}],\"id\":608},\"nt_tdf_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"bytes\""
-    ",\"type\":\"NtByteView\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtTdfFontSet **\"}],\"id\":609},\"nt_tdf_destroy\":{\"result\":\"void\",\"ar"
-    "gs\":[{\"name\":\"set\",\"type\":\"NtTdfFontSet *\"}],\"id\":610},\"nt_tdf_font_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"}],\"id\":611},\"n"
-    "t_tdf_font_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"},{\"name\":\"font\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtTdfFontInfo *"
-    "\"}],\"id\":612},\"nt_tdf_render\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"},{\"name\":\"text\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"t"
-    "ype\":\"const NtTdfTextOptions *\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtCellArt **\"}],\"id\":613},\"nt_text_bytes\":{\"result\":\"Nt"
-    "ByteView\",\"args\":[{\"name\":\"text\",\"type\":\"const NtText *\"}],\"id\":614},\"nt_text_cluster\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"text\",\"type\":\"const NtText *\"},{\"na"
-    "me\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtTextCluster *\"}],\"id\":615},\"nt_text_cluster_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"text\",\"type\":\"const "
-    "NtText *\"}],\"id\":616},\"nt_text_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"input\",\"type\":\"NtByteView\"},{\"nam"
-    "e\":\"out\",\"type\":\"NtText **\"}],\"id\":617},\"nt_text_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"text\",\"type\":\"NtText *\"}],\"id\":618},\"nt_text_effect_paint\":{\"result\""
-    ":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"na"
-    "me\":\"options\",\"type\":\"const NtTextPaintOptions *\"},{\"name\":\"effect\",\"type\":\"const NtTextEffect *\"}],\"id\":619},\"nt_text_effect_view_mount\":{\"result\":\"NtResult\",\""
-    "args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtTextEffe"
-    "ctViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":620},\"nt_text_effect_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\""
-    ":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtTextEffectViewOptions *\"}],\"id\":621},\"nt_text_layout_caret_position\":{\"result\":\"NtResult\",\"args\":[{"
-    "\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"caret\",\"type\":\"NtCaret\"},{\"name\":\"out\",\"type\":\"NtCellPoint *\"}],\"id\":622},\"nt_text_layout_cluster\":{\"res"
-    "ult\":\"NtResult\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtClusterView *\"}],\"id\":623},\"nt_"
-    "text_layout_cluster_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"}],\"id\":624},\"nt_text_layout_create\":{\"result\":\"NtResult\",\"a"
-    "rgs\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"text\",\"type\":\"const NtText *\"},{\"name\":\"options\",\"type\":\"const NtTextLayoutOptions *\"},{\"name\":"
-    "\"out\",\"type\":\"NtTextLayout **\"}],\"id\":625},\"nt_text_layout_create_borrowed\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"nam"
-    "e\":\"text\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtTextLayoutOptions *\"},{\"name\":\"out\",\"type\":\"NtTextLayout **\"}],\"id\":626},\"nt_text_layout_destro"
-    "y\":{\"result\":\"void\",\"args\":[{\"name\":\"layout\",\"type\":\"NtTextLayout *\"}],\"id\":627},\"nt_text_layout_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layout\",\"type\":\"cons"
-    "t NtTextLayout *\"},{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtCaret *\"}],\"id\":628},\"nt_text_layout_size\":{\"result\":\"NtCellSize\",\"args\":[{\"name"
-    "\":\"layout\",\"type\":\"const NtTextLayout *\"}],\"id\":629},\"nt_text_layout_source\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"}],\"id"
-    "\":630},\"nt_text_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"ty"
-    "pe\":\"const NtTextLayout *\"},{\"name\":\"options\",\"type\":\"const NtTextPaintOptions *\"}],\"id\":631},\"nt_text_pose_motion\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sample"
-    "\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"motion\",\"type\":\"const NtTextMotion *\"},{\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"id\":632},\"nt_text_pose_noise\":{\"r"
-    "esult\":\"NtResult\",\"args\":[{\"name\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"extent\",\"type\":\"NtPoint\"},{\"name\":\"interval_us\",\"type\":\"NtTimeUs\"},{\"na"
-    "me\":\"smooth\",\"type\":\"_Bool\"},{\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"id\":633},\"nt_text_replace\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"text\",\"type\":\"NtText *\"},{"
-    "\"name\":\"source\",\"type\":\"NtByteSpan\"},{\"name\":\"replacement\",\"type\":\"NtByteView\"}],\"id\":634},\"nt_text_transition_count\":{\"result\":\"size_t\",\"args\":[],\"id\":635},\"nt"
-    "_text_transition_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"seed\",\"ty"
-    "pe\":\"uint32_t\"},{\"name\":\"text\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtTextTransitionOptions *\"},{\"name\":\"out\",\"type\":\"NtTextTransition **\"}],\"id"
-    "\":636},\"nt_text_transition_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"transition\",\"type\":\"NtTextTransition *\"}],\"id\":637},\"nt_text_transition_effect\":{\"result\":"
-    "\"NtResult\",\"args\":[{\"name\":\"transition\",\"type\":\"NtTextTransition *\"},{\"name\":\"effect\",\"type\":\"NtTextEffect *\"}],\"id\":638},\"nt_text_transition_find\":{\"result\":\"N"
-    "tResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":639},\"nt_text_transition_hue\":{\"result\":\"NtResult\",\"args\":[{\"nam"
-    "e\":\"color\",\"type\":\"NtRgba\"},{\"name\":\"degrees\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":640},\"nt_text_transition_info\":{\"result\":\"NtResult\",\"args\""
-    ":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtTextTransitionInfo *\"}],\"id\":641},\"nt_text_transition_schedule\":{\"result\":\"NtResult\",\"args\":[{\"name\":"
-    "\"context\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"slot\",\"type\":\"NtTextSlot *\"}],\"id\":642},\"nt_text_transition_transform\""
-    ":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"i"
-    "d\":643},\"nt_text_transition_wheel\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"lightness\",\"type\":\"double\"},{\"name\":\"chroma\",\"type\":\"double\"},{\"name\":\"hue_degrees\",\"ty"
-    "pe\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":644},\"nt_timeline_channel_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"},"
-    "{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"uint64_t *\"}],\"id\":645},\"nt_timeline_channel_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"timeline\",\"type\":"
-    "\"const NtTimeline *\"}],\"id\":646},\"nt_timeline_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"root\",\"type\":\"cons"
-    "t NtTimelineNode *\"},{\"name\":\"options\",\"type\":\"const NtTimelineOptions *\"},{\"name\":\"out\",\"type\":\"NtTimeline **\"}],\"id\":647},\"nt_timeline_destroy\":{\"result\":\"voi"
-    "d\",\"args\":[{\"name\":\"timeline\",\"type\":\"NtTimeline *\"}],\"id\":648},\"nt_timeline_duration\":{\"result\":\"NtTimeUs\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline "
-    "*\"}],\"id\":649},\"nt_timeline_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"},{\"name\":\"channel\",\"type\":\"uint64_t\"},{\"name\":\"e"
-    "lapsed_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtTimelineSample *\"}],\"id\":650},\"nt_track_rate_limit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"requested\",\"type"
-    "\":\"NtTrackRate\"},{\"name\":\"minimum\",\"type\":\"NtTrackRate\"},{\"name\":\"maximum\",\"type\":\"NtTrackRate\"},{\"name\":\"out\",\"type\":\"NtTrackRate *\"}],\"id\":651},\"nt_track_sche"
-    "dule\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"schedule\",\"type\":\"const NtTrackSchedule *\"},{\"name\":\"rank\",\"type\":\"uint64_t\"},{\"name\":\"item\",\"type\":\"uint64_t\"},{\"na"
-    "me\":\"span_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtTrackSlot *\"}],\"id\":652},\"nt_track_time\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timing\",\"type\":\"const Nt"
-    "TrackTime *\"},{\"name\":\"elapsed_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":653},\"nt_tree_apply_styles\":{\"result\":\"NtResult\",\"args\":[{\"name\":"
-    "\"tree\",\"type\":\"NtTree *\"},{\"name\":\"sheets\",\"type\":\"NtStyleSheets\"},{\"name\":\"mounts\",\"type\":\"const NtStyleMount *\"},{\"name\":\"mount_count\",\"type\":\"size_t\"},{\"name"
-    "\":\"targets\",\"type\":\"const NtPropertyRef *\"},{\"name\":\"target_count\",\"type\":\"size_t\"}],\"id\":654},\"nt_tree_capture\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"ty"
-    "pe\":\"const NtTree *\"},{\"name\":\"pointer\",\"type\":\"NtPointerId\"}],\"id\":655},\"nt_tree_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAlloc"
-    "ator *\"},{\"name\":\"out\",\"type\":\"NtTree **\"}],\"id\":656},\"nt_tree_define_properties\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\","
-    "\"type\":\"NtNodeId\"},{\"name\":\"properties\",\"type\":\"const NtPropertyDescriptor *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":657},\"nt_tree_define_property_provider\":{\""
-    "result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"properties\",\"type\":\"const NtPropertyInfo *\"},{\"name\":\"co"
-    "unt\",\"type\":\"size_t\"},{\"name\":\"provider\",\"type\":\"const NtPropertyProvider *\"}],\"id\":658},\"nt_tree_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTre"
-    "e *\"}],\"id\":659},\"nt_tree_dispatch\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"event\",\"type\":\"const NtEvent *\"},{\"name\":\"key_text\","
-    "\"type\":\"NtByteView\"},{\"name\":\"policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtDispatchResult *\"}],\"id\":660},\"nt_tree_focus\":{\"result\":\"NtNode"
-    "Id\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":661},\"nt_tree_focus_advance\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"r"
-    "everse\",\"type\":\"_Bool\"}],\"id\":662},\"nt_tree_frame\":{\"result\":\"const NtFrame *\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":663},\"nt_tree_geometry\":{\"r"
-    "esult\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtNodeGeometry *\"}],\"id\":664},\"nt_tree"
-    "_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"frame_position\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"i"
-    "d\":665},\"nt_tree_hover\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":666},\"nt_tree_invalidate\":{\"result\":\"NtResult\",\"args\":[{\"name"
-    "\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"flags\",\"type\":\"NtInvalidation\"}],\"id\":667},\"nt_tree_mount\":{\"result\":\"NtResult\",\"args\":[{"
-    "\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"ops\",\"type\":\"const NtComponentOps *\"},{\"name\":\"state\",\"type\":\"void *\"},{\"name\":\"op"
-    "tions\",\"type\":\"NtMountOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":668},\"nt_tree_mount_options\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const "
-    "NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtMountOptions *\"}],\"id\":669},\"nt_tree_move\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"typ"
-    "e\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"new_parent\",\"type\":\"NtNodeId\"}],\"id\":670},\"nt_tree_next_update\":{\"result\":\"NtDeadline\",\"args\":[{\"name\""
-    ":\"tree\",\"type\":\"const NtTree *\"}],\"id\":671},\"nt_tree_peek_event_intent\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"out\",\"type\":\""
-    "NtEventIntentView *\"}],\"id\":672},\"nt_tree_peek_intent\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"out\",\"type\":\"NtIntentView *\"}]"
-    ",\"id\":673},\"nt_tree_pending\":{\"result\":\"NtInvalidation\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":674},\"nt_tree_pop_intent\":{\"result\":\"void\",\"args\":"
-    "[{\"name\":\"tree\",\"type\":\"NtTree *\"}],\"id\":675},\"nt_tree_pressed\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":676},\"nt_tree_propert"
-    "ies_apply\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"assignments\",\"type\":\"const NtPropertyAssignment *\"},{\"name\":\"count\",\"type\":\"s"
-    "ize_t\"}],\"id\":677},\"nt_tree_property_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"index\","
-    "\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtPropertyInfo *\"}],\"id\":678},\"nt_tree_property_count\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *"
-    "\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"size_t *\"}],\"id\":679},\"nt_tree_property_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTr"
-    "ee *\"},{\"name\":\"property\",\"type\":\"NtPropertyRef\"},{\"name\":\"out\",\"type\":\"NtValue *\"}],\"id\":680},\"nt_tree_property_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree"
-    "\",\"type\":\"NtTree *\"},{\"name\":\"property\",\"type\":\"NtPropertyRef\"},{\"name\":\"value\",\"type\":\"NtValue\"}],\"id\":681},\"nt_tree_publish\":{\"result\":\"NtResult\",\"args\":[{\"na"
-    "me\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"size\",\"type\":\"NtCellSize\"}],\"id\":682},\"nt_tree_remove\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"n"
-    "ame\":\"node\",\"type\":\"NtNodeId\"}],\"id\":683},\"nt_tree_schedule_batch\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"owner\",\"type\":\"NtNode"
-    "Id\"},{\"name\":\"deadline\",\"type\":\"NtTimeUs\"},{\"name\":\"assignments\",\"type\":\"const NtPropertyAssignment *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"N"
-    "tScheduleId *\"}],\"id\":684},\"nt_tree_schedule_cancel\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"id\",\"type\":\"NtScheduleId\"}],\"id\":68"
-    "5},\"nt_tree_schedule_configure\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"limits\",\"type\":\"NtScheduleLimits\"}],\"id\":686},\"nt_tree_s"
-    "chedule_deliver\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"budget\",\"type\":\"size_t\"},{\"name\":\"delivered\",\"type\":\"size_t *\"}],\"id\":6"
-    "87},\"nt_tree_schedule_next\":{\"result\":\"NtDeadline\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":688},\"nt_tree_schedule_run\":{\"result\":\"NtResult\",\"args\""
-    ":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"budget\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtScheduleRun *\"}],\"id\":689},\"nt_tr"
-    "ee_schedule_subscribe\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"owner\",\"type\":\"NtNodeId\"},{\"name\":\"kind\",\"type\":\"uint32_t\"},{\"nam"
-    "e\":\"receive\",\"type\":\"NtIntentReceiver\"},{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"out\",\"type\":\"NtScheduleId *\"}],\"id\":690},\"nt_tree_set_focus\":{\"result\":\"NtRe"
-    "sult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"}],\"id\":691},\"nt_tree_set_mount_options\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"t"
-    "ree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtMountOptions\"}],\"id\":692},\"nt_tree_set_paint_hook\":{\"result\":\"NtResult\",\"a"
-    "rgs\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"hook\",\"type\":\"const NtPaintHook *\"}],\"id\":693},\"nt_tree_set_post_process\":{\"r"
-    "esult\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"process\",\"type\":\"NtFramePostProcess\"},{\"name\":\"user\",\"type\":\"void *\"}],\"id\":694},\"nt_tree_s"
-    "tate_capture\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"properties\",\"type\":\"const NtPropertyRef *\"},{\"name\":\"count\",\"type\":\"size_t"
-    "\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtStateSnapshot **\"}],\"id\":695},\"nt_tree_state_restore\":{\"result\":\"NtResult\",\"args\":["
-    "{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"properties\",\"type\":\"const NtPropertyRef *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"snapshot\",\"type\":\"const NtState"
-    "Snapshot *\"}],\"id\":696},\"nt_tree_tick\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\""
-    "NtMotionPolicy\"}],\"id\":697},\"nt_tween_sample\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"tween\",\"type\":\"const NtTween *\"},{\"name\":\"elapsed_us\",\"type\":\"uint64_t\"},{\"n"
-    "ame\":\"out\",\"type\":\"NtAnimationSample *\"}],\"id\":698},\"nt_twinkle_level\":{\"result\":\"double\",\"args\":[{\"name\":\"twinkle\",\"type\":\"const NtTwinkle *\"},{\"name\":\"time\",\""
-    "type\":\"NtTimeUs\"},{\"name\":\"phase\",\"type\":\"double\"},{\"name\":\"variation\",\"type\":\"double\"},{\"name\":\"rise\",\"type\":\"double *\"}],\"id\":699},\"nt_twinkle_valid\":{\"result"
-    "\":\"_Bool\",\"args\":[{\"name\":\"twinkle\",\"type\":\"const NtTwinkle *\"}],\"id\":700},\"nt_unicode_version\":{\"result\":\"const char *\",\"args\":[],\"id\":701},\"nt_utf8_decode\":{\""
-    "result\":\"NtResult\",\"args\":[{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"offset\",\"type\":\"size_t *\"},{\"name\":\"scalar\",\"type\":\"uint32_t *\"}],\"id\":702},\"nt_utf8_va"
-    "lidate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"scalar_count\",\"type\":\"size_t *\"}],\"id\":703},\"nt_value_validate\":{\"result\":\"Nt"
-    "Result\",\"args\":[{\"name\":\"value\",\"type\":\"NtValue\"}],\"id\":704},\"nt_viewport_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\""
-    ",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtMountOptions\"},{\"name\":\"viewport\",\"type\":\"NtViewportOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":705},\"nt_"
-    "viewport_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"viewport\",\"type\":\"NtViewportOptions\"}],\""
-    "id\":706},\"nt_viewport_view\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtViewp"
-    "ortView *\"}],\"id\":707},\"nt_visual_branch_deadline\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtVisualBranchOptions *\"},{\"name\":\"now\",\"type\":\""
-    "NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"frame_interval_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtDeadline *\"}],\"id\":708},\"nt_visual_b"
-    "ranch_draw\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtVisualBranchOptions *\"},{\"name\":\"paint\",\"type\":\"NtPaintContext *\"},{\"name\":\"now\",\"typ"
-    "e\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"glyph\",\"type\":\"NtByteView\"},{\"name\":\"width\",\"type\":\"NtWidthPolicy\"}],\"id\":709},\"nt_visual_bran"
-    "ch_options_default\":{\"result\":\"NtVisualBranchOptions\",\"args\":[],\"id\":710},\"nt_visual_branch_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const"
-    " NtVisualBranchOptions *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"segments\",\"type\":\"NtVisualBranchSegment *\"},{\"nam"
-    "e\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":711},\"nt_wait_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"na"
-    "me\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"NtWaitOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":712}"
-    ",\"nt_wait_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtWaitOptions\"}],\"id\":"
-    "713},\"nt_wave_field_default\":{\"result\":\"NtWaveField\",\"args\":[],\"id\":714},\"nt_widget_look_count\":{\"result\":\"size_t\",\"args\":[],\"id\":715},\"nt_widget_look_find\":{\"r"
-    "esult\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":716},\"nt_widget_look_info\":{\"result\":\"NtResult\",\"args\":"
-    "[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtWidgetLookInfo *\"}],\"id\":717},\"nt_window_animate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\""
-    "NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"animation\",\"type\":\"NtWindowAnimation\"}],\"id\":718},\"nt_window_background_count\":{\"result\":\"size_t\",\"args\":["
-    "],\"id\":719},\"nt_window_background_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{"
-    "\"name\":\"options\",\"type\":\"const NtWindowBackgroundOptions *\"},{\"name\":\"out\",\"type\":\"NtWindowBackground **\"}],\"id\":720},\"nt_window_background_destroy\":{\"result\":\""
-    "void\",\"args\":[{\"name\":\"background\",\"type\":\"NtWindowBackground *\"}],\"id\":721},\"nt_window_background_field\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"background\",\"typ"
-    "e\":\"const NtWindowBackground *\"},{\"name\":\"nx\",\"type\":\"double\"},{\"name\":\"ny\",\"type\":\"double\"},{\"name\":\"time\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"double *\"}]"
-    ",\"id\":722},\"nt_window_background_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":723},\"nt_wind"
-    "ow_background_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtWindowBackgroundInfo *\"}],\"id\":724},\"nt_window_backgro"
-    "und_palette\":{\"result\":\"const NtWindowPalette *\",\"args\":[{\"name\":\"background\",\"type\":\"const NtWindowBackground *\"}],\"id\":725},\"nt_window_background_shade\":{\"res"
-    "ult\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtShadeSample *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\""
-    ",\"type\":\"_Bool *\"}],\"id\":726},\"nt_window_chrome_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"chrome\",\"type\":\"const NtWindowChrome *\"},{\"name\":\"width\",\"type\":\"uint"
-    "32_t\"},{\"name\":\"point\",\"type\":\"NtCellPoint\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":727},\"nt_window_chrome_layout\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"chrom"
-    "e\",\"type\":\"const NtWindowChrome *\"},{\"name\":\"width\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtCellRect *\"}],\"id\":728},\"nt_window_chrome_mount\":{\"result\":\"NtRes"
-    "ult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"chrome\",\"type\":\"const NtWin"
-    "dowChrome *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":729},\"nt_window_chrome_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\""
-    ",\"type\":\"NtNodeId\"},{\"name\":\"chrome\",\"type\":\"const NtWindowChrome *\"}],\"id\":730},\"nt_window_focus\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\""
-    "},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"target\",\"type\":\"NtNodeId\"}],\"id\":731},\"nt_window_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtT"
-    "ree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtWindowState *\"}],\"id\":732},\"nt_window_glass_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"conte"
-    "xt\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtShadeSample *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":733},\"nt_wind"
-    "ow_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"workspace\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\""
-    ":\"options\",\"type\":\"const NtWindowOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":734},\"nt_window_options_default\":{\"result\":\"NtWindowOptions\",\"args\":[],\"id"
-    "\":735},\"nt_window_palette_color_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"palette\",\"type\":\"const NtWindowPalette *\"},{\"name\":\"phase\",\"type\":\"double\"},{\"name\":\"o"
-    "ut\",\"type\":\"NtRgba *\"}],\"id\":736},\"nt_window_palette_ink\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"palette\",\"type\":\"const NtWindowPalette *\"},{\"name\":\"hue_degrees\""
-    ",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":737},\"nt_window_palette_prepare\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWindowP"
-    "aletteOptions *\"},{\"name\":\"out\",\"type\":\"NtWindowPalette *\"}],\"id\":738},\"nt_window_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"n"
-    "ode\",\"type\":\"NtNodeId\"},{\"name\":\"placement\",\"type\":\"NtWindowPlacement\"}],\"id\":739},\"nt_window_set_behavior\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\""
-    "NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"draggable\",\"type\":\"_Bool\"},{\"name\":\"resizable\",\"type\":\"_Bool\"}],\"id\":740},\"nt_window_set_panel\":{\"result\":"
-    "\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"panel\",\"type\":\"const NtPanelOptions *\"}],\"id\":741},\"nt_window_tr"
-    "ansition_contains\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"transition\",\"type\":\"const NtWindowTransition *\"},{\"name\":\"u\",\"type\":\"double\"},{\"name\":\"v\",\"type\":\"double\"}"
-    "],\"id\":742},\"nt_window_transition_count\":{\"result\":\"size_t\",\"args\":[],\"id\":743},\"nt_window_transition_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\""
-    "type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"seed\",\"type\":\"uint32_t\"},{\"name\":\"options\",\"type\":\"const NtWindowTransitionOptions *"
-    "\"},{\"name\":\"out\",\"type\":\"NtWindowTransition **\"}],\"id\":744},\"nt_window_transition_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"transition\",\"type\":\"NtWindowTransit"
-    "ion *\"}],\"id\":745},\"nt_window_transition_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":746},"
-    "\"nt_window_transition_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtWindowTransitionInfo *\"}],\"id\":747},\"nt_window"
-    "_transition_mesh\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transition\",\"type\":\"NtWindowTransition *\"},{\"name\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type"
-    "\":\"const NtFrame *\"},{\"name\":\"region\",\"type\":\"NtCellRect\"},{\"name\":\"viewport\",\"type\":\"NtCellRect\"},{\"name\":\"out\",\"type\":\"NtPanelMesh *\"}],\"id\":748},\"nt_window_t"
-    "ransition_place\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"uv\",\"type\":\"NtPoint\"},{\"name\":\"out\",\"type\":\"NtMeshVertex *\"},{\"name\":\""
-    "visible\",\"type\":\"_Bool *\"}],\"id\":749},\"nt_window_transition_point\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transition\",\"type\":\"const NtWindowTransition *\"},{\"name"
-    "\":\"at\",\"type\":\"NtPoint\"},{\"name\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type\":\"NtCellSize\"},{\"name\":\"local\",\"type\":\"NtVec3 *\"},{\"name\":\"opacity\",\"type"
-    "\":\"double *\"},{\"name\":\"visible\",\"type\":\"_Bool *\"}],\"id\":750},\"nt_window_transition_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name"
-    "\":\"fragment\",\"type\":\"const NtMeshFragment *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":751},\"nt_window_transition_splat\":{\"r"
-    "esult\":\"NtResult\",\"args\":[{\"name\":\"transition\",\"type\":\"NtWindowTransition *\"},{\"name\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type\":\"const NtFrame *\"},"
-    "{\"name\":\"region\",\"type\":\"NtCellRect\"},{\"name\":\"viewport\",\"type\":\"NtCellRect\"},{\"name\":\"out\",\"type\":\"NtPanelSplat *\"}],\"id\":752},\"nt_window_transition_splat_plac"
-    "e\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"texel\",\"type\":\"NtPoint\"},{\"name\":\"neighbour\",\"type\":\"_Bool\"},{\"name\":\"out\",\"type\":\"N"
-    "tSplatPoint *\"},{\"name\":\"visible\",\"type\":\"_Bool *\"}],\"id\":753},\"nt_window_transition_splat_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\""
-    "},{\"name\":\"fragment\",\"type\":\"const NtSplatFragment *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":754},\"nt_window_workspace_mo"
-    "unt\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"prefer"
-    "red\",\"type\":\"NtCellSize\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":755},\"nt_window_workspace_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"}"
-    ",{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"preferred\",\"type\":\"NtCellSize\"}],\"id\":756},\"nt_xterm256_palette\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"colors\",\"type"
-    "\":\"NtRgba *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":757}},\"constants\":{\"NT_ABI_VERSION\":1,\"NT_ALPHA_PREMULTIPLIED\":2,\"NT_ALPHA_STRAIGHT\":3,\"NT_ANGLE_DEGREES\":4"
-    ",\"NT_ANGLE_RADIANS\":5,\"NT_AVERAGE_HSL\":6,\"NT_AVERAGE_LAST\":7,\"NT_AVERAGE_LINEAR\":8,\"NT_AVERAGE_NEWEST\":9,\"NT_AVERAGE_OKLAB\":10,\"NT_AVERAGE_OKLCH\":11,\"NT_AVERAGE"
-    "_SRGB\":12,\"NT_AVERAGE_SRGB_FLOOR\":13,\"NT_BIDI_REMOVED_LEVEL\":14,\"NT_BINDING_COMPUTED\":15,\"NT_BINDING_INPUT\":16,\"NT_BINDING_PROPERTY\":17,\"NT_BLEND_ADD\":18,\"NT_BL"
-    "END_COLOR\":19,\"NT_BLEND_COLOR_BURN\":20,\"NT_BLEND_COLOR_DODGE\":21,\"NT_BLEND_DARKEN\":22,\"NT_BLEND_DARKER_COLOR\":23,\"NT_BLEND_DIFFERENCE\":24,\"NT_BLEND_DISSOLVE\":25"
-    ",\"NT_BLEND_DIVIDE\":26,\"NT_BLEND_EXCLUSION\":27,\"NT_BLEND_HARD_LIGHT\":28,\"NT_BLEND_HARD_MIX\":29,\"NT_BLEND_HUE\":30,\"NT_BLEND_LIGHTEN\":31,\"NT_BLEND_LIGHTER_COLOR\":3"
-    "2,\"NT_BLEND_LINEAR_BURN\":33,\"NT_BLEND_LINEAR_LIGHT\":34,\"NT_BLEND_LUMINOSITY\":35,\"NT_BLEND_MULTIPLY\":36,\"NT_BLEND_NORMAL\":37,\"NT_BLEND_OVERLAY\":38,\"NT_BLEND_PIN_"
-    "LIGHT\":39,\"NT_BLEND_SATURATION\":40,\"NT_BLEND_SCREEN\":41,\"NT_BLEND_SOFT_LIGHT\":42,\"NT_BLEND_SUBTRACT\":43,\"NT_BLEND_VIVID_LIGHT\":44,\"NT_BORDER_ASCII\":45,\"NT_BORDE"
-    "R_DOUBLE\":46,\"NT_BORDER_HEAVY\":47,\"NT_BORDER_ROUNDED\":48,\"NT_BORDER_SQUARE\":49,\"NT_BOUNCE_OUT\":50,\"NT_BOX_CENTER\":51,\"NT_BOX_END\":52,\"NT_BOX_LAYOUT_COLUMN\":53,\""
-    "NT_BOX_LAYOUT_ROW\":54,\"NT_BOX_LAYOUT_STACK\":55,\"NT_BOX_START\":56,\"NT_BUTTON_10\":57,\"NT_BUTTON_11\":58,\"NT_BUTTON_8\":59,\"NT_BUTTON_9\":60,\"NT_BUTTON_MIDDLE\":61,\"NT"
-    "_BUTTON_PRIMARY\":62,\"NT_BUTTON_SECONDARY\":63,\"NT_CANCELLED\":64,\"NT_CANCEL_FOCUS_LOSS\":65,\"NT_CANCEL_HOST\":66,\"NT_CANCEL_INELIGIBLE\":67,\"NT_CANCEL_RELEASE\":68,\"N"
-    "T_CANCEL_REMOVED\":69,\"NT_CANCEL_ROUTE_INTERRUPTED\":70,\"NT_CAPTURE_KEEP\":71,\"NT_CAPTURE_RELEASE\":72,\"NT_CAPTURE_TAKE\":73,\"NT_CARET_GLYPH\":74,\"NT_CARET_GLYPH_ON_S"
-    "PACE\":75,\"NT_CARET_HIDDEN\":76,\"NT_CARET_INK_CYCLE\":77,\"NT_CARET_INK_FIXED\":78,\"NT_CARET_INK_PULSE\":79,\"NT_CARET_LEADING\":80,\"NT_CARET_TINT\":81,\"NT_CARET_TRAILIN"
-    "G\":82,\"NT_CELL_RULE_BLOCK\":83,\"NT_CELL_RULE_MEAN\":84,\"NT_CHOICE_LIST\":85,\"NT_CHOICE_NONE\":86,\"NT_CHOICE_RADIO\":87,\"NT_CHOICE_SELECT\":88,\"NT_COLOR_CMYK\":89,\"NT_C"
-    "OLOR_HSL\":90,\"NT_COLOR_HSV\":91,\"NT_COLOR_INDEXED\":92,\"NT_COLOR_LINEAR_SRGB\":93,\"NT_COLOR_MONO\":94,\"NT_COLOR_OKLAB\":95,\"NT_COLOR_OKLCH\":96,\"NT_COLOR_REDUCTION_CO"
-    "LORS\":97,\"NT_COLOR_SRGB\":98,\"NT_COLOR_TRUECOLOR\":99,\"NT_COMPARE_ABOVE\":100,\"NT_COMPARE_AT_LEAST\":101,\"NT_COMPARE_AT_MOST\":102,\"NT_COMPARE_BELOW\":103,\"NT_COMPARE"
-    "_BETWEEN\":104,\"NT_COMPARE_EQUAL\":105,\"NT_COMPARE_NOT_EQUAL\":106,\"NT_COMPOSITE_CLEAR\":107,\"NT_COMPOSITE_DESTINATION\":108,\"NT_COMPOSITE_DESTINATION_ATOP\":109,\"NT_"
-    "COMPOSITE_DESTINATION_IN\":110,\"NT_COMPOSITE_DESTINATION_OUT\":111,\"NT_COMPOSITE_DESTINATION_OVER\":112,\"NT_COMPOSITE_LIGHTER\":113,\"NT_COMPOSITE_SOURCE\":114,\"NT_CO"
-    "MPOSITE_SOURCE_ATOP\":115,\"NT_COMPOSITE_SOURCE_IN\":116,\"NT_COMPOSITE_SOURCE_OUT\":117,\"NT_COMPOSITE_SOURCE_OVER\":118,\"NT_COMPOSITE_XOR\":119,\"NT_CONDITION_DEPTH\":1"
-    "20,\"NT_CONDITION_NODES\":121,\"NT_CONTROL_ACTIVATED\":122,\"NT_CONTROL_CHECKBOX_CHANGED\":123,\"NT_CONTROL_CHOICE_CHANGED\":124,\"NT_CONTROL_EDITOR_CHANGED\":125,\"NT_CON"
-    "TROL_EDITOR_SUBMITTED\":126,\"NT_CONTROL_ITEM_CHANGED\":127,\"NT_CONTROL_SCROLL_CHANGED\":128,\"NT_COVERAGE_CONTRAST\":129,\"NT_COVERAGE_GEOMETRIC\":130,\"NT_CUBIC_IN_OUT"
-    "\":131,\"NT_DATA_BOOLEAN\":132,\"NT_DATA_JSON\":133,\"NT_DATA_NUMBER\":134,\"NT_DATA_NUMBER_LIMIT\":135,\"NT_DATA_PATH_BYTES\":136,\"NT_DATA_PAYLOAD_BYTES\":137,\"NT_DATA_PAY"
-    "LOAD_DEPTH\":138,\"NT_DATA_PAYLOAD_TOKENS\":139,\"NT_DATA_STRING\":140,\"NT_DELAYED\":141,\"NT_DEPOSIT_MAX\":142,\"NT_DEPOSIT_MERGED\":143,\"NT_DEPOSIT_MERGE_TO_TILE\":144,\""
-    "NT_DEPOSIT_REJECTED\":145,\"NT_DEPOSIT_REJECT_NEW\":146,\"NT_DEPOSIT_STORED\":147,\"NT_DEPOSIT_SURFACES\":148,\"NT_DEPOSIT_TILED\":149,\"NT_DEPOSIT_TILE_FIRST\":150,\"NT_DE"
-    "POSIT_TILE_MASS_MEAN\":151,\"NT_DEPTH_ALWAYS\":152,\"NT_DEPTH_GREATER\":153,\"NT_DEPTH_GREATER_EQUAL\":154,\"NT_DEPTH_LESS\":155,\"NT_DEPTH_LESS_EQUAL\":156,\"NT_DIGITS_BLO"
-    "CKS\":157,\"NT_DIGITS_CELLS\":158,\"NT_DIGITS_SEGMENTS\":159,\"NT_DIGITS_STROKES\":160,\"NT_DIRECTION_AUTO\":161,\"NT_DIRECTION_LTR\":162,\"NT_DIRECTION_RTL\":163,\"NT_EASE_I"
-    "N\":164,\"NT_EASE_IN_OUT\":165,\"NT_EASE_OUT\":166,\"NT_EDITOR_ACTION_DELETE_NEXT\":167,\"NT_EDITOR_ACTION_DELETE_PREVIOUS\":168,\"NT_EDITOR_ACTION_HISTORY_NEWER\":169,\"NT"
-    "_EDITOR_ACTION_HISTORY_OLDER\":170,\"NT_EDITOR_ACTION_MOVE\":171,\"NT_EDITOR_ACTION_NEWLINE\":172,\"NT_EDITOR_ACTION_REDO\":173,\"NT_EDITOR_ACTION_REGISTER_COPY\":174,\"N"
-    "T_EDITOR_ACTION_REGISTER_PASTE\":175,\"NT_EDITOR_ACTION_UNDO\":176,\"NT_EDITOR_DOCUMENT_END\":177,\"NT_EDITOR_DOCUMENT_START\":178,\"NT_EDITOR_LINE_END\":179,\"NT_EDITOR_"
-    "LINE_START\":180,\"NT_EDITOR_MULTILINE\":181,\"NT_EDITOR_NEXT_CLUSTER\":182,\"NT_EDITOR_PREVIOUS_CLUSTER\":183,\"NT_EDITOR_SINGLE_LINE\":184,\"NT_EFFECT_BRIGHTNESS\":185,\""
-    "NT_EFFECT_CONTRAST\":186,\"NT_EFFECT_EXPOSURE\":187,\"NT_EFFECT_GAMMA\":188,\"NT_EFFECT_GRAYSCALE\":189,\"NT_EFFECT_HUE\":190,\"NT_EFFECT_INVERT\":191,\"NT_EFFECT_OPACITY\":"
-    "192,\"NT_EFFECT_POSTERIZE\":193,\"NT_EFFECT_SATURATE\":194,\"NT_EFFECT_THRESHOLD\":195,\"NT_EVENT_BUBBLE\":196,\"NT_EVENT_FOCUS_GAIN\":197,\"NT_EVENT_FOCUS_LOSS\":198,\"NT_E"
-    "VENT_HOST_CANCEL\":199,\"NT_EVENT_KEY\":200,\"NT_EVENT_PASTE\":201,\"NT_EVENT_POINTER_CANCEL\":202,\"NT_EVENT_POINTER_DOWN\":203,\"NT_EVENT_POINTER_MOVE\":204,\"NT_EVENT_PO"
-    "INTER_UP\":205,\"NT_EVENT_PREVIEW\":206,\"NT_EVENT_RESIZE\":207,\"NT_EVENT_TARGET\":208,\"NT_EVENT_TEXT\":209,\"NT_EVENT_WHEEL\":210,\"NT_EXPRESSION_CHILDREN\":211,\"NT_EXPRE"
-    "SSION_DATA\":212,\"NT_EXPRESSION_DEPTH\":213,\"NT_EXPRESSION_NODES\":214,\"NT_EXPRESSION_NUMERIC\":215,\"NT_FIELD_MAX_RINGS\":216,\"NT_FIELD_RIPPLE\":217,\"NT_FIELD_ROOT_LI"
-    "BM\":218,\"NT_FIELD_ROOT_NEWTON\":219,\"NT_FIELD_WAVE\":220,\"NT_FINISHED\":221,\"NT_FLATTEN_BACKGROUND\":222,\"NT_FLATTEN_COVERAGE\":223,\"NT_FLATTEN_HALF_BLOCKS\":224,\"NT_"
-    "FLATTEN_STOCK\":225,\"NT_GAMUT_CLIP\":226,\"NT_GAMUT_REDUCE_CHROMA\":227,\"NT_GAMUT_REJECT\":228,\"NT_GLYPH_BYTES\":229,\"NT_GLYPH_INVISIBLE\":230,\"NT_GLYPH_LINE_BREAK\":23"
-    "1,\"NT_GLYPH_PATTERN_STEPS\":232,\"NT_GLYPH_PRESENTATION_EMOJI\":233,\"NT_GLYPH_PRESENTATION_ISOLATED_MARK\":234,\"NT_GLYPH_PRESENTATION_REPLACEMENT\":235,\"NT_GLYPH_PRE"
-    "SENTATION_TEXT\":236,\"NT_GLYPH_RAMP_STEPS\":237,\"NT_GLYPH_TAB\":238,\"NT_HUE_DECREASING\":239,\"NT_HUE_INCREASING\":240,\"NT_HUE_LONGER\":241,\"NT_HUE_SHORTER\":242,\"NT_IM"
-    "AGE_BILINEAR\":243,\"NT_IMAGE_NEAREST\":244,\"NT_INPUT_DELETED\":245,\"NT_INPUT_DISCARDED\":246,\"NT_INPUT_DRAFTED\":247,\"NT_INPUT_PASTED\":248,\"NT_INPUT_PENDING\":249,\"NT"
-    "_INPUT_READY\":250,\"NT_INPUT_SUBMITTED\":251,\"NT_INPUT_TYPED\":252,\"NT_INTENT_BYTES\":253,\"NT_INTENT_CONTROL\":254,\"NT_INTENT_FIELDS\":255,\"NT_INTENT_MODAL_DISMISS\":2"
-    "56,\"NT_INTENT_NOTIFICATION\":257,\"NT_INTENT_STATUS\":258,\"NT_INTENT_WINDOW_CHROME\":259,\"NT_INVALIDATE_LAYOUT\":260,\"NT_INVALIDATE_NONE\":261,\"NT_INVALIDATE_PAINT\":2"
-    "62,\"NT_INVALID_ARGUMENT\":263,\"NT_JSON_ARRAY\":264,\"NT_JSON_FALSE\":265,\"NT_JSON_NONE\":266,\"NT_JSON_NULL\":267,\"NT_JSON_NUMBER\":268,\"NT_JSON_OBJECT\":269,\"NT_JSON_ST"
-    "RING\":270,\"NT_JSON_TRUE\":271,\"NT_KEYBOARD_KITTY\":272,\"NT_KEYBOARD_XTERM\":273,\"NT_KEY_BACKSPACE\":274,\"NT_KEY_DELETE\":275,\"NT_KEY_DOWN\":276,\"NT_KEY_END\":277,\"NT_K"
-    "EY_ENTER\":278,\"NT_KEY_ESCAPE\":279,\"NT_KEY_F1\":280,\"NT_KEY_F10\":281,\"NT_KEY_F11\":282,\"NT_KEY_F12\":283,\"NT_KEY_F2\":284,\"NT_KEY_F3\":285,\"NT_KEY_F4\":286,\"NT_KEY_F5\""
-    ":287,\"NT_KEY_F6\":288,\"NT_KEY_F7\":289,\"NT_KEY_F8\":290,\"NT_KEY_F9\":291,\"NT_KEY_HOME\":292,\"NT_KEY_INSERT\":293,\"NT_KEY_LEFT\":294,\"NT_KEY_PAGE_DOWN\":295,\"NT_KEY_PAGE"
-    "_UP\":296,\"NT_KEY_PRESS\":297,\"NT_KEY_RELEASE\":298,\"NT_KEY_REPEAT\":299,\"NT_KEY_RIGHT\":300,\"NT_KEY_TAB\":301,\"NT_KEY_UP\":302,\"NT_LINEAR\":303,\"NT_LINE_BRESENHAM\":304"
-    ",\"NT_LINE_CUT_BRESENHAM\":305,\"NT_LINE_ROUNDED\":306,\"NT_LOOP\":307,\"NT_MARK_BYTES\":308,\"NT_MASK_ALPHA\":309,\"NT_MASK_DIAMOND\":310,\"NT_MASK_ELLIPSE\":311,\"NT_MASK_RE"
-    "CTANGLE\":312,\"NT_MASK_ROUNDED_RECTANGLE\":313,\"NT_MATH_BUNDLED\":314,\"NT_MATH_STOCK\":315,\"NT_MATH_TABLE\":316,\"NT_MIX_ERASE_ALL\":317,\"NT_MIX_ERASE_NONE\":318,\"NT_MI"
-    "X_ERASE_TEXT\":319,\"NT_MIX_INK_ALL\":320,\"NT_MIX_INK_KEEP\":321,\"NT_MIX_INK_TINTED\":322,\"NT_MIX_LINEAR_LIGHT\":323,\"NT_MIX_RATIO_FLOOR\":324,\"NT_MIX_RATIO_NEAREST\":3"
-    "25,\"NT_MIX_ROUND_NEAREST\":326,\"NT_MIX_ROUND_STOCK\":327,\"NT_MIX_ROUND_WEIGHTED\":328,\"NT_MIX_TRUNCATE_PERMILLE\":329,\"NT_MODAL_CHANGE\":330,\"NT_MODAL_CHAR_NEXT\":331"
-    ",\"NT_MODAL_CHAR_PREVIOUS\":332,\"NT_MODAL_COMMAND\":333,\"NT_MODAL_COMMAND_LINE\":334,\"NT_MODAL_DELETE\":335,\"NT_MODAL_DELETE_BACKWARD\":336,\"NT_MODAL_DELETE_BEFORE\":3"
-    "37,\"NT_MODAL_DELETE_FORWARD\":338,\"NT_MODAL_DELETE_TO_LINE_END\":339,\"NT_MODAL_DELETE_UNDER\":340,\"NT_MODAL_DOCUMENT_END\":341,\"NT_MODAL_DOCUMENT_START\":342,\"NT_MOD"
-    "AL_ENTER\":343,\"NT_MODAL_ESCAPE\":344,\"NT_MODAL_INSERT_NEWLINE\":345,\"NT_MODAL_LINE_END\":346,\"NT_MODAL_LINE_FIRST\":347,\"NT_MODAL_LINE_LAST\":348,\"NT_MODAL_LINE_STAR"
-    "T\":349,\"NT_MODAL_MAX_LAYERS\":350,\"NT_MODAL_MOVE\":351,\"NT_MODAL_OPEN_ABOVE\":352,\"NT_MODAL_OPEN_BELOW\":353,\"NT_MODAL_OPERATOR\":354,\"NT_MODAL_PUT_AFTER\":355,\"NT_MO"
-    "DAL_PUT_BEFORE\":356,\"NT_MODAL_REDO\":357,\"NT_MODAL_REGISTER\":358,\"NT_MODAL_REPEAT\":359,\"NT_MODAL_ROW_DOWN\":360,\"NT_MODAL_ROW_UP\":361,\"NT_MODAL_SEARCH_NEXT\":362,\""
-    "NT_MODAL_SELECT_ALL\":363,\"NT_MODAL_STEP_RIGHT\":364,\"NT_MODAL_UNBOUND\":365,\"NT_MODAL_UNDO\":366,\"NT_MODAL_WORD_END\":367,\"NT_MODAL_WORD_NEXT\":368,\"NT_MODAL_WORD_PR"
-    "EVIOUS\":369,\"NT_MODAL_YANK\":370,\"NT_MOD_ALT\":371,\"NT_MOD_CAPS_LOCK\":372,\"NT_MOD_CONTROL\":373,\"NT_MOD_HYPER\":374,\"NT_MOD_META\":375,\"NT_MOD_NUM_LOCK\":376,\"NT_MOD_"
-    "SHIFT\":377,\"NT_MOD_SUPER\":378,\"NT_MOTION_FULL\":379,\"NT_MOTION_REDUCED\":380,\"NT_NOTIFICATION_ACTIVE\":381,\"NT_NOTIFICATION_DISMISSED\":382,\"NT_NOTIFICATION_DISMISS"
-    "ED_EVENT\":383,\"NT_NOTIFICATION_EXPIRED\":384,\"NT_NOTIFICATION_MAX_ACTIONS\":385,\"NT_NOTIFICATION_MAX_MESSAGE_ROWS\":386,\"NT_NOTIFICATION_PERFORMED\":387,\"NT_OK\":388"
-    ",\"NT_ONCE\":389,\"NT_OPTICAL_GAUSSIAN\":390,\"NT_OPTICAL_INVERSE_QUADRATIC\":391,\"NT_OPTICAL_LINEAR\":392,\"NT_OUT_OF_RANGE\":393,\"NT_PAGE_A\":394,\"NT_PAGE_B\":395,\"NT_PA"
-    "GE_BAD\":396,\"NT_PAGE_BRIGHT\":397,\"NT_PAGE_C\":398,\"NT_PAGE_D\":399,\"NT_PAGE_DEEP\":400,\"NT_PAGE_DIM\":401,\"NT_PAGE_E\":402,\"NT_PAGE_FAINT\":403,\"NT_PAGE_GOOD\":404,\"NT"
-    "_PAGE_INK\":405,\"NT_PAGE_LINE\":406,\"NT_PAGE_RAISED\":407,\"NT_PAGE_ROLES\":408,\"NT_PAGE_TEXT\":409,\"NT_PAGE_WARN\":410,\"NT_PAINT_AURORA\":411,\"NT_PAINT_BOUNCE\":412,\"NT"
-    "_PAINT_CHANNELS\":413,\"NT_PAINT_CHECKER\":414,\"NT_PAINT_CHEVRONS\":415,\"NT_PAINT_CLAMP\":416,\"NT_PAINT_CONIC\":417,\"NT_PAINT_DIAMOND\":418,\"NT_PAINT_FIXED\":419,\"NT_PA"
-    "INT_FOCUS_COLUMN\":420,\"NT_PAINT_FOCUS_DIAGONAL\":421,\"NT_PAINT_FOCUS_NONE\":422,\"NT_PAINT_FOCUS_RADIAL\":423,\"NT_PAINT_FOCUS_ROW\":424,\"NT_PAINT_GRADIENT\":425,\"NT_P"
-    "AINT_INTERFERENCE\":426,\"NT_PAINT_LINEAR\":427,\"NT_PAINT_LOOP\":428,\"NT_PAINT_MOIRE\":429,\"NT_PAINT_PAD\":430,\"NT_PAINT_PALETTE\":431,\"NT_PAINT_PLASMA\":432,\"NT_PAINT_"
-    "RADIAL\":433,\"NT_PAINT_RANDOM\":434,\"NT_PAINT_REFLECT\":435,\"NT_PAINT_REPEAT\":436,\"NT_PAINT_SAMPLER\":437,\"NT_PAINT_SMOOTH_RANDOM\":438,\"NT_PAINT_SOLID\":439,\"NT_PAIN"
-    "T_SPIN\":440,\"NT_PAINT_SWING\":441,\"NT_PAINT_UNIFORM\":442,\"NT_PAINT_WAVE\":443,\"NT_PALETTE_LINEAR\":444,\"NT_PALETTE_STEP\":445,\"NT_PARTICLE_MAX_BATCH\":446,\"NT_PARTIC"
-    "LE_MAX_CAPACITY\":447,\"NT_PARTICLE_MAX_GLYPH_BYTES\":448,\"NT_PARTICLE_MAX_TRAIL_SAMPLES\":449,\"NT_PARTICLE_PRIMITIVE_POINT\":450,\"NT_PARTICLE_PRIMITIVE_SEGMENT\":451"
-    ",\"NT_PARTICLE_RECIPE_BURST\":452,\"NT_PARTICLE_RECIPE_EMBERS\":453,\"NT_PARTICLE_RECIPE_FIREWORK\":454,\"NT_PARTICLE_RECIPE_GLITTER\":455,\"NT_PARTICLE_RECIPE_LEAVES\":4"
-    "56,\"NT_PARTICLE_RECIPE_NOVA\":457,\"NT_PARTICLE_RECIPE_RAIN\":458,\"NT_PARTICLE_RECIPE_SNOW\":459,\"NT_PARTICLE_RECIPE_SPARKS\":460,\"NT_PASTE_BURST\":461,\"NT_PASTE_EACH"
-    "\":462,\"NT_PASTE_OFF\":463,\"NT_PATTERN_AURORA\":464,\"NT_PATTERN_CHEVRONS\":465,\"NT_PATTERN_COLORS\":466,\"NT_PATTERN_CONCENTRIC\":467,\"NT_PATTERN_DIAGONAL\":468,\"NT_PAT"
-    "TERN_DIAMOND\":469,\"NT_PATTERN_FIXED\":470,\"NT_PATTERN_FOCUS_COLUMN\":471,\"NT_PATTERN_FOCUS_DIAGONAL\":472,\"NT_PATTERN_FOCUS_NONE\":473,\"NT_PATTERN_FOCUS_RADIAL\":474"
-    ",\"NT_PATTERN_FOCUS_ROW\":475,\"NT_PATTERN_HUE_WHEEL\":476,\"NT_PATTERN_INTERFERENCE\":477,\"NT_PATTERN_LINEAR\":478,\"NT_PATTERN_MOIRE\":479,\"NT_PATTERN_PALETTE\":480,\"NT"
-    "_PATTERN_PLASMA\":481,\"NT_PATTERN_RGB_SINE\":482,\"NT_PATTERN_ROTATING_LINEAR\":483,\"NT_PATTERN_SOLID\":484,\"NT_PATTERN_SPIN\":485,\"NT_PATTERN_SWING\":486,\"NT_PATTERN_"
-    "WAVE\":487,\"NT_PATTERN_WRAP_LOOP\":488,\"NT_PATTERN_WRAP_MIRROR\":489,\"NT_PATTERN_WRAP_STEPS\":490,\"NT_PAUSED\":491,\"NT_PING_PONG\":492,\"NT_PLAYING\":493,\"NT_PLOT_BARS\""
-    ":494,\"NT_PLOT_DONUT\":495,\"NT_PLOT_EDGES\":496,\"NT_PLOT_GROUND_BENEATH\":497,\"NT_PLOT_GROUND_FILL\":498,\"NT_PLOT_LINE\":499,\"NT_PLOT_MARK_PLUS\":500,\"NT_PLOT_MARK_POI"
-    "NT\":501,\"NT_PLOT_PIE\":502,\"NT_PLOT_REVEAL_GROW\":503,\"NT_PLOT_REVEAL_WIPE\":504,\"NT_PLOT_SCATTER\":505,\"NT_PROMPT_BOTTOM_LEFT\":506,\"NT_PROMPT_BOTTOM_RIGHT\":507,\"NT"
-    "_PROMPT_CAPTION_ABOVE\":508,\"NT_PROMPT_CAPTION_BELOW\":509,\"NT_PROMPT_CAPTION_CLOSING\":510,\"NT_PROMPT_CAPTION_COLLECTION\":511,\"NT_PROMPT_CAPTION_FOOTER\":512,\"NT_P"
-    "ROMPT_CAPTION_GRAPH\":513,\"NT_PROMPT_CAPTION_HEADING\":514,\"NT_PROMPT_CAPTION_MARK\":515,\"NT_PROMPT_CAPTION_MENU\":516,\"NT_PROMPT_CAPTION_MODAL_BUTTONS\":517,\"NT_PRO"
-    "MPT_CAPTION_MODAL_LINE\":518,\"NT_PROMPT_CAPTION_MODAL_TITLE\":519,\"NT_PROMPT_CAPTION_RAIL\":520,\"NT_PROMPT_CAPTION_RIBBON_FOOTER\":521,\"NT_PROMPT_CAPTION_RIBBON_TIT"
-    "LE\":522,\"NT_PROMPT_CAPTION_SCOPE_LINE\":523,\"NT_PROMPT_CAPTION_SCOPE_TITLE\":524,\"NT_PROMPT_CAPTION_SCOPE_VALUE\":525,\"NT_PROMPT_CAPTION_SIGNAL\":526,\"NT_PROMPT_CAP"
-    "TION_TITLE\":527,\"NT_PROMPT_CAPTION_UNIT\":528,\"NT_PROMPT_CLUSTER\":529,\"NT_PROMPT_CURSOR_BAR\":530,\"NT_PROMPT_CURSOR_BLOCK\":531,\"NT_PROMPT_CURSOR_ORBIT\":532,\"NT_PR"
-    "OMPT_CURSOR_UNDERLINE\":533,\"NT_PROMPT_GROW\":534,\"NT_PROMPT_LABEL_MODE\":535,\"NT_PROMPT_LABEL_STATUS\":536,\"NT_PROMPT_LABEL_TEXT\":537,\"NT_PROMPT_LAYOUT_CONTROLS\":5"
-    "38,\"NT_PROMPT_LAYOUT_FIELD\":539,\"NT_PROMPT_LAYOUT_PROMPT\":540,\"NT_PROMPT_LAYOUT_RIBBON\":541,\"NT_PROMPT_LAYOUT_SCOPE\":542,\"NT_PROMPT_MARQUEE\":543,\"NT_PROMPT_MATE"
-    "RIAL_CAPTIONS\":544,\"NT_PROMPT_MATERIAL_COLORS\":545,\"NT_PROMPT_MATERIAL_DIAGONAL\":546,\"NT_PROMPT_MATERIAL_GLYPHS\":547,\"NT_PROMPT_MATERIAL_HUE_WHEEL\":548,\"NT_PROM"
-    "PT_MATERIAL_LINEAR\":549,\"NT_PROMPT_MATERIAL_PALETTE\":550,\"NT_PROMPT_MATERIAL_PLASMA\":551,\"NT_PROMPT_MATERIAL_RGB_SINE\":552,\"NT_PROMPT_MATERIAL_ROTATION\":553,\"NT"
-    "_PROMPT_MATERIAL_SOLID\":554,\"NT_PROMPT_MATERIAL_WAVE\":555,\"NT_PROMPT_MAX_LABELS\":556,\"NT_PROMPT_PIXELS_BRAILLE\":557,\"NT_PROMPT_PIXELS_CELL\":558,\"NT_PROMPT_PIXEL"
-    "S_LEFT_HALF\":559,\"NT_PROMPT_PIXELS_SHADE\":560,\"NT_PROMPT_PIXELS_UPPER_HALF\":561,\"NT_PROMPT_SCALAR\":562,\"NT_PROMPT_SHOW_ALL\":563,\"NT_PROMPT_SHOW_BEFORE_CARET_HEA"
-    "D\":564,\"NT_PROMPT_SHOW_BEFORE_CARET_TAIL\":565,\"NT_PROMPT_STARS_BRAILLE\":566,\"NT_PROMPT_STARS_CUSTOM\":567,\"NT_PROMPT_STARS_MATH\":568,\"NT_PROMPT_STARS_MIXED\":569,"
-    "\"NT_PROMPT_STARS_PUNCTUATION\":570,\"NT_PROMPT_TOP_LEFT\":571,\"NT_PROMPT_TOP_RIGHT\":572,\"NT_PROPERTY_BACKGROUND\":573,\"NT_PROPERTY_CHECKED\":574,\"NT_PROPERTY_FOREGRO"
-    "UND\":575,\"NT_PROPERTY_OFFSET\":576,\"NT_PROPERTY_SELECTED\":577,\"NT_PROPERTY_TEXT\":578,\"NT_PROPERTY_VALUE\":579,\"NT_QUANTIZE_ENCODED\":580,\"NT_QUANTIZE_LINEAR\":581,\""
-    "NT_RAMP_ASCII\":582,\"NT_RAMP_BRAILLE_RIGHT\":583,\"NT_RAMP_BRAILLE_UP\":584,\"NT_RAMP_EIGHTHS_RIGHT\":585,\"NT_RAMP_EIGHTHS_UP\":586,\"NT_RAMP_LINE\":587,\"NT_RAMP_SHADE\":"
-    "588,\"NT_RAMP_SOLID\":589,\"NT_RAMP_SQUARES\":590,\"NT_RESULT_ALLOCATION_FAILED\":591,\"NT_RESULT_CALLBACK_FAILED\":592,\"NT_RESULT_INSUFFICIENT_BUFFER\":593,\"NT_RESULT_I"
-    "NVALID_ARGUMENT\":594,\"NT_RESULT_OK\":595,\"NT_RESULT_OUT_OF_RANGE\":596,\"NT_RESULT_STALE_REFERENCE\":597,\"NT_RESULT_TRANSPORT_FAILED\":598,\"NT_RESULT_UNSUPPORTED_CAP"
-    "ABILITY\":599,\"NT_RESULT_WRONG_PHASE\":600,\"NT_RETARGET_KEEP_VELOCITY\":601,\"NT_RETARGET_RESET_VELOCITY\":602,\"NT_RETARGET_SETTLE\":603,\"NT_RUNNING\":604,\"NT_SAMPLE_B"
-    "RAILLE\":605,\"NT_SAMPLE_CELL\":606,\"NT_SAMPLE_HALF_BLOCK\":607,\"NT_SAMPLE_HYBRID\":608,\"NT_SCENE_BOOLEAN\":609,\"NT_SCENE_BOUNDED\":610,\"NT_SCENE_CALLBACK\":611,\"NT_SCE"
-    "NE_CALLBACK_DIGITS_INK\":612,\"NT_SCENE_CALLBACK_FUNCTION\":613,\"NT_SCENE_CALLBACK_PAINT_HOOK\":614,\"NT_SCENE_CHOICE\":615,\"NT_SCENE_COLOR\":616,\"NT_SCENE_COMMAND\":61"
-    "7,\"NT_SCENE_CONDITION\":618,\"NT_SCENE_DYNAMIC\":619,\"NT_SCENE_ELEMENT\":620,\"NT_SCENE_EXPRESSION\":621,\"NT_SCENE_GLYPH\":622,\"NT_SCENE_INTEGER\":623,\"NT_SCENE_JSON\":6"
-    "24,\"NT_SCENE_LIST\":625,\"NT_SCENE_MAP\":626,\"NT_SCENE_NULLABLE\":627,\"NT_SCENE_NUMBER\":628,\"NT_SCENE_OBJECT\":629,\"NT_SCENE_OP_COMMAND\":630,\"NT_SCENE_OP_ELEMENT\":63"
-    "1,\"NT_SCENE_OP_RESOURCE\":632,\"NT_SCENE_OP_TOP_LEVEL\":633,\"NT_SCENE_PATH\":634,\"NT_SCENE_REQUIRED\":635,\"NT_SCENE_RESOURCE\":636,\"NT_SCENE_STRING\":637,\"NT_SCENE_TUP"
-    "LE\":638,\"NT_SINE\":639,\"NT_SMOOTH\":640,\"NT_SMOOTHER\":641,\"NT_SPLAT_BACKGROUND\":642,\"NT_SPLAT_GLYPH\":643,\"NT_STAGE_HUE_HSV\":644,\"NT_STAGE_HUE_OKLCH\":645,\"NT_STAGE"
-    "_HUE_PALETTE\":646,\"NT_STAGE_HUE_SOLID\":647,\"NT_STATE_SCHEMA_VERSION\":648,\"NT_STATUS_COALESCE_COUNT\":649,\"NT_STATUS_COALESCE_NONE\":650,\"NT_STATUS_COALESCE_REPLAC"
-    "E_QUEUED\":651,\"NT_STATUS_DIRECT\":652,\"NT_STATUS_DISMISSED\":653,\"NT_STATUS_EXPIRED\":654,\"NT_STATUS_FADE\":655,\"NT_STATUS_HORIZONTAL\":656,\"NT_STATUS_HORIZONTAL_FAD"
-    "E\":657,\"NT_STATUS_MAX_ACTIONS\":658,\"NT_STATUS_ORDERED\":659,\"NT_STATUS_POP\":660,\"NT_STATUS_QUEUE\":661,\"NT_STATUS_QUEUED\":662,\"NT_STATUS_SHOWN\":663,\"NT_STATUS_STA"
-    "TIC\":664,\"NT_STATUS_VERTICAL\":665,\"NT_STATUS_VERTICAL_FADE\":666,\"NT_STEP_END\":667,\"NT_STEP_START\":668,\"NT_STYLE_ANCESTOR\":669,\"NT_STYLE_PARENT\":670,\"NT_STYLE_SE"
-    "LF\":671,\"NT_SUBCELL_BRAILLE\":672,\"NT_SUBCELL_CELL\":673,\"NT_SUBCELL_LEFT_RIGHT\":674,\"NT_SUBCELL_UPPER_LOWER\":675,\"NT_SURFACE_OWNERS_CLEAR\":676,\"NT_SURFACE_OWNERS"
-    "_MAP\":677,\"NT_SURFACE_OWNERS_SHARED\":678,\"NT_TDF_BLOCK\":679,\"NT_TDF_COLOR\":680,\"NT_TDF_OUTLINE\":681,\"NT_TEXT_ALIGN_CENTER\":682,\"NT_TEXT_ALIGN_END\":683,\"NT_TEXT_"
-    "ALIGN_START\":684,\"NT_TEXT_EFFECT_LOGICAL\":685,\"NT_TEXT_EFFECT_REVERSE_LOGICAL\":686,\"NT_TEXT_EFFECT_REVERSE_VISUAL\":687,\"NT_TEXT_EFFECT_VISUAL\":688,\"NT_TEXT_FLIP"
-    "BOARD\":689,\"NT_TEXT_HIDE\":690,\"NT_TEXT_HUE_HSL\":691,\"NT_TEXT_HUE_OKLAB\":692,\"NT_TEXT_INK_FLATTEN\":693,\"NT_TEXT_INK_OVER\":694,\"NT_TEXT_ORIGINAL_GLYPHS\":695,\"NT_T"
-    "EXT_REVEAL\":696,\"NT_TEXT_ROUND_FLOOR\":697,\"NT_TEXT_ROUND_HALF_UP\":698,\"NT_TEXT_ROUND_NEAREST\":699,\"NT_TEXT_SCRAMBLE\":700,\"NT_TEXT_TRAIL_ECHO\":701,\"NT_TEXT_TRAIL"
-    "_ECHO_RISING\":702,\"NT_TEXT_TRAIL_HISTORY\":703,\"NT_TEXT_TRANSITION_CANONICAL\":704,\"NT_TEXT_TRANSITION_EASE_BACK\":705,\"NT_TEXT_TRANSITION_EASE_BOUNCE\":706,\"NT_TEX"
-    "T_TRANSITION_EASE_CUBIC\":707,\"NT_TEXT_TRANSITION_EASE_IN\":708,\"NT_TEXT_TRANSITION_EASE_LINEAR\":709,\"NT_TEXT_TRANSITION_EASE_OUT\":710,\"NT_TEXT_TRANSITION_EASE_SI"
-    "NE\":711,\"NT_TEXT_TRANSITION_EASE_SMOOTH\":712,\"NT_TEXT_TRANSITION_EASE_SMOOTHER\":713,\"NT_TEXT_TRANSITION_EASE_STEP\":714,\"NT_TEXT_TRANSITION_REVERSE_SHOW\":715,\"NT"
-    "_TEXT_TRANSITION_SCATTERED\":716,\"NT_TEXT_TRANSITION_SEQUENCED\":717,\"NT_TEXT_TRANSITION_SET_CYCLES\":718,\"NT_TEXT_TRANSITION_SET_DISTANCE\":719,\"NT_TEXT_TRANSITION"
-    "_SET_DURATION\":720,\"NT_TEXT_TRANSITION_SET_HUE_SPREAD\":721,\"NT_TEXT_TRANSITION_SET_JITTER\":722,\"NT_TEXT_TRANSITION_SET_OVERSHOOT\":723,\"NT_TEXT_TRANSITION_SET_SC"
-    "ATTER\":724,\"NT_TEXT_TRANSITION_SET_SCRAMBLE\":725,\"NT_TEXT_TRANSITION_SET_STAGGER\":726,\"NT_TEXT_TRANSITION_SET_TRAILS\":727,\"NT_TEXT_TRANSITION_SET_VARIATION\":728"
-    ",\"NT_TEXT_TRANSITION_SET_WIND\":729,\"NT_TEXT_TRANSITION_SOURCE\":730,\"NT_TEXT_TRANSITION_SOURCE_PAINT\":731,\"NT_TEXT_VISIBLE\":732,\"NT_TIMELINE_CLIP\":733,\"NT_TIMELI"
-    "NE_PARALLEL\":734,\"NT_TIMELINE_SEQUENCE\":735,\"NT_TRACK_DWELL\":736,\"NT_TRACK_KEYFRAMES\":737,\"NT_TRACK_RANDOM\":738,\"NT_TRACK_SKIP\":739,\"NT_TRACK_TWEEN\":740,\"NT_TWI"
-    "NKLE_ENVELOPE\":741,\"NT_TWINKLE_NONE\":742,\"NT_TWINKLE_PULSE\":743,\"NT_TWINKLE_SINE\":744,\"NT_VALUE_BOOL\":745,\"NT_VALUE_I64\":746,\"NT_VALUE_REAL\":747,\"NT_VALUE_RGBA\""
-    ":748,\"NT_VALUE_TEXT\":749,\"NT_VALUE_U64\":750,\"NT_VISUAL_BRANCH_MAX_SEGMENTS\":751,\"NT_WIDTH_ONE\":752,\"NT_WIDTH_TWO\":753,\"NT_WINDOW_ACTION_BACKGROUND\":754,\"NT_WIND"
-    "OW_ACTION_CLOSE\":755,\"NT_WINDOW_ACTION_CUSTOM\":756,\"NT_WINDOW_ACTION_MAXIMIZE\":757,\"NT_WINDOW_ACTION_MINIMIZE\":758,\"NT_WINDOW_BACKGROUND_BRAILLE\":759,\"NT_WINDOW"
-    "_BACKGROUND_CELL\":760,\"NT_WINDOW_BACKGROUND_CELL_INK\":761,\"NT_WINDOW_BACKGROUND_CELL_MATCH\":762,\"NT_WINDOW_BACKGROUND_HALF\":763,\"NT_WINDOW_BACKGROUND_NO_STARS\":"
-    "764,\"NT_WINDOW_BACKGROUND_OBSERVATORY\":765,\"NT_WINDOW_BACKGROUND_SET_ANGLE\":766,\"NT_WINDOW_BACKGROUND_SET_AXIS_PITCH\":767,\"NT_WINDOW_BACKGROUND_SET_PIVOT_X\":768"
-    ",\"NT_WINDOW_BACKGROUND_SET_PIVOT_Y\":769,\"NT_WINDOW_BACKGROUND_SET_ROTATION\":770,\"NT_WINDOW_BACKGROUND_SET_SCREENS\":771,\"NT_WINDOW_BACKGROUND_SET_SECOND_AXIS\":77"
-    "2,\"NT_WINDOW_BACKGROUND_SET_SPEED\":773,\"NT_WINDOW_BACKGROUND_SET_STAR_DENSITY\":774,\"NT_WINDOW_BACKGROUND_TWINKLE\":775,\"NT_WINDOW_BACKGROUND_VERTICAL\":776,\"NT_WI"
-    "NDOW_BACKGROUND_WORKSPACE\":777,\"NT_WINDOW_CHROME_LEFT\":778,\"NT_WINDOW_CHROME_MAX_CONTROLS\":779,\"NT_WINDOW_CHROME_RIGHT\":780,\"NT_WINDOW_CHROME_TEXT_CENTERED\":781"
-    ",\"NT_WINDOW_CHROME_TEXT_FRAMED\":782,\"NT_WINDOW_CHROME_TEXT_MIDDLE\":783,\"NT_WINDOW_DOCK_BOTTOM\":784,\"NT_WINDOW_DOCK_LEFT\":785,\"NT_WINDOW_DOCK_RIGHT\":786,\"NT_WIND"
-    "OW_DOCK_TOP\":787,\"NT_WINDOW_FLOAT\":788,\"NT_WINDOW_GEOMETRY_NATIVE\":789,\"NT_WINDOW_GEOMETRY_SOURCE\":790,\"NT_WINDOW_GEOMETRY_TEXEL\":791,\"NT_WINDOW_MAXIMIZED\":792,"
-    "\"NT_WINDOW_MAX_WINDOWS\":793,\"NT_WINDOW_MINIMIZED\":794,\"NT_WINDOW_NORMAL\":795,\"NT_WINDOW_PALETTE_RAMP\":796,\"NT_WINDOW_PALETTE_SET_BACKGROUND\":797,\"NT_WINDOW_PALE"
-    "TTE_SET_BRIGHTNESS\":798,\"NT_WINDOW_PALETTE_SET_CHROMA\":799,\"NT_WINDOW_PALETTE_SET_FEATHER\":800,\"NT_WINDOW_PALETTE_SET_INK\":801,\"NT_WINDOW_PALETTE_SET_LIGHTNESS\""
-    ":802,\"NT_WINDOW_PALETTE_SET_LOCK_LIGHTNESS\":803,\"NT_WINDOW_PALETTE_SET_TEXT_CHROMA\":804,\"NT_WINDOW_PALETTE_SET_TEXT_LIGHTNESS\":805,\"NT_WINDOW_PALETTE_STOPS\":806"
-    ",\"NT_WINDOW_PALETTE_WHEEL\":807,\"NT_WINDOW_POLYGON_MAX\":808,\"NT_WINDOW_PROJECTION_HORIZONTAL\":809,\"NT_WINDOW_PROJECTION_VERTICAL\":810,\"NT_WINDOW_SHAPE_CAPSULE\":8"
-    "11,\"NT_WINDOW_SHAPE_CLOUD\":812,\"NT_WINDOW_SHAPE_DIAMOND\":813,\"NT_WINDOW_SHAPE_ELLIPSE\":814,\"NT_WINDOW_SHAPE_HEXAGON\":815,\"NT_WINDOW_SHAPE_PETAL\":816,\"NT_WINDOW_"
-    "SHAPE_POLYGON\":817,\"NT_WINDOW_SHAPE_RECTANGLE\":818,\"NT_WINDOW_SHAPE_ROUNDED\":819,\"NT_WINDOW_SHAPE_SQUIRCLE\":820,\"NT_WINDOW_SHAPE_TICKET\":821,\"NT_WINDOW_SHAPE_WA"
-    "VE\":822,\"NT_WINDOW_TRANSITION_BLOOM\":823,\"NT_WINDOW_TRANSITION_SET_ALPHA\":824,\"NT_WINDOW_TRANSITION_SET_ANCHOR_X\":825,\"NT_WINDOW_TRANSITION_SET_ANCHOR_Y\":826,\"N"
-    "T_WINDOW_TRANSITION_SET_BEND\":827,\"NT_WINDOW_TRANSITION_SET_BODY\":828,\"NT_WINDOW_TRANSITION_SET_FADE\":829,\"NT_WINDOW_TRANSITION_SET_OVERSHOOT\":830,\"NT_WINDOW_TR"
-    "ANSITION_SET_SCATTER\":831,\"NT_WINDOW_TRANSITION_THEATRE\":832,\"NT_WRAP_CLUSTER\":833,\"NT_WRAP_NONE\":834,\"NT_WRAP_WORD\":835,\"NT_XTERM256_COLORS\":836},\"callbacks\":{"
-    "\"NtAllocator.allocate\":{\"id\":1,\"result\":\"void *\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"size_t\"}]},\"NtAllocator.release\":{\"id\":2,\"result"
-    "\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"void *\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"size_t\"}]},\"NtBindingCompute\":{\"id\":3,\"result\":\"NtResult"
-    "\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtValue *\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtValue *\"}]},\"NtCaretOptions.style\":{\"id\":4,\"result\":"
-    "\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCaretState *\"}]},\"NtCellPlacement.place\":{\"id\":5,\"result\":\"_Bool\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellPoint\"},{\"nam"
-    "e\":\"arg2\",\"type\":\"NtCellPoint *\"}]},\"NtCellShade\":{\"id\":6,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtShadeSample *\"},{\"name\":\"arg2\",\"type\":\"NtSh"
-    "adeCell *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtComponentOps.dispose\":{\"id\":7,\"result\":\"void\",\"args\":[]},\"NtComponentOps.event\":{\"id\":8,\"result\":\"NtResult\",\"a"
-    "rgs\":[{\"name\":\"arg1\",\"type\":\"NtEventContext *\"},{\"name\":\"arg2\",\"type\":\"const NtEvent *\"},{\"name\":\"arg3\",\"type\":\"NtEventReply *\"}]},\"NtComponentOps.layout\":{\"id\""
-    ":9,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtLayoutContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtComponentOps.measure\":{\"id\":10,\"result\":\"NtRe"
-    "sult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtMeasureContext *\"},{\"name\":\"arg2\",\"type\":\"NtConstraints\"},{\"name\":\"arg3\",\"type\":\"NtCellSize *\"}]},\"NtComponentOps.paint\":"
-    "{\"id\":11,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtComponentOps.update\":{\"id\":12,\"result\":\""
-    "NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtUpdateInfo\"},{\"name\":\"arg2\",\"type\":\"NtUpdateReply *\"}]},\"NtDepositsOptions.expired\":{\"id\":13,\"result\":\"NtResult\",\"arg"
-    "s\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"const NtDeposit *\"},{\"name\":\"arg3\",\"type\":\"const NtDepositTile *\"}]},\"NtDepthRule.blend\":{\"id\":14,\"re"
-    "sult\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtFragmentBlend *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtDigitsCellFace.cell\":{\"id\":15,\"result\":\"NtResul"
-    "t\",\"args\":[{\"name\":\"arg1\",\"type\":\"char\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"uint32_t\"},{\"name\":\"arg4\",\"type\":\"NtDigitsCell *\"}]},\"NtDigits"
-    "Ink.color\":{\"id\":16,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtDigitsSegment\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtEventDerive\":{\"id\":17,\"result\":\""
-    "NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtEvent *\"},{\"name\":\"arg2\",\"type\":\"const NtValue *\"},{\"name\":\"arg3\",\"type\":\"size_t\"},{\"name\":\"arg4\",\"type\":\"NtVal"
-    "ue *\"}]},\"NtEventPredicate\":{\"id\":18,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtEvent *\"},{\"name\":\"arg2\",\"type\":\"const NtValue *\"},{\"name\":\"arg3"
-    "\",\"type\":\"size_t\"},{\"name\":\"arg4\",\"type\":\"_Bool *\"}]},\"NtExpressionHost.compile\":{\"id\":19,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtJson *\"},{\""
-    "name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"},{\"name\":\"arg4\",\"type\":\"_Bool *\"},{\"name\":\"arg5\",\"type\":\"uint64_t *\"}]},\"NtExpressionHost.evalua"
-    "te\":{\"id\":20,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtJson *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"},{\"name\":\"ar"
-    "g4\",\"type\":\"NtJsonWriter *\"}]},\"NtFrameColorMap\":{\"id\":21,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtFrameColor *\"},{\"name\":\"arg2\",\"type\":\"NtRgb"
-    "a *\"}]},\"NtFramePostProcess\":{\"id\":22,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtFrame *\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"},{\"name\":\"arg3\",\"type\":\"Nt"
-    "MotionPolicy\"}]},\"NtFrameSink.present\":{\"id\":23,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtFrame *\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"}]},\"NtGlyp"
-    "hInkFn\":{\"id\":24,\"result\":\"NtGlyphInk\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtByteView\"}]},\"NtIntentReceiver\":{\"id\":25,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\""
-    "NtNodeId\"},{\"name\":\"arg2\",\"type\":\"const NtEventIntentView *\"}]},\"NtMath.arc_tangent\":{\"id\":26,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"},{\"name\":"
-    "\"arg2\",\"type\":\"double\"}]},\"NtMath.cosine\":{\"id\":27,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtMath.length\":{\"id\":28,\"result\":\"double\",\"args\""
-    ":[{\"name\":\"arg1\",\"type\":\"double\"},{\"name\":\"arg2\",\"type\":\"double\"},{\"name\":\"arg3\",\"type\":\"double\"}]},\"NtMath.sine\":{\"id\":29,\"result\":\"double\",\"args\":[{\"name\":\"ar"
-    "g1\",\"type\":\"double\"}]},\"NtMath.square_root\":{\"id\":30,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtMeshPlace\":{\"id\":31,\"result\":\"NtResult\",\"arg"
-    "s\":[{\"name\":\"arg1\",\"type\":\"NtPoint\"},{\"name\":\"arg2\",\"type\":\"NtMeshVertex *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtMeshShade\":{\"id\":32,\"result\":\"NtResult\",\"args"
-    "\":[{\"name\":\"arg1\",\"type\":\"const NtMeshFragment *\"},{\"name\":\"arg2\",\"type\":\"NtShadeCell *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtMixFn\":{\"id\":33,\"result\":\"NtRgba"
-    "\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtRgba\"},{\"name\":\"arg2\",\"type\":\"NtRgba\"},{\"name\":\"arg3\",\"type\":\"double\"}]},\"NtMixInkAt\":{\"id\":34,\"result\":\"NtResult\",\"args\":[{\""
-    "name\":\"arg1\",\"type\":\"NtCellPoint\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtTimeUs\"},{\"name\":\"arg4\",\"type\":\"NtTint *\"}]},\"NtModalOptions.execute"
-    "\":{\"id\":35,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtModalEditor *\"},{\"name\":\"arg2\",\"type\":\"NtByteView\"}]},\"NtModalOptions.word_class\":{\"id\":36,\"resu"
-    "lt\":\"int\",\"args\":[{\"name\":\"arg1\",\"type\":\"uint32_t\"}]},\"NtModalView.row\":{\"id\":37,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"typ"
-    "e\":\"int\"},{\"name\":\"arg3\",\"type\":\"size_t *\"}]},\"NtOutputWrite\":{\"id\":38,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtByteView\"}]},\"NtPaintHook.after\":{\"i"
-    "d\":39,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPaintHook.before\":{\"id\":40,\"result\":\"NtResu"
-    "lt\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPaintHook.blend\":{\"id\":41,\"result\":\"NtResult\",\"args\":[{\"name\":\"ar"
-    "g1\",\"type\":\"NtPaintBlend *\"}]},\"NtPaintHook.fill\":{\"id\":42,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintFill *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]}"
-    ",\"NtPaintHook.glyph\":{\"id\":43,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintCell *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtPaintSampler.sample\":{\"id"
-    "\":44,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintSample\"},{\"name\":\"arg2\",\"type\":\"double\"},{\"name\":\"arg3\",\"type\":\"NtColor *\"}]},\"NtPanelContentProv"
-    "ider.dispose\":{\"id\":45,\"result\":\"void\",\"args\":[]},\"NtPanelContentProvider.event\":{\"id\":46,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtEventContext *\"},"
-    "{\"name\":\"arg2\",\"type\":\"const NtEvent *\"},{\"name\":\"arg3\",\"type\":\"NtEventReply *\"}]},\"NtPanelContentProvider.paint\":{\"id\":47,\"result\":\"NtResult\",\"args\":[{\"name\":\""
-    "arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPanelContentProvider.update\":{\"id\":48,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type"
-    "\":\"NtUpdateInfo\"},{\"name\":\"arg2\",\"type\":\"NtUpdateReply *\"}]},\"NtPanelRemap\":{\"id\":49,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPanelSample *\"},"
-    "{\"name\":\"arg2\",\"type\":\"NtPanelPixel *\"}]},\"NtParticleProgram.birth\":{\"id\":50,\"result\":\"_Bool\",\"args\":[{\"name\":\"arg1\",\"type\":\"uint64_t\"},{\"name\":\"arg2\",\"type\":\"N"
-    "tTimeUs *\"}]},\"NtParticleProgram.emit\":{\"id\":51,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"const NtPa"
-    "rticleSample *\"},{\"name\":\"arg3\",\"type\":\"NtParticleSink *\"}]},\"NtParticleProgram.emit_shared\":{\"id\":52,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const N"
-    "tParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleSink *\"}]},\"NtParticleProgram.evaluate\":{\"id\":53,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const "
-    "NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleSample *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.integrate\":{\"id\":54,\"result\":\"NtResult\","
-    "\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.pain"
-    "t\":{\"id\":55,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"NtCellLayer "
-    "*\"},{\"name\":\"arg4\",\"type\":\"const NtParticleLayerPaint *\"}]},\"NtParticleProgram.reemit\":{\"id\":56,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParti"
-    "cleContext *\"},{\"name\":\"arg2\",\"type\":\"const struct NtDepositTile *\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"},{\"name\":\"arg4\",\"type\":\"NtParticleState *\"}]},\"NtParticleP"
-    "rogram.settle\":{\"id\":57,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"const NtParticleState *\"},{\"name\":"
-    "\"arg3\",\"type\":\"struct NtDeposit *\"},{\"name\":\"arg4\",\"type\":\"struct NtDepositShape *\"},{\"name\":\"arg5\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.spawn\":{\"id\":58,\"resu"
-    "lt\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"}]},\"NtParticleProjector.project\":{\"id\":59,\"r"
-    "esult\":\"_Bool\",\"args\":[{\"name\":\"arg1\",\"type\":\"const double *\"},{\"name\":\"arg2\",\"type\":\"double *\"}]},\"NtParticleRandom.unit\":{\"id\":60,\"result\":\"double\",\"args\":[{\""
-    "name\":\"arg1\",\"type\":\"uint64_t\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"}]},\"NtParticleShader.shade\":{\"id\":61,\"result\":\"NtRgba\",\"args\""
-    ":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtPatternFieldHook.color\":{\"id\":62,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPatternMaterial *\"},{\"name\":\""
-    "arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"int32_t\"},{\"name\":\"arg4\",\"type\":\"int32_t\"},{\"name\":\"arg5\",\"type\":\"NtRgba *\"}]},\"NtPatternPaletteHook.color\":{\"id"
-    "\":63,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPatternMaterial *\"},{\"name\":\"arg2\",\"type\":\"int64_t\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPlot"
-    "Ink.color\":{\"id\":64,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPlotInkAt *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtPlotOptions.turn\":{\"id\":65,\""
-    "result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPoint\"},{\"name\":\"arg2\",\"type\":\"double *\"}]},\"NtPromptMaterialFieldHook.color\":{\"id\":66,\"result\":\"NtResult\",\""
-    "args\":[{\"name\":\"arg1\",\"type\":\"const NtPromptMaterial *\"},{\"name\":\"arg2\",\"type\":\"NtPromptMaterialPoint\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPromptMaterialHue"
-    "Hook.hue\":{\"id\":67,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPromptMaterial *\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"int64_"
-    "t\"},{\"name\":\"arg4\",\"type\":\"NtRgba *\"}]},\"NtPromptMaterialStarHook.star\":{\"id\":68,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPromptMaterial *\"},{"
-    "\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"int32_t\"},{\"name\":\"arg4\",\"type\":\"int32_t\"},{\"name\":\"arg5\",\"type\":\"NtPromptMaterialStar *\"}]},\"NtPromptOp"
-    "tions.ink\":{\"id\":69,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPromptS"
-    "urfaceOptions.row\":{\"id\":70,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPromptOptions *\"}]},\"NtPropertyFinish\":{\"id\":71,\"result\":\"void\",\"args\":[{\"name\""
-    ":\"arg1\",\"type\":\"NtValue\"},{\"name\":\"arg2\",\"type\":\"void *\"},{\"name\":\"arg3\",\"type\":\"_Bool\"}]},\"NtPropertyPrepare\":{\"id\":72,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg"
-    "1\",\"type\":\"NtValue\"},{\"name\":\"arg2\",\"type\":\"void **\"}]},\"NtPropertyProviderFinish\":{\"id\":73,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPropertyId\"},{\"name"
-    "\":\"arg2\",\"type\":\"NtValue\"},{\"name\":\"arg3\",\"type\":\"void *\"},{\"name\":\"arg4\",\"type\":\"_Bool\"}]},\"NtPropertyProviderPrepare\":{\"id\":74,\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"arg1\",\"type\":\"NtPropertyId\"},{\"name\":\"arg2\",\"type\":\"NtValue\"},{\"name\":\"arg3\",\"type\":\"void **\"}]},\"NtPropertyProviderRead\":{\"id\":75,\"result\":\"NtResult\",\"ar"
-    "gs\":[{\"name\":\"arg1\",\"type\":\"NtPropertyId\"},{\"name\":\"arg2\",\"type\":\"NtPropertyOutput *\"}]},\"NtPropertyProviderRelease\":{\"id\":76,\"result\":\"void\",\"args\":[]},\"NtProp"
-    "ertyRead\":{\"id\":77,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtValue *\"}]},\"NtSceneApply\":{\"id\":78,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"N"
-    "tSceneContext *\"},{\"name\":\"arg1\",\"type\":\"const NtSceneArgs *\"}],\"context\":2},\"NtSceneCallback.make\":{\"id\":79,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\""
-    "const NtSceneArgs *\"},{\"name\":\"arg2\",\"type\":\"const NtJson *\"},{\"name\":\"arg3\",\"type\":\"uint32_t\"},{\"name\":\"arg4\",\"type\":\"void **\"}]},\"NtSceneCallback.release\":{\"i"
-    "d\":80,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"void *\"}]},\"NtSceneLoad\":{\"id\":81,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"NtSceneContext *\"},{\"n"
-    "ame\":\"arg1\",\"type\":\"const NtJson *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"}],\"context\":3},\"NtSceneSave\":{\"id\":82,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"N"
-    "tSceneContext *\"},{\"name\":\"arg1\",\"type\":\"NtJsonWriter *\"}],\"context\":2},\"NtSplatPlace\":{\"id\":83,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPoint\"},{\"n"
-    "ame\":\"arg2\",\"type\":\"_Bool\"},{\"name\":\"arg3\",\"type\":\"NtSplatPoint *\"},{\"name\":\"arg4\",\"type\":\"_Bool *\"}]},\"NtSplatShade\":{\"id\":84,\"result\":\"NtResult\",\"args\":[{\"nam"
-    "e\":\"arg1\",\"type\":\"const NtSplatFragment *\"},{\"name\":\"arg2\",\"type\":\"NtShadeCell *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtStatusInk\":{\"id\":85,\"result\":\"NtResult\""
-    ",\"args\":[{\"name\":\"arg1\",\"type\":\"uint64_t\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtCellPoint\"},{\"name\":\"arg4\",\"type\":\"NtTimeUs\"},{\"name\":\"arg5\""
-    ",\"type\":\"NtTint *\"}]},\"NtSubcellSample\":{\"id\":86,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSubcellQuery *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"},{"
-    "\"name\":\"arg3\",\"type\":\"double *\"}]},\"NtSubcellThreshold\":{\"id\":87,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellPoint\"},{\"name\":\"arg2\",\"type\":\"unsigne"
-    "d int\"},{\"name\":\"arg3\",\"type\":\"double *\"}]},\"NtSurfaceMapOwner\":{\"id\":88,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtOwnerToken\"},{\"name\":\"arg2\",\"type\""
-    ":\"NtOwnerToken *\"}]},\"NtSurfaceTap.blend\":{\"id\":89,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtSurfaceBlend *\"}]},\"NtSurfaceTap.fill\":{\"id\":90,\"result\""
-    ":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtSurfaceFill *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtSurfaceTap.glyph\":{\"id\":91,\"result\":\"NtResult\",\"args\":[{\"name"
-    "\":\"arg1\",\"type\":\"NtSurfaceGlyph *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtTextSchedule\":{\"id\":92,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtText"
-    "EffectSample *\"},{\"name\":\"arg2\",\"type\":\"NtTextSlot *\"}]},\"NtTextTransform\":{\"id\":93,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtTextEffectSample "
-    "*\"},{\"name\":\"arg2\",\"type\":\"NtTextPose *\"}]},\"NtTextTransitionInk\":{\"id\":94,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtTextTransitionInkSample *\""
-    "},{\"name\":\"arg2\",\"type\":\"NtRgba *\"},{\"name\":\"arg3\",\"type\":\"double *\"}]}}}";
+    "cene *\"}],\"id\":506},\"nt_scene_expand\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"request\",\"type\":\"NtByteView\"},{\"name\":\"out\",\"typ"
+    "e\":\"NtJsonWriter *\"}],\"id\":507},\"nt_scene_find_callback\":{\"result\":\"const NtSceneCallback *\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"},{\"name\":\"name\",\"t"
+    "ype\":\"const char *\"}],\"id\":508},\"nt_scene_find_op\":{\"result\":\"const NtSceneOp *\",\"args\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"},{\"name\":\"name\",\"type\":\"const "
+    "char *\"}],\"id\":509},\"nt_scene_get\":{\"result\":\"NtSceneArg\",\"args\":[{\"name\":\"args\",\"type\":\"const NtSceneArgs *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":510},"
+    "\"nt_scene_glyph\":{\"result\":\"NtGlyph\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":511},\"nt_scene_help\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\""
+    "const NtScene *\"},{\"name\":\"out\",\"type\":\"NtJsonWriter *\"}],\"id\":512},\"nt_scene_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"ou"
+    "t\",\"type\":\"NtJsonWriter *\"}],\"id\":513},\"nt_scene_integer\":{\"result\":\"int64_t\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":514},\"nt_scene_item\":{\"result\":\"N"
+    "tSceneArg\",\"args\":[{\"name\":\"list\",\"type\":\"NtSceneArg\"},{\"name\":\"index\",\"type\":\"size_t\"}],\"id\":515},\"nt_scene_items\":{\"result\":\"size_t\",\"args\":[{\"name\":\"list\",\"t"
+    "ype\":\"NtSceneArg\"}],\"id\":516},\"nt_scene_json\":{\"result\":\"const NtJson *\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"},{\"name\":\"token\",\"type\":\"uint32_t *\"}],\"id\":5"
+    "17},\"nt_scene_member\":{\"result\":\"NtSceneArg\",\"args\":[{\"name\":\"object\",\"type\":\"NtSceneArg\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":518},\"nt_scene_name_node\""
+    ":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":519},\"nt_scene_n"
+    "umber\":{\"result\":\"double\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":520},\"nt_scene_present\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}]"
+    ",\"id\":521},\"nt_scene_register\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"op\",\"type\":\"const NtSceneOp *\"}],\"id\":522},\"nt_scene_re"
+    "gister_callback\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"callback\",\"type\":\"const NtSceneCallback *\"}],\"id\":523},\"nt_scene_regi"
+    "ster_pack\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"json\",\"type\":\"NtByteView\"}],\"id\":524},\"nt_scene_register_stock\":{\"result\":\""
+    "NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":525},\"nt_scene_render\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"siz"
+    "e\",\"type\":\"NtCellSize\"},{\"name\":\"out\",\"type\":\"const NtFrame **\"}],\"id\":526},\"nt_scene_restore\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},"
+    "{\"name\":\"snapshot\",\"type\":\"NtByteView\"}],\"id\":527},\"nt_scene_snapshot\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"out\",\"type\":\"Nt"
+    "JsonWriter *\"}],\"id\":528},\"nt_scene_text\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"arg\",\"type\":\"NtSceneArg\"}],\"id\":529},\"nt_scene_time\":{\"result\":\"NtTimeUs\",\"arg"
+    "s\":[{\"name\":\"scene\",\"type\":\"const NtScene *\"}],\"id\":530},\"nt_scene_tree\":{\"result\":\"NtTree *\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":531},\"nt_scene_u"
+    "nregister\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":532},\"nt_scene_unregister_callback\":{\"re"
+    "sult\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":533},\"nt_scene_unregister_pack\":{\"result\":\"NtResult\",\"a"
+    "rgs\":[{\"name\":\"scene\",\"type\":\"NtScene *\"},{\"name\":\"name\",\"type\":\"const char *\"}],\"id\":534},\"nt_script_runs\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"ty"
+    "pe\":\"const NtAllocator *\"},{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"runs\",\"type\":\"NtScriptRun *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type"
+    "\":\"size_t *\"}],\"id\":535},\"nt_scroll_resolve\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"options\",\"type\":\"NtViewportOptions\"},{\"name\":\"viewport\",\"type\":\"NtCellSize\""
+    "},{\"name\":\"content\",\"type\":\"NtCellSize\"}],\"id\":536},\"nt_scrollbar_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type"
+    "\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtScrollBarOptions *\"}],\"id\":537},\"nt_scrollbar_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name"
+    "\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"NtScrollBarOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":5"
+    "38},\"nt_scrollbar_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtScrollBarOpt"
+    "ions\"}],\"id\":539},\"nt_segment_hue_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"segment\",\"type\":\"NtDigitsSegment\"},{\"name\":\"color"
+    "\",\"type\":\"NtRgba *\"}],\"id\":540},\"nt_segment_hue_ink\":{\"result\":\"NtDigitsInk\",\"args\":[{\"name\":\"hue\",\"type\":\"const NtSegmentHue *\"}],\"id\":541},\"nt_segment_hue_sto"
+    "ck\":{\"result\":\"NtSegmentHue\",\"args\":[],\"id\":542},\"nt_series_cos\":{\"result\":\"double\",\"args\":[{\"name\":\"radians\",\"type\":\"double\"}],\"id\":543},\"nt_series_exp_negativ"
+    "e\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"}],\"id\":544},\"nt_series_pow\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"},{\"name\":\"power\",\"t"
+    "ype\":\"double\"}],\"id\":545},\"nt_series_pow_unit\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"},{\"name\":\"power\",\"type\":\"double\"}],\"id\":546},\"nt_series_si"
+    "n\":{\"result\":\"double\",\"args\":[{\"name\":\"radians\",\"type\":\"double\"}],\"id\":547},\"nt_shade_glyph\":{\"result\":\"NtShadeCell\",\"args\":[{\"name\":\"cell\",\"type\":\"NtShadeCell\""
+    "},{\"name\":\"glyph\",\"type\":\"NtByteView\"},{\"name\":\"color\",\"type\":\"NtRgba\"},{\"name\":\"alpha\",\"type\":\"double\"},{\"name\":\"rules\",\"type\":\"const NtMixRules *\"}],\"id\":548}"
+    ",\"nt_shade_subcells\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"paint\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtShadeSample *\"},{\"name\":\"out\",\"type\":\"NtShad"
+    "eCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":549},\"nt_shade_tint\":{\"result\":\"NtShadeCell\",\"args\":[{\"name\":\"cell\",\"type\":\"NtShadeCell\"},{\"name\":\"color\",\"type"
+    "\":\"NtRgba\"},{\"name\":\"alpha\",\"type\":\"double\"},{\"name\":\"flatten\",\"type\":\"_Bool\"},{\"name\":\"rules\",\"type\":\"const NtMixRules *\"}],\"id\":550},\"nt_shade_view_mount\":{\"r"
+    "esult\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type"
+    "\":\"const NtShadeViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":551},\"nt_shade_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"}"
+    ",{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtShadeViewOptions *\"}],\"id\":552},\"nt_sin\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"dou"
+    "ble\"}],\"id\":553},\"nt_spring_init\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"NtSpring *\"},{\"name\":\"tuning\",\"type\":\"NtSpringTuning\"},{\"name\":\"value\",\""
+    "type\":\"double\"},{\"name\":\"velocity\",\"type\":\"double\"},{\"name\":\"target\",\"type\":\"double\"},{\"name\":\"start_us\",\"type\":\"uint64_t\"}],\"id\":554},\"nt_spring_retarget\":{\"re"
+    "sult\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"NtSpring *\"},{\"name\":\"now_us\",\"type\":\"uint64_t\"},{\"name\":\"target\",\"type\":\"double\"},{\"name\":\"policy\",\"type\":\"Nt"
+    "RetargetPolicy\"}],\"id\":555},\"nt_spring_sample\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"spring\",\"type\":\"const NtSpring *\"},{\"name\":\"now_us\",\"type\":\"uint64_t\"},{\"na"
+    "me\":\"reduced_motion\",\"type\":\"_Bool\"},{\"name\":\"out\",\"type\":\"NtSpringSample *\"}],\"id\":556},\"nt_stage_digit_cell\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type"
+    "\":\"void *\"},{\"name\":\"character\",\"type\":\"char\"},{\"name\":\"x\",\"type\":\"uint32_t\"},{\"name\":\"y\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtDigitsCell *\"}],\"id\":557},\""
+    "nt_stage_digit_face\":{\"result\":\"NtDigitsCellFace\",\"args\":[],\"id\":558},\"nt_stage_ink_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"ink\",\"type\":\"const NtStageInk *"
+    "\"},{\"name\":\"index\",\"type\":\"int64_t\"},{\"name\":\"time_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":559},\"nt_stage_ink_count\":{\"result\":\"size_t\",\"a"
+    "rgs\":[],\"id\":560},\"nt_stage_ink_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":561},\"nt_stage"
+    "_ink_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStageInkInfo *\"}],\"id\":562},\"nt_stage_ink_paint\":{\"result\":\"NtR"
+    "esult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"NtPaintSample\"},{\"name\":\"index\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtColor *\"}],\"id\""
+    ":563},\"nt_stage_ink_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"out\",\"type\":\"NtStageInk *\"}],\"id\":564},\"nt_stage_ink_vali"
+    "d\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"ink\",\"type\":\"const NtStageInk *\"}],\"id\":565},\"nt_stage_pulse\":{\"result\":\"int32_t\",\"args\":[{\"name\":\"time_us\",\"type\":\"NtTime"
+    "Us\"}],\"id\":566},\"nt_state_snapshot_bytes\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"snapshot\",\"type\":\"const NtStateSnapshot *\"}],\"id\":567},\"nt_state_snapshot_dest"
+    "roy\":{\"result\":\"void\",\"args\":[{\"name\":\"snapshot\",\"type\":\"NtStateSnapshot *\"}],\"id\":568},\"nt_state_snapshot_import\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocat"
+    "or\",\"type\":\"const NtAllocator *\"},{\"name\":\"bytes\",\"type\":\"NtByteView\"},{\"name\":\"out\",\"type\":\"NtStateSnapshot **\"}],\"id\":569},\"nt_status_acknowledge\":{\"result\":\""
+    "NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_t\"}],\"id\":570},\"nt_status_area_mount\":{\"result"
+    "\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"co"
+    "nst NtStatusAreaOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":571},\"nt_status_area_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\""
+    "name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtStatusAreaOptions *\"}],\"id\":572},\"nt_status_dismiss\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tre"
+    "e\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_t\"}],\"id\":573},\"nt_status_event_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\""
+    ":\"intent\",\"type\":\"NtEventIntentView\"},{\"name\":\"out\",\"type\":\"NtStatusEvent *\"}],\"id\":574},\"nt_status_post\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"Nt"
+    "Tree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"message\",\"type\":\"const NtStatusMessage *\"},{\"name\":\"id\",\"type\":\"uint64_t *\"}],\"id\":575},\"nt_status_record\":{"
+    "\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"id\",\"type\":\"uint64_t\"},{\"name\":\"out\",\"type\":\"NtSt"
+    "atusRecord *\"}],\"id\":576},\"nt_store_clone\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"out\",\"type\":\"NtStore **\"}],\"id\":577},"
+    "\"nt_store_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtStore **\"}],\"id\":578},\"nt_store_define\""
+    ":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"path\",\"type\":\"const char *\"},{\"name\":\"kind\",\"type\":\"NtDataKind\"},{\"name\":\"literal\",\"t"
+    "ype\":\"NtByteView\"},{\"name\":\"slot\",\"type\":\"uint32_t *\"}],\"id\":579},\"nt_store_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"}],\"id\":580},\"nt"
+    "_store_find\":{\"result\":\"uint32_t\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"path\",\"type\":\"const char *\"}],\"id\":581},\"nt_store_json\":{\"result\":\""
+    "const NtJson *\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":582},\"nt_store_kind\":{\"result\":\"NtDataKind\",\"args\":[{\""
+    "name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":583},\"nt_store_number\":{\"result\":\"double\",\"args\":[{\"name\":\"store\",\"type\":\"const "
+    "NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":584},\"nt_store_path\":{\"result\":\"const char *\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slo"
+    "t\",\"type\":\"uint32_t\"}],\"id\":585},\"nt_store_remove\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":586}"
+    ",\"nt_store_set_json\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"},{\"name\":\"json\",\"type\":\"const NtJson *\"},"
+    "{\"name\":\"token\",\"type\":\"uint32_t\"}],\"id\":587},\"nt_store_set_number\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store\",\"type\":\"NtStore *\"},{\"name\":\"slot\",\"type\":\"uint"
+    "32_t\"},{\"name\":\"value\",\"type\":\"double\"}],\"id\":588},\"nt_store_slots\":{\"result\":\"uint32_t\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"}],\"id\":589},\"nt_store_"
+    "used\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"}],\"id\":590},\"nt_store_write\":{\"result\":\"NtResult\",\"ar"
+    "gs\":[{\"name\":\"store\",\"type\":\"const NtStore *\"},{\"name\":\"slot\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtJsonWriter *\"}],\"id\":591},\"nt_style_resolve\":{\"result\":"
+    "\"NtResult\",\"args\":[{\"name\":\"sheets\",\"type\":\"NtStyleSheets\"},{\"name\":\"subject\",\"type\":\"const NtStyleSubject *\"},{\"name\":\"property\",\"type\":\"NtPropertyId\"},{\"name\""
+    ":\"matched\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtValue *\"}],\"id\":592},\"nt_style_sheet_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const"
+    " NtAllocator *\"},{\"name\":\"rules\",\"type\":\"const NtStyleRule *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStyleSheet **\"}],\"id\":593},\"nt_style_she"
+    "et_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"sheet\",\"type\":\"NtStyleSheet *\"}],\"id\":594},\"nt_style_text_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type"
+    "\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"paint\",\"type\":\"const NtTextPaintOpt"
+    "ions *\"},{\"name\":\"styles\",\"type\":\"const NtTextStyles *\"}],\"id\":595},\"nt_surface_cell_art\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceVie"
+    "w *\"},{\"name\":\"at\",\"type\":\"NtCellPoint\"},{\"name\":\"options\",\"type\":\"const NtCellArtOptions *\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":596},\"nt_surface_chil"
+    "d\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"parent\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"placement\",\"type\":\"NtCellRect\"},{\"name\":\"mask\",\"type\":\"const NtSurface"
+    "Mask *\"},{\"name\":\"out\",\"type\":\"NtSurfaceView *\"}],\"id\":597},\"nt_surface_clip\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name"
+    "\":\"out_frame_bounds\",\"type\":\"NtCellRect *\"}],\"id\":598},\"nt_surface_compose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":"
+    "\"layers\",\"type\":\"const NtSurfaceLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":599},\"nt_surface_coverage\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\""
+    "const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":600},\"nt_surface_erase_glyph\":{\"result\":\"NtResult\",\"args\":["
+    "{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"}],\"id\":601},\"nt_surface_fill\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"t"
+    "ype\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellRect\"},{\"name\":\"background\",\"type\":\"NtRgba\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":602},\"nt_s"
+    "urface_glyph\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"local\",\"type\":\"NtCellPoint\"},{\"name\":\"glyph\",\"type\":\"NtByteVi"
+    "ew\"},{\"name\":\"columns\",\"type\":\"uint8_t\"},{\"name\":\"style\",\"type\":\"NtCellStyle\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":603},\"nt_surface_project_meshes\":{\"r"
+    "esult\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"meshes\",\"type\":\"const NtPanelMesh *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\""
+    ":\"depth\",\"type\":\"NtMeshDepth *\"}],\"id\":604},\"nt_surface_project_panels\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"lay"
+    "ers\",\"type\":\"const NtPanelLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":605},\"nt_surface_root\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"frame\",\"type\":\"NtFrame *"
+    "\"},{\"name\":\"out\",\"type\":\"NtSurfaceView *\"}],\"id\":606},\"nt_surface_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"lo"
+    "cal\",\"type\":\"NtCellRect\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"shade\",\"type\":\"NtCellShade\"},{\"name\":\"context\",\"ty"
+    "pe\":\"void *\"},{\"name\":\"owner\",\"type\":\"NtOwnerToken\"}],\"id\":607},\"nt_surface_splat_panels\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceVie"
+    "w *\"},{\"name\":\"splats\",\"type\":\"const NtPanelSplat *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"depth\",\"type\":\"NtMeshDepth *\"}],\"id\":608},\"nt_table_cos\":{\"resul"
+    "t\":\"double\",\"args\":[{\"name\":\"degrees\",\"type\":\"double\"}],\"id\":609},\"nt_table_sin\":{\"result\":\"double\",\"args\":[{\"name\":\"degrees\",\"type\":\"double\"}],\"id\":610},\"nt_ta"
+    "n\":{\"result\":\"double\",\"args\":[{\"name\":\"x\",\"type\":\"double\"}],\"id\":611},\"nt_tdf_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"bytes\",\"type\":\"NtByteView\"},{\"name\":"
+    "\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtTdfFontSet **\"}],\"id\":612},\"nt_tdf_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"set\",\"type\":\"NtT"
+    "dfFontSet *\"}],\"id\":613},\"nt_tdf_font_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"}],\"id\":614},\"nt_tdf_font_info\":{\"result\":\"Nt"
+    "Result\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"},{\"name\":\"font\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtTdfFontInfo *\"}],\"id\":615},\"nt_tdf_render\":"
+    "{\"result\":\"NtResult\",\"args\":[{\"name\":\"set\",\"type\":\"const NtTdfFontSet *\"},{\"name\":\"text\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtTdfTextOptions *"
+    "\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtCellArt **\"}],\"id\":616},\"nt_text_bytes\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"tex"
+    "t\",\"type\":\"const NtText *\"}],\"id\":617},\"nt_text_cluster\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"text\",\"type\":\"const NtText *\"},{\"name\":\"index\",\"type\":\"size_t\"},{"
+    "\"name\":\"out\",\"type\":\"NtTextCluster *\"}],\"id\":618},\"nt_text_cluster_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"text\",\"type\":\"const NtText *\"}],\"id\":619},\"nt_text"
+    "_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"out\",\"type\":\"NtText **\"}],"
+    "\"id\":620},\"nt_text_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"text\",\"type\":\"NtText *\"}],\"id\":621},\"nt_text_effect_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"v"
+    "iew\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"options\",\"type\":\"const Nt"
+    "TextPaintOptions *\"},{\"name\":\"effect\",\"type\":\"const NtTextEffect *\"}],\"id\":622},\"nt_text_effect_view_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\""
+    "NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtTextEffectViewOptions *\"},{\"name\":\"out"
+    "\",\"type\":\"NtNodeId *\"}],\"id\":623},\"nt_text_effect_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"n"
+    "ame\":\"options\",\"type\":\"const NtTextEffectViewOptions *\"}],\"id\":624},\"nt_text_layout_caret_position\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layout\",\"type\":\"const "
+    "NtTextLayout *\"},{\"name\":\"caret\",\"type\":\"NtCaret\"},{\"name\":\"out\",\"type\":\"NtCellPoint *\"}],\"id\":625},\"nt_text_layout_cluster\":{\"result\":\"NtResult\",\"args\":[{\"name"
+    "\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtClusterView *\"}],\"id\":626},\"nt_text_layout_cluster_count\":{\"r"
+    "esult\":\"size_t\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"}],\"id\":627},\"nt_text_layout_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"typ"
+    "e\":\"const NtAllocator *\"},{\"name\":\"text\",\"type\":\"const NtText *\"},{\"name\":\"options\",\"type\":\"const NtTextLayoutOptions *\"},{\"name\":\"out\",\"type\":\"NtTextLayout **\""
+    "}],\"id\":628},\"nt_text_layout_create_borrowed\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"text\",\"type\":\"NtByteView\"}"
+    ",{\"name\":\"options\",\"type\":\"const NtTextLayoutOptions *\"},{\"name\":\"out\",\"type\":\"NtTextLayout **\"}],\"id\":629},\"nt_text_layout_destroy\":{\"result\":\"void\",\"args\":[{\""
+    "name\":\"layout\",\"type\":\"NtTextLayout *\"}],\"id\":630},\"nt_text_layout_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\"name\":\"ce"
+    "ll\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtCaret *\"}],\"id\":631},\"nt_text_layout_size\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTex"
+    "tLayout *\"}],\"id\":632},\"nt_text_layout_source\":{\"result\":\"NtByteView\",\"args\":[{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"}],\"id\":633},\"nt_text_paint\":{\"resul"
+    "t\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtSurfaceView *\"},{\"name\":\"position\",\"type\":\"NtCellPoint\"},{\"name\":\"layout\",\"type\":\"const NtTextLayout *\"},{\""
+    "name\":\"options\",\"type\":\"const NtTextPaintOptions *\"}],\"id\":634},\"nt_text_pose_motion\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sample\",\"type\":\"const NtTextEffectSa"
+    "mple *\"},{\"name\":\"motion\",\"type\":\"const NtTextMotion *\"},{\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"id\":635},\"nt_text_pose_noise\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"extent\",\"type\":\"NtPoint\"},{\"name\":\"interval_us\",\"type\":\"NtTimeUs\"},{\"name\":\"smooth\",\"type\":\"_Bool\"},{"
+    "\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"id\":636},\"nt_text_replace\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"text\",\"type\":\"NtText *\"},{\"name\":\"source\",\"type\":\"NtByte"
+    "Span\"},{\"name\":\"replacement\",\"type\":\"NtByteView\"}],\"id\":637},\"nt_text_transition_count\":{\"result\":\"size_t\",\"args\":[],\"id\":638},\"nt_text_transition_create\":{\"res"
+    "ult\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"seed\",\"type\":\"uint32_t\"},{\"name\":\"text\""
+    ",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtTextTransitionOptions *\"},{\"name\":\"out\",\"type\":\"NtTextTransition **\"}],\"id\":639},\"nt_text_transition_des"
+    "troy\":{\"result\":\"void\",\"args\":[{\"name\":\"transition\",\"type\":\"NtTextTransition *\"}],\"id\":640},\"nt_text_transition_effect\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tr"
+    "ansition\",\"type\":\"NtTextTransition *\"},{\"name\":\"effect\",\"type\":\"NtTextEffect *\"}],\"id\":641},\"nt_text_transition_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name"
+    "\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":642},\"nt_text_transition_hue\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"color\",\"type\":\"NtRgba\"},{\""
+    "name\":\"degrees\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":643},\"nt_text_transition_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size"
+    "_t\"},{\"name\":\"out\",\"type\":\"NtTextTransitionInfo *\"}],\"id\":644},\"nt_text_transition_schedule\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"n"
+    "ame\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"slot\",\"type\":\"NtTextSlot *\"}],\"id\":645},\"nt_text_transition_transform\":{\"result\":\"NtResult\",\"args\":["
+    "{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"pose\",\"type\":\"NtTextPose *\"}],\"id\":646},\"nt_text_transition_wh"
+    "eel\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"lightness\",\"type\":\"double\"},{\"name\":\"chroma\",\"type\":\"double\"},{\"name\":\"hue_degrees\",\"type\":\"double\"},{\"name\":\"out\",\"t"
+    "ype\":\"NtRgba *\"}],\"id\":647},\"nt_timeline_channel_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"},{\"name\":\"index\",\"type\":\"size_t"
+    "\"},{\"name\":\"out\",\"type\":\"uint64_t *\"}],\"id\":648},\"nt_timeline_channel_count\":{\"result\":\"size_t\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"}],\"id\":64"
+    "9},\"nt_timeline_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"root\",\"type\":\"const NtTimelineNode *\"},{\"name\":\""
+    "options\",\"type\":\"const NtTimelineOptions *\"},{\"name\":\"out\",\"type\":\"NtTimeline **\"}],\"id\":650},\"nt_timeline_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"timeline\","
+    "\"type\":\"NtTimeline *\"}],\"id\":651},\"nt_timeline_duration\":{\"result\":\"NtTimeUs\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"}],\"id\":652},\"nt_timeline_sa"
+    "mple\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timeline\",\"type\":\"const NtTimeline *\"},{\"name\":\"channel\",\"type\":\"uint64_t\"},{\"name\":\"elapsed_us\",\"type\":\"NtTimeUs\"},"
+    "{\"name\":\"out\",\"type\":\"NtTimelineSample *\"}],\"id\":653},\"nt_track_rate_limit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"requested\",\"type\":\"NtTrackRate\"},{\"name\":\"mini"
+    "mum\",\"type\":\"NtTrackRate\"},{\"name\":\"maximum\",\"type\":\"NtTrackRate\"},{\"name\":\"out\",\"type\":\"NtTrackRate *\"}],\"id\":654},\"nt_track_schedule\":{\"result\":\"NtResult\",\"ar"
+    "gs\":[{\"name\":\"schedule\",\"type\":\"const NtTrackSchedule *\"},{\"name\":\"rank\",\"type\":\"uint64_t\"},{\"name\":\"item\",\"type\":\"uint64_t\"},{\"name\":\"span_us\",\"type\":\"NtTimeUs"
+    "\"},{\"name\":\"out\",\"type\":\"NtTrackSlot *\"}],\"id\":655},\"nt_track_time\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"timing\",\"type\":\"const NtTrackTime *\"},{\"name\":\"elapsed"
+    "_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":656},\"nt_tree_apply_styles\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"na"
+    "me\":\"sheets\",\"type\":\"NtStyleSheets\"},{\"name\":\"mounts\",\"type\":\"const NtStyleMount *\"},{\"name\":\"mount_count\",\"type\":\"size_t\"},{\"name\":\"targets\",\"type\":\"const NtPr"
+    "opertyRef *\"},{\"name\":\"target_count\",\"type\":\"size_t\"}],\"id\":657},\"nt_tree_capture\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":"
+    "\"pointer\",\"type\":\"NtPointerId\"}],\"id\":658},\"nt_tree_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":"
+    "\"NtTree **\"}],\"id\":659},\"nt_tree_define_properties\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"pr"
+    "operties\",\"type\":\"const NtPropertyDescriptor *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":660},\"nt_tree_define_property_provider\":{\"result\":\"NtResult\",\"args\":[{\"n"
+    "ame\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"properties\",\"type\":\"const NtPropertyInfo *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":"
+    "\"provider\",\"type\":\"const NtPropertyProvider *\"}],\"id\":661},\"nt_tree_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"}],\"id\":662},\"nt_tree_disp"
+    "atch\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"event\",\"type\":\"const NtEvent *\"},{\"name\":\"key_text\",\"type\":\"NtByteView\"},{\"name\":\""
+    "policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtDispatchResult *\"}],\"id\":663},\"nt_tree_focus\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"ty"
+    "pe\":\"const NtTree *\"}],\"id\":664},\"nt_tree_focus_advance\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"reverse\",\"type\":\"_Bool\"}],\"id\":"
+    "665},\"nt_tree_frame\":{\"result\":\"const NtFrame *\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":666},\"nt_tree_geometry\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtNodeGeometry *\"}],\"id\":667},\"nt_tree_hit\":{\"result\":\"NtResult\",\"ar"
+    "gs\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"frame_position\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":668},\"nt_tree_hover\":{\"resu"
+    "lt\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":669},\"nt_tree_invalidate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\""
+    "name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"flags\",\"type\":\"NtInvalidation\"}],\"id\":670},\"nt_tree_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *"
+    "\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"ops\",\"type\":\"const NtComponentOps *\"},{\"name\":\"state\",\"type\":\"void *\"},{\"name\":\"options\",\"type\":\"NtMountOptions\""
+    "},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":671},\"nt_tree_mount_options\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"typ"
+    "e\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtMountOptions *\"}],\"id\":672},\"nt_tree_move\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\","
+    "\"type\":\"NtNodeId\"},{\"name\":\"new_parent\",\"type\":\"NtNodeId\"}],\"id\":673},\"nt_tree_next_update\":{\"result\":\"NtDeadline\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *"
+    "\"}],\"id\":674},\"nt_tree_peek_event_intent\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"out\",\"type\":\"NtEventIntentView *\"}],\"id\":67"
+    "5},\"nt_tree_peek_intent\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"out\",\"type\":\"NtIntentView *\"}],\"id\":676},\"nt_tree_pending\":{"
+    "\"result\":\"NtInvalidation\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":677},\"nt_tree_pop_intent\":{\"result\":\"void\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree"
+    " *\"}],\"id\":678},\"nt_tree_pressed\":{\"result\":\"NtNodeId\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":679},\"nt_tree_properties_apply\":{\"result\":\"NtResult"
+    "\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"assignments\",\"type\":\"const NtPropertyAssignment *\"},{\"name\":\"count\",\"type\":\"size_t\"}],\"id\":680},\"nt_tree_pr"
+    "operty_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\""
+    ",\"type\":\"NtPropertyInfo *\"}],\"id\":681},\"nt_tree_property_count\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNo"
+    "deId\"},{\"name\":\"out\",\"type\":\"size_t *\"}],\"id\":682},\"nt_tree_property_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"property\",\"typ"
+    "e\":\"NtPropertyRef\"},{\"name\":\"out\",\"type\":\"NtValue *\"}],\"id\":683},\"nt_tree_property_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\""
+    "property\",\"type\":\"NtPropertyRef\"},{\"name\":\"value\",\"type\":\"NtValue\"}],\"id\":684},\"nt_tree_publish\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},"
+    "{\"name\":\"size\",\"type\":\"NtCellSize\"}],\"id\":685},\"nt_tree_remove\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"}"
+    "],\"id\":686},\"nt_tree_schedule_batch\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"owner\",\"type\":\"NtNodeId\"},{\"name\":\"deadline\",\"type\""
+    ":\"NtTimeUs\"},{\"name\":\"assignments\",\"type\":\"const NtPropertyAssignment *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtScheduleId *\"}],\"id\":687},\"nt"
+    "_tree_schedule_cancel\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"id\",\"type\":\"NtScheduleId\"}],\"id\":688},\"nt_tree_schedule_configure"
+    "\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"limits\",\"type\":\"NtScheduleLimits\"}],\"id\":689},\"nt_tree_schedule_deliver\":{\"result\":\"Nt"
+    "Result\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"budget\",\"type\":\"size_t\"},{\"name\":\"delivered\",\"type\":\"size_t *\"}],\"id\":690},\"nt_tree_schedule_next\":{\""
+    "result\":\"NtDeadline\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"}],\"id\":691},\"nt_tree_schedule_run\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTre"
+    "e *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"budget\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtScheduleRun *\"}],\"id\":692},\"nt_tree_schedule_subscribe\":{\"resul"
+    "t\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"owner\",\"type\":\"NtNodeId\"},{\"name\":\"kind\",\"type\":\"uint32_t\"},{\"name\":\"receive\",\"type\":\"NtIntentR"
+    "eceiver\"},{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"out\",\"type\":\"NtScheduleId *\"}],\"id\":693},\"nt_tree_set_focus\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\""
+    "type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"}],\"id\":694},\"nt_tree_set_mount_options\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name"
+    "\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtMountOptions\"}],\"id\":695},\"nt_tree_set_paint_hook\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"N"
+    "tTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"hook\",\"type\":\"const NtPaintHook *\"}],\"id\":696},\"nt_tree_set_post_process\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"process\",\"type\":\"NtFramePostProcess\"},{\"name\":\"user\",\"type\":\"void *\"}],\"id\":697},\"nt_tree_state_capture\":{\"result\":\"NtRes"
+    "ult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"properties\",\"type\":\"const NtPropertyRef *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"allocator\",\"type\":"
+    "\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtStateSnapshot **\"}],\"id\":698},\"nt_tree_state_restore\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree "
+    "*\"},{\"name\":\"properties\",\"type\":\"const NtPropertyRef *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"snapshot\",\"type\":\"const NtStateSnapshot *\"}],\"id\":699},\"nt_tr"
+    "ee_tick\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"}],\"id\":700},\"n"
+    "t_tween_sample\":{\"result\":\"NtStatus\",\"args\":[{\"name\":\"tween\",\"type\":\"const NtTween *\"},{\"name\":\"elapsed_us\",\"type\":\"uint64_t\"},{\"name\":\"out\",\"type\":\"NtAnimation"
+    "Sample *\"}],\"id\":701},\"nt_twinkle_level\":{\"result\":\"double\",\"args\":[{\"name\":\"twinkle\",\"type\":\"const NtTwinkle *\"},{\"name\":\"time\",\"type\":\"NtTimeUs\"},{\"name\":\"pha"
+    "se\",\"type\":\"double\"},{\"name\":\"variation\",\"type\":\"double\"},{\"name\":\"rise\",\"type\":\"double *\"}],\"id\":702},\"nt_twinkle_valid\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"twi"
+    "nkle\",\"type\":\"const NtTwinkle *\"}],\"id\":703},\"nt_unicode_version\":{\"result\":\"const char *\",\"args\":[],\"id\":704},\"nt_utf8_decode\":{\"result\":\"NtResult\",\"args\":[{\"n"
+    "ame\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"offset\",\"type\":\"size_t *\"},{\"name\":\"scalar\",\"type\":\"uint32_t *\"}],\"id\":705},\"nt_utf8_validate\":{\"result\":\"NtResult\",\""
+    "args\":[{\"name\":\"input\",\"type\":\"NtByteView\"},{\"name\":\"scalar_count\",\"type\":\"size_t *\"}],\"id\":706},\"nt_value_validate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"value"
+    "\",\"type\":\"NtValue\"}],\"id\":707},\"nt_viewport_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"o"
+    "ptions\",\"type\":\"NtMountOptions\"},{\"name\":\"viewport\",\"type\":\"NtViewportOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":708},\"nt_viewport_set\":{\"result\":\"NtRes"
+    "ult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"viewport\",\"type\":\"NtViewportOptions\"}],\"id\":709},\"nt_viewport_view\":{\""
+    "result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtViewportView *\"}],\"id\":710},\"nt_vis"
+    "ual_branch_deadline\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtVisualBranchOptions *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"t"
+    "ype\":\"NtMotionPolicy\"},{\"name\":\"frame_interval_us\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtDeadline *\"}],\"id\":711},\"nt_visual_branch_draw\":{\"result\":\"NtResul"
+    "t\",\"args\":[{\"name\":\"options\",\"type\":\"const NtVisualBranchOptions *\"},{\"name\":\"paint\",\"type\":\"NtPaintContext *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion"
+    "\",\"type\":\"NtMotionPolicy\"},{\"name\":\"glyph\",\"type\":\"NtByteView\"},{\"name\":\"width\",\"type\":\"NtWidthPolicy\"}],\"id\":712},\"nt_visual_branch_options_default\":{\"result\":"
+    "\"NtVisualBranchOptions\",\"args\":[],\"id\":713},\"nt_visual_branch_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtVisualBranchOptions *\"},{\"n"
+    "ame\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"motion\",\"type\":\"NtMotionPolicy\"},{\"name\":\"segments\",\"type\":\"NtVisualBranchSegment *\"},{\"name\":\"capacity\",\"type\":\"size_t\"}"
+    ",{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":714},\"nt_wait_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\""
+    "},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"NtWaitOptions\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":715},\"nt_wait_set\":{\"result\":\"NtRe"
+    "sult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"NtWaitOptions\"}],\"id\":716},\"nt_wave_field_default\":{"
+    "\"result\":\"NtWaveField\",\"args\":[],\"id\":717},\"nt_widget_look_count\":{\"result\":\"size_t\",\"args\":[],\"id\":718},\"nt_widget_look_find\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":719},\"nt_widget_look_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_"
+    "t\"},{\"name\":\"out\",\"type\":\"NtWidgetLookInfo *\"}],\"id\":720},\"nt_window_animate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"typ"
+    "e\":\"NtNodeId\"},{\"name\":\"animation\",\"type\":\"NtWindowAnimation\"}],\"id\":721},\"nt_window_background_count\":{\"result\":\"size_t\",\"args\":[],\"id\":722},\"nt_window_backgro"
+    "und_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"options\",\"type\":\"const"
+    " NtWindowBackgroundOptions *\"},{\"name\":\"out\",\"type\":\"NtWindowBackground **\"}],\"id\":723},\"nt_window_background_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"backgro"
+    "und\",\"type\":\"NtWindowBackground *\"}],\"id\":724},\"nt_window_background_field\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"background\",\"type\":\"const NtWindowBackground *"
+    "\"},{\"name\":\"nx\",\"type\":\"double\"},{\"name\":\"ny\",\"type\":\"double\"},{\"name\":\"time\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":725},\"nt_window_backgrou"
+    "nd_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":726},\"nt_window_background_info\":{\"result\":"
+    "\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtWindowBackgroundInfo *\"}],\"id\":727},\"nt_window_background_palette\":{\"result\":\"const "
+    "NtWindowPalette *\",\"args\":[{\"name\":\"background\",\"type\":\"const NtWindowBackground *\"}],\"id\":728},\"nt_window_background_shade\":{\"result\":\"NtResult\",\"args\":[{\"name"
+    "\":\"context\",\"type\":\"void *\"},{\"name\":\"sample\",\"type\":\"const NtShadeSample *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":729},"
+    "\"nt_window_chrome_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"chrome\",\"type\":\"const NtWindowChrome *\"},{\"name\":\"width\",\"type\":\"uint32_t\"},{\"name\":\"point\",\"type\":"
+    "\"NtCellPoint\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":730},\"nt_window_chrome_layout\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"chrome\",\"type\":\"const NtWindowChrom"
+    "e *\"},{\"name\":\"width\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtCellRect *\"}],\"id\":731},\"nt_window_chrome_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"t"
+    "ype\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"chrome\",\"type\":\"const NtWindowChrome *\"},{\"name\":\"out\",\"t"
+    "ype\":\"NtNodeId *\"}],\"id\":732},\"nt_window_chrome_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"c"
+    "hrome\",\"type\":\"const NtWindowChrome *\"}],\"id\":733},\"nt_window_focus\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNod"
+    "eId\"},{\"name\":\"target\",\"type\":\"NtNodeId\"}],\"id\":734},\"nt_window_get\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":"
+    "\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtWindowState *\"}],\"id\":735},\"nt_window_glass_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\""
+    "sample\",\"type\":\"const NtShadeSample *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":736},\"nt_window_mount\":{\"result\":\"NtResult\""
+    ",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"workspace\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtWin"
+    "dowOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":737},\"nt_window_options_default\":{\"result\":\"NtWindowOptions\",\"args\":[],\"id\":738},\"nt_window_palette_colo"
+    "r_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"palette\",\"type\":\"const NtWindowPalette *\"},{\"name\":\"phase\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":7"
+    "39},\"nt_window_palette_ink\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"palette\",\"type\":\"const NtWindowPalette *\"},{\"name\":\"hue_degrees\",\"type\":\"double\"},{\"name\":\"out"
+    "\",\"type\":\"NtRgba *\"}],\"id\":740},\"nt_window_palette_prepare\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWindowPaletteOptions *\"},{\"name\":\"out"
+    "\",\"type\":\"NtWindowPalette *\"}],\"id\":741},\"nt_window_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name"
+    "\":\"placement\",\"type\":\"NtWindowPlacement\"}],\"id\":742},\"nt_window_set_behavior\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"typ"
+    "e\":\"NtNodeId\"},{\"name\":\"draggable\",\"type\":\"_Bool\"},{\"name\":\"resizable\",\"type\":\"_Bool\"}],\"id\":743},\"nt_window_set_panel\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tr"
+    "ee\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"panel\",\"type\":\"const NtPanelOptions *\"}],\"id\":744},\"nt_window_transition_contains\":{\"result\":\""
+    "_Bool\",\"args\":[{\"name\":\"transition\",\"type\":\"const NtWindowTransition *\"},{\"name\":\"u\",\"type\":\"double\"},{\"name\":\"v\",\"type\":\"double\"}],\"id\":745},\"nt_window_transit"
+    "ion_count\":{\"result\":\"size_t\",\"args\":[],\"id\":746},\"nt_window_transition_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{"
+    "\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"seed\",\"type\":\"uint32_t\"},{\"name\":\"options\",\"type\":\"const NtWindowTransitionOptions *\"},{\"name\":\"out\",\"type\":\"NtWin"
+    "dowTransition **\"}],\"id\":747},\"nt_window_transition_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"transition\",\"type\":\"NtWindowTransition *\"}],\"id\":748},\"nt_window_"
+    "transition_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":749},\"nt_window_transition_info\":{\""
+    "result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtWindowTransitionInfo *\"}],\"id\":750},\"nt_window_transition_mesh\":{\"result\":\"N"
+    "tResult\",\"args\":[{\"name\":\"transition\",\"type\":\"NtWindowTransition *\"},{\"name\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type\":\"const NtFrame *\"},{\"name\":\""
+    "region\",\"type\":\"NtCellRect\"},{\"name\":\"viewport\",\"type\":\"NtCellRect\"},{\"name\":\"out\",\"type\":\"NtPanelMesh *\"}],\"id\":751},\"nt_window_transition_place\":{\"result\":\"Nt"
+    "Result\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"uv\",\"type\":\"NtPoint\"},{\"name\":\"out\",\"type\":\"NtMeshVertex *\"},{\"name\":\"visible\",\"type\":\"_Bool *\"}],\"i"
+    "d\":752},\"nt_window_transition_point\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transition\",\"type\":\"const NtWindowTransition *\"},{\"name\":\"at\",\"type\":\"NtPoint\"},{\"nam"
+    "e\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type\":\"NtCellSize\"},{\"name\":\"local\",\"type\":\"NtVec3 *\"},{\"name\":\"opacity\",\"type\":\"double *\"},{\"name\":\"visible"
+    "\",\"type\":\"_Bool *\"}],\"id\":753},\"nt_window_transition_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"fragment\",\"type\":\"const NtM"
+    "eshFragment *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":754},\"nt_window_transition_splat\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"transition\",\"type\":\"NtWindowTransition *\"},{\"name\":\"visibility\",\"type\":\"double\"},{\"name\":\"texture\",\"type\":\"const NtFrame *\"},{\"name\":\"region\",\"type\":\"NtCel"
+    "lRect\"},{\"name\":\"viewport\",\"type\":\"NtCellRect\"},{\"name\":\"out\",\"type\":\"NtPanelSplat *\"}],\"id\":755},\"nt_window_transition_splat_place\":{\"result\":\"NtResult\",\"args\""
+    ":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"texel\",\"type\":\"NtPoint\"},{\"name\":\"neighbour\",\"type\":\"_Bool\"},{\"name\":\"out\",\"type\":\"NtSplatPoint *\"},{\"name\":\"visib"
+    "le\",\"type\":\"_Bool *\"}],\"id\":756},\"nt_window_transition_splat_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"context\",\"type\":\"void *\"},{\"name\":\"fragment\",\"type\":\"c"
+    "onst NtSplatFragment *\"},{\"name\":\"out\",\"type\":\"NtShadeCell *\"},{\"name\":\"keep\",\"type\":\"_Bool *\"}],\"id\":757},\"nt_window_workspace_mount\":{\"result\":\"NtResult\",\"arg"
+    "s\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"preferred\",\"type\":\"NtCellSize\"},{\"na"
+    "me\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":758},\"nt_window_workspace_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNode"
+    "Id\"},{\"name\":\"preferred\",\"type\":\"NtCellSize\"}],\"id\":759},\"nt_xterm256_palette\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"colors\",\"type\":\"NtRgba *\"},{\"name\":\"count\","
+    "\"type\":\"size_t\"}],\"id\":760}},\"constants\":{\"NT_ABI_VERSION\":1,\"NT_ALPHA_PREMULTIPLIED\":2,\"NT_ALPHA_STRAIGHT\":3,\"NT_ANGLE_DEGREES\":4,\"NT_ANGLE_RADIANS\":5,\"NT_AVER"
+    "AGE_HSL\":6,\"NT_AVERAGE_LAST\":7,\"NT_AVERAGE_LINEAR\":8,\"NT_AVERAGE_NEWEST\":9,\"NT_AVERAGE_OKLAB\":10,\"NT_AVERAGE_OKLCH\":11,\"NT_AVERAGE_SRGB\":12,\"NT_AVERAGE_SRGB_FLO"
+    "OR\":13,\"NT_BIDI_REMOVED_LEVEL\":14,\"NT_BINDING_COMPUTED\":15,\"NT_BINDING_INPUT\":16,\"NT_BINDING_PROPERTY\":17,\"NT_BLEND_ADD\":18,\"NT_BLEND_COLOR\":19,\"NT_BLEND_COLOR_"
+    "BURN\":20,\"NT_BLEND_COLOR_DODGE\":21,\"NT_BLEND_DARKEN\":22,\"NT_BLEND_DARKER_COLOR\":23,\"NT_BLEND_DIFFERENCE\":24,\"NT_BLEND_DISSOLVE\":25,\"NT_BLEND_DIVIDE\":26,\"NT_BLEN"
+    "D_EXCLUSION\":27,\"NT_BLEND_HARD_LIGHT\":28,\"NT_BLEND_HARD_MIX\":29,\"NT_BLEND_HUE\":30,\"NT_BLEND_LIGHTEN\":31,\"NT_BLEND_LIGHTER_COLOR\":32,\"NT_BLEND_LINEAR_BURN\":33,\"N"
+    "T_BLEND_LINEAR_LIGHT\":34,\"NT_BLEND_LUMINOSITY\":35,\"NT_BLEND_MULTIPLY\":36,\"NT_BLEND_NORMAL\":37,\"NT_BLEND_OVERLAY\":38,\"NT_BLEND_PIN_LIGHT\":39,\"NT_BLEND_SATURATION"
+    "\":40,\"NT_BLEND_SCREEN\":41,\"NT_BLEND_SOFT_LIGHT\":42,\"NT_BLEND_SUBTRACT\":43,\"NT_BLEND_VIVID_LIGHT\":44,\"NT_BORDER_ASCII\":45,\"NT_BORDER_DOUBLE\":46,\"NT_BORDER_HEAVY\""
+    ":47,\"NT_BORDER_ROUNDED\":48,\"NT_BORDER_SQUARE\":49,\"NT_BOUNCE_OUT\":50,\"NT_BOX_CENTER\":51,\"NT_BOX_END\":52,\"NT_BOX_LAYOUT_COLUMN\":53,\"NT_BOX_LAYOUT_ROW\":54,\"NT_BOX_"
+    "LAYOUT_STACK\":55,\"NT_BOX_START\":56,\"NT_BUTTON_10\":57,\"NT_BUTTON_11\":58,\"NT_BUTTON_8\":59,\"NT_BUTTON_9\":60,\"NT_BUTTON_MIDDLE\":61,\"NT_BUTTON_PRIMARY\":62,\"NT_BUTTON"
+    "_SECONDARY\":63,\"NT_CANCELLED\":64,\"NT_CANCEL_FOCUS_LOSS\":65,\"NT_CANCEL_HOST\":66,\"NT_CANCEL_INELIGIBLE\":67,\"NT_CANCEL_RELEASE\":68,\"NT_CANCEL_REMOVED\":69,\"NT_CANCE"
+    "L_ROUTE_INTERRUPTED\":70,\"NT_CAPTURE_KEEP\":71,\"NT_CAPTURE_RELEASE\":72,\"NT_CAPTURE_TAKE\":73,\"NT_CARET_GLYPH\":74,\"NT_CARET_GLYPH_ON_SPACE\":75,\"NT_CARET_HIDDEN\":76,"
+    "\"NT_CARET_INK_CYCLE\":77,\"NT_CARET_INK_FIXED\":78,\"NT_CARET_INK_PULSE\":79,\"NT_CARET_LEADING\":80,\"NT_CARET_TINT\":81,\"NT_CARET_TRAILING\":82,\"NT_CELL_RULE_BLOCK\":83,"
+    "\"NT_CELL_RULE_MEAN\":84,\"NT_CHOICE_LIST\":85,\"NT_CHOICE_NONE\":86,\"NT_CHOICE_RADIO\":87,\"NT_CHOICE_SELECT\":88,\"NT_COLOR_CMYK\":89,\"NT_COLOR_HSL\":90,\"NT_COLOR_HSV\":91"
+    ",\"NT_COLOR_INDEXED\":92,\"NT_COLOR_LINEAR_SRGB\":93,\"NT_COLOR_MONO\":94,\"NT_COLOR_OKLAB\":95,\"NT_COLOR_OKLCH\":96,\"NT_COLOR_REDUCTION_COLORS\":97,\"NT_COLOR_SRGB\":98,\"N"
+    "T_COLOR_TRUECOLOR\":99,\"NT_COMPARE_ABOVE\":100,\"NT_COMPARE_AT_LEAST\":101,\"NT_COMPARE_AT_MOST\":102,\"NT_COMPARE_BELOW\":103,\"NT_COMPARE_BETWEEN\":104,\"NT_COMPARE_EQUA"
+    "L\":105,\"NT_COMPARE_NOT_EQUAL\":106,\"NT_COMPOSITE_CLEAR\":107,\"NT_COMPOSITE_DESTINATION\":108,\"NT_COMPOSITE_DESTINATION_ATOP\":109,\"NT_COMPOSITE_DESTINATION_IN\":110,"
+    "\"NT_COMPOSITE_DESTINATION_OUT\":111,\"NT_COMPOSITE_DESTINATION_OVER\":112,\"NT_COMPOSITE_LIGHTER\":113,\"NT_COMPOSITE_SOURCE\":114,\"NT_COMPOSITE_SOURCE_ATOP\":115,\"NT_C"
+    "OMPOSITE_SOURCE_IN\":116,\"NT_COMPOSITE_SOURCE_OUT\":117,\"NT_COMPOSITE_SOURCE_OVER\":118,\"NT_COMPOSITE_XOR\":119,\"NT_CONDITION_DEPTH\":120,\"NT_CONDITION_NODES\":121,\"N"
+    "T_CONTROL_ACTIVATED\":122,\"NT_CONTROL_CHECKBOX_CHANGED\":123,\"NT_CONTROL_CHOICE_CHANGED\":124,\"NT_CONTROL_EDITOR_CHANGED\":125,\"NT_CONTROL_EDITOR_SUBMITTED\":126,\"NT"
+    "_CONTROL_ITEM_CHANGED\":127,\"NT_CONTROL_SCROLL_CHANGED\":128,\"NT_COVERAGE_CONTRAST\":129,\"NT_COVERAGE_GEOMETRIC\":130,\"NT_CUBIC_IN_OUT\":131,\"NT_DATA_BOOLEAN\":132,\"N"
+    "T_DATA_JSON\":133,\"NT_DATA_NUMBER\":134,\"NT_DATA_NUMBER_LIMIT\":135,\"NT_DATA_PATH_BYTES\":136,\"NT_DATA_PAYLOAD_BYTES\":137,\"NT_DATA_PAYLOAD_DEPTH\":138,\"NT_DATA_PAYLO"
+    "AD_TOKENS\":139,\"NT_DATA_STRING\":140,\"NT_DELAYED\":141,\"NT_DEPOSIT_MAX\":142,\"NT_DEPOSIT_MERGED\":143,\"NT_DEPOSIT_MERGE_TO_TILE\":144,\"NT_DEPOSIT_REJECTED\":145,\"NT_D"
+    "EPOSIT_REJECT_NEW\":146,\"NT_DEPOSIT_STORED\":147,\"NT_DEPOSIT_SURFACES\":148,\"NT_DEPOSIT_TILED\":149,\"NT_DEPOSIT_TILE_FIRST\":150,\"NT_DEPOSIT_TILE_MASS_MEAN\":151,\"NT_"
+    "DEPTH_ALWAYS\":152,\"NT_DEPTH_GREATER\":153,\"NT_DEPTH_GREATER_EQUAL\":154,\"NT_DEPTH_LESS\":155,\"NT_DEPTH_LESS_EQUAL\":156,\"NT_DIGITS_BLOCKS\":157,\"NT_DIGITS_CELLS\":158"
+    ",\"NT_DIGITS_SEGMENTS\":159,\"NT_DIGITS_STROKES\":160,\"NT_DIRECTION_AUTO\":161,\"NT_DIRECTION_LTR\":162,\"NT_DIRECTION_RTL\":163,\"NT_EASE_IN\":164,\"NT_EASE_IN_OUT\":165,\"N"
+    "T_EASE_OUT\":166,\"NT_EDITOR_ACTION_DELETE_NEXT\":167,\"NT_EDITOR_ACTION_DELETE_PREVIOUS\":168,\"NT_EDITOR_ACTION_HISTORY_NEWER\":169,\"NT_EDITOR_ACTION_HISTORY_OLDER\":"
+    "170,\"NT_EDITOR_ACTION_MOVE\":171,\"NT_EDITOR_ACTION_NEWLINE\":172,\"NT_EDITOR_ACTION_REDO\":173,\"NT_EDITOR_ACTION_REGISTER_COPY\":174,\"NT_EDITOR_ACTION_REGISTER_PASTE"
+    "\":175,\"NT_EDITOR_ACTION_UNDO\":176,\"NT_EDITOR_DOCUMENT_END\":177,\"NT_EDITOR_DOCUMENT_START\":178,\"NT_EDITOR_LINE_END\":179,\"NT_EDITOR_LINE_START\":180,\"NT_EDITOR_MUL"
+    "TILINE\":181,\"NT_EDITOR_NEXT_CLUSTER\":182,\"NT_EDITOR_PREVIOUS_CLUSTER\":183,\"NT_EDITOR_SINGLE_LINE\":184,\"NT_EFFECT_BRIGHTNESS\":185,\"NT_EFFECT_CONTRAST\":186,\"NT_EF"
+    "FECT_EXPOSURE\":187,\"NT_EFFECT_GAMMA\":188,\"NT_EFFECT_GRAYSCALE\":189,\"NT_EFFECT_HUE\":190,\"NT_EFFECT_INVERT\":191,\"NT_EFFECT_OPACITY\":192,\"NT_EFFECT_POSTERIZE\":193,"
+    "\"NT_EFFECT_SATURATE\":194,\"NT_EFFECT_THRESHOLD\":195,\"NT_EVENT_BUBBLE\":196,\"NT_EVENT_FOCUS_GAIN\":197,\"NT_EVENT_FOCUS_LOSS\":198,\"NT_EVENT_HOST_CANCEL\":199,\"NT_EVEN"
+    "T_KEY\":200,\"NT_EVENT_PASTE\":201,\"NT_EVENT_POINTER_CANCEL\":202,\"NT_EVENT_POINTER_DOWN\":203,\"NT_EVENT_POINTER_MOVE\":204,\"NT_EVENT_POINTER_UP\":205,\"NT_EVENT_PREVIE"
+    "W\":206,\"NT_EVENT_RESIZE\":207,\"NT_EVENT_TARGET\":208,\"NT_EVENT_TEXT\":209,\"NT_EVENT_WHEEL\":210,\"NT_EXPRESSION_CHILDREN\":211,\"NT_EXPRESSION_DATA\":212,\"NT_EXPRESSION"
+    "_DEPTH\":213,\"NT_EXPRESSION_NODES\":214,\"NT_EXPRESSION_NUMERIC\":215,\"NT_FIELD_MAX_RINGS\":216,\"NT_FIELD_RIPPLE\":217,\"NT_FIELD_ROOT_LIBM\":218,\"NT_FIELD_ROOT_NEWTON\""
+    ":219,\"NT_FIELD_WAVE\":220,\"NT_FINISHED\":221,\"NT_FLATTEN_BACKGROUND\":222,\"NT_FLATTEN_COVERAGE\":223,\"NT_FLATTEN_HALF_BLOCKS\":224,\"NT_FLATTEN_STOCK\":225,\"NT_GAMUT_C"
+    "LIP\":226,\"NT_GAMUT_REDUCE_CHROMA\":227,\"NT_GAMUT_REJECT\":228,\"NT_GLYPH_BYTES\":229,\"NT_GLYPH_INVISIBLE\":230,\"NT_GLYPH_LINE_BREAK\":231,\"NT_GLYPH_PATTERN_STEPS\":232"
+    ",\"NT_GLYPH_PRESENTATION_EMOJI\":233,\"NT_GLYPH_PRESENTATION_ISOLATED_MARK\":234,\"NT_GLYPH_PRESENTATION_REPLACEMENT\":235,\"NT_GLYPH_PRESENTATION_TEXT\":236,\"NT_GLYPH_"
+    "RAMP_STEPS\":237,\"NT_GLYPH_TAB\":238,\"NT_HUE_DECREASING\":239,\"NT_HUE_INCREASING\":240,\"NT_HUE_LONGER\":241,\"NT_HUE_SHORTER\":242,\"NT_IMAGE_BILINEAR\":243,\"NT_IMAGE_NE"
+    "AREST\":244,\"NT_INPUT_DELETED\":245,\"NT_INPUT_DISCARDED\":246,\"NT_INPUT_DRAFTED\":247,\"NT_INPUT_PASTED\":248,\"NT_INPUT_PENDING\":249,\"NT_INPUT_READY\":250,\"NT_INPUT_SU"
+    "BMITTED\":251,\"NT_INPUT_TYPED\":252,\"NT_INTENT_BYTES\":253,\"NT_INTENT_CONTROL\":254,\"NT_INTENT_FIELDS\":255,\"NT_INTENT_MODAL_DISMISS\":256,\"NT_INTENT_NOTIFICATION\":25"
+    "7,\"NT_INTENT_STATUS\":258,\"NT_INTENT_WINDOW_CHROME\":259,\"NT_INVALIDATE_LAYOUT\":260,\"NT_INVALIDATE_NONE\":261,\"NT_INVALIDATE_PAINT\":262,\"NT_INVALID_ARGUMENT\":263,\""
+    "NT_JSON_ARRAY\":264,\"NT_JSON_FALSE\":265,\"NT_JSON_NONE\":266,\"NT_JSON_NULL\":267,\"NT_JSON_NUMBER\":268,\"NT_JSON_OBJECT\":269,\"NT_JSON_STRING\":270,\"NT_JSON_TRUE\":271,\""
+    "NT_KEYBOARD_KITTY\":272,\"NT_KEYBOARD_XTERM\":273,\"NT_KEY_BACKSPACE\":274,\"NT_KEY_DELETE\":275,\"NT_KEY_DOWN\":276,\"NT_KEY_END\":277,\"NT_KEY_ENTER\":278,\"NT_KEY_ESCAPE\":"
+    "279,\"NT_KEY_F1\":280,\"NT_KEY_F10\":281,\"NT_KEY_F11\":282,\"NT_KEY_F12\":283,\"NT_KEY_F2\":284,\"NT_KEY_F3\":285,\"NT_KEY_F4\":286,\"NT_KEY_F5\":287,\"NT_KEY_F6\":288,\"NT_KEY_F"
+    "7\":289,\"NT_KEY_F8\":290,\"NT_KEY_F9\":291,\"NT_KEY_HOME\":292,\"NT_KEY_INSERT\":293,\"NT_KEY_LEFT\":294,\"NT_KEY_PAGE_DOWN\":295,\"NT_KEY_PAGE_UP\":296,\"NT_KEY_PRESS\":297,\"N"
+    "T_KEY_RELEASE\":298,\"NT_KEY_REPEAT\":299,\"NT_KEY_RIGHT\":300,\"NT_KEY_TAB\":301,\"NT_KEY_UP\":302,\"NT_LINEAR\":303,\"NT_LINE_BRESENHAM\":304,\"NT_LINE_CUT_BRESENHAM\":305,\""
+    "NT_LINE_ROUNDED\":306,\"NT_LOOP\":307,\"NT_MARK_BYTES\":308,\"NT_MASK_ALPHA\":309,\"NT_MASK_DIAMOND\":310,\"NT_MASK_ELLIPSE\":311,\"NT_MASK_RECTANGLE\":312,\"NT_MASK_ROUNDED_"
+    "RECTANGLE\":313,\"NT_MATH_BUNDLED\":314,\"NT_MATH_STOCK\":315,\"NT_MATH_TABLE\":316,\"NT_MIX_ERASE_ALL\":317,\"NT_MIX_ERASE_NONE\":318,\"NT_MIX_ERASE_TEXT\":319,\"NT_MIX_INK_"
+    "ALL\":320,\"NT_MIX_INK_KEEP\":321,\"NT_MIX_INK_TINTED\":322,\"NT_MIX_LINEAR_LIGHT\":323,\"NT_MIX_RATIO_FLOOR\":324,\"NT_MIX_RATIO_NEAREST\":325,\"NT_MIX_ROUND_NEAREST\":326,"
+    "\"NT_MIX_ROUND_STOCK\":327,\"NT_MIX_ROUND_WEIGHTED\":328,\"NT_MIX_TRUNCATE_PERMILLE\":329,\"NT_MODAL_CHANGE\":330,\"NT_MODAL_CHAR_NEXT\":331,\"NT_MODAL_CHAR_PREVIOUS\":332,"
+    "\"NT_MODAL_COMMAND\":333,\"NT_MODAL_COMMAND_LINE\":334,\"NT_MODAL_DELETE\":335,\"NT_MODAL_DELETE_BACKWARD\":336,\"NT_MODAL_DELETE_BEFORE\":337,\"NT_MODAL_DELETE_FORWARD\":3"
+    "38,\"NT_MODAL_DELETE_TO_LINE_END\":339,\"NT_MODAL_DELETE_UNDER\":340,\"NT_MODAL_DOCUMENT_END\":341,\"NT_MODAL_DOCUMENT_START\":342,\"NT_MODAL_ENTER\":343,\"NT_MODAL_ESCAPE"
+    "\":344,\"NT_MODAL_INSERT_NEWLINE\":345,\"NT_MODAL_LINE_END\":346,\"NT_MODAL_LINE_FIRST\":347,\"NT_MODAL_LINE_LAST\":348,\"NT_MODAL_LINE_START\":349,\"NT_MODAL_MAX_LAYERS\":3"
+    "50,\"NT_MODAL_MOVE\":351,\"NT_MODAL_OPEN_ABOVE\":352,\"NT_MODAL_OPEN_BELOW\":353,\"NT_MODAL_OPERATOR\":354,\"NT_MODAL_PUT_AFTER\":355,\"NT_MODAL_PUT_BEFORE\":356,\"NT_MODAL_"
+    "REDO\":357,\"NT_MODAL_REGISTER\":358,\"NT_MODAL_REPEAT\":359,\"NT_MODAL_ROW_DOWN\":360,\"NT_MODAL_ROW_UP\":361,\"NT_MODAL_SEARCH_NEXT\":362,\"NT_MODAL_SELECT_ALL\":363,\"NT_M"
+    "ODAL_STEP_RIGHT\":364,\"NT_MODAL_UNBOUND\":365,\"NT_MODAL_UNDO\":366,\"NT_MODAL_WORD_END\":367,\"NT_MODAL_WORD_NEXT\":368,\"NT_MODAL_WORD_PREVIOUS\":369,\"NT_MODAL_YANK\":37"
+    "0,\"NT_MOD_ALT\":371,\"NT_MOD_CAPS_LOCK\":372,\"NT_MOD_CONTROL\":373,\"NT_MOD_HYPER\":374,\"NT_MOD_META\":375,\"NT_MOD_NUM_LOCK\":376,\"NT_MOD_SHIFT\":377,\"NT_MOD_SUPER\":378,"
+    "\"NT_MOTION_FULL\":379,\"NT_MOTION_REDUCED\":380,\"NT_NOTIFICATION_ACTIVE\":381,\"NT_NOTIFICATION_DISMISSED\":382,\"NT_NOTIFICATION_DISMISSED_EVENT\":383,\"NT_NOTIFICATION"
+    "_EXPIRED\":384,\"NT_NOTIFICATION_MAX_ACTIONS\":385,\"NT_NOTIFICATION_MAX_MESSAGE_ROWS\":386,\"NT_NOTIFICATION_PERFORMED\":387,\"NT_OK\":388,\"NT_ONCE\":389,\"NT_OPTICAL_GAU"
+    "SSIAN\":390,\"NT_OPTICAL_INVERSE_QUADRATIC\":391,\"NT_OPTICAL_LINEAR\":392,\"NT_OUT_OF_RANGE\":393,\"NT_PAGE_A\":394,\"NT_PAGE_B\":395,\"NT_PAGE_BAD\":396,\"NT_PAGE_BRIGHT\":3"
+    "97,\"NT_PAGE_C\":398,\"NT_PAGE_D\":399,\"NT_PAGE_DEEP\":400,\"NT_PAGE_DIM\":401,\"NT_PAGE_E\":402,\"NT_PAGE_FAINT\":403,\"NT_PAGE_GOOD\":404,\"NT_PAGE_INK\":405,\"NT_PAGE_LINE\":"
+    "406,\"NT_PAGE_RAISED\":407,\"NT_PAGE_ROLES\":408,\"NT_PAGE_TEXT\":409,\"NT_PAGE_WARN\":410,\"NT_PAINT_AURORA\":411,\"NT_PAINT_BOUNCE\":412,\"NT_PAINT_CHANNELS\":413,\"NT_PAINT"
+    "_CHECKER\":414,\"NT_PAINT_CHEVRONS\":415,\"NT_PAINT_CLAMP\":416,\"NT_PAINT_CONIC\":417,\"NT_PAINT_DIAMOND\":418,\"NT_PAINT_FIXED\":419,\"NT_PAINT_FOCUS_COLUMN\":420,\"NT_PAIN"
+    "T_FOCUS_DIAGONAL\":421,\"NT_PAINT_FOCUS_NONE\":422,\"NT_PAINT_FOCUS_RADIAL\":423,\"NT_PAINT_FOCUS_ROW\":424,\"NT_PAINT_GRADIENT\":425,\"NT_PAINT_INTERFERENCE\":426,\"NT_PAI"
+    "NT_LINEAR\":427,\"NT_PAINT_LOOP\":428,\"NT_PAINT_MOIRE\":429,\"NT_PAINT_PAD\":430,\"NT_PAINT_PALETTE\":431,\"NT_PAINT_PLASMA\":432,\"NT_PAINT_RADIAL\":433,\"NT_PAINT_RANDOM\":"
+    "434,\"NT_PAINT_REFLECT\":435,\"NT_PAINT_REPEAT\":436,\"NT_PAINT_SAMPLER\":437,\"NT_PAINT_SMOOTH_RANDOM\":438,\"NT_PAINT_SOLID\":439,\"NT_PAINT_SPIN\":440,\"NT_PAINT_SWING\":4"
+    "41,\"NT_PAINT_UNIFORM\":442,\"NT_PAINT_WAVE\":443,\"NT_PALETTE_LINEAR\":444,\"NT_PALETTE_STEP\":445,\"NT_PARTICLE_MAX_BATCH\":446,\"NT_PARTICLE_MAX_CAPACITY\":447,\"NT_PARTI"
+    "CLE_MAX_GLYPH_BYTES\":448,\"NT_PARTICLE_MAX_TRAIL_SAMPLES\":449,\"NT_PARTICLE_PRIMITIVE_POINT\":450,\"NT_PARTICLE_PRIMITIVE_SEGMENT\":451,\"NT_PARTICLE_RECIPE_BURST\":45"
+    "2,\"NT_PARTICLE_RECIPE_EMBERS\":453,\"NT_PARTICLE_RECIPE_FIREWORK\":454,\"NT_PARTICLE_RECIPE_GLITTER\":455,\"NT_PARTICLE_RECIPE_LEAVES\":456,\"NT_PARTICLE_RECIPE_NOVA\":4"
+    "57,\"NT_PARTICLE_RECIPE_RAIN\":458,\"NT_PARTICLE_RECIPE_SNOW\":459,\"NT_PARTICLE_RECIPE_SPARKS\":460,\"NT_PASTE_BURST\":461,\"NT_PASTE_EACH\":462,\"NT_PASTE_OFF\":463,\"NT_P"
+    "ATTERN_AURORA\":464,\"NT_PATTERN_CHEVRONS\":465,\"NT_PATTERN_COLORS\":466,\"NT_PATTERN_CONCENTRIC\":467,\"NT_PATTERN_DIAGONAL\":468,\"NT_PATTERN_DIAMOND\":469,\"NT_PATTERN_"
+    "FIXED\":470,\"NT_PATTERN_FOCUS_COLUMN\":471,\"NT_PATTERN_FOCUS_DIAGONAL\":472,\"NT_PATTERN_FOCUS_NONE\":473,\"NT_PATTERN_FOCUS_RADIAL\":474,\"NT_PATTERN_FOCUS_ROW\":475,\"N"
+    "T_PATTERN_HUE_WHEEL\":476,\"NT_PATTERN_INTERFERENCE\":477,\"NT_PATTERN_LINEAR\":478,\"NT_PATTERN_MOIRE\":479,\"NT_PATTERN_PALETTE\":480,\"NT_PATTERN_PLASMA\":481,\"NT_PATTE"
+    "RN_RGB_SINE\":482,\"NT_PATTERN_ROTATING_LINEAR\":483,\"NT_PATTERN_SOLID\":484,\"NT_PATTERN_SPIN\":485,\"NT_PATTERN_SWING\":486,\"NT_PATTERN_WAVE\":487,\"NT_PATTERN_WRAP_LOO"
+    "P\":488,\"NT_PATTERN_WRAP_MIRROR\":489,\"NT_PATTERN_WRAP_STEPS\":490,\"NT_PAUSED\":491,\"NT_PING_PONG\":492,\"NT_PLAYING\":493,\"NT_PLOT_BARS\":494,\"NT_PLOT_DONUT\":495,\"NT_P"
+    "LOT_EDGES\":496,\"NT_PLOT_GROUND_BENEATH\":497,\"NT_PLOT_GROUND_FILL\":498,\"NT_PLOT_LINE\":499,\"NT_PLOT_MARK_PLUS\":500,\"NT_PLOT_MARK_POINT\":501,\"NT_PLOT_PIE\":502,\"NT_"
+    "PLOT_REVEAL_GROW\":503,\"NT_PLOT_REVEAL_WIPE\":504,\"NT_PLOT_SCATTER\":505,\"NT_PROMPT_BOTTOM_LEFT\":506,\"NT_PROMPT_BOTTOM_RIGHT\":507,\"NT_PROMPT_CAPTION_ABOVE\":508,\"NT"
+    "_PROMPT_CAPTION_BELOW\":509,\"NT_PROMPT_CAPTION_CLOSING\":510,\"NT_PROMPT_CAPTION_COLLECTION\":511,\"NT_PROMPT_CAPTION_FOOTER\":512,\"NT_PROMPT_CAPTION_GRAPH\":513,\"NT_P"
+    "ROMPT_CAPTION_HEADING\":514,\"NT_PROMPT_CAPTION_MARK\":515,\"NT_PROMPT_CAPTION_MENU\":516,\"NT_PROMPT_CAPTION_MODAL_BUTTONS\":517,\"NT_PROMPT_CAPTION_MODAL_LINE\":518,\"N"
+    "T_PROMPT_CAPTION_MODAL_TITLE\":519,\"NT_PROMPT_CAPTION_RAIL\":520,\"NT_PROMPT_CAPTION_RIBBON_FOOTER\":521,\"NT_PROMPT_CAPTION_RIBBON_TITLE\":522,\"NT_PROMPT_CAPTION_SCO"
+    "PE_LINE\":523,\"NT_PROMPT_CAPTION_SCOPE_TITLE\":524,\"NT_PROMPT_CAPTION_SCOPE_VALUE\":525,\"NT_PROMPT_CAPTION_SIGNAL\":526,\"NT_PROMPT_CAPTION_TITLE\":527,\"NT_PROMPT_CAP"
+    "TION_UNIT\":528,\"NT_PROMPT_CLUSTER\":529,\"NT_PROMPT_CURSOR_BAR\":530,\"NT_PROMPT_CURSOR_BLOCK\":531,\"NT_PROMPT_CURSOR_ORBIT\":532,\"NT_PROMPT_CURSOR_UNDERLINE\":533,\"NT"
+    "_PROMPT_GROW\":534,\"NT_PROMPT_LABEL_MODE\":535,\"NT_PROMPT_LABEL_STATUS\":536,\"NT_PROMPT_LABEL_TEXT\":537,\"NT_PROMPT_LAYOUT_CONTROLS\":538,\"NT_PROMPT_LAYOUT_FIELD\":53"
+    "9,\"NT_PROMPT_LAYOUT_PROMPT\":540,\"NT_PROMPT_LAYOUT_RIBBON\":541,\"NT_PROMPT_LAYOUT_SCOPE\":542,\"NT_PROMPT_MARQUEE\":543,\"NT_PROMPT_MATERIAL_CAPTIONS\":544,\"NT_PROMPT_"
+    "MATERIAL_COLORS\":545,\"NT_PROMPT_MATERIAL_DIAGONAL\":546,\"NT_PROMPT_MATERIAL_GLYPHS\":547,\"NT_PROMPT_MATERIAL_HUE_WHEEL\":548,\"NT_PROMPT_MATERIAL_LINEAR\":549,\"NT_PR"
+    "OMPT_MATERIAL_PALETTE\":550,\"NT_PROMPT_MATERIAL_PLASMA\":551,\"NT_PROMPT_MATERIAL_RGB_SINE\":552,\"NT_PROMPT_MATERIAL_ROTATION\":553,\"NT_PROMPT_MATERIAL_SOLID\":554,\"N"
+    "T_PROMPT_MATERIAL_WAVE\":555,\"NT_PROMPT_MAX_LABELS\":556,\"NT_PROMPT_PIXELS_BRAILLE\":557,\"NT_PROMPT_PIXELS_CELL\":558,\"NT_PROMPT_PIXELS_LEFT_HALF\":559,\"NT_PROMPT_PI"
+    "XELS_SHADE\":560,\"NT_PROMPT_PIXELS_UPPER_HALF\":561,\"NT_PROMPT_SCALAR\":562,\"NT_PROMPT_SHOW_ALL\":563,\"NT_PROMPT_SHOW_BEFORE_CARET_HEAD\":564,\"NT_PROMPT_SHOW_BEFORE_"
+    "CARET_TAIL\":565,\"NT_PROMPT_STARS_BRAILLE\":566,\"NT_PROMPT_STARS_CUSTOM\":567,\"NT_PROMPT_STARS_MATH\":568,\"NT_PROMPT_STARS_MIXED\":569,\"NT_PROMPT_STARS_PUNCTUATION\":"
+    "570,\"NT_PROMPT_TOP_LEFT\":571,\"NT_PROMPT_TOP_RIGHT\":572,\"NT_PROPERTY_BACKGROUND\":573,\"NT_PROPERTY_CHECKED\":574,\"NT_PROPERTY_FOREGROUND\":575,\"NT_PROPERTY_OFFSET\":"
+    "576,\"NT_PROPERTY_SELECTED\":577,\"NT_PROPERTY_TEXT\":578,\"NT_PROPERTY_VALUE\":579,\"NT_QUANTIZE_ENCODED\":580,\"NT_QUANTIZE_LINEAR\":581,\"NT_RAMP_ASCII\":582,\"NT_RAMP_BR"
+    "AILLE_RIGHT\":583,\"NT_RAMP_BRAILLE_UP\":584,\"NT_RAMP_EIGHTHS_RIGHT\":585,\"NT_RAMP_EIGHTHS_UP\":586,\"NT_RAMP_LINE\":587,\"NT_RAMP_SHADE\":588,\"NT_RAMP_SOLID\":589,\"NT_RA"
+    "MP_SQUARES\":590,\"NT_RESULT_ALLOCATION_FAILED\":591,\"NT_RESULT_CALLBACK_FAILED\":592,\"NT_RESULT_INSUFFICIENT_BUFFER\":593,\"NT_RESULT_INVALID_ARGUMENT\":594,\"NT_RESUL"
+    "T_OK\":595,\"NT_RESULT_OUT_OF_RANGE\":596,\"NT_RESULT_STALE_REFERENCE\":597,\"NT_RESULT_TRANSPORT_FAILED\":598,\"NT_RESULT_UNSUPPORTED_CAPABILITY\":599,\"NT_RESULT_WRONG_"
+    "PHASE\":600,\"NT_RETARGET_KEEP_VELOCITY\":601,\"NT_RETARGET_RESET_VELOCITY\":602,\"NT_RETARGET_SETTLE\":603,\"NT_RUNNING\":604,\"NT_SAMPLE_BRAILLE\":605,\"NT_SAMPLE_CELL\":6"
+    "06,\"NT_SAMPLE_HALF_BLOCK\":607,\"NT_SAMPLE_HYBRID\":608,\"NT_SCENE_BOOLEAN\":609,\"NT_SCENE_BOUNDED\":610,\"NT_SCENE_CALLBACK\":611,\"NT_SCENE_CALLBACK_DIGITS_INK\":612,\"N"
+    "T_SCENE_CALLBACK_FUNCTION\":613,\"NT_SCENE_CALLBACK_PAINT_HOOK\":614,\"NT_SCENE_CHOICE\":615,\"NT_SCENE_COLOR\":616,\"NT_SCENE_COMMAND\":617,\"NT_SCENE_CONDITION\":618,\"NT"
+    "_SCENE_DYNAMIC\":619,\"NT_SCENE_ELEMENT\":620,\"NT_SCENE_EXPRESSION\":621,\"NT_SCENE_GLYPH\":622,\"NT_SCENE_INTEGER\":623,\"NT_SCENE_JSON\":624,\"NT_SCENE_LIST\":625,\"NT_SCE"
+    "NE_MAP\":626,\"NT_SCENE_NULLABLE\":627,\"NT_SCENE_NUMBER\":628,\"NT_SCENE_OBJECT\":629,\"NT_SCENE_OP_COMMAND\":630,\"NT_SCENE_OP_ELEMENT\":631,\"NT_SCENE_OP_RESOURCE\":632,\""
+    "NT_SCENE_OP_TOP_LEVEL\":633,\"NT_SCENE_PATH\":634,\"NT_SCENE_REQUIRED\":635,\"NT_SCENE_RESOURCE\":636,\"NT_SCENE_STRING\":637,\"NT_SCENE_TUPLE\":638,\"NT_SINE\":639,\"NT_SMOO"
+    "TH\":640,\"NT_SMOOTHER\":641,\"NT_SPLAT_BACKGROUND\":642,\"NT_SPLAT_GLYPH\":643,\"NT_STAGE_HUE_HSV\":644,\"NT_STAGE_HUE_OKLCH\":645,\"NT_STAGE_HUE_PALETTE\":646,\"NT_STAGE_HU"
+    "E_SOLID\":647,\"NT_STATE_SCHEMA_VERSION\":648,\"NT_STATUS_COALESCE_COUNT\":649,\"NT_STATUS_COALESCE_NONE\":650,\"NT_STATUS_COALESCE_REPLACE_QUEUED\":651,\"NT_STATUS_DIREC"
+    "T\":652,\"NT_STATUS_DISMISSED\":653,\"NT_STATUS_EXPIRED\":654,\"NT_STATUS_FADE\":655,\"NT_STATUS_HORIZONTAL\":656,\"NT_STATUS_HORIZONTAL_FADE\":657,\"NT_STATUS_MAX_ACTIONS\""
+    ":658,\"NT_STATUS_ORDERED\":659,\"NT_STATUS_POP\":660,\"NT_STATUS_QUEUE\":661,\"NT_STATUS_QUEUED\":662,\"NT_STATUS_SHOWN\":663,\"NT_STATUS_STATIC\":664,\"NT_STATUS_VERTICAL\":"
+    "665,\"NT_STATUS_VERTICAL_FADE\":666,\"NT_STEP_END\":667,\"NT_STEP_START\":668,\"NT_STYLE_ANCESTOR\":669,\"NT_STYLE_PARENT\":670,\"NT_STYLE_SELF\":671,\"NT_SUBCELL_BRAILLE\":6"
+    "72,\"NT_SUBCELL_CELL\":673,\"NT_SUBCELL_LEFT_RIGHT\":674,\"NT_SUBCELL_UPPER_LOWER\":675,\"NT_SURFACE_OWNERS_CLEAR\":676,\"NT_SURFACE_OWNERS_MAP\":677,\"NT_SURFACE_OWNERS_S"
+    "HARED\":678,\"NT_TDF_BLOCK\":679,\"NT_TDF_COLOR\":680,\"NT_TDF_OUTLINE\":681,\"NT_TEXT_ALIGN_CENTER\":682,\"NT_TEXT_ALIGN_END\":683,\"NT_TEXT_ALIGN_START\":684,\"NT_TEXT_EFFE"
+    "CT_LOGICAL\":685,\"NT_TEXT_EFFECT_REVERSE_LOGICAL\":686,\"NT_TEXT_EFFECT_REVERSE_VISUAL\":687,\"NT_TEXT_EFFECT_VISUAL\":688,\"NT_TEXT_FLIPBOARD\":689,\"NT_TEXT_HIDE\":690,"
+    "\"NT_TEXT_HUE_HSL\":691,\"NT_TEXT_HUE_OKLAB\":692,\"NT_TEXT_INK_FLATTEN\":693,\"NT_TEXT_INK_OVER\":694,\"NT_TEXT_ORIGINAL_GLYPHS\":695,\"NT_TEXT_REVEAL\":696,\"NT_TEXT_ROUND"
+    "_FLOOR\":697,\"NT_TEXT_ROUND_HALF_UP\":698,\"NT_TEXT_ROUND_NEAREST\":699,\"NT_TEXT_SCRAMBLE\":700,\"NT_TEXT_TRAIL_ECHO\":701,\"NT_TEXT_TRAIL_ECHO_RISING\":702,\"NT_TEXT_TRA"
+    "IL_HISTORY\":703,\"NT_TEXT_TRANSITION_CANONICAL\":704,\"NT_TEXT_TRANSITION_EASE_BACK\":705,\"NT_TEXT_TRANSITION_EASE_BOUNCE\":706,\"NT_TEXT_TRANSITION_EASE_CUBIC\":707,\""
+    "NT_TEXT_TRANSITION_EASE_IN\":708,\"NT_TEXT_TRANSITION_EASE_LINEAR\":709,\"NT_TEXT_TRANSITION_EASE_OUT\":710,\"NT_TEXT_TRANSITION_EASE_SINE\":711,\"NT_TEXT_TRANSITION_EA"
+    "SE_SMOOTH\":712,\"NT_TEXT_TRANSITION_EASE_SMOOTHER\":713,\"NT_TEXT_TRANSITION_EASE_STEP\":714,\"NT_TEXT_TRANSITION_REVERSE_SHOW\":715,\"NT_TEXT_TRANSITION_SCATTERED\":71"
+    "6,\"NT_TEXT_TRANSITION_SEQUENCED\":717,\"NT_TEXT_TRANSITION_SET_CYCLES\":718,\"NT_TEXT_TRANSITION_SET_DISTANCE\":719,\"NT_TEXT_TRANSITION_SET_DURATION\":720,\"NT_TEXT_TR"
+    "ANSITION_SET_HUE_SPREAD\":721,\"NT_TEXT_TRANSITION_SET_JITTER\":722,\"NT_TEXT_TRANSITION_SET_OVERSHOOT\":723,\"NT_TEXT_TRANSITION_SET_SCATTER\":724,\"NT_TEXT_TRANSITION"
+    "_SET_SCRAMBLE\":725,\"NT_TEXT_TRANSITION_SET_STAGGER\":726,\"NT_TEXT_TRANSITION_SET_TRAILS\":727,\"NT_TEXT_TRANSITION_SET_VARIATION\":728,\"NT_TEXT_TRANSITION_SET_WIND\""
+    ":729,\"NT_TEXT_TRANSITION_SOURCE\":730,\"NT_TEXT_TRANSITION_SOURCE_PAINT\":731,\"NT_TEXT_VISIBLE\":732,\"NT_TIMELINE_CLIP\":733,\"NT_TIMELINE_PARALLEL\":734,\"NT_TIMELINE_"
+    "SEQUENCE\":735,\"NT_TRACK_DWELL\":736,\"NT_TRACK_KEYFRAMES\":737,\"NT_TRACK_RANDOM\":738,\"NT_TRACK_SKIP\":739,\"NT_TRACK_TWEEN\":740,\"NT_TWINKLE_ENVELOPE\":741,\"NT_TWINKLE"
+    "_NONE\":742,\"NT_TWINKLE_PULSE\":743,\"NT_TWINKLE_SINE\":744,\"NT_VALUE_BOOL\":745,\"NT_VALUE_I64\":746,\"NT_VALUE_REAL\":747,\"NT_VALUE_RGBA\":748,\"NT_VALUE_TEXT\":749,\"NT_V"
+    "ALUE_U64\":750,\"NT_VISUAL_BRANCH_MAX_SEGMENTS\":751,\"NT_WIDTH_ONE\":752,\"NT_WIDTH_TWO\":753,\"NT_WINDOW_ACTION_BACKGROUND\":754,\"NT_WINDOW_ACTION_CLOSE\":755,\"NT_WINDO"
+    "W_ACTION_CUSTOM\":756,\"NT_WINDOW_ACTION_MAXIMIZE\":757,\"NT_WINDOW_ACTION_MINIMIZE\":758,\"NT_WINDOW_BACKGROUND_BRAILLE\":759,\"NT_WINDOW_BACKGROUND_CELL\":760,\"NT_WIND"
+    "OW_BACKGROUND_CELL_INK\":761,\"NT_WINDOW_BACKGROUND_CELL_MATCH\":762,\"NT_WINDOW_BACKGROUND_HALF\":763,\"NT_WINDOW_BACKGROUND_NO_STARS\":764,\"NT_WINDOW_BACKGROUND_OBSE"
+    "RVATORY\":765,\"NT_WINDOW_BACKGROUND_SET_ANGLE\":766,\"NT_WINDOW_BACKGROUND_SET_AXIS_PITCH\":767,\"NT_WINDOW_BACKGROUND_SET_PIVOT_X\":768,\"NT_WINDOW_BACKGROUND_SET_PIV"
+    "OT_Y\":769,\"NT_WINDOW_BACKGROUND_SET_ROTATION\":770,\"NT_WINDOW_BACKGROUND_SET_SCREENS\":771,\"NT_WINDOW_BACKGROUND_SET_SECOND_AXIS\":772,\"NT_WINDOW_BACKGROUND_SET_SP"
+    "EED\":773,\"NT_WINDOW_BACKGROUND_SET_STAR_DENSITY\":774,\"NT_WINDOW_BACKGROUND_TWINKLE\":775,\"NT_WINDOW_BACKGROUND_VERTICAL\":776,\"NT_WINDOW_BACKGROUND_WORKSPACE\":777"
+    ",\"NT_WINDOW_CHROME_LEFT\":778,\"NT_WINDOW_CHROME_MAX_CONTROLS\":779,\"NT_WINDOW_CHROME_RIGHT\":780,\"NT_WINDOW_CHROME_TEXT_CENTERED\":781,\"NT_WINDOW_CHROME_TEXT_FRAMED"
+    "\":782,\"NT_WINDOW_CHROME_TEXT_MIDDLE\":783,\"NT_WINDOW_DOCK_BOTTOM\":784,\"NT_WINDOW_DOCK_LEFT\":785,\"NT_WINDOW_DOCK_RIGHT\":786,\"NT_WINDOW_DOCK_TOP\":787,\"NT_WINDOW_FL"
+    "OAT\":788,\"NT_WINDOW_GEOMETRY_NATIVE\":789,\"NT_WINDOW_GEOMETRY_SOURCE\":790,\"NT_WINDOW_GEOMETRY_TEXEL\":791,\"NT_WINDOW_MAXIMIZED\":792,\"NT_WINDOW_MAX_WINDOWS\":793,\"N"
+    "T_WINDOW_MINIMIZED\":794,\"NT_WINDOW_NORMAL\":795,\"NT_WINDOW_PALETTE_RAMP\":796,\"NT_WINDOW_PALETTE_SET_BACKGROUND\":797,\"NT_WINDOW_PALETTE_SET_BRIGHTNESS\":798,\"NT_WI"
+    "NDOW_PALETTE_SET_CHROMA\":799,\"NT_WINDOW_PALETTE_SET_FEATHER\":800,\"NT_WINDOW_PALETTE_SET_INK\":801,\"NT_WINDOW_PALETTE_SET_LIGHTNESS\":802,\"NT_WINDOW_PALETTE_SET_LO"
+    "CK_LIGHTNESS\":803,\"NT_WINDOW_PALETTE_SET_TEXT_CHROMA\":804,\"NT_WINDOW_PALETTE_SET_TEXT_LIGHTNESS\":805,\"NT_WINDOW_PALETTE_STOPS\":806,\"NT_WINDOW_PALETTE_WHEEL\":807"
+    ",\"NT_WINDOW_POLYGON_MAX\":808,\"NT_WINDOW_PROJECTION_HORIZONTAL\":809,\"NT_WINDOW_PROJECTION_VERTICAL\":810,\"NT_WINDOW_SHAPE_CAPSULE\":811,\"NT_WINDOW_SHAPE_CLOUD\":812"
+    ",\"NT_WINDOW_SHAPE_DIAMOND\":813,\"NT_WINDOW_SHAPE_ELLIPSE\":814,\"NT_WINDOW_SHAPE_HEXAGON\":815,\"NT_WINDOW_SHAPE_PETAL\":816,\"NT_WINDOW_SHAPE_POLYGON\":817,\"NT_WINDOW_"
+    "SHAPE_RECTANGLE\":818,\"NT_WINDOW_SHAPE_ROUNDED\":819,\"NT_WINDOW_SHAPE_SQUIRCLE\":820,\"NT_WINDOW_SHAPE_TICKET\":821,\"NT_WINDOW_SHAPE_WAVE\":822,\"NT_WINDOW_TRANSITION_"
+    "BLOOM\":823,\"NT_WINDOW_TRANSITION_SET_ALPHA\":824,\"NT_WINDOW_TRANSITION_SET_ANCHOR_X\":825,\"NT_WINDOW_TRANSITION_SET_ANCHOR_Y\":826,\"NT_WINDOW_TRANSITION_SET_BEND\":"
+    "827,\"NT_WINDOW_TRANSITION_SET_BODY\":828,\"NT_WINDOW_TRANSITION_SET_FADE\":829,\"NT_WINDOW_TRANSITION_SET_OVERSHOOT\":830,\"NT_WINDOW_TRANSITION_SET_SCATTER\":831,\"NT_"
+    "WINDOW_TRANSITION_THEATRE\":832,\"NT_WRAP_CLUSTER\":833,\"NT_WRAP_NONE\":834,\"NT_WRAP_WORD\":835,\"NT_XTERM256_COLORS\":836},\"callbacks\":{\"NtAllocator.allocate\":{\"id\":1"
+    ",\"result\":\"void *\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"size_t\"}]},\"NtAllocator.release\":{\"id\":2,\"result\":\"void\",\"args\":[{\"name\":\"arg1"
+    "\",\"type\":\"void *\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"size_t\"}]},\"NtBindingCompute\":{\"id\":3,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type"
+    "\":\"const NtValue *\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtValue *\"}]},\"NtCaretOptions.style\":{\"id\":4,\"result\":\"NtResult\",\"args\":[{\"name\":\"ar"
+    "g1\",\"type\":\"NtCaretState *\"}]},\"NtCellPlacement.place\":{\"id\":5,\"result\":\"_Bool\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellPoint\"},{\"name\":\"arg2\",\"type\":\"NtCellPoint "
+    "*\"}]},\"NtCellShade\":{\"id\":6,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtShadeSample *\"},{\"name\":\"arg2\",\"type\":\"NtShadeCell *\"},{\"name\":\"arg3\",\"ty"
+    "pe\":\"_Bool *\"}]},\"NtComponentOps.dispose\":{\"id\":7,\"result\":\"void\",\"args\":[]},\"NtComponentOps.event\":{\"id\":8,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"N"
+    "tEventContext *\"},{\"name\":\"arg2\",\"type\":\"const NtEvent *\"},{\"name\":\"arg3\",\"type\":\"NtEventReply *\"}]},\"NtComponentOps.layout\":{\"id\":9,\"result\":\"NtResult\",\"args\":"
+    "[{\"name\":\"arg1\",\"type\":\"NtLayoutContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtComponentOps.measure\":{\"id\":10,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\""
+    "type\":\"NtMeasureContext *\"},{\"name\":\"arg2\",\"type\":\"NtConstraints\"},{\"name\":\"arg3\",\"type\":\"NtCellSize *\"}]},\"NtComponentOps.paint\":{\"id\":11,\"result\":\"NtResult\",\""
+    "args\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtComponentOps.update\":{\"id\":12,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg"
+    "1\",\"type\":\"NtUpdateInfo\"},{\"name\":\"arg2\",\"type\":\"NtUpdateReply *\"}]},\"NtDepositsOptions.expired\":{\"id\":13,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"siz"
+    "e_t\"},{\"name\":\"arg2\",\"type\":\"const NtDeposit *\"},{\"name\":\"arg3\",\"type\":\"const NtDepositTile *\"}]},\"NtDepthRule.blend\":{\"id\":14,\"result\":\"NtResult\",\"args\":[{\"nam"
+    "e\":\"arg1\",\"type\":\"const NtFragmentBlend *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtDigitsCellFace.cell\":{\"id\":15,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"typ"
+    "e\":\"char\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"uint32_t\"},{\"name\":\"arg4\",\"type\":\"NtDigitsCell *\"}]},\"NtDigitsInk.color\":{\"id\":16,\"result\":\""
+    "NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtDigitsSegment\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtEventDerive\":{\"id\":17,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg"
+    "1\",\"type\":\"const NtEvent *\"},{\"name\":\"arg2\",\"type\":\"const NtValue *\"},{\"name\":\"arg3\",\"type\":\"size_t\"},{\"name\":\"arg4\",\"type\":\"NtValue *\"}]},\"NtEventPredicate\":{\""
+    "id\":18,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtEvent *\"},{\"name\":\"arg2\",\"type\":\"const NtValue *\"},{\"name\":\"arg3\",\"type\":\"size_t\"},{\"name\":\"ar"
+    "g4\",\"type\":\"_Bool *\"}]},\"NtExpressionHost.compile\":{\"id\":19,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtJson *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\""
+    "},{\"name\":\"arg3\",\"type\":\"_Bool *\"},{\"name\":\"arg4\",\"type\":\"_Bool *\"},{\"name\":\"arg5\",\"type\":\"uint64_t *\"}]},\"NtExpressionHost.evaluate\":{\"id\":20,\"result\":\"NtResul"
+    "t\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtJson *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"},{\"name\":\"arg4\",\"type\":\"NtJsonWriter *\"}]}"
+    ",\"NtFrameColorMap\":{\"id\":21,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtFrameColor *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtFramePostProcess\":{"
+    "\"id\":22,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtFrame *\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"},{\"name\":\"arg3\",\"type\":\"NtMotionPolicy\"}]},\"NtFrameSink."
+    "present\":{\"id\":23,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtFrame *\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"}]},\"NtGlyphInkFn\":{\"id\":24,\"result\":\"NtG"
+    "lyphInk\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtByteView\"}]},\"NtIntentReceiver\":{\"id\":25,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtNodeId\"},{\"name\":\"arg2\",\"typ"
+    "e\":\"const NtEventIntentView *\"}]},\"NtMath.arc_tangent\":{\"id\":26,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"},{\"name\":\"arg2\",\"type\":\"double\"}]},\"NtM"
+    "ath.cosine\":{\"id\":27,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtMath.length\":{\"id\":28,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"doubl"
+    "e\"},{\"name\":\"arg2\",\"type\":\"double\"},{\"name\":\"arg3\",\"type\":\"double\"}]},\"NtMath.sine\":{\"id\":29,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtMath"
+    ".square_root\":{\"id\":30,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"double\"}]},\"NtMeshPlace\":{\"id\":31,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtP"
+    "oint\"},{\"name\":\"arg2\",\"type\":\"NtMeshVertex *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtMeshShade\":{\"id\":32,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"cons"
+    "t NtMeshFragment *\"},{\"name\":\"arg2\",\"type\":\"NtShadeCell *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtMixFn\":{\"id\":33,\"result\":\"NtRgba\",\"args\":[{\"name\":\"arg1\",\"type"
+    "\":\"NtRgba\"},{\"name\":\"arg2\",\"type\":\"NtRgba\"},{\"name\":\"arg3\",\"type\":\"double\"}]},\"NtMixInkAt\":{\"id\":34,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellPoi"
+    "nt\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtTimeUs\"},{\"name\":\"arg4\",\"type\":\"NtTint *\"}]},\"NtModalOptions.execute\":{\"id\":35,\"result\":\"NtResult\""
+    ",\"args\":[{\"name\":\"arg1\",\"type\":\"NtModalEditor *\"},{\"name\":\"arg2\",\"type\":\"NtByteView\"}]},\"NtModalOptions.word_class\":{\"id\":36,\"result\":\"int\",\"args\":[{\"name\":\"arg"
+    "1\",\"type\":\"uint32_t\"}]},\"NtModalView.row\":{\"id\":37,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"int\"},{\"name\":\"arg3\",\"type"
+    "\":\"size_t *\"}]},\"NtOutputWrite\":{\"id\":38,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtByteView\"}]},\"NtPaintHook.after\":{\"id\":39,\"result\":\"NtResult\",\"arg"
+    "s\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPaintHook.before\":{\"id\":40,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"ty"
+    "pe\":\"NtPaintContext *\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPaintHook.blend\":{\"id\":41,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintBlend *\"}]}"
+    ",\"NtPaintHook.fill\":{\"id\":42,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintFill *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtPaintHook.glyph\":{\"id\":43,"
+    "\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintCell *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtPaintSampler.sample\":{\"id\":44,\"result\":\"NtResult\",\"args"
+    "\":[{\"name\":\"arg1\",\"type\":\"NtPaintSample\"},{\"name\":\"arg2\",\"type\":\"double\"},{\"name\":\"arg3\",\"type\":\"NtColor *\"}]},\"NtPanelContentProvider.dispose\":{\"id\":45,\"result"
+    "\":\"void\",\"args\":[]},\"NtPanelContentProvider.event\":{\"id\":46,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtEventContext *\"},{\"name\":\"arg2\",\"type\":\"const N"
+    "tEvent *\"},{\"name\":\"arg3\",\"type\":\"NtEventReply *\"}]},\"NtPanelContentProvider.paint\":{\"id\":47,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPaintContext *"
+    "\"},{\"name\":\"arg2\",\"type\":\"NtCellSize\"}]},\"NtPanelContentProvider.update\":{\"id\":48,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtUpdateInfo\"},{\"name\":\"arg"
+    "2\",\"type\":\"NtUpdateReply *\"}]},\"NtPanelRemap\":{\"id\":49,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPanelSample *\"},{\"name\":\"arg2\",\"type\":\"NtPanel"
+    "Pixel *\"}]},\"NtParticleProgram.birth\":{\"id\":50,\"result\":\"_Bool\",\"args\":[{\"name\":\"arg1\",\"type\":\"uint64_t\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs *\"}]},\"NtParticleProgr"
+    "am.emit\":{\"id\":51,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"const NtParticleSample *\"},{\"name\":\"arg3"
+    "\",\"type\":\"NtParticleSink *\"}]},\"NtParticleProgram.emit_shared\":{\"id\":52,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\""
+    "arg2\",\"type\":\"NtParticleSink *\"}]},\"NtParticleProgram.evaluate\":{\"id\":53,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":"
+    "\"arg2\",\"type\":\"NtParticleSample *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.integrate\":{\"id\":54,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":"
+    "\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.paint\":{\"id\":55,\"result\":\"NtResult"
+    "\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"},{\"name\":\"arg3\",\"type\":\"NtCellLayer *\"},{\"name\":\"arg4\",\"type\":\"con"
+    "st NtParticleLayerPaint *\"}]},\"NtParticleProgram.reemit\":{\"id\":56,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\","
+    "\"type\":\"const struct NtDepositTile *\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"},{\"name\":\"arg4\",\"type\":\"NtParticleState *\"}]},\"NtParticleProgram.settle\":{\"id\":57,\"resul"
+    "t\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"const NtParticleState *\"},{\"name\":\"arg3\",\"type\":\"struct NtDeposi"
+    "t *\"},{\"name\":\"arg4\",\"type\":\"struct NtDepositShape *\"},{\"name\":\"arg5\",\"type\":\"_Bool *\"}]},\"NtParticleProgram.spawn\":{\"id\":58,\"result\":\"NtResult\",\"args\":[{\"name\""
+    ":\"arg1\",\"type\":\"const NtParticleContext *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"}]},\"NtParticleProjector.project\":{\"id\":59,\"result\":\"_Bool\",\"args\":[{\"name\""
+    ":\"arg1\",\"type\":\"const double *\"},{\"name\":\"arg2\",\"type\":\"double *\"}]},\"NtParticleRandom.unit\":{\"id\":60,\"result\":\"double\",\"args\":[{\"name\":\"arg1\",\"type\":\"uint64_t\""
+    "},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"uint64_t\"}]},\"NtParticleShader.shade\":{\"id\":61,\"result\":\"NtRgba\",\"args\":[{\"name\":\"arg1\",\"type\":\"doubl"
+    "e\"}]},\"NtPatternFieldHook.color\":{\"id\":62,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPatternMaterial *\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"nam"
+    "e\":\"arg3\",\"type\":\"int32_t\"},{\"name\":\"arg4\",\"type\":\"int32_t\"},{\"name\":\"arg5\",\"type\":\"NtRgba *\"}]},\"NtPatternPaletteHook.color\":{\"id\":63,\"result\":\"NtResult\",\"args"
+    "\":[{\"name\":\"arg1\",\"type\":\"const NtPatternMaterial *\"},{\"name\":\"arg2\",\"type\":\"int64_t\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPlotInk.color\":{\"id\":64,\"result\":\""
+    "NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPlotInkAt *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"}]},\"NtPlotOptions.turn\":{\"id\":65,\"result\":\"NtResult\",\"args\":[{\"n"
+    "ame\":\"arg1\",\"type\":\"NtPoint\"},{\"name\":\"arg2\",\"type\":\"double *\"}]},\"NtPromptMaterialFieldHook.color\":{\"id\":66,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\""
+    "const NtPromptMaterial *\"},{\"name\":\"arg2\",\"type\":\"NtPromptMaterialPoint\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPromptMaterialHueHook.hue\":{\"id\":67,\"result\":\"N"
+    "tResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPromptMaterial *\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"int64_t\"},{\"name\":\"arg4\",\"type\":\"NtR"
+    "gba *\"}]},\"NtPromptMaterialStarHook.star\":{\"id\":68,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtPromptMaterial *\"},{\"name\":\"arg2\",\"type\":\"uint64_t"
+    "\"},{\"name\":\"arg3\",\"type\":\"int32_t\"},{\"name\":\"arg4\",\"type\":\"int32_t\"},{\"name\":\"arg5\",\"type\":\"NtPromptMaterialStar *\"}]},\"NtPromptOptions.ink\":{\"id\":69,\"result\":\""
+    "NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"size_t\"},{\"name\":\"arg2\",\"type\":\"NtTimeUs\"},{\"name\":\"arg3\",\"type\":\"NtRgba *\"}]},\"NtPromptSurfaceOptions.row\":{\"id\":70,\"r"
+    "esult\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPromptOptions *\"}]},\"NtPropertyFinish\":{\"id\":71,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtValue\"},{\"na"
+    "me\":\"arg2\",\"type\":\"void *\"},{\"name\":\"arg3\",\"type\":\"_Bool\"}]},\"NtPropertyPrepare\":{\"id\":72,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtValue\"},{\"name\":\""
+    "arg2\",\"type\":\"void **\"}]},\"NtPropertyProviderFinish\":{\"id\":73,\"result\":\"void\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPropertyId\"},{\"name\":\"arg2\",\"type\":\"NtValue\"},{\"n"
+    "ame\":\"arg3\",\"type\":\"void *\"},{\"name\":\"arg4\",\"type\":\"_Bool\"}]},\"NtPropertyProviderPrepare\":{\"id\":74,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtProperty"
+    "Id\"},{\"name\":\"arg2\",\"type\":\"NtValue\"},{\"name\":\"arg3\",\"type\":\"void **\"}]},\"NtPropertyProviderRead\":{\"id\":75,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"Nt"
+    "PropertyId\"},{\"name\":\"arg2\",\"type\":\"NtPropertyOutput *\"}]},\"NtPropertyProviderRelease\":{\"id\":76,\"result\":\"void\",\"args\":[]},\"NtPropertyRead\":{\"id\":77,\"result\":\"N"
+    "tResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtValue *\"}]},\"NtSceneApply\":{\"id\":78,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"NtSceneContext *\"},{\"name\":\"arg"
+    "1\",\"type\":\"const NtSceneArgs *\"}],\"context\":2},\"NtSceneCallback.make\":{\"id\":79,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSceneArgs *\"},{\"name\":"
+    "\"arg2\",\"type\":\"const NtJson *\"},{\"name\":\"arg3\",\"type\":\"uint32_t\"},{\"name\":\"arg4\",\"type\":\"void **\"}]},\"NtSceneCallback.release\":{\"id\":80,\"result\":\"void\",\"args\":["
+    "{\"name\":\"arg1\",\"type\":\"void *\"}]},\"NtSceneLoad\":{\"id\":81,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"NtSceneContext *\"},{\"name\":\"arg1\",\"type\":\"const NtJs"
+    "on *\"},{\"name\":\"arg2\",\"type\":\"uint32_t\"}],\"context\":3},\"NtSceneSave\":{\"id\":82,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg0\",\"type\":\"NtSceneContext *\"},{\"name\":\"arg"
+    "1\",\"type\":\"NtJsonWriter *\"}],\"context\":2},\"NtSplatPlace\":{\"id\":83,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtPoint\"},{\"name\":\"arg2\",\"type\":\"_Bool\"},{\""
+    "name\":\"arg3\",\"type\":\"NtSplatPoint *\"},{\"name\":\"arg4\",\"type\":\"_Bool *\"}]},\"NtSplatShade\":{\"id\":84,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSpla"
+    "tFragment *\"},{\"name\":\"arg2\",\"type\":\"NtShadeCell *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtStatusInk\":{\"id\":85,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\""
+    ":\"uint64_t\"},{\"name\":\"arg2\",\"type\":\"size_t\"},{\"name\":\"arg3\",\"type\":\"NtCellPoint\"},{\"name\":\"arg4\",\"type\":\"NtTimeUs\"},{\"name\":\"arg5\",\"type\":\"NtTint *\"}]},\"NtSubce"
+    "llSample\":{\"id\":86,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSubcellQuery *\"},{\"name\":\"arg2\",\"type\":\"NtRgba *\"},{\"name\":\"arg3\",\"type\":\"double *"
+    "\"}]},\"NtSubcellThreshold\":{\"id\":87,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellPoint\"},{\"name\":\"arg2\",\"type\":\"unsigned int\"},{\"name\":\"arg3\",\"type\":"
+    "\"double *\"}]},\"NtSurfaceMapOwner\":{\"id\":88,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtOwnerToken\"},{\"name\":\"arg2\",\"type\":\"NtOwnerToken *\"}]},\"NtSurfac"
+    "eTap.blend\":{\"id\":89,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtSurfaceBlend *\"}]},\"NtSurfaceTap.fill\":{\"id\":90,\"result\":\"NtResult\",\"args\":[{\"name\":\"a"
+    "rg1\",\"type\":\"NtSurfaceFill *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtSurfaceTap.glyph\":{\"id\":91,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtSurfaceGlyp"
+    "h *\"},{\"name\":\"arg2\",\"type\":\"_Bool *\"}]},\"NtTextSchedule\":{\"id\":92,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"arg2"
+    "\",\"type\":\"NtTextSlot *\"}]},\"NtTextTransform\":{\"id\":93,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtTextEffectSample *\"},{\"name\":\"arg2\",\"type\":\"NtT"
+    "extPose *\"}]},\"NtTextTransitionInk\":{\"id\":94,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtTextTransitionInkSample *\"},{\"name\":\"arg2\",\"type\":\"NtRgb"
+    "a *\"},{\"name\":\"arg3\",\"type\":\"double *\"}]}}}";
 #if defined(NT_BINDING_graph)
 #include <nocturne/graph.h>
 #include <nocturne/scene_graph.h>
@@ -2775,18 +2778,18 @@ static const char schema_graph[] =
     "WidthPolicy\",\"offset\":4570,\"size\":4571},\"preferred\":{\"type\":\"NtCellSize\",\"offset\":4572,\"size\":4573},\"node\":{\"type\":\"NtRgba\",\"offset\":4574,\"size\":4575},\"pinned\":"
     "{\"type\":\"NtRgba\",\"offset\":4576,\"size\":4577},\"edge\":{\"type\":\"NtRgba\",\"offset\":4578,\"size\":4579},\"selected\":{\"type\":\"NtRgba\",\"offset\":4580,\"size\":4581},\"backgroun"
     "d\":{\"type\":\"NtRgba\",\"offset\":4582,\"size\":4583}}}},\"functions\":{\"nt_graph_event_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"intent\",\"type\":\"NtEventIntentView\"}"
-    ",{\"name\":\"out\",\"type\":\"NtGraphHit *\"}],\"id\":758},\"nt_graph_layout_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\""
-    ":\"data\",\"type\":\"NtGraphData\"},{\"name\":\"options\",\"type\":\"NtGraphLayoutOptions\"},{\"name\":\"out\",\"type\":\"NtGraphLayout **\"}],\"id\":759},\"nt_graph_layout_destroy\":{\"r"
-    "esult\":\"void\",\"args\":[{\"name\":\"layout\",\"type\":\"NtGraphLayout *\"}],\"id\":760},\"nt_graph_layout_edges\":{\"result\":\"const NtGraphEdge *\",\"args\":[{\"name\":\"layout\",\"ty"
-    "pe\":\"const NtGraphLayout *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":761},\"nt_graph_layout_nodes\":{\"result\":\"const NtGraphPlacement *\",\"args\":[{\"name\":\"layout\""
-    ",\"type\":\"const NtGraphLayout *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":762},\"nt_graph_view_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtT"
-    "ree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"frame\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtGraphHit *\"}],\"id\":763},\"nt_graph_view_mount\":{\"result\":"
+    ",{\"name\":\"out\",\"type\":\"NtGraphHit *\"}],\"id\":761},\"nt_graph_layout_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\""
+    ":\"data\",\"type\":\"NtGraphData\"},{\"name\":\"options\",\"type\":\"NtGraphLayoutOptions\"},{\"name\":\"out\",\"type\":\"NtGraphLayout **\"}],\"id\":762},\"nt_graph_layout_destroy\":{\"r"
+    "esult\":\"void\",\"args\":[{\"name\":\"layout\",\"type\":\"NtGraphLayout *\"}],\"id\":763},\"nt_graph_layout_edges\":{\"result\":\"const NtGraphEdge *\",\"args\":[{\"name\":\"layout\",\"ty"
+    "pe\":\"const NtGraphLayout *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":764},\"nt_graph_layout_nodes\":{\"result\":\"const NtGraphPlacement *\",\"args\":[{\"name\":\"layout\""
+    ",\"type\":\"const NtGraphLayout *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":765},\"nt_graph_view_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtT"
+    "ree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"frame\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtGraphHit *\"}],\"id\":766},\"nt_graph_view_mount\":{\"result\":"
     "\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"cons"
-    "t NtGraphViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":764},\"nt_graph_view_options_default\":{\"result\":\"NtGraphViewOptions\",\"args\":[],\"id\":765},\"nt_gr"
+    "t NtGraphViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":767},\"nt_graph_view_options_default\":{\"result\":\"NtGraphViewOptions\",\"args\":[],\"id\":768},\"nt_gr"
     "aph_view_select\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"selection\",\"type\":\"NtGraphHit\"}],\"id\""
-    ":766},\"nt_graph_view_selection\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtG"
-    "raphHit *\"}],\"id\":767},\"nt_graph_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"t"
-    "ype\":\"const NtGraphViewOptions *\"}],\"id\":768},\"nt_scene_register_graph\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":769}},\"constants\""
+    ":769},\"nt_graph_view_selection\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtG"
+    "raphHit *\"}],\"id\":770},\"nt_graph_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"t"
+    "ype\":\"const NtGraphViewOptions *\"}],\"id\":771},\"nt_scene_register_graph\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":772}},\"constants\""
     ":{\"NT_GRAPH_FORCE\":837,\"NT_GRAPH_HIT_EDGE\":838,\"NT_GRAPH_HIT_NODE\":839,\"NT_GRAPH_HIT_NONE\":840,\"NT_GRAPH_LAYERED\":841,\"NT_GRAPH_MAX_EDGES\":842,\"NT_GRAPH_MAX_ITE"
     "RATIONS\":843,\"NT_GRAPH_MAX_LABEL_BYTES\":844,\"NT_GRAPH_MAX_LABEL_COLUMNS\":845,\"NT_GRAPH_MAX_NODES\":846,\"NT_GRAPH_RADIAL\":847,\"NT_INTENT_GRAPH_SELECTION\":848},\"ca"
     "llbacks\":{}}";
@@ -3269,205 +3272,205 @@ static const char schema_spatial[] =
     ":{\"size\":6113,\"fields\":{}},\"NtWeatherSettleInk\":{\"size\":6114,\"fields\":{}},\"NtWeatherTrig\":{\"size\":6115,\"fields\":{}},\"NtWeatherView\":{\"size\":6116,\"fields\":{\"size"
     "\":{\"type\":\"NtCellSize\",\"offset\":6117,\"size\":6118},\"viewport_rows\":{\"type\":\"int32_t\",\"offset\":6119,\"size\":6120},\"camera\":{\"type\":\"NtWeatherCamera\",\"offset\":6121,"
     "\"size\":6122},\"now\":{\"type\":\"NtTimeUs\",\"offset\":6123,\"size\":6124}}}},\"functions\":{\"nt_backdrop_animates\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"layers\",\"type\":\"const"
-    " NtBackdropLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"}],\"id\":770},\"nt_backdrop_mount\":{\"result\":\"NtResult\",\"args\""
+    " NtBackdropLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"}],\"id\":773},\"nt_backdrop_mount\":{\"result\":\"NtResult\",\"args\""
     ":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtBackdropOptio"
-    "ns *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":771},\"nt_backdrop_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"c"
+    "ns *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":774},\"nt_backdrop_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"c"
     "onst NtBackdropView *\"},{\"name\":\"camera\",\"type\":\"const NtCameraPose *\"},{\"name\":\"world\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"x\",\"type\":"
-    "\"double *\"},{\"name\":\"y\",\"type\":\"double *\"},{\"name\":\"depth\",\"type\":\"double *\"}],\"id\":772},\"nt_backdrop_render\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layers\",\"typ"
-    "e\":\"const NtBackdropLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"frame\",\"type\":\"NtFrame *\"}],\"id\":773},\"n"
+    "\"double *\"},{\"name\":\"y\",\"type\":\"double *\"},{\"name\":\"depth\",\"type\":\"double *\"}],\"id\":775},\"nt_backdrop_render\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layers\",\"typ"
+    "e\":\"const NtBackdropLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"frame\",\"type\":\"NtFrame *\"}],\"id\":776},\"n"
     "t_backdrop_render_over\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"layers\",\"type\":\"const NtBackdropLayer *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"view\",\"type\":\""
-    "const NtBackdropView *\"},{\"name\":\"scene\",\"type\":\"const NtCanvas *\"},{\"name\":\"encode\",\"type\":\"NtCanvasRender\"},{\"name\":\"frame\",\"type\":\"NtFrame *\"}],\"id\":774},\"nt"
+    "const NtBackdropView *\"},{\"name\":\"scene\",\"type\":\"const NtCanvas *\"},{\"name\":\"encode\",\"type\":\"NtCanvasRender\"},{\"name\":\"frame\",\"type\":\"NtFrame *\"}],\"id\":777},\"nt"
     "_backdrop_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtBackdropOption"
-    "s *\"}],\"id\":775},\"nt_camera_dolly\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"units\",\"type\""
-    ":\"double\"},{\"name\":\"min_distance\",\"type\":\"double\"},{\"name\":\"max_distance\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":776},\"nt_camera_fit\":{\""
+    "s *\"}],\"id\":778},\"nt_camera_dolly\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"units\",\"type\""
+    ":\"double\"},{\"name\":\"min_distance\",\"type\":\"double\"},{\"name\":\"max_distance\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":779},\"nt_camera_fit\":{\""
     "result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"fit\",\"type\":\"const NtCameraFit *\"},{\"name\":\"target\",\"type\":\"NtVec3 *\"},{\"name\":\"math"
-    "\",\"type\":\"const NtMath *\"}],\"id\":777},\"nt_camera_inertia_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"inertia\",\"type\":\"NtCameraInertia *\"},{\"name\":\"seconds\",\"typ"
-    "e\":\"double\"},{\"name\":\"delta\",\"type\":\"NtVec3 *\"}],\"id\":778},\"nt_camera_move\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"local\""
-    ",\"type\":\"NtVec3\"},{\"name\":\"target\",\"type\":\"NtVec3 *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":779},\"nt_camera_pointer_point\":{\"result\":\"NtResult\",\"args\":["
+    "\",\"type\":\"const NtMath *\"}],\"id\":780},\"nt_camera_inertia_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"inertia\",\"type\":\"NtCameraInertia *\"},{\"name\":\"seconds\",\"typ"
+    "e\":\"double\"},{\"name\":\"delta\",\"type\":\"NtVec3 *\"}],\"id\":781},\"nt_camera_move\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"local\""
+    ",\"type\":\"NtVec3\"},{\"name\":\"target\",\"type\":\"NtVec3 *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":782},\"nt_camera_pointer_point\":{\"result\":\"NtResult\",\"args\":["
     "{\"name\":\"pose\",\"type\":\"const NtCameraPose *\"},{\"name\":\"pointer\",\"type\":\"const NtCameraPointer *\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const "
-    "NtMath *\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":780},\"nt_camera_pose_basis\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"const NtCameraPose *\"},{\"name\""
-    ":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"right\",\"type\":\"NtVec3 *\"},{\"name\":\"up\",\"type\":\"NtVec3 *\"},{\"name\":\"forward\",\"type\":\"NtVec3 *\"}],\"id\":781},\"nt_camera_p"
+    "NtMath *\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":783},\"nt_camera_pose_basis\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"const NtCameraPose *\"},{\"name\""
+    ":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"right\",\"type\":\"NtVec3 *\"},{\"name\":\"up\",\"type\":\"NtVec3 *\"},{\"name\":\"forward\",\"type\":\"NtVec3 *\"}],\"id\":784},\"nt_camera_p"
     "ose_damp\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"current\",\"type\":\"const NtCameraPose *\"},{\"name\":\"target\",\"type\":\"const NtCameraPose *\"},{\"name\":\"rate\",\"type\":\"d"
-    "ouble\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":782},\"nt_camera_pose_orient\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\""
-    ",\"type\":\"NtCameraPose *\"},{\"name\":\"right\",\"type\":\"NtVec3\"},{\"name\":\"forward\",\"type\":\"NtVec3\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":783},\"nt_camera_pose"
+    "ouble\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":785},\"nt_camera_pose_orient\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\""
+    ",\"type\":\"NtCameraPose *\"},{\"name\":\"right\",\"type\":\"NtVec3\"},{\"name\":\"forward\",\"type\":\"NtVec3\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":786},\"nt_camera_pose"
     "_to_spatial\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"const NtCameraPose *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"out\",\"type\":\"NtSpatialC"
-    "amera *\"}],\"id\":784},\"nt_camera_rig_attach\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"keep_o"
-    "ffset\",\"type\":\"_Bool\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"}],\"id\":785},\"nt_camera_rig_axes\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"mode\",\"type\":\"NtCameraRigMo"
-    "de\"},{\"name\":\"out\",\"type\":\"NtCameraAxis *\"}],\"id\":786},\"nt_camera_rig_compose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"const NtCameraRig *\"},{\"name\":"
-    "\"body\",\"type\":\"const NtCameraPose *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":787"
+    "amera *\"}],\"id\":787},\"nt_camera_rig_attach\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"keep_o"
+    "ffset\",\"type\":\"_Bool\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"}],\"id\":788},\"nt_camera_rig_axes\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"mode\",\"type\":\"NtCameraRigMo"
+    "de\"},{\"name\":\"out\",\"type\":\"NtCameraAxis *\"}],\"id\":789},\"nt_camera_rig_compose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"const NtCameraRig *\"},{\"name\":"
+    "\"body\",\"type\":\"const NtCameraPose *\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":790"
     "},\"nt_camera_rig_init\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"kind\",\"type\":\"NtCameraRigKind\"},{\"name\":\"body\",\"type\":\"const NtCameraPose *\"},{\"name\":\"out\",\"type\":"
-    "\"NtCameraRig *\"}],\"id\":788},\"nt_camera_rig_input\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"input\",\"type\":\"const NtCameraRigIn"
-    "put *\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":789},\"nt_camera_rig_set_crane\":{\"result\":\"NtResult\",\"args\":[{\"name"
-    "\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"pivot\",\"type\":\"NtVec3\"},{\"name\":\"boom\",\"type\":\"NtVec3\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"}],\"id\":790},\"nt_camera_t"
+    "\"NtCameraRig *\"}],\"id\":791},\"nt_camera_rig_input\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"input\",\"type\":\"const NtCameraRigIn"
+    "put *\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":792},\"nt_camera_rig_set_crane\":{\"result\":\"NtResult\",\"args\":[{\"name"
+    "\":\"rig\",\"type\":\"NtCameraRig *\"},{\"name\":\"pivot\",\"type\":\"NtVec3\"},{\"name\":\"boom\",\"type\":\"NtVec3\"},{\"name\":\"body\",\"type\":\"NtCameraPose *\"}],\"id\":793},\"nt_camera_t"
     "urn\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pose\",\"type\":\"NtCameraPose *\"},{\"name\":\"turn\",\"type\":\"const NtCameraTurn *\"},{\"name\":\"yaw\",\"type\":\"double\"},{\"name\":\""
-    "pitch\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":791},\"nt_camera_wrap_degrees\":{\"result\":\"double\",\"args\":[{\"name\":\"degrees\",\"type\":\"double\""
-    "}],\"id\":792},\"nt_flight_duration\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"plan\",\"type\":\"const NtFlightPlan *\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":793},\"nt_f"
+    "pitch\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"}],\"id\":794},\"nt_camera_wrap_degrees\":{\"result\":\"double\",\"args\":[{\"name\":\"degrees\",\"type\":\"double\""
+    "}],\"id\":795},\"nt_flight_duration\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"plan\",\"type\":\"const NtFlightPlan *\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":796},\"nt_f"
     "light_manual\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"plan\",\"type\":\"NtFlightPlan *\"},{\"name\":\"before\",\"type\":\"const NtCameraPose *\"},{\"name\":\"after\",\"type\":\"const"
-    " NtCameraPose *\"}],\"id\":794},\"nt_flight_path_pose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"path\",\"type\":\"const NtSpatialPath *\"},{\"name\":\"distance\",\"type\":\"double"
-    "\"},{\"name\":\"options\",\"type\":\"const NtFlightPathOptions *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"pose\",\"type\":\"NtCameraPose *\"}],\"id\":795},\"nt_flight"
+    " NtCameraPose *\"}],\"id\":797},\"nt_flight_path_pose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"path\",\"type\":\"const NtSpatialPath *\"},{\"name\":\"distance\",\"type\":\"double"
+    "\"},{\"name\":\"options\",\"type\":\"const NtFlightPathOptions *\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"pose\",\"type\":\"NtCameraPose *\"}],\"id\":798},\"nt_flight"
     "_pose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"plan\",\"type\":\"const NtFlightPlan *\"},{\"name\":\"elapsed_us\",\"type\":\"NtTimeUs\"},{\"name\":\"math\",\"type\":\"const NtMath *\""
-    "},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":796},\"nt_graph_scene_card_size\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"card\",\"type\":\"const NtGraphSceneCard *\"},{\""
-    "name\":\"out\",\"type\":\"NtCellSize *\"}],\"id\":797},\"nt_graph_scene_event_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"intent\",\"type\":\"NtEventIntentView\"},{\"name\":\"n"
-    "ode\",\"type\":\"uint64_t *\"}],\"id\":798},\"nt_graph_scene_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"}"
-    ",{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtGraphSceneHit *\"}],\"id\":799},\"nt_graph_scene_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"t"
+    "},{\"name\":\"out\",\"type\":\"NtCameraPose *\"}],\"id\":799},\"nt_graph_scene_card_size\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"card\",\"type\":\"const NtGraphSceneCard *\"},{\""
+    "name\":\"out\",\"type\":\"NtCellSize *\"}],\"id\":800},\"nt_graph_scene_event_decode\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"intent\",\"type\":\"NtEventIntentView\"},{\"name\":\"n"
+    "ode\",\"type\":\"uint64_t *\"}],\"id\":801},\"nt_graph_scene_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"}"
+    ",{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtGraphSceneHit *\"}],\"id\":802},\"nt_graph_scene_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"t"
     "ype\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtGraphSceneOptions *\"},{\"name\":\"o"
-    "ut\",\"type\":\"NtNodeId *\"}],\"id\":800},\"nt_graph_scene_positions\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNod"
-    "eId\"},{\"name\":\"positions\",\"type\":\"const NtVec3 **\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":801},\"nt_graph_scene_select\":{\"result\":\"NtResult\",\"args\":[{\"name\":\""
-    "tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"selected\",\"type\":\"uint64_t\"},{\"name\":\"hovered\",\"type\":\"uint64_t\"}],\"id\":802},\"nt_graph_scene"
+    "ut\",\"type\":\"NtNodeId *\"}],\"id\":803},\"nt_graph_scene_positions\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNod"
+    "eId\"},{\"name\":\"positions\",\"type\":\"const NtVec3 **\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":804},\"nt_graph_scene_select\":{\"result\":\"NtResult\",\"args\":[{\"name\":\""
+    "tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"selected\",\"type\":\"uint64_t\"},{\"name\":\"hovered\",\"type\":\"uint64_t\"}],\"id\":805},\"nt_graph_scene"
     "_selection\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"selected\",\"type\":\"uint64_t *\"}],\"id\""
-    ":803},\"nt_graph_scene_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtGr"
-    "aphSceneOptions *\"}],\"id\":804},\"nt_graph_spatial_layout\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"data\",\"type\":\"c"
+    ":806},\"nt_graph_scene_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtGr"
+    "aphSceneOptions *\"}],\"id\":807},\"nt_graph_spatial_layout\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"data\",\"type\":\"c"
     "onst NtGraphSpatialData *\"},{\"name\":\"options\",\"type\":\"const NtGraphSpatialLayoutOptions *\"},{\"name\":\"out\",\"type\":\"NtGraphSpatialPlacement *\"},{\"name\":\"summary\","
-    "\"type\":\"NtGraphSpatialSummary *\"}],\"id\":805},\"nt_layer_camera_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"poin"
-    "t\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"sample\",\"type\":\"NtPoint *\"},{\"name\":\"depth\",\"type\":\"double *\"}],\"id\":806},\"nt_layer_raster_back"
-    "ground\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"sample\",\"type\":\"NtCellPoint\"},{\"name\":\"color\",\"type\":\"NtRgba\"}],\"id\":80"
-    "7},\"nt_layer_raster_background_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"sample\",\"type\":\"NtCellPoint\"},{\"name\":"
-    "\"out\",\"type\":\"NtRgba *\"}],\"id\":808},\"nt_layer_raster_cell\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"cell\",\"type\":\""
-    "NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtSampledCell *\"}],\"id\":809},\"nt_layer_raster_cell_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayer"
+    "\"type\":\"NtGraphSpatialSummary *\"}],\"id\":808},\"nt_layer_camera_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"poin"
+    "t\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"sample\",\"type\":\"NtPoint *\"},{\"name\":\"depth\",\"type\":\"double *\"}],\"id\":809},\"nt_layer_raster_back"
+    "ground\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"sample\",\"type\":\"NtCellPoint\"},{\"name\":\"color\",\"type\":\"NtRgba\"}],\"id\":81"
+    "0},\"nt_layer_raster_background_at\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"sample\",\"type\":\"NtCellPoint\"},{\"name\":"
+    "\"out\",\"type\":\"NtRgba *\"}],\"id\":811},\"nt_layer_raster_cell\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"cell\",\"type\":\""
+    "NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtSampledCell *\"}],\"id\":812},\"nt_layer_raster_cell_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayer"
     "Raster *\"},{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"resolve\",\"type\":\"NtLayerResolve\"},{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"out\",\"type\":\"NtSampledCell *"
-    "\"}],\"id\":810},\"nt_layer_raster_clear\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"background\",\"type\":\"NtRgba\"}],\"id\":811},\""
+    "\"}],\"id\":813},\"nt_layer_raster_clear\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"background\",\"type\":\"NtRgba\"}],\"id\":814},\""
     "nt_layer_raster_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options\",\"type\":\"const NtLayerRasterOptions *\"},"
-    "{\"name\":\"out\",\"type\":\"NtLayerRaster **\"}],\"id\":812},\"nt_layer_raster_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":813},\"nt"
-    "_layer_raster_fragment\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"fragment\",\"type\":\"const NtLayerFragment *\"}],\"id\":814},"
+    "{\"name\":\"out\",\"type\":\"NtLayerRaster **\"}],\"id\":815},\"nt_layer_raster_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":816},\"nt"
+    "_layer_raster_fragment\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"fragment\",\"type\":\"const NtLayerFragment *\"}],\"id\":817},"
     "\"nt_layer_raster_frame\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":"
-    "\"out\",\"type\":\"NtFrame **\"}],\"id\":815},\"nt_layer_raster_frame_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"resolv"
-    "e\",\"type\":\"NtLayerResolve\"},{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtFrame **\"}],\"id\":816},\"nt_"
+    "\"out\",\"type\":\"NtFrame **\"}],\"id\":818},\"nt_layer_raster_frame_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"resolv"
+    "e\",\"type\":\"NtLayerResolve\"},{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtFrame **\"}],\"id\":819},\"nt_"
     "layer_raster_line\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"view\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"first\",\"type\""
-    ":\"NtVec3\"},{\"name\":\"last\",\"type\":\"NtVec3\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":817},\"nt_layer_raster_nearest\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\""
+    ":\"NtVec3\"},{\"name\":\"last\",\"type\":\"NtVec3\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":820},\"nt_layer_raster_nearest\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\""
     ",\"type\":\"const NtLayerRaster *\"},{\"name\":\"sample\",\"type\":\"NtCellPoint\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"depth\",\"type\":\"double *\"},{\"name\":\"tag\",\"type"
-    "\":\"NtLayerTag *\"}],\"id\":818},\"nt_layer_raster_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"paint\",\"type\":\"NtPai"
-    "ntContext *\"},{\"name\":\"origin\",\"type\":\"NtCellPoint\"},{\"name\":\"resolve\",\"type\":\"NtLayerResolve\"},{\"name\":\"user\",\"type\":\"void *\"}],\"id\":819},\"nt_layer_raster_poin"
+    "\":\"NtLayerTag *\"}],\"id\":821},\"nt_layer_raster_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtLayerRaster *\"},{\"name\":\"paint\",\"type\":\"NtPai"
+    "ntContext *\"},{\"name\":\"origin\",\"type\":\"NtCellPoint\"},{\"name\":\"resolve\",\"type\":\"NtLayerResolve\"},{\"name\":\"user\",\"type\":\"void *\"}],\"id\":822},\"nt_layer_raster_poin"
     "t\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"view\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"point\",\"type\":\"NtVec3\"},{\"nam"
-    "e\":\"size\",\"type\":\"double\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":820},\"nt_layer_raster_samples\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"raster\",\"type\":\"const"
-    " NtLayerRaster *\"}],\"id\":821},\"nt_layer_raster_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"view\",\"type\":\"const Nt"
-    "LayerCamera *\"},{\"name\":\"points\",\"type\":\"const NtVec3 *\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":822},\"nt_layer_view_mount\":{\"result\":\"NtResult\",\"args\":[{\"nam"
+    "e\":\"size\",\"type\":\"double\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":823},\"nt_layer_raster_samples\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"raster\",\"type\":\"const"
+    " NtLayerRaster *\"}],\"id\":824},\"nt_layer_raster_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"view\",\"type\":\"const Nt"
+    "LayerCamera *\"},{\"name\":\"points\",\"type\":\"const NtVec3 *\"},{\"name\":\"ink\",\"type\":\"NtLayerInk\"}],\"id\":825},\"nt_layer_view_mount\":{\"result\":\"NtResult\",\"args\":[{\"nam"
     "e\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\"const NtLayerViewOptions *\"}"
-    ",{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":823},\"nt_layer_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeI"
-    "d\"},{\"name\":\"options\",\"type\":\"const NtLayerViewOptions *\"}],\"id\":824},\"nt_model_view_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{"
-    "\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialCellHit *\"}],\"id\":825},\"n"
+    ",{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":826},\"nt_layer_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeI"
+    "d\"},{\"name\":\"options\",\"type\":\"const NtLayerViewOptions *\"}],\"id\":827},\"nt_model_view_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"const NtTree *\"},{"
+    "\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"cell\",\"type\":\"NtCellPoint\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialCellHit *\"}],\"id\":828},\"n"
     "t_model_view_mount\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},"
-    "{\"name\":\"options\",\"type\":\"const NtModelViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":826},\"nt_model_view_options\":{\"result\":\"NtModelViewOptions\",\"arg"
-    "s\":[{\"name\":\"mesh\",\"type\":\"const NtSpatialMesh *\"}],\"id\":827},\"nt_model_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\","
-    "\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtModelViewOptions *\"}],\"id\":828},\"nt_ribbon_triangles\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\""
-    ":\"const NtRibbonOptions *\"},{\"name\":\"vertices\",\"type\":\"NtVec3 *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":829},\"nt_scene_re"
-    "gister_spatial\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":830},\"nt_sky_count\":{\"result\":\"size_t\",\"args\":[],\"id\":831},\"nt_sky_create"
+    "{\"name\":\"options\",\"type\":\"const NtModelViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":829},\"nt_model_view_options\":{\"result\":\"NtModelViewOptions\",\"arg"
+    "s\":[{\"name\":\"mesh\",\"type\":\"const NtSpatialMesh *\"}],\"id\":830},\"nt_model_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\","
+    "\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtModelViewOptions *\"}],\"id\":831},\"nt_ribbon_triangles\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\""
+    ":\"const NtRibbonOptions *\"},{\"name\":\"vertices\",\"type\":\"NtVec3 *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":832},\"nt_scene_re"
+    "gister_spatial\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":833},\"nt_sky_count\":{\"result\":\"size_t\",\"args\":[],\"id\":834},\"nt_sky_create"
     "\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"options\",\"type\":\"const NtSkyOpti"
-    "ons *\"},{\"name\":\"out\",\"type\":\"NtSky **\"}],\"id\":832},\"nt_sky_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"}],\"id\":833},\"nt_sky_field_color\":{\""
+    "ons *\"},{\"name\":\"out\",\"type\":\"NtSky **\"}],\"id\":835},\"nt_sky_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"}],\"id\":836},\"nt_sky_field_color\":{\""
     "result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"scalar\",\"type\":\"double\"},{\"name\":\"out\",\"type"
-    "\":\"NtRgba *\"}],\"id\":834},\"nt_sky_field_contrast\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"pixels\",\"type\":\"const NtRgba *\"},{\"name\":"
-    "\"dots\",\"type\":\"unsigned int *\"}],\"id\":835},\"nt_sky_field_scalar\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBac"
-    "kdropView *\"},{\"name\":\"sample\",\"type\":\"NtBackdropSample\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":836},\"nt_sky_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\","
-    "\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":837},\"nt_sky_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\""
-    "type\":\"NtSkyInfo *\"}],\"id\":838},\"nt_sky_layers\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *\"},{\"name"
-    "\":\"count\",\"type\":\"size_t *\"}],\"id\":839},\"nt_sky_source_look\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdro"
+    "\":\"NtRgba *\"}],\"id\":837},\"nt_sky_field_contrast\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"pixels\",\"type\":\"const NtRgba *\"},{\"name\":"
+    "\"dots\",\"type\":\"unsigned int *\"}],\"id\":838},\"nt_sky_field_scalar\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBac"
+    "kdropView *\"},{\"name\":\"sample\",\"type\":\"NtBackdropSample\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":839},\"nt_sky_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\","
+    "\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":840},\"nt_sky_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\""
+    "type\":\"NtSkyInfo *\"}],\"id\":841},\"nt_sky_layers\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *\"},{\"name"
+    "\":\"count\",\"type\":\"size_t *\"}],\"id\":842},\"nt_sky_source_look\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdro"
     "pView *\"},{\"name\":\"star\",\"type\":\"const NtStar *\"},{\"name\":\"distance\",\"type\":\"double\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtStarLook *\"}],\"id"
-    "\":840},\"nt_sky_source_star\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cell_x\",\"type\""
-    ":\"int32_t\"},{\"name\":\"cell_y\",\"type\":\"int32_t\"},{\"name\":\"cell_z\",\"type\":\"int32_t\"},{\"name\":\"index\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtStar *\"}],\"id\":841}"
+    "\":843},\"nt_sky_source_star\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cell_x\",\"type\""
+    ":\"int32_t\"},{\"name\":\"cell_y\",\"type\":\"int32_t\"},{\"name\":\"cell_z\",\"type\":\"int32_t\"},{\"name\":\"index\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtStar *\"}],\"id\":844}"
     ",\"nt_sky_study_look\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"star\",\"type\":\"const N"
-    "tStar *\"},{\"name\":\"distance\",\"type\":\"double\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtStarLook *\"}],\"id\":842},\"nt_sky_study_project\":{\"result\":"
+    "tStar *\"},{\"name\":\"distance\",\"type\":\"double\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtStarLook *\"}],\"id\":845},\"nt_sky_study_project\":{\"result\":"
     "\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"camera\",\"type\":\"const NtCameraPose *\"},{\"name\":\"worl"
     "d\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"x\",\"type\":\"double *\"},{\"name\":\"y\",\"type\":\"double *\"},{\"name\":\"depth\",\"type\":\"double *\"}],\"id\":8"
-    "43},\"nt_sky_study_star\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cell_x\",\"type\":\"in"
-    "t32_t\"},{\"name\":\"cell_y\",\"type\":\"int32_t\"},{\"name\":\"cell_z\",\"type\":\"int32_t\"},{\"name\":\"index\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtStar *\"}],\"id\":844},\"nt"
-    "_sky_update\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"},{\"name\":\"options\",\"type\":\"const NtSkyOptions *\"}],\"id\":845},\"nt_spatial_camera_fly\":{\""
+    "46},\"nt_sky_study_star\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cell_x\",\"type\":\"in"
+    "t32_t\"},{\"name\":\"cell_y\",\"type\":\"int32_t\"},{\"name\":\"cell_z\",\"type\":\"int32_t\"},{\"name\":\"index\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtStar *\"}],\"id\":847},\"nt"
+    "_sky_update\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"sky\",\"type\":\"NtSky *\"},{\"name\":\"options\",\"type\":\"const NtSkyOptions *\"}],\"id\":848},\"nt_spatial_camera_fly\":{\""
     "result\":\"NtResult\",\"args\":[{\"name\":\"camera\",\"type\":\"const NtSpatialCamera *\"},{\"name\":\"local_translation\",\"type\":\"NtVec3\"},{\"name\":\"yaw\",\"type\":\"double\"},{\"name"
-    "\":\"pitch\",\"type\":\"double\"},{\"name\":\"roll\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialCamera *\"}],\"id\":846},\"nt_spatial_camera_look_at\":{\"result\":\"NtResult\""
+    "\":\"pitch\",\"type\":\"double\"},{\"name\":\"roll\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialCamera *\"}],\"id\":849},\"nt_spatial_camera_look_at\":{\"result\":\"NtResult\""
     ",\"args\":[{\"name\":\"position\",\"type\":\"NtVec3\"},{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"up_hint\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtSpatialCamera *\"}],\"id"
-    "\":847},\"nt_spatial_camera_orbit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"radius\",\"type\":\"double\"},{\"name\":\"azimuth\",\"type\":\"doub"
-    "le\"},{\"name\":\"elevation\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialCamera *\"}],\"id\":848},\"nt_spatial_camera_to_view\":{\"result\":\"NtResult\",\"args\":[{\"name\":"
-    "\"camera\",\"type\":\"const NtSpatialCamera *\"},{\"name\":\"world_point\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":849},\"nt_spatial_clip_segment\":{\"result"
+    "\":850},\"nt_spatial_camera_orbit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"target\",\"type\":\"NtVec3\"},{\"name\":\"radius\",\"type\":\"double\"},{\"name\":\"azimuth\",\"type\":\"doub"
+    "le\"},{\"name\":\"elevation\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialCamera *\"}],\"id\":851},\"nt_spatial_camera_to_view\":{\"result\":\"NtResult\",\"args\":[{\"name\":"
+    "\"camera\",\"type\":\"const NtSpatialCamera *\"},{\"name\":\"world_point\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":852},\"nt_spatial_clip_segment\":{\"result"
     "\":\"NtResult\",\"args\":[{\"name\":\"projection\",\"type\":\"const NtSpatialProjection *\"},{\"name\":\"first\",\"type\":\"NtVec3\"},{\"name\":\"last\",\"type\":\"NtVec3\"},{\"name\":\"visibl"
-    "e\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialClippedSegment *\"}],\"id\":850},\"nt_spatial_clip_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"projection\",\""
-    "type\":\"const NtSpatialProjection *\"},{\"name\":\"view\",\"type\":\"const NtVec3 *\"},{\"name\":\"out\",\"type\":\"NtSpatialClippedPolygon *\"}],\"id\":851},\"nt_spatial_mesh_creat"
+    "e\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialClippedSegment *\"}],\"id\":853},\"nt_spatial_clip_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"projection\",\""
+    "type\":\"const NtSpatialProjection *\"},{\"name\":\"view\",\"type\":\"const NtVec3 *\"},{\"name\":\"out\",\"type\":\"NtSpatialClippedPolygon *\"}],\"id\":854},\"nt_spatial_mesh_creat"
     "e\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"data\",\"type\":\"const NtSpatialMeshData *\"},{\"name\":\"out\",\"type\":\"NtSpa"
-    "tialMesh **\"}],\"id\":852},\"nt_spatial_mesh_data\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"mesh\",\"type\":\"const NtSpatialMesh *\"},{\"name\":\"out\",\"type\":\"NtSpatialMeshD"
-    "ata *\"}],\"id\":853},\"nt_spatial_mesh_decode_obj\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"source\",\"type\":\"NtByteVi"
-    "ew\"},{\"name\":\"out\",\"type\":\"NtSpatialMesh **\"}],\"id\":854},\"nt_spatial_mesh_decode_obj_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllo"
-    "cator *\"},{\"name\":\"source\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtSpatialObjOptions *\"},{\"name\":\"out\",\"type\":\"NtSpatialMesh **\"}],\"id\":855},\"nt_"
-    "spatial_mesh_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"mesh\",\"type\":\"NtSpatialMesh *\"}],\"id\":856},\"nt_spatial_path_create\":{\"result\":\"NtResult\",\"args\":[{\"name\""
-    ":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options\",\"type\":\"const NtSpatialPathOptions *\"},{\"name\":\"out\",\"type\":\"NtSpatialPath **\"}],\"id\":857},\"nt_spat"
-    "ial_path_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"path\",\"type\":\"NtSpatialPath *\"}],\"id\":858},\"nt_spatial_path_length\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pa"
-    "th\",\"type\":\"const NtSpatialPath *\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":859},\"nt_spatial_path_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"path\",\"type\":\"con"
-    "st NtSpatialPath *\"},{\"name\":\"distance\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialPathSample *\"}],\"id\":860},\"nt_spatial_pick\":{\"result\":\"NtResult\",\"args\":"
+    "tialMesh **\"}],\"id\":855},\"nt_spatial_mesh_data\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"mesh\",\"type\":\"const NtSpatialMesh *\"},{\"name\":\"out\",\"type\":\"NtSpatialMeshD"
+    "ata *\"}],\"id\":856},\"nt_spatial_mesh_decode_obj\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"source\",\"type\":\"NtByteVi"
+    "ew\"},{\"name\":\"out\",\"type\":\"NtSpatialMesh **\"}],\"id\":857},\"nt_spatial_mesh_decode_obj_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllo"
+    "cator *\"},{\"name\":\"source\",\"type\":\"NtByteView\"},{\"name\":\"options\",\"type\":\"const NtSpatialObjOptions *\"},{\"name\":\"out\",\"type\":\"NtSpatialMesh **\"}],\"id\":858},\"nt_"
+    "spatial_mesh_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"mesh\",\"type\":\"NtSpatialMesh *\"}],\"id\":859},\"nt_spatial_path_create\":{\"result\":\"NtResult\",\"args\":[{\"name\""
+    ":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options\",\"type\":\"const NtSpatialPathOptions *\"},{\"name\":\"out\",\"type\":\"NtSpatialPath **\"}],\"id\":860},\"nt_spat"
+    "ial_path_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"path\",\"type\":\"NtSpatialPath *\"}],\"id\":861},\"nt_spatial_path_length\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"pa"
+    "th\",\"type\":\"const NtSpatialPath *\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":862},\"nt_spatial_path_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"path\",\"type\":\"con"
+    "st NtSpatialPath *\"},{\"name\":\"distance\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialPathSample *\"}],\"id\":863},\"nt_spatial_pick\":{\"result\":\"NtResult\",\"args\":"
     "[{\"name\":\"projection\",\"type\":\"const NtSpatialProjection *\"},{\"name\":\"screen\",\"type\":\"NtSpatialScreen\"},{\"name\":\"triangles\",\"type\":\"const NtSpatialPickTriangle *"
-    "\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"hit\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialHit *\"}],\"id\":861},\"nt_spatial_project\":{\"result\":\"NtResult\","
+    "\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"hit\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialHit *\"}],\"id\":864},\"nt_spatial_project\":{\"result\":\"NtResult\","
     "\"args\":[{\"name\":\"projection\",\"type\":\"const NtSpatialProjection *\"},{\"name\":\"view\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtS"
-    "patialProjected *\"}],\"id\":862},\"nt_spatial_raster_cell_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"cell\",\"type"
-    "\":\"NtCellPoint\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialCellHit *\"}],\"id\":863},\"nt_spatial_raster_cell_size\":{\"result\":\"NtCellSize\",\"a"
-    "rgs\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"}],\"id\":864},\"nt_spatial_raster_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"raster\",\"type\":\"NtSpatialRaste"
-    "r *\"}],\"id\":865},\"nt_spatial_raster_frame\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"mode\",\"type\":\"NtSamplingMode"
-    "\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtFrame **\"}],\"id\":866},\"nt_spatial_raster_frame_with\":{\"result\":\"NtResult\",\"args\":[{"
+    "patialProjected *\"}],\"id\":865},\"nt_spatial_raster_cell_hit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"cell\",\"type"
+    "\":\"NtCellPoint\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialCellHit *\"}],\"id\":866},\"nt_spatial_raster_cell_size\":{\"result\":\"NtCellSize\",\"a"
+    "rgs\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"}],\"id\":867},\"nt_spatial_raster_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"raster\",\"type\":\"NtSpatialRaste"
+    "r *\"}],\"id\":868},\"nt_spatial_raster_frame\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"mode\",\"type\":\"NtSamplingMode"
+    "\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"type\":\"NtFrame **\"}],\"id\":869},\"nt_spatial_raster_frame_with\":{\"result\":\"NtResult\",\"args\":[{"
     "\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"options\",\"type\":\"NtSampleOptions\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"out\",\"t"
-    "ype\":\"NtFrame **\"}],\"id\":867},\"nt_spatial_raster_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"paint\",\"type\":\""
-    "NtPaintContext *\"},{\"name\":\"origin\",\"type\":\"NtCellPoint\"},{\"name\":\"mode\",\"type\":\"NtSamplingMode\"}],\"id\":868},\"nt_spatial_raster_paint_with\":{\"result\":\"NtResult\""
+    "ype\":\"NtFrame **\"}],\"id\":870},\"nt_spatial_raster_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"paint\",\"type\":\""
+    "NtPaintContext *\"},{\"name\":\"origin\",\"type\":\"NtCellPoint\"},{\"name\":\"mode\",\"type\":\"NtSamplingMode\"}],\"id\":871},\"nt_spatial_raster_paint_with\":{\"result\":\"NtResult\""
     ",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"paint\",\"type\":\"NtPaintContext *\"},{\"name\":\"origin\",\"type\":\"NtCellPoint\"},{\"name\":\"options\","
-    "\"type\":\"NtSampleOptions\"}],\"id\":869},\"nt_spatial_raster_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"positio"
-    "n\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtSpatialRasterSample *\"}],\"id\":870},\"nt_spatial_raster_size\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"raster\",\"ty"
-    "pe\":\"const NtSpatialRaster *\"}],\"id\":871},\"nt_spatial_rasterize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options"
+    "\"type\":\"NtSampleOptions\"}],\"id\":872},\"nt_spatial_raster_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"raster\",\"type\":\"const NtSpatialRaster *\"},{\"name\":\"positio"
+    "n\",\"type\":\"NtCellPoint\"},{\"name\":\"out\",\"type\":\"NtSpatialRasterSample *\"}],\"id\":873},\"nt_spatial_raster_size\":{\"result\":\"NtCellSize\",\"args\":[{\"name\":\"raster\",\"ty"
+    "pe\":\"const NtSpatialRaster *\"}],\"id\":874},\"nt_spatial_rasterize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options"
     "\",\"type\":\"const NtSpatialRasterOptions *\"},{\"name\":\"instances\",\"type\":\"const NtSpatialMeshInstance *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"Nt"
-    "SpatialRaster **\"}],\"id\":872},\"nt_spatial_surface_pose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"motion\",\"type\":\"const NtSpatialSurfaceMotion *\"},{\"name\":\"seconds\""
-    ",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":873},\"nt_spatial_surface_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"motion\",\"type\":\"cons"
+    "SpatialRaster **\"}],\"id\":875},\"nt_spatial_surface_pose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"motion\",\"type\":\"const NtSpatialSurfaceMotion *\"},{\"name\":\"seconds\""
+    ",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":876},\"nt_spatial_surface_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"motion\",\"type\":\"cons"
     "t NtSpatialSurfaceMotion *\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"initial_point\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtSpatialSurfaceSample *\"}],\"id\":"
-    "874},\"nt_spatial_sweep_point\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"first\",\"type\":\"NtVec3\"},{\"name\":\"last\",\"type\":\"NtVec3\"},{\"name\":\"triangles\",\"type\":\"const Nt"
-    "SpatialSweepTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialContact *\"}],\"id\":875},\"nt_spatial_tr"
+    "877},\"nt_spatial_sweep_point\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"first\",\"type\":\"NtVec3\"},{\"name\":\"last\",\"type\":\"NtVec3\"},{\"name\":\"triangles\",\"type\":\"const Nt"
+    "SpatialSweepTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpatialContact *\"}],\"id\":878},\"nt_spatial_tr"
     "ansform_compose\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"outer\",\"type\":\"const NtSpatialTransform *\"},{\"name\":\"inner\",\"type\":\"const NtSpatialTransform *\"},{\"name\":"
-    "\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":876},\"nt_spatial_transform_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSpatialTransformOpt"
-    "ions *\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":877},\"nt_spatial_transform_direction\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transform\",\"type\":\"const"
-    " NtSpatialTransform *\"},{\"name\":\"direction\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":878},\"nt_spatial_transform_identity\":{\"result\":\"NtSpatialTra"
-    "nsform\",\"args\":[],\"id\":879},\"nt_spatial_transform_inverse\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transform\",\"type\":\"const NtSpatialTransform *\"},{\"name\":\"out\",\""
-    "type\":\"NtSpatialTransform *\"}],\"id\":880},\"nt_spatial_transform_options_default\":{\"result\":\"NtSpatialTransformOptions\",\"args\":[],\"id\":881},\"nt_spatial_transform_"
+    "\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":879},\"nt_spatial_transform_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSpatialTransformOpt"
+    "ions *\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],\"id\":880},\"nt_spatial_transform_direction\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transform\",\"type\":\"const"
+    " NtSpatialTransform *\"},{\"name\":\"direction\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":881},\"nt_spatial_transform_identity\":{\"result\":\"NtSpatialTra"
+    "nsform\",\"args\":[],\"id\":882},\"nt_spatial_transform_inverse\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transform\",\"type\":\"const NtSpatialTransform *\"},{\"name\":\"out\",\""
+    "type\":\"NtSpatialTransform *\"}],\"id\":883},\"nt_spatial_transform_options_default\":{\"result\":\"NtSpatialTransformOptions\",\"args\":[],\"id\":884},\"nt_spatial_transform_"
     "point\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"transform\",\"type\":\"const NtSpatialTransform *\"},{\"name\":\"point\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],"
-    "\"id\":882},\"nt_spatial_unproject\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"projection\",\"type\":\"const NtSpatialProjection *\"},{\"name\":\"screen\",\"type\":\"NtSpatialScree"
-    "n\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":883},\"nt_spatial_vec_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},"
-    "{\"name\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":884},\"nt_spatial_vec_cross\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name"
-    "\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":885},\"nt_spatial_vec_dot\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name\":\"b\",\"t"
-    "ype\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":886},\"nt_spatial_vec_length\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"out\","
-    "\"type\":\"double *\"}],\"id\":887},\"nt_spatial_vec_normalize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":8"
-    "88},\"nt_spatial_vec_scale\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"factor\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"i"
-    "d\":889},\"nt_spatial_vec_subtract\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":"
-    "890},\"nt_stage_background\":{\"result\":\"const NtStageBackground *\",\"args\":[{\"name\":\"stage\",\"type\":\"const NtStage *\"}],\"id\":891},\"nt_stage_background_count\":{\"resu"
-    "lt\":\"size_t\",\"args\":[],\"id\":892},\"nt_stage_background_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\""
-    "}],\"id\":893},\"nt_stage_background_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStageBackgroundInfo *\"}],\"id\":894}"
-    ",\"nt_stage_background_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"out\",\"type\":\"NtStageBackground *\"}],\"id\":895},\"nt_stage"
-    "_background_valid\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"background\",\"type\":\"const NtStageBackground *\"}],\"id\":896},\"nt_stage_create\":{\"result\":\"NtResult\",\"args\":["
-    "{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"background\",\"type\":\"const NtStageBackground *\"},{\"name\":\"out\",\"type\":\"NtStage **\"}],\"id\":897},\"nt_sta"
-    "ge_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"stage\",\"type\":\"NtStage *\"}],\"id\":898},\"nt_stage_field_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"v"
-    "oid *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"scalar\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":899},\"nt_stage_field_scalar\":{\""
+    "\"id\":885},\"nt_spatial_unproject\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"projection\",\"type\":\"const NtSpatialProjection *\"},{\"name\":\"screen\",\"type\":\"NtSpatialScree"
+    "n\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":886},\"nt_spatial_vec_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},"
+    "{\"name\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":887},\"nt_spatial_vec_cross\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name"
+    "\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":888},\"nt_spatial_vec_dot\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name\":\"b\",\"t"
+    "ype\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":889},\"nt_spatial_vec_length\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"out\","
+    "\"type\":\"double *\"}],\"id\":890},\"nt_spatial_vec_normalize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":8"
+    "91},\"nt_spatial_vec_scale\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"vector\",\"type\":\"NtVec3\"},{\"name\":\"factor\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"i"
+    "d\":892},\"nt_spatial_vec_subtract\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"a\",\"type\":\"NtVec3\"},{\"name\":\"b\",\"type\":\"NtVec3\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":"
+    "893},\"nt_stage_background\":{\"result\":\"const NtStageBackground *\",\"args\":[{\"name\":\"stage\",\"type\":\"const NtStage *\"}],\"id\":894},\"nt_stage_background_count\":{\"resu"
+    "lt\":\"size_t\",\"args\":[],\"id\":895},\"nt_stage_background_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\""
+    "}],\"id\":896},\"nt_stage_background_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtStageBackgroundInfo *\"}],\"id\":897}"
+    ",\"nt_stage_background_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"out\",\"type\":\"NtStageBackground *\"}],\"id\":898},\"nt_stage"
+    "_background_valid\":{\"result\":\"_Bool\",\"args\":[{\"name\":\"background\",\"type\":\"const NtStageBackground *\"}],\"id\":899},\"nt_stage_create\":{\"result\":\"NtResult\",\"args\":["
+    "{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"background\",\"type\":\"const NtStageBackground *\"},{\"name\":\"out\",\"type\":\"NtStage **\"}],\"id\":900},\"nt_sta"
+    "ge_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"stage\",\"type\":\"NtStage *\"}],\"id\":901},\"nt_stage_field_color\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"v"
+    "oid *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"scalar\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":902},\"nt_stage_field_scalar\":{\""
     "result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"sample\",\"type\":\"NtBackdropSample\"},{\"name\":\""
-    "out\",\"type\":\"double *\"}],\"id\":900},\"nt_stage_layers\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"stage\",\"type\":\"NtStage *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *"
-    "\"}],\"id\":901},\"nt_stage_stars_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cells"
-    "\",\"type\":\"NtCellLayer *\"}],\"id\":902},\"nt_star_hash\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"}"
+    "out\",\"type\":\"double *\"}],\"id\":903},\"nt_stage_layers\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"stage\",\"type\":\"NtStage *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *"
+    "\"}],\"id\":904},\"nt_stage_stars_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"},{\"name\":\"cells"
+    "\",\"type\":\"NtCellLayer *\"}],\"id\":905},\"nt_star_hash\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"user\",\"type\":\"void *\"},{\"name\":\"view\",\"type\":\"const NtBackdropView *\"}"
     ",{\"name\":\"cell_x\",\"type\":\"int32_t\"},{\"name\":\"cell_y\",\"type\":\"int32_t\"},{\"name\":\"cell_z\",\"type\":\"int32_t\"},{\"name\":\"index\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type"
-    "\":\"NtStar *\"}],\"id\":903},\"nt_surface_field_blend\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}"
-    ",{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":904},\"nt_surface_field_center\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{"
-    "\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"x\",\"type\":\"double *\"},{\"name\":\"y\",\"type\":\"double *\"}],\"id\":905},\"nt_surface_field_count\":{\"result\":\"size_t\",\"args\":[],\""
-    "id\":906},\"nt_surface_field_draw_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"void *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\","
-    "\"type\":\"const NtLayerViewFrame *\"}],\"id\":907},\"nt_surface_field_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":"
-    "\"size_t *\"}],\"id\":908},\"nt_surface_field_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtSurfaceFieldInfo *\"}],\"id\":"
-    "909},\"nt_surface_field_live\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"live\",\"type"
-    "\":\"_Bool *\"}],\"id\":910},\"nt_surface_field_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},"
-    "{\"name\":\"cells\",\"type\":\"NtCellLayer *\"}],\"id\":911},\"nt_surface_field_paint_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"void *\"},{\"name\":\"cells\","
-    "\"type\":\"NtCellLayer *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":912},\"nt_surface_field_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type"
-    "\":\"const char *\"},{\"name\":\"mode\",\"type\":\"NtSurfaceFieldMode\"},{\"name\":\"out\",\"type\":\"NtSurfaceField *\"}],\"id\":913},\"nt_weather_arc_draw\":{\"result\":\"NtResult\",\"ar"
-    "gs\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"arc\",\"type\":\"const NtWeatherArc *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":914},\"nt_weath"
-    "er_camera_default\":{\"result\":\"NtWeatherCamera\",\"args\":[],\"id\":915},\"nt_weather_count\":{\"result\":\"size_t\",\"args\":[],\"id\":916},\"nt_weather_create\":{\"result\":\"NtRe"
+    "\":\"NtStar *\"}],\"id\":906},\"nt_surface_field_blend\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}"
+    ",{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":907},\"nt_surface_field_center\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{"
+    "\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"x\",\"type\":\"double *\"},{\"name\":\"y\",\"type\":\"double *\"}],\"id\":908},\"nt_surface_field_count\":{\"result\":\"size_t\",\"args\":[],\""
+    "id\":909},\"nt_surface_field_draw_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"void *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\","
+    "\"type\":\"const NtLayerViewFrame *\"}],\"id\":910},\"nt_surface_field_find\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":"
+    "\"size_t *\"}],\"id\":911},\"nt_surface_field_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtSurfaceFieldInfo *\"}],\"id\":"
+    "912},\"nt_surface_field_live\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"live\",\"type"
+    "\":\"_Bool *\"}],\"id\":913},\"nt_surface_field_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"const NtSurfaceField *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},"
+    "{\"name\":\"cells\",\"type\":\"NtCellLayer *\"}],\"id\":914},\"nt_surface_field_paint_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"field\",\"type\":\"void *\"},{\"name\":\"cells\","
+    "\"type\":\"NtCellLayer *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":915},\"nt_surface_field_stock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"name\",\"type"
+    "\":\"const char *\"},{\"name\":\"mode\",\"type\":\"NtSurfaceFieldMode\"},{\"name\":\"out\",\"type\":\"NtSurfaceField *\"}],\"id\":916},\"nt_weather_arc_draw\":{\"result\":\"NtResult\",\"ar"
+    "gs\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"arc\",\"type\":\"const NtWeatherArc *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"}],\"id\":917},\"nt_weath"
+    "er_camera_default\":{\"result\":\"NtWeatherCamera\",\"args\":[],\"id\":918},\"nt_weather_count\":{\"result\":\"size_t\",\"args\":[],\"id\":919},\"nt_weather_create\":{\"result\":\"NtRe"
     "sult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"options\",\"type\":\"const NtWeatherOptions *\"},{\"nam"
-    "e\":\"out\",\"type\":\"NtWeather **\"}],\"id\":917},\"nt_weather_deposits\":{\"result\":\"NtDeposits *\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"}],\"id\":918},\"nt_weather"
-    "_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"}],\"id\":919},\"nt_weather_draw\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"v"
-    "oid *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":920},\"nt_weather_draw_tiles\":{\"result\":\"NtResult\",\"a"
-    "rgs\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":921},\"nt_weath"
-    "er_emitter\":{\"result\":\"const NtParticleEmitter *\",\"args\":[{\"name\":\"weather\",\"type\":\"const NtWeather *\"}],\"id\":922},\"nt_weather_find\":{\"result\":\"NtResult\",\"args\""
-    ":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":923},\"nt_weather_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"siz"
-    "e_t\"},{\"name\":\"out\",\"type\":\"NtWeatherInfo *\"}],\"id\":924},\"nt_weather_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"draw\","
-    "\"type\":\"NtLayerViewDraw *\"},{\"name\":\"paint\",\"type\":\"NtLayerViewPaint *\"}],\"id\":925},\"nt_weather_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"vo"
-    "id *\"},{\"name\":\"cells\",\"type\":\"NtCellLayer *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":926},\"nt_weather_set_camera\":{\"result\":\"NtResult\",\"args\""
-    ":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"camera\",\"type\":\"const NtWeatherCamera *\"},{\"name\":\"viewport_rows\",\"type\":\"int32_t\"}],\"id\":927},\"nt_weather_si"
-    "mulate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":928},\"nt_weather_view\":{\"r"
+    "e\":\"out\",\"type\":\"NtWeather **\"}],\"id\":920},\"nt_weather_deposits\":{\"result\":\"NtDeposits *\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"}],\"id\":921},\"nt_weather"
+    "_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"}],\"id\":922},\"nt_weather_draw\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"v"
+    "oid *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":923},\"nt_weather_draw_tiles\":{\"result\":\"NtResult\",\"a"
+    "rgs\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":924},\"nt_weath"
+    "er_emitter\":{\"result\":\"const NtParticleEmitter *\",\"args\":[{\"name\":\"weather\",\"type\":\"const NtWeather *\"}],\"id\":925},\"nt_weather_find\":{\"result\":\"NtResult\",\"args\""
+    ":[{\"name\":\"name\",\"type\":\"const char *\"},{\"name\":\"index\",\"type\":\"size_t *\"}],\"id\":926},\"nt_weather_info\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"index\",\"type\":\"siz"
+    "e_t\"},{\"name\":\"out\",\"type\":\"NtWeatherInfo *\"}],\"id\":927},\"nt_weather_layer\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"draw\","
+    "\"type\":\"NtLayerViewDraw *\"},{\"name\":\"paint\",\"type\":\"NtLayerViewPaint *\"}],\"id\":928},\"nt_weather_paint\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"vo"
+    "id *\"},{\"name\":\"cells\",\"type\":\"NtCellLayer *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":929},\"nt_weather_set_camera\":{\"result\":\"NtResult\",\"args\""
+    ":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"camera\",\"type\":\"const NtWeatherCamera *\"},{\"name\":\"viewport_rows\",\"type\":\"int32_t\"}],\"id\":930},\"nt_weather_si"
+    "mulate\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"NtWeather *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"}],\"id\":931},\"nt_weather_view\":{\"r"
     "esult\":\"NtResult\",\"args\":[{\"name\":\"weather\",\"type\":\"const NtWeather *\"},{\"name\":\"frame\",\"type\":\"const NtLayerViewFrame *\"},{\"name\":\"out\",\"type\":\"NtWeatherView *"
-    "\"}],\"id\":929},\"nt_weather_view_camera\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"out\",\"type\":\"NtLayerCamera *\"}],\"id\""
-    ":930},\"nt_weather_view_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"trig\",\"type\":\"NtWeatherTrig\"},{\"name\":\"worl"
-    "d\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":931},\"nt_window_background_warp\":{\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"background\",\"type\":\"NtWindowBackground *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *\"}],\"id\":932}},\"constants\":{\"NT_BACKDROP_CELL\":849,\"NT_BACKDROP_DITHE"
+    "\"}],\"id\":932},\"nt_weather_view_camera\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"out\",\"type\":\"NtLayerCamera *\"}],\"id\""
+    ":933},\"nt_weather_view_project\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"view\",\"type\":\"const NtWeatherView *\"},{\"name\":\"trig\",\"type\":\"NtWeatherTrig\"},{\"name\":\"worl"
+    "d\",\"type\":\"NtVec3\"},{\"name\":\"visible\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":934},\"nt_window_background_warp\":{\"result\":\"NtResult\",\"args\":[{\"n"
+    "ame\":\"background\",\"type\":\"NtWindowBackground *\"},{\"name\":\"layers\",\"type\":\"NtBackdropLayer *\"}],\"id\":935}},\"constants\":{\"NT_BACKDROP_CELL\":849,\"NT_BACKDROP_DITHE"
     "R\":850,\"NT_BACKDROP_HALF\":851,\"NT_BACKDROP_LAYER_CELLS\":852,\"NT_BACKDROP_LAYER_FIELD\":853,\"NT_BACKDROP_LAYER_PAINT\":854,\"NT_BACKDROP_LAYER_STARS\":855,\"NT_BACKDR"
     "OP_SAMPLES\":856,\"NT_BACKDROP_VERTICAL\":857,\"NT_CAMERA_ACTION_LOOK_X\":858,\"NT_CAMERA_ACTION_LOOK_Y\":859,\"NT_CAMERA_ACTION_LOOK_Z\":860,\"NT_CAMERA_ACTION_NONE\":861"
     ",\"NT_CAMERA_ACTION_ORBIT_X\":862,\"NT_CAMERA_ACTION_ORBIT_Y\":863,\"NT_CAMERA_ACTION_ORBIT_Z\":864,\"NT_CAMERA_ACTION_PAN_X\":865,\"NT_CAMERA_ACTION_PAN_Y\":866,\"NT_CAME"
@@ -3824,120 +3827,120 @@ static const char schema_simulation[] =
     "t\":7147,\"size\":7148},\"gradient\":{\"type\":\"NtPoint\",\"offset\":7149,\"size\":7150},\"normal\":{\"type\":\"NtVec3\",\"offset\":7151,\"size\":7152},\"vertical_velocity\":{\"type\":\"d"
     "ouble\",\"offset\":7153,\"size\":7154},\"laplacian\":{\"type\":\"double\",\"offset\":7155,\"size\":7156}}}},\"functions\":{\"nt_angular_drag_exchange\":{\"result\":\"NtResult\",\"args\""
     ":[{\"name\":\"stores\",\"type\":\"const NtAngularPair *\"},{\"name\":\"conductance\",\"type\":\"NtVec3\"},{\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtDragResul"
-    "t *\"}],\"id\":933},\"nt_angular_wave_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"waves\",\"type\":\"const NtAngularWave *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":"
-    "\"xz\",\"type\":\"NtPoint\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"out\",\"type\":\"NtWaterWaveSample *\"}],\"id\":934},\"nt_flo"
+    "t *\"}],\"id\":936},\"nt_angular_wave_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"waves\",\"type\":\"const NtAngularWave *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":"
+    "\"xz\",\"type\":\"NtPoint\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"out\",\"type\":\"NtWaterWaveSample *\"}],\"id\":937},\"nt_flo"
     "at_sphere_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtFloatSphereOptions *\"},{\"name\":\"sphere\",\"type\":\"NtFloatSphere *\"},{\"name\":\"water\""
-    ",\"type\":\"const NtWaterSurfacePoint *\"},{\"name\":\"steps_per_second\",\"type\":\"double\"}],\"id\":935},\"nt_floating_body_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"body"
+    ",\"type\":\"const NtWaterSurfacePoint *\"},{\"name\":\"steps_per_second\",\"type\":\"double\"}],\"id\":938},\"nt_floating_body_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"body"
     "\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"load\",\"type\":\"const NtBodyLoad *\"},{\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtFloatingBody *\"}],\"i"
-    "d\":936},\"nt_floating_body_transform\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],"
-    "\"id\":937},\"nt_flow_prism\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"triangles\",\"type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"direction"
+    "d\":939},\"nt_floating_body_transform\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"out\",\"type\":\"NtSpatialTransform *\"}],"
+    "\"id\":940},\"nt_flow_prism\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"triangles\",\"type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"direction"
     "\",\"type\":\"NtVec3\"},{\"name\":\"maximum_depth\",\"type\":\"double\"},{\"name\":\"faces\",\"type\":\"NtFlowPrismFace *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"face_count\""
-    ",\"type\":\"size_t *\"}],\"id\":938},\"nt_flow_prism_place\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"face\",\"type\":\"const NtFlowPrismFace *\"},{\"name\":\"direction\",\"type\":\"N"
-    "tVec3\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"maximum_depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":939},\"nt_flow_sample\":{\"result\":\"NtResu"
-    "lt\",\"args\":[{\"name\":\"flow\",\"type\":\"const NtFlow *\"},{\"name\":\"time\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtFlowSample *\"}],\"id\":940},\"nt_flow_section_point\":"
+    ",\"type\":\"size_t *\"}],\"id\":941},\"nt_flow_prism_place\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"face\",\"type\":\"const NtFlowPrismFace *\"},{\"name\":\"direction\",\"type\":\"N"
+    "tVec3\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"maximum_depth\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":942},\"nt_flow_sample\":{\"result\":\"NtResu"
+    "lt\",\"args\":[{\"name\":\"flow\",\"type\":\"const NtFlow *\"},{\"name\":\"time\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtFlowSample *\"}],\"id\":943},\"nt_flow_section_point\":"
     "{\"result\":\"NtResult\",\"args\":[{\"name\":\"dry\",\"type\":\"NtVec3\"},{\"name\":\"depth_direction\",\"type\":\"NtVec3\"},{\"name\":\"depth\",\"type\":\"double\"},{\"name\":\"weight\",\"type\":"
-    "\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":941},\"nt_flow_section_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"section\",\"type\":\"const NtFlowSection *\"},{\""
-    "name\":\"rate\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtFlowSectionSample *\"}],\"id\":942},\"nt_foam_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"cell\",\"type\":\"NtFoamC"
-    "ell *\"},{\"name\":\"amount\",\"type\":\"double\"}],\"id\":943},\"nt_foam_impact\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtFoamOptions *\"},{\"name\":\"ce"
-    "ll\",\"type\":\"NtFoamCell *\"},{\"name\":\"size\",\"type\":\"double\"},{\"name\":\"normal_speed\",\"type\":\"double\"}],\"id\":944},\"nt_foam_step\":{\"result\":\"NtResult\",\"args\":[{\"name"
+    "\"double\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":944},\"nt_flow_section_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"section\",\"type\":\"const NtFlowSection *\"},{\""
+    "name\":\"rate\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtFlowSectionSample *\"}],\"id\":945},\"nt_foam_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"cell\",\"type\":\"NtFoamC"
+    "ell *\"},{\"name\":\"amount\",\"type\":\"double\"}],\"id\":946},\"nt_foam_impact\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtFoamOptions *\"},{\"name\":\"ce"
+    "ll\",\"type\":\"NtFoamCell *\"},{\"name\":\"size\",\"type\":\"double\"},{\"name\":\"normal_speed\",\"type\":\"double\"}],\"id\":947},\"nt_foam_step\":{\"result\":\"NtResult\",\"args\":[{\"name"
     "\":\"options\",\"type\":\"const NtFoamOptions *\"},{\"name\":\"cell\",\"type\":\"NtFoamCell *\"},{\"name\":\"curvature\",\"type\":\"double\"},{\"name\":\"steps_per_second\",\"type\":\"double"
-    "\"}],\"id\":945},\"nt_foam_transport\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"triangles\",\"type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"v"
+    "\"}],\"id\":948},\"nt_foam_transport\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"triangles\",\"type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"v"
     "elocity\",\"type\":\"NtPoint\"},{\"name\":\"cells\",\"type\":\"NtFoamCell *\"},{\"name\":\"transfers\",\"type\":\"NtFoamTransfer *\"},{\"name\":\"steps_per_second\",\"type\":\"double\"}],\"i"
-    "d\":946},\"nt_hull_buoyancy\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"immersion\",\"type\":\"const NtHullImmersion *\"},{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\""
-    "name\":\"density\",\"type\":\"double\"},{\"name\":\"gravity\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtBuoyancy *\"}],\"id\":947},\"nt_hull_create\":{\"result\":\"NtResult\",\"args\""
-    ":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"geometry\",\"type\":\"const NtHullGeometry *\"},{\"name\":\"out\",\"type\":\"NtHull **\"}],\"id\":948},\"nt_hull_de"
-    "stroy\":{\"result\":\"void\",\"args\":[{\"name\":\"hull\",\"type\":\"NtHull *\"}],\"id\":949},\"nt_hull_immerse_plane\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"hull\",\"type\":\"const N"
-    "tHull *\"},{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"plane\",\"type\":\"const NtWaterPlane *\"},{\"name\":\"out\",\"type\":\"NtHullImmersion *\"}],\"id\":950},\"n"
+    "d\":949},\"nt_hull_buoyancy\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"immersion\",\"type\":\"const NtHullImmersion *\"},{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\""
+    "name\":\"density\",\"type\":\"double\"},{\"name\":\"gravity\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtBuoyancy *\"}],\"id\":950},\"nt_hull_create\":{\"result\":\"NtResult\",\"args\""
+    ":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"geometry\",\"type\":\"const NtHullGeometry *\"},{\"name\":\"out\",\"type\":\"NtHull **\"}],\"id\":951},\"nt_hull_de"
+    "stroy\":{\"result\":\"void\",\"args\":[{\"name\":\"hull\",\"type\":\"NtHull *\"}],\"id\":952},\"nt_hull_immerse_plane\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"hull\",\"type\":\"const N"
+    "tHull *\"},{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"plane\",\"type\":\"const NtWaterPlane *\"},{\"name\":\"out\",\"type\":\"NtHullImmersion *\"}],\"id\":953},\"n"
     "t_hull_immerse_water\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"hull\",\"type\":\"const NtHull *\"},{\"name\":\"body\",\"type\":\"const NtFloatingBody *\"},{\"name\":\"triangles\",\""
-    "type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtHullImmersion *\"}],\"id\":951},\"nt_linear_drag_exchange\":{\"result\":\"NtRe"
+    "type\":\"const NtWaterTriangle *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtHullImmersion *\"}],\"id\":954},\"nt_linear_drag_exchange\":{\"result\":\"NtRe"
     "sult\",\"args\":[{\"name\":\"stores\",\"type\":\"const NtLinearPair *\"},{\"name\":\"conductance\",\"type\":\"double\"},{\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\""
-    "NtDragResult *\"}],\"id\":952},\"nt_particle_sweep\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtParticleSweepOptions *\"},{\"name\":\"position\",\"type"
+    "NtDragResult *\"}],\"id\":955},\"nt_particle_sweep\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtParticleSweepOptions *\"},{\"name\":\"position\",\"type"
     "\":\"NtVec3\"},{\"name\":\"velocity\",\"type\":\"NtVec3\"},{\"name\":\"start\",\"type\":\"double\"},{\"name\":\"duration\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtParticleSweep *\"}],"
-    "\"id\":953},\"nt_scene_register_simulation\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":954},\"nt_simulation_advance\":{\"result\":\"NtResult"
-    "\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}],\"id\":955},\"nt_simulation_body_state\":{\"result\":\"NtResult\",\"args\":[{\"na"
-    "me\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"id\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtFloatSphere *\"}],\"id\":956},\"nt_simulation_camera\":{\"resu"
-    "lt\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"cells\",\"type\":\"NtCellSize\"},{\"name\":\"out\",\"type\":\"NtLayerCamera *\"}],\"id\":95"
-    "7},\"nt_simulation_capture\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"buffer\",\"type\":\"void *\"},{\"name\":\"capacity\""
-    ",\"type\":\"size_t\"},{\"name\":\"size\",\"type\":\"size_t *\"}],\"id\":958},\"nt_simulation_cell_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimu"
+    "\"id\":956},\"nt_scene_register_simulation\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"scene\",\"type\":\"NtScene *\"}],\"id\":957},\"nt_simulation_advance\":{\"result\":\"NtResult"
+    "\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}],\"id\":958},\"nt_simulation_body_state\":{\"result\":\"NtResult\",\"args\":[{\"na"
+    "me\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"id\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtFloatSphere *\"}],\"id\":959},\"nt_simulation_camera\":{\"resu"
+    "lt\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"cells\",\"type\":\"NtCellSize\"},{\"name\":\"out\",\"type\":\"NtLayerCamera *\"}],\"id\":96"
+    "0},\"nt_simulation_capture\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"buffer\",\"type\":\"void *\"},{\"name\":\"capacity\""
+    ",\"type\":\"size_t\"},{\"name\":\"size\",\"type\":\"size_t *\"}],\"id\":961},\"nt_simulation_cell_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimu"
     "lation *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"foam\",\"type\":\"NtFoamCell *\"},{\"name\":\"transfer\",\"type\":\"NtFoamTransfer *\"},{\"name\":\"water\",\"type\":\"NtWaterC"
-    "ell *\"}],\"id\":959},\"nt_simulation_clock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"step\",\"type\":\"uint64_t *\"},{\""
-    "name\":\"at_us\",\"type\":\"NtTimeUs *\"}],\"id\":960},\"nt_simulation_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"opt"
-    "ions\",\"type\":\"const NtSimulationOptions *\"},{\"name\":\"out\",\"type\":\"NtSimulation **\"}],\"id\":961},\"nt_simulation_deposits\":{\"result\":\"const NtDeposits *\",\"args\":[{"
-    "\"name\":\"simulation\",\"type\":\"const NtSimulation *\"}],\"id\":962},\"nt_simulation_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"}],\"i"
-    "d\":963},\"nt_simulation_draw\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\""
-    ":\"now\",\"type\":\"NtTimeUs\"}],\"id\":964},\"nt_simulation_draw_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"raster\""
-    ",\"type\":\"NtLayerRaster *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"draw\",\"type\":\"const NtSimulationDraw *\"}],\"id\":965},\"nt_simulation_facet\":{\"result\":\"NtResu"
+    "ell *\"}],\"id\":962},\"nt_simulation_clock\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"step\",\"type\":\"uint64_t *\"},{\""
+    "name\":\"at_us\",\"type\":\"NtTimeUs *\"}],\"id\":963},\"nt_simulation_create\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"opt"
+    "ions\",\"type\":\"const NtSimulationOptions *\"},{\"name\":\"out\",\"type\":\"NtSimulation **\"}],\"id\":964},\"nt_simulation_deposits\":{\"result\":\"const NtDeposits *\",\"args\":[{"
+    "\"name\":\"simulation\",\"type\":\"const NtSimulation *\"}],\"id\":965},\"nt_simulation_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"}],\"i"
+    "d\":966},\"nt_simulation_draw\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"raster\",\"type\":\"NtLayerRaster *\"},{\"name\""
+    ":\"now\",\"type\":\"NtTimeUs\"}],\"id\":967},\"nt_simulation_draw_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"raster\""
+    ",\"type\":\"NtLayerRaster *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"draw\",\"type\":\"const NtSimulationDraw *\"}],\"id\":968},\"nt_simulation_facet\":{\"result\":\"NtResu"
     "lt\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"at\",\"type\":\"NtTimeUs\"},{\"name\":\"shown\",\"type\":\"_Bool *"
-    "\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":966},\"nt_simulation_floor_wetness\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\""
-    "name\":\"out\",\"type\":\"double *\"}],\"id\":967},\"nt_simulation_flow_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"i"
-    "d\",\"type\":\"uint32_t\"},{\"name\":\"at\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtFlowSample *\"}],\"id\":968},\"nt_simulation_options\":{\"result\":\"const NtSimulationOpt"
-    "ions *\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"}],\"id\":969},\"nt_simulation_paint_body\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"co"
-    "nst NtSimBodyDraw *\"}],\"id\":970},\"nt_simulation_paint_deposit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimDepositDraw *\"}],\"id\":971},\"nt_sim"
-    "ulation_paint_floor\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimFloorDraw *\"}],\"id\":972},\"nt_simulation_paint_particle\":{\"result\":\"NtResult\""
-    ",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimParticleDraw *\"}],\"id\":973},\"nt_simulation_paint_tile\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSi"
-    "mDepositDraw *\"}],\"id\":974},\"nt_simulation_particles\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"out\",\"type\":\"NtS"
-    "imParticle *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":975},\"nt_simulation_restore\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"s"
-    "imulation\",\"type\":\"NtSimulation *\"},{\"name\":\"buffer\",\"type\":\"const void *\"},{\"name\":\"size\",\"type\":\"size_t\"}],\"id\":976},\"nt_simulation_set\":{\"result\":\"NtResult\","
-    "\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"options\",\"type\":\"const NtSimulationOptions *\"}],\"id\":977},\"nt_simulation_set_at\":{\"result\":\"NtRes"
-    "ult\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"options\",\"type\":\"const NtSimulationOptions *\"},{\"name\":\"at_us\",\"type\":\"NtTimeUs\"}],\"id\":978}"
-    ",\"nt_simulation_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimSurfaceDraw *\"},{\"name\":\"ink\",\"type\":\"NtLayerInk *\"}],\"id\":979},\"nt_simula"
+    "\"},{\"name\":\"out\",\"type\":\"NtVec3 *\"}],\"id\":969},\"nt_simulation_floor_wetness\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\""
+    "name\":\"out\",\"type\":\"double *\"}],\"id\":970},\"nt_simulation_flow_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"i"
+    "d\",\"type\":\"uint32_t\"},{\"name\":\"at\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtFlowSample *\"}],\"id\":971},\"nt_simulation_options\":{\"result\":\"const NtSimulationOpt"
+    "ions *\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"}],\"id\":972},\"nt_simulation_paint_body\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"co"
+    "nst NtSimBodyDraw *\"}],\"id\":973},\"nt_simulation_paint_deposit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimDepositDraw *\"}],\"id\":974},\"nt_sim"
+    "ulation_paint_floor\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimFloorDraw *\"}],\"id\":975},\"nt_simulation_paint_particle\":{\"result\":\"NtResult\""
+    ",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimParticleDraw *\"}],\"id\":976},\"nt_simulation_paint_tile\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSi"
+    "mDepositDraw *\"}],\"id\":977},\"nt_simulation_particles\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"out\",\"type\":\"NtS"
+    "imParticle *\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":978},\"nt_simulation_restore\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"s"
+    "imulation\",\"type\":\"NtSimulation *\"},{\"name\":\"buffer\",\"type\":\"const void *\"},{\"name\":\"size\",\"type\":\"size_t\"}],\"id\":979},\"nt_simulation_set\":{\"result\":\"NtResult\","
+    "\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"options\",\"type\":\"const NtSimulationOptions *\"}],\"id\":980},\"nt_simulation_set_at\":{\"result\":\"NtRes"
+    "ult\",\"args\":[{\"name\":\"simulation\",\"type\":\"NtSimulation *\"},{\"name\":\"options\",\"type\":\"const NtSimulationOptions *\"},{\"name\":\"at_us\",\"type\":\"NtTimeUs\"}],\"id\":981}"
+    ",\"nt_simulation_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"draw\",\"type\":\"const NtSimSurfaceDraw *\"},{\"name\":\"ink\",\"type\":\"NtLayerInk *\"}],\"id\":982},\"nt_simula"
     "tion_sink_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"surface\",\"type\":\"uint32_t\"},{\"name\":\"at\",\"type\":\"NtTi"
-    "meUs\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":980},\"nt_simulation_surface_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\""
-    "},{\"name\":\"id\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtSurfaceResponse *\"}],\"id\":981},\"nt_simulation_thickness_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"s"
+    "meUs\"},{\"name\":\"out\",\"type\":\"double *\"}],\"id\":983},\"nt_simulation_surface_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\""
+    "},{\"name\":\"id\",\"type\":\"uint32_t\"},{\"name\":\"out\",\"type\":\"NtSurfaceResponse *\"}],\"id\":984},\"nt_simulation_thickness_state\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"s"
     "imulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"surface\",\"type\":\"uint32_t\"},{\"name\":\"at\",\"type\":\"NtTimeUs\"},{\"name\":\"rate\",\"type\":\"double *\"},{\"name\":\"sectio"
-    "n\",\"type\":\"NtFlowSection *\"},{\"name\":\"out\",\"type\":\"NtFlowSectionSample *\"}],\"id\":982},\"nt_simulation_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\""
-    ",\"type\":\"const NtSimulation *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtSimTriangle *\"}],\"id\":983},\"nt_simulation_triangle_count\":{\"result\":\"Nt"
-    "Result\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":984},\"nt_simulation_view_get\":{\"result\":\"NtResult\","
-    "\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtSimulation **\"}],\"id\":985},\"nt_simulation_view_mount\":{\"resu"
+    "n\",\"type\":\"NtFlowSection *\"},{\"name\":\"out\",\"type\":\"NtFlowSectionSample *\"}],\"id\":985},\"nt_simulation_triangle\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"simulation\""
+    ",\"type\":\"const NtSimulation *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"out\",\"type\":\"NtSimTriangle *\"}],\"id\":986},\"nt_simulation_triangle_count\":{\"result\":\"Nt"
+    "Result\",\"args\":[{\"name\":\"simulation\",\"type\":\"const NtSimulation *\"},{\"name\":\"count\",\"type\":\"size_t *\"}],\"id\":987},\"nt_simulation_view_get\":{\"result\":\"NtResult\","
+    "\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"out\",\"type\":\"NtSimulation **\"}],\"id\":988},\"nt_simulation_view_mount\":{\"resu"
     "lt\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"parent\",\"type\":\"NtNodeId\"},{\"name\":\"mount\",\"type\":\"NtMountOptions\"},{\"name\":\"options\",\"type\":\""
-    "const NtSimulationViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":986},\"nt_simulation_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtT"
-    "ree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtSimulationViewOptions *\"}],\"id\":987},\"nt_simulation_view_set_at\":{\"result\":\"NtResult"
+    "const NtSimulationViewOptions *\"},{\"name\":\"out\",\"type\":\"NtNodeId *\"}],\"id\":989},\"nt_simulation_view_set\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtT"
+    "ree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtSimulationViewOptions *\"}],\"id\":990},\"nt_simulation_view_set_at\":{\"result\":\"NtResult"
     "\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTree *\"},{\"name\":\"node\",\"type\":\"NtNodeId\"},{\"name\":\"options\",\"type\":\"const NtSimulationViewOptions *\"},{\"name\":\"at_us\",\"type\""
-    ":\"NtTimeUs\"}],\"id\":988},\"nt_spray_emit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSprayOptions *\"},{\"name\":\"available_volume\",\"type\":\"doubl"
-    "e\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"first_id\",\"type\":\"uint64_t\"},{\"name\":\"birth\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtSprayBatch *\"}],\"id\":98"
-    "9},\"nt_spray_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"batch\",\"type\":\"const NtSprayBatch *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"now\",\"type\":\"NtTimeUs"
-    "\"},{\"name\":\"active\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpraySample *\"}],\"id\":990},\"nt_surface_response_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"state\","
-    "\"type\":\"NtSurfaceResponse *\"},{\"name\":\"wetness\",\"type\":\"double\"},{\"name\":\"heat\",\"type\":\"double\"}],\"id\":991},\"nt_surface_response_heat\":{\"result\":\"NtResult\",\"arg"
+    ":\"NtTimeUs\"}],\"id\":991},\"nt_spray_emit\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSprayOptions *\"},{\"name\":\"available_volume\",\"type\":\"doubl"
+    "e\"},{\"name\":\"capacity\",\"type\":\"size_t\"},{\"name\":\"first_id\",\"type\":\"uint64_t\"},{\"name\":\"birth\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtSprayBatch *\"}],\"id\":99"
+    "2},\"nt_spray_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"batch\",\"type\":\"const NtSprayBatch *\"},{\"name\":\"index\",\"type\":\"size_t\"},{\"name\":\"now\",\"type\":\"NtTimeUs"
+    "\"},{\"name\":\"active\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSpraySample *\"}],\"id\":993},\"nt_surface_response_add\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"state\","
+    "\"type\":\"NtSurfaceResponse *\"},{\"name\":\"wetness\",\"type\":\"double\"},{\"name\":\"heat\",\"type\":\"double\"}],\"id\":994},\"nt_surface_response_heat\":{\"result\":\"NtResult\",\"arg"
     "s\":[{\"name\":\"options\",\"type\":\"const NtSurfaceResponseOptions *\"},{\"name\":\"state\",\"type\":\"NtSurfaceResponse *\"},{\"name\":\"size\",\"type\":\"double\"},{\"name\":\"heat\",\"t"
-    "ype\":\"double\"}],\"id\":992},\"nt_surface_response_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"shade\",\"type\":\"const NtSurfaceResponseShade *\"},{\"name\":\"base\",\"type"
-    "\":\"NtRgba\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":993},\"nt_surface_response_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSurfaceRespons"
-    "eOptions *\"},{\"name\":\"state\",\"type\":\"NtSurfaceResponse *\"},{\"name\":\"steps_per_second\",\"type\":\"double\"}],\"id\":994},\"nt_surface_response_wet\":{\"result\":\"NtResult\""
-    ",\"args\":[{\"name\":\"options\",\"type\":\"const NtSurfaceResponseOptions *\"},{\"name\":\"state\",\"type\":\"NtSurfaceResponse *\"},{\"name\":\"size\",\"type\":\"double\"}],\"id\":995},\""
+    "ype\":\"double\"}],\"id\":995},\"nt_surface_response_shade\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"shade\",\"type\":\"const NtSurfaceResponseShade *\"},{\"name\":\"base\",\"type"
+    "\":\"NtRgba\"},{\"name\":\"out\",\"type\":\"NtRgba *\"}],\"id\":996},\"nt_surface_response_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSurfaceRespons"
+    "eOptions *\"},{\"name\":\"state\",\"type\":\"NtSurfaceResponse *\"},{\"name\":\"steps_per_second\",\"type\":\"double\"}],\"id\":997},\"nt_surface_response_wet\":{\"result\":\"NtResult\""
+    ",\"args\":[{\"name\":\"options\",\"type\":\"const NtSurfaceResponseOptions *\"},{\"name\":\"state\",\"type\":\"NtSurfaceResponse *\"},{\"name\":\"size\",\"type\":\"double\"}],\"id\":998},\""
     "nt_surface_sweep\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtSurfaceSweepOptions *\"},{\"name\":\"first\",\"type\":\"NtVec3\"},{\"name\":\"last\",\"type\":"
     "\"NtVec3\"},{\"name\":\"start\",\"type\":\"double\"},{\"name\":\"duration\",\"type\":\"double\"},{\"name\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtSurfaceHit *\"}],\"id\":99"
-    "6},\"nt_surface_transport_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtTransportOptions *\"},{\"name\":\"cells\",\"type\":\"NtTransportCell *\"},{"
-    "\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"budget\",\"type\":\"NtTransportBudget *\"}],\"id\":997},\"nt_thermal_exchange\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"stores"
-    "\",\"type\":\"const NtThermalPair *\"},{\"name\":\"conductance\",\"type\":\"double\"},{\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtThermalPair *\"}],\"id\":998}"
-    ",\"nt_water_cell_receive\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWaterCellOptions *\"},{\"name\":\"cell\",\"type\":\"NtWaterCell *\"},{\"name\":\"vol"
-    "ume\",\"type\":\"double\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}],\"id\":999},\"nt_water_cell_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWaterCel"
-    "lOptions *\"},{\"name\":\"cell\",\"type\":\"const NtWaterCell *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtWaterCellSample *\"}],\"id\":1000},\"nt_water_fac"
-    "ets_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"facets\",\"type\":\"const NtWaterFacet *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"name\""
-    ":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtWaterSurfacePoint *\"}],\"id\":1001},\"nt_water_facets_sample_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"facets\""
-    ",\"type\":\"const NtWaterFacet *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"found\",\"type\":\""
-    "_Bool *\"},{\"name\":\"out\",\"type\":\"NtWaterSurfacePoint *\"}],\"id\":1002},\"nt_water_wave_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"waves\",\"type\":\"const NtWaterWav"
-    "e *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtWaterWaveSample *\"}],\"id\":1003}"
-    "},\"constants\":{\"NT_CONTACT_REFLECT\":1001,\"NT_CONTACT_STOP\":1002,\"NT_FLOW_MAX_INPUTS\":1003,\"NT_FLOW_MAX_STAGES\":1004,\"NT_FLOW_PRISM_BOTTOM\":1005,\"NT_FLOW_PRISM_M"
-    "AX_SOURCES\":1006,\"NT_FLOW_PRISM_TOP\":1007,\"NT_FLOW_PRISM_WALL\":1008,\"NT_FLOW_SECTION_BINARY64\":1009,\"NT_FLOW_SECTION_EXACT\":1010,\"NT_FLOW_STEP_EXPONENTIAL\":1011"
-    ",\"NT_FLOW_UNIFORMIZED\":1012,\"NT_HULL_MAX_TRIANGLES\":1013,\"NT_HULL_MAX_VERTICES\":1014,\"NT_SIM_CONTACT_REST\":1015,\"NT_SIM_CONTACT_SETTLE\":1016,\"NT_SIM_CONTACT_SPL"
-    "ASH\":1017,\"NT_SIM_DRAW_BODIES\":1018,\"NT_SIM_DRAW_DEPOSITS\":1019,\"NT_SIM_DRAW_ENVIRONMENT\":1020,\"NT_SIM_DRAW_FLOOR\":1021,\"NT_SIM_DRAW_MESH\":1022,\"NT_SIM_DRAW_PAR"
-    "TICLES\":1023,\"NT_SIM_ENDING_DISPERSE\":1024,\"NT_SIM_ENDING_DISSOLVE\":1025,\"NT_SIM_ENDING_DRAIN\":1026,\"NT_SIM_ENDING_GUST\":1027,\"NT_SIM_ENDING_QUENCH\":1028,\"NT_SI"
-    "M_ENDING_SETTLE\":1029,\"NT_SIM_FALLING\":1030,\"NT_SIM_FLUTTER\":1031,\"NT_SIM_MAX_BODIES\":1032,\"NT_SIM_MAX_CHANGES\":1033,\"NT_SIM_MAX_COLLIDERS\":1034,\"NT_SIM_MAX_EMI"
-    "TTERS\":1035,\"NT_SIM_MAX_FLOWS\":1036,\"NT_SIM_MAX_PARTICLES\":1037,\"NT_SIM_MAX_RATES\":1038,\"NT_SIM_MAX_SINKS\":1039,\"NT_SIM_MAX_SURFACES\":1040,\"NT_SIM_MAX_TRIANGLES"
-    "\":1041,\"NT_SIM_SHAPE_BOX\":1042,\"NT_SIM_SHAPE_DISC\":1043,\"NT_SIM_SHAPE_ELLIPSOID\":1044,\"NT_SIM_SHAPE_LINE\":1045,\"NT_SIM_SHAPE_POINT\":1046,\"NT_SIM_SHAPE_SPHERE\":1"
-    "047,\"NT_SIM_SPLASH\":1048,\"NT_SIM_THERMAL\":1049,\"NT_SPRAY_MAX_DROPLETS\":1050,\"NT_TRANSPORT_DRAIN\":1051,\"NT_TRANSPORT_MAX_CELLS\":1052,\"NT_TRANSPORT_MAX_EDGES\":105"
-    "3,\"NT_WATER_MAX_TRIANGLES\":1054,\"NT_WATER_MAX_WAVES\":1055},\"callbacks\":{\"NtParticleSweepOptions.contact\":{\"id\":115,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"t"
-    "ype\":\"const NtSurfaceHit *\"},{\"name\":\"arg2\",\"type\":\"NtVec3\"},{\"name\":\"arg3\",\"type\":\"NtVec3\"},{\"name\":\"arg4\",\"type\":\"NtContactResponse *\"}]},\"NtSimEmitter.born\":"
-    "{\"id\":116,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"NtParticleSt"
-    "ate *\"}]},\"NtSimEmitter.contacted\":{\"id\":117,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"const NtSur"
-    "faceHit *\"},{\"name\":\"arg3\",\"type\":\"const NtParticleState *\"},{\"name\":\"arg4\",\"type\":\"NtContactResponse *\"}]},\"NtSimEmitter.moved\":{\"id\":118,\"result\":\"NtResult\",\""
-    "args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtSimEmitter.paint\":{"
-    "\"id\":119,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimParticleDraw *\"}]},\"NtSimEmitter.paint_deposit\":{\"id\":120,\"result\":\"NtResult\",\"args\":[{\"n"
-    "ame\":\"arg1\",\"type\":\"const NtSimDepositDraw *\"}]},\"NtSimEmitter.spawned\":{\"id\":121,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *"
-    "\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"}]},\"NtSimPainters.body\":{\"id\":122,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimBodyDraw *\"}]},\"NtS"
-    "imPainters.floor\":{\"id\":123,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimFloorDraw *\"}]},\"NtSimPainters.particles\":{\"id\":124,\"result\":\"NtResult"
-    "\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimulation *\"},{\"name\":\"arg2\",\"type\":\"NtLayerRaster *\"},{\"name\":\"arg3\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"arg4\",\""
-    "type\":\"NtTimeUs\"}]},\"NtSimPainters.shade\":{\"id\":125,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimSurfaceDraw *\"},{\"name\":\"arg2\",\"type\":\"NtLayer"
-    "Ink *\"}]},\"NtSimPainters.tile\":{\"id\":126,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimDepositDraw *\"}]}}}";
+    "9},\"nt_surface_transport_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtTransportOptions *\"},{\"name\":\"cells\",\"type\":\"NtTransportCell *\"},{"
+    "\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"budget\",\"type\":\"NtTransportBudget *\"}],\"id\":1000},\"nt_thermal_exchange\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"store"
+    "s\",\"type\":\"const NtThermalPair *\"},{\"name\":\"conductance\",\"type\":\"double\"},{\"name\":\"elapsed\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtThermalPair *\"}],\"id\":100"
+    "1},\"nt_water_cell_receive\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWaterCellOptions *\"},{\"name\":\"cell\",\"type\":\"NtWaterCell *\"},{\"name\":\"v"
+    "olume\",\"type\":\"double\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"}],\"id\":1002},\"nt_water_cell_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"options\",\"type\":\"const NtWater"
+    "CellOptions *\"},{\"name\":\"cell\",\"type\":\"const NtWaterCell *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"out\",\"type\":\"NtWaterCellSample *\"}],\"id\":1003},\"nt_water_"
+    "facets_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"facets\",\"type\":\"const NtWaterFacet *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"na"
+    "me\":\"found\",\"type\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtWaterSurfacePoint *\"}],\"id\":1004},\"nt_water_facets_sample_with\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"face"
+    "ts\",\"type\":\"const NtWaterFacet *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"name\":\"math\",\"type\":\"const NtMath *\"},{\"name\":\"found\",\"type"
+    "\":\"_Bool *\"},{\"name\":\"out\",\"type\":\"NtWaterSurfacePoint *\"}],\"id\":1005},\"nt_water_wave_sample\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"waves\",\"type\":\"const NtWater"
+    "Wave *\"},{\"name\":\"count\",\"type\":\"size_t\"},{\"name\":\"xz\",\"type\":\"NtPoint\"},{\"name\":\"seconds\",\"type\":\"double\"},{\"name\":\"out\",\"type\":\"NtWaterWaveSample *\"}],\"id\":10"
+    "06}},\"constants\":{\"NT_CONTACT_REFLECT\":1001,\"NT_CONTACT_STOP\":1002,\"NT_FLOW_MAX_INPUTS\":1003,\"NT_FLOW_MAX_STAGES\":1004,\"NT_FLOW_PRISM_BOTTOM\":1005,\"NT_FLOW_PRIS"
+    "M_MAX_SOURCES\":1006,\"NT_FLOW_PRISM_TOP\":1007,\"NT_FLOW_PRISM_WALL\":1008,\"NT_FLOW_SECTION_BINARY64\":1009,\"NT_FLOW_SECTION_EXACT\":1010,\"NT_FLOW_STEP_EXPONENTIAL\":1"
+    "011,\"NT_FLOW_UNIFORMIZED\":1012,\"NT_HULL_MAX_TRIANGLES\":1013,\"NT_HULL_MAX_VERTICES\":1014,\"NT_SIM_CONTACT_REST\":1015,\"NT_SIM_CONTACT_SETTLE\":1016,\"NT_SIM_CONTACT_"
+    "SPLASH\":1017,\"NT_SIM_DRAW_BODIES\":1018,\"NT_SIM_DRAW_DEPOSITS\":1019,\"NT_SIM_DRAW_ENVIRONMENT\":1020,\"NT_SIM_DRAW_FLOOR\":1021,\"NT_SIM_DRAW_MESH\":1022,\"NT_SIM_DRAW_"
+    "PARTICLES\":1023,\"NT_SIM_ENDING_DISPERSE\":1024,\"NT_SIM_ENDING_DISSOLVE\":1025,\"NT_SIM_ENDING_DRAIN\":1026,\"NT_SIM_ENDING_GUST\":1027,\"NT_SIM_ENDING_QUENCH\":1028,\"NT"
+    "_SIM_ENDING_SETTLE\":1029,\"NT_SIM_FALLING\":1030,\"NT_SIM_FLUTTER\":1031,\"NT_SIM_MAX_BODIES\":1032,\"NT_SIM_MAX_CHANGES\":1033,\"NT_SIM_MAX_COLLIDERS\":1034,\"NT_SIM_MAX_"
+    "EMITTERS\":1035,\"NT_SIM_MAX_FLOWS\":1036,\"NT_SIM_MAX_PARTICLES\":1037,\"NT_SIM_MAX_RATES\":1038,\"NT_SIM_MAX_SINKS\":1039,\"NT_SIM_MAX_SURFACES\":1040,\"NT_SIM_MAX_TRIANG"
+    "LES\":1041,\"NT_SIM_SHAPE_BOX\":1042,\"NT_SIM_SHAPE_DISC\":1043,\"NT_SIM_SHAPE_ELLIPSOID\":1044,\"NT_SIM_SHAPE_LINE\":1045,\"NT_SIM_SHAPE_POINT\":1046,\"NT_SIM_SHAPE_SPHERE"
+    "\":1047,\"NT_SIM_SPLASH\":1048,\"NT_SIM_THERMAL\":1049,\"NT_SPRAY_MAX_DROPLETS\":1050,\"NT_TRANSPORT_DRAIN\":1051,\"NT_TRANSPORT_MAX_CELLS\":1052,\"NT_TRANSPORT_MAX_EDGES\":"
+    "1053,\"NT_WATER_MAX_TRIANGLES\":1054,\"NT_WATER_MAX_WAVES\":1055},\"callbacks\":{\"NtParticleSweepOptions.contact\":{\"id\":115,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\""
+    ",\"type\":\"const NtSurfaceHit *\"},{\"name\":\"arg2\",\"type\":\"NtVec3\"},{\"name\":\"arg3\",\"type\":\"NtVec3\"},{\"name\":\"arg4\",\"type\":\"NtContactResponse *\"}]},\"NtSimEmitter.bor"
+    "n\":{\"id\":116,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"uint64_t\"},{\"name\":\"arg3\",\"type\":\"NtParticl"
+    "eState *\"}]},\"NtSimEmitter.contacted\":{\"id\":117,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"const Nt"
+    "SurfaceHit *\"},{\"name\":\"arg3\",\"type\":\"const NtParticleState *\"},{\"name\":\"arg4\",\"type\":\"NtContactResponse *\"}]},\"NtSimEmitter.moved\":{\"id\":118,\"result\":\"NtResult"
+    "\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitter *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"},{\"name\":\"arg3\",\"type\":\"_Bool *\"}]},\"NtSimEmitter.paint"
+    "\":{\"id\":119,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimParticleDraw *\"}]},\"NtSimEmitter.paint_deposit\":{\"id\":120,\"result\":\"NtResult\",\"args\":["
+    "{\"name\":\"arg1\",\"type\":\"const NtSimDepositDraw *\"}]},\"NtSimEmitter.spawned\":{\"id\":121,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const struct NtSimEmitte"
+    "r *\"},{\"name\":\"arg2\",\"type\":\"NtParticleState *\"}]},\"NtSimPainters.body\":{\"id\":122,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimBodyDraw *\"}]},\""
+    "NtSimPainters.floor\":{\"id\":123,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimFloorDraw *\"}]},\"NtSimPainters.particles\":{\"id\":124,\"result\":\"NtRes"
+    "ult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimulation *\"},{\"name\":\"arg2\",\"type\":\"NtLayerRaster *\"},{\"name\":\"arg3\",\"type\":\"const NtLayerCamera *\"},{\"name\":\"arg4"
+    "\",\"type\":\"NtTimeUs\"}]},\"NtSimPainters.shade\":{\"id\":125,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimSurfaceDraw *\"},{\"name\":\"arg2\",\"type\":\"NtLa"
+    "yerInk *\"}]},\"NtSimPainters.tile\":{\"id\":126,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtSimDepositDraw *\"}]}}}";
 #endif
 #if defined(NT_BINDING_posix_host)
 #include <nocturne/posix_host.h>
@@ -3985,17 +3988,17 @@ static const char schema_posix_host[] =
     "\":7215},\"color_term\":{\"type\":\"const char *\",\"offset\":7216,\"size\":7217},\"locale\":{\"type\":\"const char *\",\"offset\":7218,\"size\":7219},\"no_color\":{\"type\":\"_Bool\",\"of"
     "fset\":7220,\"size\":7221}}},\"NtPosixTerminalReport\":{\"size\":7222,\"fields\":{\"capabilities\":{\"type\":\"NtTerminalCapabilities\",\"offset\":7223,\"size\":7224},\"input_tty\":"
     "{\"type\":\"_Bool\",\"offset\":7225,\"size\":7226},\"output_tty\":{\"type\":\"_Bool\",\"offset\":7227,\"size\":7228},\"host_available\":{\"type\":\"_Bool\",\"offset\":7229,\"size\":7230}}}"
-    ",\"NtReservedKey\":{\"size\":7231,\"fields\":{}}},\"functions\":{\"nt_posix_host_close\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"}],\"id\":1004},\""
-    "nt_posix_host_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"}],\"id\":1005},\"nt_posix_host_input_deadline\":{\"result\":\"_Bool\",\"args\":[{\"na"
-    "me\":\"host\",\"type\":\"const NtPosixHost *\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":1006},\"nt_posix_host_open\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":"
+    ",\"NtReservedKey\":{\"size\":7231,\"fields\":{}}},\"functions\":{\"nt_posix_host_close\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"}],\"id\":1007},\""
+    "nt_posix_host_destroy\":{\"result\":\"void\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"}],\"id\":1008},\"nt_posix_host_input_deadline\":{\"result\":\"_Bool\",\"args\":[{\"na"
+    "me\":\"host\",\"type\":\"const NtPosixHost *\"},{\"name\":\"out\",\"type\":\"NtTimeUs *\"}],\"id\":1009},\"nt_posix_host_open\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":"
     "\"NtTree *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options\",\"type\":\"const NtPosixHostOptions *\"},{\"name\":\"o"
-    "ut\",\"type\":\"NtPosixHost **\"}],\"id\":1007},\"nt_posix_host_present_stats\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"const NtPosixHost *\"},{\"name\":\"out\",\""
-    "type\":\"NtAnsiDiffStats *\"}],\"id\":1008},\"nt_posix_host_set_after_resize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"},{\"name\":\"callback\",\""
-    "type\":\"NtPosixAfterResize\"},{\"name\":\"context\",\"type\":\"void *\"}],\"id\":1009},\"nt_posix_host_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost "
-    "*\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtPosixStep *\"}],\"id\":1010},\"nt_posix_host_tune\":"
-    "{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"},{\"name\":\"tuning\",\"type\":\"const NtPosixHostTuning *\"}],\"id\":1011},\"nt_posix_terminal_probe\":{"
+    "ut\",\"type\":\"NtPosixHost **\"}],\"id\":1010},\"nt_posix_host_present_stats\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"const NtPosixHost *\"},{\"name\":\"out\",\""
+    "type\":\"NtAnsiDiffStats *\"}],\"id\":1011},\"nt_posix_host_set_after_resize\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"},{\"name\":\"callback\",\""
+    "type\":\"NtPosixAfterResize\"},{\"name\":\"context\",\"type\":\"void *\"}],\"id\":1012},\"nt_posix_host_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost "
+    "*\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtPosixStep *\"}],\"id\":1013},\"nt_posix_host_tune\":"
+    "{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtPosixHost *\"},{\"name\":\"tuning\",\"type\":\"const NtPosixHostTuning *\"}],\"id\":1014},\"nt_posix_terminal_probe\":{"
     "\"result\":\"NtResult\",\"args\":[{\"name\":\"input_fd\",\"type\":\"int\"},{\"name\":\"output_fd\",\"type\":\"int\"},{\"name\":\"hints\",\"type\":\"const NtPosixTerminalHints *\"},{\"name\":\"o"
-    "ut\",\"type\":\"NtPosixTerminalReport *\"}],\"id\":1012}},\"constants\":{\"NT_POSIX_PRESENT_DIFFERENTIAL\":1056,\"NT_POSIX_PRESENT_FULL\":1057},\"callbacks\":{\"NtPosixAfterInp"
+    "ut\",\"type\":\"NtPosixTerminalReport *\"}],\"id\":1015}},\"constants\":{\"NT_POSIX_PRESENT_DIFFERENTIAL\":1056,\"NT_POSIX_PRESENT_FULL\":1057},\"callbacks\":{\"NtPosixAfterInp"
     "ut\":{\"id\":127,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtDispatchResult *\"}]},\"NtPosixAfterResize\":{\"id\":128,\"result\":\"NtResult\",\"args\":[{\"name\""
     ":\"arg1\",\"type\":\"NtCellSize\"}]},\"NtReservedKey\":{\"id\":129,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtEvent *\"},{\"name\":\"arg2\",\"type\":\"NtByteView\""
     "}]}}}";
@@ -4042,12 +4045,12 @@ static const char schema_windows_host[] =
     "7267,\"size\":7268},\"resized\":{\"type\":\"_Bool\",\"offset\":7269,\"size\":7270},\"presented\":{\"type\":\"_Bool\",\"offset\":7271,\"size\":7272},\"cleanup_result\":{\"type\":\"NtResult"
     "\",\"offset\":7273,\"size\":7274}}},\"NtWindowsTerminalReport\":{\"size\":7275,\"fields\":{\"capabilities\":{\"type\":\"NtTerminalCapabilities\",\"offset\":7276,\"size\":7277},\"inpu"
     "t_console\":{\"type\":\"_Bool\",\"offset\":7278,\"size\":7279},\"output_console\":{\"type\":\"_Bool\",\"offset\":7280,\"size\":7281},\"host_available\":{\"type\":\"_Bool\",\"offset\":7282"
-    ",\"size\":7283}}}},\"functions\":{\"nt_windows_host_close\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"}],\"id\":1013},\"nt_windows_host_destroy"
-    "\":{\"result\":\"void\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"}],\"id\":1014},\"nt_windows_host_open\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTre"
+    ",\"size\":7283}}}},\"functions\":{\"nt_windows_host_close\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"}],\"id\":1016},\"nt_windows_host_destroy"
+    "\":{\"result\":\"void\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"}],\"id\":1017},\"nt_windows_host_open\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"tree\",\"type\":\"NtTre"
     "e *\"},{\"name\":\"now\",\"type\":\"NtTimeUs\"},{\"name\":\"allocator\",\"type\":\"const NtAllocator *\"},{\"name\":\"options\",\"type\":\"const NtWindowsHostOptions *\"},{\"name\":\"out\","
-    "\"type\":\"NtWindowsHost **\"}],\"id\":1015},\"nt_windows_host_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"},{\"name\":\"now\",\"type\":\"NtTime"
-    "Us\"},{\"name\":\"policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtWindowsStep *\"}],\"id\":1016},\"nt_windows_terminal_probe\":{\"result\":\"NtResult\",\"a"
-    "rgs\":[{\"name\":\"input_handle\",\"type\":\"void *\"},{\"name\":\"output_handle\",\"type\":\"void *\"},{\"name\":\"out\",\"type\":\"NtWindowsTerminalReport *\"}],\"id\":1017}},\"constants"
+    "\"type\":\"NtWindowsHost **\"}],\"id\":1018},\"nt_windows_host_step\":{\"result\":\"NtResult\",\"args\":[{\"name\":\"host\",\"type\":\"NtWindowsHost *\"},{\"name\":\"now\",\"type\":\"NtTime"
+    "Us\"},{\"name\":\"policy\",\"type\":\"const NtDispatchPolicy *\"},{\"name\":\"out\",\"type\":\"NtWindowsStep *\"}],\"id\":1019},\"nt_windows_terminal_probe\":{\"result\":\"NtResult\",\"a"
+    "rgs\":[{\"name\":\"input_handle\",\"type\":\"void *\"},{\"name\":\"output_handle\",\"type\":\"void *\"},{\"name\":\"out\",\"type\":\"NtWindowsTerminalReport *\"}],\"id\":1020}},\"constants"
     "\":{},\"callbacks\":{\"NtWindowsAfterInput\":{\"id\":130,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const NtDispatchResult *\"}]},\"NtWindowsAfterResize\":{\"id\":1"
     "31,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"NtCellSize\"}]},\"NtWindowsReservedKey\":{\"id\":132,\"result\":\"NtResult\",\"args\":[{\"name\":\"arg1\",\"type\":\"const N"
     "tEvent *\"},{\"name\":\"arg2\",\"type\":\"NtByteView\"}]}}}";
@@ -18446,12 +18449,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         return 1;
     }
     case 507: {
-        if (count != 2) return 0;
-        const NtScene * a0;
+        if (count != 3) return 0;
+        NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
-        const char * a1;
+        NtByteView a1;
         memcpy(&a1, (const void *)args[1], sizeof(a1));
-        const NtSceneCallback * value = nt_scene_find_callback(a0, a1);
+        NtJsonWriter * a2;
+        memcpy(&a2, (const void *)args[2], sizeof(a2));
+        NtResult value = nt_scene_expand(a0, a1, a2);
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
@@ -18461,11 +18466,21 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         const char * a1;
         memcpy(&a1, (const void *)args[1], sizeof(a1));
-        const NtSceneOp * value = nt_scene_find_op(a0, a1);
+        const NtSceneCallback * value = nt_scene_find_callback(a0, a1);
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
     case 509: {
+        if (count != 2) return 0;
+        const NtScene * a0;
+        memcpy(&a0, (const void *)args[0], sizeof(a0));
+        const char * a1;
+        memcpy(&a1, (const void *)args[1], sizeof(a1));
+        const NtSceneOp * value = nt_scene_find_op(a0, a1);
+        memcpy((void *)result, &value, sizeof(value));
+        return 1;
+    }
+    case 510: {
         if (count != 2) return 0;
         const NtSceneArgs * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18475,7 +18490,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 510: {
+    case 511: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18483,7 +18498,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 511: {
+    case 512: {
         if (count != 2) return 0;
         const NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18493,7 +18508,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 512: {
+    case 513: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18503,7 +18518,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 513: {
+    case 514: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18511,7 +18526,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 514: {
+    case 515: {
         if (count != 2) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18521,7 +18536,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 515: {
+    case 516: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18529,7 +18544,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 516: {
+    case 517: {
         if (count != 2) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18539,7 +18554,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 517: {
+    case 518: {
         if (count != 2) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18549,7 +18564,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 518: {
+    case 519: {
         if (count != 3) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18561,7 +18576,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 519: {
+    case 520: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18569,7 +18584,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 520: {
+    case 521: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18577,7 +18592,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 521: {
+    case 522: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18587,7 +18602,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 522: {
+    case 523: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18597,7 +18612,17 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 523: {
+    case 524: {
+        if (count != 2) return 0;
+        NtScene * a0;
+        memcpy(&a0, (const void *)args[0], sizeof(a0));
+        NtByteView a1;
+        memcpy(&a1, (const void *)args[1], sizeof(a1));
+        NtResult value = nt_scene_register_pack(a0, a1);
+        memcpy((void *)result, &value, sizeof(value));
+        return 1;
+    }
+    case 525: {
         if (count != 1) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18605,7 +18630,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 524: {
+    case 526: {
         if (count != 3) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18617,7 +18642,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 525: {
+    case 527: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18627,7 +18652,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 526: {
+    case 528: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18637,7 +18662,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 527: {
+    case 529: {
         if (count != 1) return 0;
         NtSceneArg a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18645,7 +18670,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 528: {
+    case 530: {
         if (count != 1) return 0;
         const NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18653,7 +18678,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 529: {
+    case 531: {
         if (count != 1) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18661,7 +18686,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 530: {
+    case 532: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18671,7 +18696,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 531: {
+    case 533: {
         if (count != 2) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18681,7 +18706,17 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 532: {
+    case 534: {
+        if (count != 2) return 0;
+        NtScene * a0;
+        memcpy(&a0, (const void *)args[0], sizeof(a0));
+        const char * a1;
+        memcpy(&a1, (const void *)args[1], sizeof(a1));
+        NtResult value = nt_scene_unregister_pack(a0, a1);
+        memcpy((void *)result, &value, sizeof(value));
+        return 1;
+    }
+    case 535: {
         if (count != 5) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18697,7 +18732,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 533: {
+    case 536: {
         if (count != 3) return 0;
         NtViewportOptions a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18709,7 +18744,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 534: {
+    case 537: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18721,7 +18756,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 535: {
+    case 538: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18737,7 +18772,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 536: {
+    case 539: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18749,7 +18784,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 537: {
+    case 540: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18761,7 +18796,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 538: {
+    case 541: {
         if (count != 1) return 0;
         const NtSegmentHue * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18769,13 +18804,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 539: {
+    case 542: {
         if (count != 0) return 0;
         NtSegmentHue value = nt_segment_hue_stock();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 540: {
+    case 543: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18783,7 +18818,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 541: {
+    case 544: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18791,7 +18826,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 542: {
+    case 545: {
         if (count != 2) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18801,7 +18836,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 543: {
+    case 546: {
         if (count != 2) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18811,7 +18846,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 544: {
+    case 547: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18819,7 +18854,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 545: {
+    case 548: {
         if (count != 5) return 0;
         NtShadeCell a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18835,7 +18870,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 546: {
+    case 549: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18849,7 +18884,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 547: {
+    case 550: {
         if (count != 5) return 0;
         NtShadeCell a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18865,7 +18900,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 548: {
+    case 551: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18881,7 +18916,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 549: {
+    case 552: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18893,7 +18928,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 550: {
+    case 553: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18901,7 +18936,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 551: {
+    case 554: {
         if (count != 6) return 0;
         NtSpring * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18919,7 +18954,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 552: {
+    case 555: {
         if (count != 4) return 0;
         NtSpring * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18933,7 +18968,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 553: {
+    case 556: {
         if (count != 4) return 0;
         const NtSpring * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18947,7 +18982,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 554: {
+    case 557: {
         if (count != 5) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18963,13 +18998,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 555: {
+    case 558: {
         if (count != 0) return 0;
         NtDigitsCellFace value = nt_stage_digit_face();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 556: {
+    case 559: {
         if (count != 4) return 0;
         const NtStageInk * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18983,13 +19018,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 557: {
+    case 560: {
         if (count != 0) return 0;
         size_t value = nt_stage_ink_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 558: {
+    case 561: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -18999,7 +19034,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 559: {
+    case 562: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19009,7 +19044,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 560: {
+    case 563: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19023,7 +19058,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 561: {
+    case 564: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19033,7 +19068,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 562: {
+    case 565: {
         if (count != 1) return 0;
         const NtStageInk * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19041,7 +19076,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 563: {
+    case 566: {
         if (count != 1) return 0;
         NtTimeUs a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19049,7 +19084,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 564: {
+    case 567: {
         if (count != 1) return 0;
         const NtStateSnapshot * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19057,14 +19092,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 565: {
+    case 568: {
         if (count != 1) return 0;
         NtStateSnapshot * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_state_snapshot_destroy(a0);
         return 1;
     }
-    case 566: {
+    case 569: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19076,7 +19111,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 567: {
+    case 570: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19088,7 +19123,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 568: {
+    case 571: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19104,7 +19139,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 569: {
+    case 572: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19116,7 +19151,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 570: {
+    case 573: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19128,7 +19163,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 571: {
+    case 574: {
         if (count != 2) return 0;
         NtEventIntentView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19138,7 +19173,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 572: {
+    case 575: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19152,7 +19187,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 573: {
+    case 576: {
         if (count != 4) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19166,7 +19201,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 574: {
+    case 577: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19176,7 +19211,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 575: {
+    case 578: {
         if (count != 2) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19186,7 +19221,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 576: {
+    case 579: {
         if (count != 5) return 0;
         NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19202,14 +19237,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 577: {
+    case 580: {
         if (count != 1) return 0;
         NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_store_destroy(a0);
         return 1;
     }
-    case 578: {
+    case 581: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19219,7 +19254,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 579: {
+    case 582: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19229,7 +19264,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 580: {
+    case 583: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19239,7 +19274,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 581: {
+    case 584: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19249,7 +19284,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 582: {
+    case 585: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19259,7 +19294,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 583: {
+    case 586: {
         if (count != 2) return 0;
         NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19269,7 +19304,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 584: {
+    case 587: {
         if (count != 4) return 0;
         NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19283,7 +19318,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 585: {
+    case 588: {
         if (count != 3) return 0;
         NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19295,7 +19330,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 586: {
+    case 589: {
         if (count != 1) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19303,7 +19338,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 587: {
+    case 590: {
         if (count != 2) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19313,7 +19348,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 588: {
+    case 591: {
         if (count != 3) return 0;
         const NtStore * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19325,7 +19360,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 589: {
+    case 592: {
         if (count != 5) return 0;
         NtStyleSheets a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19341,7 +19376,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 590: {
+    case 593: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19355,14 +19390,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 591: {
+    case 594: {
         if (count != 1) return 0;
         NtStyleSheet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_style_sheet_destroy(a0);
         return 1;
     }
-    case 592: {
+    case 595: {
         if (count != 5) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19378,7 +19413,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 593: {
+    case 596: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19392,7 +19427,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 594: {
+    case 597: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19406,7 +19441,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 595: {
+    case 598: {
         if (count != 2) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19416,7 +19451,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 596: {
+    case 599: {
         if (count != 3) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19428,7 +19463,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 597: {
+    case 600: {
         if (count != 3) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19440,7 +19475,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 598: {
+    case 601: {
         if (count != 2) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19450,7 +19485,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 599: {
+    case 602: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19464,7 +19499,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 600: {
+    case 603: {
         if (count != 6) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19482,7 +19517,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 601: {
+    case 604: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19496,7 +19531,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 602: {
+    case 605: {
         if (count != 3) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19508,7 +19543,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 603: {
+    case 606: {
         if (count != 2) return 0;
         NtFrame * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19518,7 +19553,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 604: {
+    case 607: {
         if (count != 7) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19538,7 +19573,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 605: {
+    case 608: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19552,7 +19587,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 606: {
+    case 609: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19560,7 +19595,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 607: {
+    case 610: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19568,7 +19603,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 608: {
+    case 611: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19576,7 +19611,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 609: {
+    case 612: {
         if (count != 3) return 0;
         NtByteView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19588,14 +19623,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 610: {
+    case 613: {
         if (count != 1) return 0;
         NtTdfFontSet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_tdf_destroy(a0);
         return 1;
     }
-    case 611: {
+    case 614: {
         if (count != 1) return 0;
         const NtTdfFontSet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19603,7 +19638,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 612: {
+    case 615: {
         if (count != 3) return 0;
         const NtTdfFontSet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19615,7 +19650,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 613: {
+    case 616: {
         if (count != 5) return 0;
         const NtTdfFontSet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19631,7 +19666,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 614: {
+    case 617: {
         if (count != 1) return 0;
         const NtText * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19639,7 +19674,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 615: {
+    case 618: {
         if (count != 3) return 0;
         const NtText * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19651,7 +19686,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 616: {
+    case 619: {
         if (count != 1) return 0;
         const NtText * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19659,7 +19694,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 617: {
+    case 620: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19671,14 +19706,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 618: {
+    case 621: {
         if (count != 1) return 0;
         NtText * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_text_destroy(a0);
         return 1;
     }
-    case 619: {
+    case 622: {
         if (count != 5) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19694,7 +19729,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 620: {
+    case 623: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19710,7 +19745,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 621: {
+    case 624: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19722,7 +19757,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 622: {
+    case 625: {
         if (count != 3) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19734,7 +19769,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 623: {
+    case 626: {
         if (count != 3) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19746,7 +19781,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 624: {
+    case 627: {
         if (count != 1) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19754,7 +19789,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 625: {
+    case 628: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19768,7 +19803,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 626: {
+    case 629: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19782,14 +19817,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 627: {
+    case 630: {
         if (count != 1) return 0;
         NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_text_layout_destroy(a0);
         return 1;
     }
-    case 628: {
+    case 631: {
         if (count != 3) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19801,7 +19836,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 629: {
+    case 632: {
         if (count != 1) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19809,7 +19844,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 630: {
+    case 633: {
         if (count != 1) return 0;
         const NtTextLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19817,7 +19852,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 631: {
+    case 634: {
         if (count != 4) return 0;
         const NtSurfaceView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19831,7 +19866,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 632: {
+    case 635: {
         if (count != 3) return 0;
         const NtTextEffectSample * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19843,7 +19878,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 633: {
+    case 636: {
         if (count != 5) return 0;
         const NtTextEffectSample * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19859,7 +19894,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 634: {
+    case 637: {
         if (count != 3) return 0;
         NtText * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19871,13 +19906,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 635: {
+    case 638: {
         if (count != 0) return 0;
         size_t value = nt_text_transition_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 636: {
+    case 639: {
         if (count != 6) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19895,14 +19930,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 637: {
+    case 640: {
         if (count != 1) return 0;
         NtTextTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_text_transition_destroy(a0);
         return 1;
     }
-    case 638: {
+    case 641: {
         if (count != 2) return 0;
         NtTextTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19912,7 +19947,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 639: {
+    case 642: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19922,7 +19957,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 640: {
+    case 643: {
         if (count != 3) return 0;
         NtRgba a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19934,7 +19969,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 641: {
+    case 644: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19944,7 +19979,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 642: {
+    case 645: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19956,7 +19991,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 643: {
+    case 646: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19968,7 +20003,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 644: {
+    case 647: {
         if (count != 4) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19982,7 +20017,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 645: {
+    case 648: {
         if (count != 3) return 0;
         const NtTimeline * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -19994,7 +20029,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 646: {
+    case 649: {
         if (count != 1) return 0;
         const NtTimeline * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20002,7 +20037,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 647: {
+    case 650: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20016,14 +20051,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 648: {
+    case 651: {
         if (count != 1) return 0;
         NtTimeline * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_timeline_destroy(a0);
         return 1;
     }
-    case 649: {
+    case 652: {
         if (count != 1) return 0;
         const NtTimeline * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20031,7 +20066,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 650: {
+    case 653: {
         if (count != 4) return 0;
         const NtTimeline * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20045,7 +20080,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 651: {
+    case 654: {
         if (count != 4) return 0;
         NtTrackRate a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20059,7 +20094,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 652: {
+    case 655: {
         if (count != 5) return 0;
         const NtTrackSchedule * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20075,7 +20110,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 653: {
+    case 656: {
         if (count != 3) return 0;
         const NtTrackTime * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20087,7 +20122,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 654: {
+    case 657: {
         if (count != 6) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20105,7 +20140,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 655: {
+    case 658: {
         if (count != 2) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20115,7 +20150,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 656: {
+    case 659: {
         if (count != 2) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20125,7 +20160,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 657: {
+    case 660: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20139,7 +20174,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 658: {
+    case 661: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20155,14 +20190,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 659: {
+    case 662: {
         if (count != 1) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_tree_destroy(a0);
         return 1;
     }
-    case 660: {
+    case 663: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20178,7 +20213,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 661: {
+    case 664: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20186,7 +20221,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 662: {
+    case 665: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20196,7 +20231,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 663: {
+    case 666: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20204,7 +20239,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 664: {
+    case 667: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20216,7 +20251,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 665: {
+    case 668: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20228,7 +20263,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 666: {
+    case 669: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20236,7 +20271,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 667: {
+    case 670: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20248,7 +20283,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 668: {
+    case 671: {
         if (count != 6) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20266,7 +20301,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 669: {
+    case 672: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20278,7 +20313,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 670: {
+    case 673: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20290,7 +20325,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 671: {
+    case 674: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20298,7 +20333,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 672: {
+    case 675: {
         if (count != 2) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20308,7 +20343,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 673: {
+    case 676: {
         if (count != 2) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20318,7 +20353,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 674: {
+    case 677: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20326,14 +20361,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 675: {
+    case 678: {
         if (count != 1) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_tree_pop_intent(a0);
         return 1;
     }
-    case 676: {
+    case 679: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20341,7 +20376,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 677: {
+    case 680: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20353,7 +20388,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 678: {
+    case 681: {
         if (count != 4) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20367,7 +20402,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 679: {
+    case 682: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20379,7 +20414,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 680: {
+    case 683: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20391,7 +20426,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 681: {
+    case 684: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20403,7 +20438,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 682: {
+    case 685: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20413,7 +20448,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 683: {
+    case 686: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20423,7 +20458,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 684: {
+    case 687: {
         if (count != 6) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20441,7 +20476,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 685: {
+    case 688: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20451,7 +20486,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 686: {
+    case 689: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20461,7 +20496,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 687: {
+    case 690: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20473,7 +20508,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 688: {
+    case 691: {
         if (count != 1) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20481,7 +20516,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 689: {
+    case 692: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20495,7 +20530,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 690: {
+    case 693: {
         if (count != 6) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20513,7 +20548,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 691: {
+    case 694: {
         if (count != 2) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20523,7 +20558,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 692: {
+    case 695: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20535,7 +20570,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 693: {
+    case 696: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20547,7 +20582,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 694: {
+    case 697: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20559,7 +20594,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 695: {
+    case 698: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20575,7 +20610,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 696: {
+    case 699: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20589,7 +20624,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 697: {
+    case 700: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20601,7 +20636,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 698: {
+    case 701: {
         if (count != 3) return 0;
         const NtTween * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20613,7 +20648,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 699: {
+    case 702: {
         if (count != 5) return 0;
         const NtTwinkle * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20629,7 +20664,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 700: {
+    case 703: {
         if (count != 1) return 0;
         const NtTwinkle * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20637,13 +20672,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 701: {
+    case 704: {
         if (count != 0) return 0;
         const char * value = nt_unicode_version();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 702: {
+    case 705: {
         if (count != 3) return 0;
         NtByteView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20655,7 +20690,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 703: {
+    case 706: {
         if (count != 2) return 0;
         NtByteView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20665,7 +20700,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 704: {
+    case 707: {
         if (count != 1) return 0;
         NtValue a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20673,7 +20708,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 705: {
+    case 708: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20689,7 +20724,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 706: {
+    case 709: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20701,7 +20736,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 707: {
+    case 710: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20713,7 +20748,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 708: {
+    case 711: {
         if (count != 5) return 0;
         const NtVisualBranchOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20729,7 +20764,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 709: {
+    case 712: {
         if (count != 6) return 0;
         const NtVisualBranchOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20747,13 +20782,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 710: {
+    case 713: {
         if (count != 0) return 0;
         NtVisualBranchOptions value = nt_visual_branch_options_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 711: {
+    case 714: {
         if (count != 6) return 0;
         const NtVisualBranchOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20771,7 +20806,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 712: {
+    case 715: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20787,7 +20822,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 713: {
+    case 716: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20799,19 +20834,19 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 714: {
+    case 717: {
         if (count != 0) return 0;
         NtWaveField value = nt_wave_field_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 715: {
+    case 718: {
         if (count != 0) return 0;
         size_t value = nt_widget_look_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 716: {
+    case 719: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20821,7 +20856,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 717: {
+    case 720: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20831,7 +20866,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 718: {
+    case 721: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20843,13 +20878,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 719: {
+    case 722: {
         if (count != 0) return 0;
         size_t value = nt_window_background_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 720: {
+    case 723: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20863,14 +20898,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 721: {
+    case 724: {
         if (count != 1) return 0;
         NtWindowBackground * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_window_background_destroy(a0);
         return 1;
     }
-    case 722: {
+    case 725: {
         if (count != 5) return 0;
         const NtWindowBackground * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20886,7 +20921,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 723: {
+    case 726: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20896,7 +20931,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 724: {
+    case 727: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20906,7 +20941,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 725: {
+    case 728: {
         if (count != 1) return 0;
         const NtWindowBackground * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20914,7 +20949,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 726: {
+    case 729: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20928,7 +20963,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 727: {
+    case 730: {
         if (count != 4) return 0;
         const NtWindowChrome * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20942,7 +20977,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 728: {
+    case 731: {
         if (count != 3) return 0;
         const NtWindowChrome * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20954,7 +20989,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 729: {
+    case 732: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20970,7 +21005,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 730: {
+    case 733: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20982,7 +21017,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 731: {
+    case 734: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -20994,7 +21029,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 732: {
+    case 735: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21006,7 +21041,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 733: {
+    case 736: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21020,7 +21055,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 734: {
+    case 737: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21036,13 +21071,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 735: {
+    case 738: {
         if (count != 0) return 0;
         NtWindowOptions value = nt_window_options_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 736: {
+    case 739: {
         if (count != 3) return 0;
         const NtWindowPalette * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21054,7 +21089,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 737: {
+    case 740: {
         if (count != 3) return 0;
         const NtWindowPalette * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21066,7 +21101,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 738: {
+    case 741: {
         if (count != 2) return 0;
         const NtWindowPaletteOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21076,7 +21111,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 739: {
+    case 742: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21088,7 +21123,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 740: {
+    case 743: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21102,7 +21137,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 741: {
+    case 744: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21114,7 +21149,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 742: {
+    case 745: {
         if (count != 3) return 0;
         const NtWindowTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21126,13 +21161,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 743: {
+    case 746: {
         if (count != 0) return 0;
         size_t value = nt_window_transition_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 744: {
+    case 747: {
         if (count != 5) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21148,14 +21183,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 745: {
+    case 748: {
         if (count != 1) return 0;
         NtWindowTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_window_transition_destroy(a0);
         return 1;
     }
-    case 746: {
+    case 749: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21165,7 +21200,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 747: {
+    case 750: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21175,7 +21210,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 748: {
+    case 751: {
         if (count != 6) return 0;
         NtWindowTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21193,7 +21228,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 749: {
+    case 752: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21207,7 +21242,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 750: {
+    case 753: {
         if (count != 7) return 0;
         const NtWindowTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21227,7 +21262,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 751: {
+    case 754: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21241,7 +21276,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 752: {
+    case 755: {
         if (count != 6) return 0;
         NtWindowTransition * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21259,7 +21294,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 753: {
+    case 756: {
         if (count != 5) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21275,7 +21310,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 754: {
+    case 757: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21289,7 +21324,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 755: {
+    case 758: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21305,7 +21340,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 756: {
+    case 759: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21317,7 +21352,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 757: {
+    case 760: {
         if (count != 2) return 0;
         NtRgba * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21328,7 +21363,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         return 1;
     }
 #if defined(NT_BINDING_graph)
-    case 758: {
+    case 761: {
         if (count != 2) return 0;
         NtEventIntentView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21338,7 +21373,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 759: {
+    case 762: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21352,14 +21387,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 760: {
+    case 763: {
         if (count != 1) return 0;
         NtGraphLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_graph_layout_destroy(a0);
         return 1;
     }
-    case 761: {
+    case 764: {
         if (count != 2) return 0;
         const NtGraphLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21369,7 +21404,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 762: {
+    case 765: {
         if (count != 2) return 0;
         const NtGraphLayout * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21379,7 +21414,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 763: {
+    case 766: {
         if (count != 4) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21393,7 +21428,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 764: {
+    case 767: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21409,13 +21444,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 765: {
+    case 768: {
         if (count != 0) return 0;
         NtGraphViewOptions value = nt_graph_view_options_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 766: {
+    case 769: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21427,7 +21462,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 767: {
+    case 770: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21439,7 +21474,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 768: {
+    case 771: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21451,7 +21486,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 769: {
+    case 772: {
         if (count != 1) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21461,7 +21496,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
     }
 #endif
 #if defined(NT_BINDING_spatial)
-    case 770: {
+    case 773: {
         if (count != 3) return 0;
         const NtBackdropLayer * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21473,7 +21508,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 771: {
+    case 774: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21489,7 +21524,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 772: {
+    case 775: {
         if (count != 8) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21511,7 +21546,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 773: {
+    case 776: {
         if (count != 4) return 0;
         const NtBackdropLayer * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21525,7 +21560,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 774: {
+    case 777: {
         if (count != 6) return 0;
         const NtBackdropLayer * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21543,7 +21578,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 775: {
+    case 778: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21555,7 +21590,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 776: {
+    case 779: {
         if (count != 6) return 0;
         NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21573,7 +21608,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 777: {
+    case 780: {
         if (count != 4) return 0;
         NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21587,7 +21622,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 778: {
+    case 781: {
         if (count != 3) return 0;
         NtCameraInertia * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21599,7 +21634,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 779: {
+    case 782: {
         if (count != 4) return 0;
         NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21613,7 +21648,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 780: {
+    case 783: {
         if (count != 5) return 0;
         const NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21629,7 +21664,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 781: {
+    case 784: {
         if (count != 5) return 0;
         const NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21645,7 +21680,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 782: {
+    case 785: {
         if (count != 5) return 0;
         const NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21661,7 +21696,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 783: {
+    case 786: {
         if (count != 4) return 0;
         NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21675,7 +21710,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 784: {
+    case 787: {
         if (count != 3) return 0;
         const NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21687,7 +21722,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 785: {
+    case 788: {
         if (count != 4) return 0;
         NtCameraRig * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21701,7 +21736,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 786: {
+    case 789: {
         if (count != 2) return 0;
         NtCameraRigMode a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21711,7 +21746,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 787: {
+    case 790: {
         if (count != 5) return 0;
         const NtCameraRig * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21727,7 +21762,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 788: {
+    case 791: {
         if (count != 3) return 0;
         NtCameraRigKind a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21739,7 +21774,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 789: {
+    case 792: {
         if (count != 4) return 0;
         NtCameraRig * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21753,7 +21788,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 790: {
+    case 793: {
         if (count != 4) return 0;
         NtCameraRig * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21767,7 +21802,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 791: {
+    case 794: {
         if (count != 5) return 0;
         NtCameraPose * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21783,7 +21818,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 792: {
+    case 795: {
         if (count != 1) return 0;
         double a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21791,7 +21826,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 793: {
+    case 796: {
         if (count != 2) return 0;
         const NtFlightPlan * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21801,7 +21836,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 794: {
+    case 797: {
         if (count != 3) return 0;
         NtFlightPlan * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21813,7 +21848,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 795: {
+    case 798: {
         if (count != 5) return 0;
         const NtSpatialPath * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21829,7 +21864,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 796: {
+    case 799: {
         if (count != 4) return 0;
         const NtFlightPlan * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21843,7 +21878,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 797: {
+    case 800: {
         if (count != 2) return 0;
         const NtGraphSceneCard * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21853,7 +21888,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 798: {
+    case 801: {
         if (count != 2) return 0;
         NtEventIntentView a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21863,7 +21898,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 799: {
+    case 802: {
         if (count != 4) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21877,7 +21912,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 800: {
+    case 803: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21893,7 +21928,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 801: {
+    case 804: {
         if (count != 4) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21907,7 +21942,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 802: {
+    case 805: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21921,7 +21956,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 803: {
+    case 806: {
         if (count != 3) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21933,7 +21968,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 804: {
+    case 807: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21945,7 +21980,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 805: {
+    case 808: {
         if (count != 5) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21961,7 +21996,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 806: {
+    case 809: {
         if (count != 5) return 0;
         const NtLayerCamera * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21977,7 +22012,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 807: {
+    case 810: {
         if (count != 3) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -21989,7 +22024,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 808: {
+    case 811: {
         if (count != 3) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22001,7 +22036,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 809: {
+    case 812: {
         if (count != 3) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22013,7 +22048,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 810: {
+    case 813: {
         if (count != 5) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22029,7 +22064,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 811: {
+    case 814: {
         if (count != 2) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22039,7 +22074,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 812: {
+    case 815: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22051,14 +22086,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 813: {
+    case 816: {
         if (count != 1) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_layer_raster_destroy(a0);
         return 1;
     }
-    case 814: {
+    case 817: {
         if (count != 2) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22068,7 +22103,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 815: {
+    case 818: {
         if (count != 3) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22080,7 +22115,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 816: {
+    case 819: {
         if (count != 5) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22096,7 +22131,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 817: {
+    case 820: {
         if (count != 5) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22112,7 +22147,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 818: {
+    case 821: {
         if (count != 5) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22128,7 +22163,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 819: {
+    case 822: {
         if (count != 5) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22144,7 +22179,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 820: {
+    case 823: {
         if (count != 5) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22160,7 +22195,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 821: {
+    case 824: {
         if (count != 1) return 0;
         const NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22168,7 +22203,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 822: {
+    case 825: {
         if (count != 4) return 0;
         NtLayerRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22182,7 +22217,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 823: {
+    case 826: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22198,7 +22233,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 824: {
+    case 827: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22210,7 +22245,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 825: {
+    case 828: {
         if (count != 5) return 0;
         const NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22226,7 +22261,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 826: {
+    case 829: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22242,7 +22277,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 827: {
+    case 830: {
         if (count != 1) return 0;
         const NtSpatialMesh * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22250,7 +22285,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 828: {
+    case 831: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22262,7 +22297,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 829: {
+    case 832: {
         if (count != 4) return 0;
         const NtRibbonOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22276,7 +22311,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 830: {
+    case 833: {
         if (count != 1) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22284,13 +22319,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 831: {
+    case 834: {
         if (count != 0) return 0;
         size_t value = nt_sky_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 832: {
+    case 835: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22304,14 +22339,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 833: {
+    case 836: {
         if (count != 1) return 0;
         NtSky * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_sky_destroy(a0);
         return 1;
     }
-    case 834: {
+    case 837: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22325,7 +22360,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 835: {
+    case 838: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22337,7 +22372,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 836: {
+    case 839: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22351,7 +22386,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 837: {
+    case 840: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22361,7 +22396,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 838: {
+    case 841: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22371,7 +22406,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 839: {
+    case 842: {
         if (count != 3) return 0;
         NtSky * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22383,7 +22418,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 840: {
+    case 843: {
         if (count != 6) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22401,7 +22436,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 841: {
+    case 844: {
         if (count != 7) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22421,7 +22456,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 842: {
+    case 845: {
         if (count != 6) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22439,7 +22474,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 843: {
+    case 846: {
         if (count != 8) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22461,7 +22496,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 844: {
+    case 847: {
         if (count != 7) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22481,7 +22516,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 845: {
+    case 848: {
         if (count != 2) return 0;
         NtSky * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22491,7 +22526,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 846: {
+    case 849: {
         if (count != 6) return 0;
         const NtSpatialCamera * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22509,7 +22544,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 847: {
+    case 850: {
         if (count != 4) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22523,7 +22558,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 848: {
+    case 851: {
         if (count != 5) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22539,7 +22574,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 849: {
+    case 852: {
         if (count != 3) return 0;
         const NtSpatialCamera * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22551,7 +22586,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 850: {
+    case 853: {
         if (count != 5) return 0;
         const NtSpatialProjection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22567,7 +22602,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 851: {
+    case 854: {
         if (count != 3) return 0;
         const NtSpatialProjection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22579,7 +22614,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 852: {
+    case 855: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22591,7 +22626,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 853: {
+    case 856: {
         if (count != 2) return 0;
         const NtSpatialMesh * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22601,7 +22636,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 854: {
+    case 857: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22613,7 +22648,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 855: {
+    case 858: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22627,14 +22662,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 856: {
+    case 859: {
         if (count != 1) return 0;
         NtSpatialMesh * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_spatial_mesh_destroy(a0);
         return 1;
     }
-    case 857: {
+    case 860: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22646,14 +22681,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 858: {
+    case 861: {
         if (count != 1) return 0;
         NtSpatialPath * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_spatial_path_destroy(a0);
         return 1;
     }
-    case 859: {
+    case 862: {
         if (count != 2) return 0;
         const NtSpatialPath * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22663,7 +22698,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 860: {
+    case 863: {
         if (count != 3) return 0;
         const NtSpatialPath * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22675,7 +22710,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 861: {
+    case 864: {
         if (count != 6) return 0;
         const NtSpatialProjection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22693,7 +22728,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 862: {
+    case 865: {
         if (count != 4) return 0;
         const NtSpatialProjection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22707,7 +22742,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 863: {
+    case 866: {
         if (count != 4) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22721,7 +22756,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 864: {
+    case 867: {
         if (count != 1) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22729,14 +22764,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 865: {
+    case 868: {
         if (count != 1) return 0;
         NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_spatial_raster_destroy(a0);
         return 1;
     }
-    case 866: {
+    case 869: {
         if (count != 4) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22750,7 +22785,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 867: {
+    case 870: {
         if (count != 4) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22764,7 +22799,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 868: {
+    case 871: {
         if (count != 4) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22778,7 +22813,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 869: {
+    case 872: {
         if (count != 4) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22792,7 +22827,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 870: {
+    case 873: {
         if (count != 3) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22804,7 +22839,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 871: {
+    case 874: {
         if (count != 1) return 0;
         const NtSpatialRaster * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22812,7 +22847,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 872: {
+    case 875: {
         if (count != 5) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22828,7 +22863,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 873: {
+    case 876: {
         if (count != 3) return 0;
         const NtSpatialSurfaceMotion * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22840,7 +22875,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 874: {
+    case 877: {
         if (count != 4) return 0;
         const NtSpatialSurfaceMotion * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22854,7 +22889,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 875: {
+    case 878: {
         if (count != 6) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22872,7 +22907,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 876: {
+    case 879: {
         if (count != 3) return 0;
         const NtSpatialTransform * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22884,7 +22919,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 877: {
+    case 880: {
         if (count != 2) return 0;
         const NtSpatialTransformOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22894,7 +22929,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 878: {
+    case 881: {
         if (count != 3) return 0;
         const NtSpatialTransform * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22906,13 +22941,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 879: {
+    case 882: {
         if (count != 0) return 0;
         NtSpatialTransform value = nt_spatial_transform_identity();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 880: {
+    case 883: {
         if (count != 2) return 0;
         const NtSpatialTransform * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22922,13 +22957,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 881: {
+    case 884: {
         if (count != 0) return 0;
         NtSpatialTransformOptions value = nt_spatial_transform_options_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 882: {
+    case 885: {
         if (count != 3) return 0;
         const NtSpatialTransform * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22940,7 +22975,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 883: {
+    case 886: {
         if (count != 4) return 0;
         const NtSpatialProjection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22954,7 +22989,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 884: {
+    case 887: {
         if (count != 3) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22966,7 +23001,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 885: {
+    case 888: {
         if (count != 3) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22978,7 +23013,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 886: {
+    case 889: {
         if (count != 3) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -22990,7 +23025,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 887: {
+    case 890: {
         if (count != 2) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23000,7 +23035,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 888: {
+    case 891: {
         if (count != 2) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23010,7 +23045,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 889: {
+    case 892: {
         if (count != 3) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23022,7 +23057,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 890: {
+    case 893: {
         if (count != 3) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23034,7 +23069,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 891: {
+    case 894: {
         if (count != 1) return 0;
         const NtStage * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23042,13 +23077,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 892: {
+    case 895: {
         if (count != 0) return 0;
         size_t value = nt_stage_background_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 893: {
+    case 896: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23058,7 +23093,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 894: {
+    case 897: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23068,7 +23103,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 895: {
+    case 898: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23078,7 +23113,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 896: {
+    case 899: {
         if (count != 1) return 0;
         const NtStageBackground * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23086,7 +23121,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 897: {
+    case 900: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23098,14 +23133,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 898: {
+    case 901: {
         if (count != 1) return 0;
         NtStage * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_stage_destroy(a0);
         return 1;
     }
-    case 899: {
+    case 902: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23119,7 +23154,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 900: {
+    case 903: {
         if (count != 4) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23133,7 +23168,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 901: {
+    case 904: {
         if (count != 2) return 0;
         NtStage * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23143,7 +23178,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 902: {
+    case 905: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23155,7 +23190,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 903: {
+    case 906: {
         if (count != 7) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23175,7 +23210,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 904: {
+    case 907: {
         if (count != 3) return 0;
         const NtSurfaceField * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23187,7 +23222,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 905: {
+    case 908: {
         if (count != 4) return 0;
         const NtSurfaceField * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23201,13 +23236,13 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 906: {
+    case 909: {
         if (count != 0) return 0;
         size_t value = nt_surface_field_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 907: {
+    case 910: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23219,7 +23254,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 908: {
+    case 911: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23229,7 +23264,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 909: {
+    case 912: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23239,7 +23274,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 910: {
+    case 913: {
         if (count != 3) return 0;
         const NtSurfaceField * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23251,7 +23286,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 911: {
+    case 914: {
         if (count != 3) return 0;
         const NtSurfaceField * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23263,7 +23298,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 912: {
+    case 915: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23275,7 +23310,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 913: {
+    case 916: {
         if (count != 3) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23287,7 +23322,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 914: {
+    case 917: {
         if (count != 3) return 0;
         const NtWeatherView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23299,19 +23334,19 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 915: {
+    case 918: {
         if (count != 0) return 0;
         NtWeatherCamera value = nt_weather_camera_default();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 916: {
+    case 919: {
         if (count != 0) return 0;
         size_t value = nt_weather_count();
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 917: {
+    case 920: {
         if (count != 4) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23325,7 +23360,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 918: {
+    case 921: {
         if (count != 1) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23333,14 +23368,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 919: {
+    case 922: {
         if (count != 1) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_weather_destroy(a0);
         return 1;
     }
-    case 920: {
+    case 923: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23352,7 +23387,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 921: {
+    case 924: {
         if (count != 3) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23364,7 +23399,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 922: {
+    case 925: {
         if (count != 1) return 0;
         const NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23372,7 +23407,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 923: {
+    case 926: {
         if (count != 2) return 0;
         const char * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23382,7 +23417,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 924: {
+    case 927: {
         if (count != 2) return 0;
         size_t a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23392,7 +23427,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 925: {
+    case 928: {
         if (count != 3) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23404,7 +23439,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 926: {
+    case 929: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23416,7 +23451,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 927: {
+    case 930: {
         if (count != 3) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23428,7 +23463,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 928: {
+    case 931: {
         if (count != 2) return 0;
         NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23438,7 +23473,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 929: {
+    case 932: {
         if (count != 3) return 0;
         const NtWeather * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23450,7 +23485,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 930: {
+    case 933: {
         if (count != 2) return 0;
         const NtWeatherView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23460,7 +23495,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 931: {
+    case 934: {
         if (count != 5) return 0;
         const NtWeatherView * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23476,7 +23511,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 932: {
+    case 935: {
         if (count != 2) return 0;
         NtWindowBackground * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23488,7 +23523,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
     }
 #endif
 #if defined(NT_BINDING_simulation)
-    case 933: {
+    case 936: {
         if (count != 4) return 0;
         const NtAngularPair * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23502,7 +23537,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 934: {
+    case 937: {
         if (count != 6) return 0;
         const NtAngularWave * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23520,7 +23555,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 935: {
+    case 938: {
         if (count != 4) return 0;
         const NtFloatSphereOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23534,7 +23569,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 936: {
+    case 939: {
         if (count != 4) return 0;
         const NtFloatingBody * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23548,7 +23583,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 937: {
+    case 940: {
         if (count != 2) return 0;
         const NtFloatingBody * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23558,7 +23593,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 938: {
+    case 941: {
         if (count != 7) return 0;
         const NtWaterTriangle * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23578,7 +23613,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 939: {
+    case 942: {
         if (count != 5) return 0;
         const NtFlowPrismFace * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23594,7 +23629,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 940: {
+    case 943: {
         if (count != 3) return 0;
         const NtFlow * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23606,7 +23641,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 941: {
+    case 944: {
         if (count != 5) return 0;
         NtVec3 a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23622,7 +23657,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 942: {
+    case 945: {
         if (count != 3) return 0;
         const NtFlowSection * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23634,7 +23669,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 943: {
+    case 946: {
         if (count != 2) return 0;
         NtFoamCell * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23644,7 +23679,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 944: {
+    case 947: {
         if (count != 4) return 0;
         const NtFoamOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23658,7 +23693,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 945: {
+    case 948: {
         if (count != 4) return 0;
         const NtFoamOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23672,7 +23707,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 946: {
+    case 949: {
         if (count != 6) return 0;
         const NtWaterTriangle * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23690,7 +23725,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 947: {
+    case 950: {
         if (count != 5) return 0;
         const NtHullImmersion * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23706,7 +23741,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 948: {
+    case 951: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23718,14 +23753,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 949: {
+    case 952: {
         if (count != 1) return 0;
         NtHull * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_hull_destroy(a0);
         return 1;
     }
-    case 950: {
+    case 953: {
         if (count != 4) return 0;
         const NtHull * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23739,7 +23774,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 951: {
+    case 954: {
         if (count != 5) return 0;
         const NtHull * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23755,7 +23790,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 952: {
+    case 955: {
         if (count != 4) return 0;
         const NtLinearPair * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23769,7 +23804,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 953: {
+    case 956: {
         if (count != 6) return 0;
         const NtParticleSweepOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23787,7 +23822,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 954: {
+    case 957: {
         if (count != 1) return 0;
         NtScene * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23795,7 +23830,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 955: {
+    case 958: {
         if (count != 2) return 0;
         NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23805,7 +23840,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 956: {
+    case 959: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23817,7 +23852,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 957: {
+    case 960: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23829,7 +23864,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 958: {
+    case 961: {
         if (count != 4) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23843,7 +23878,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 959: {
+    case 962: {
         if (count != 5) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23859,7 +23894,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 960: {
+    case 963: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23871,7 +23906,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 961: {
+    case 964: {
         if (count != 3) return 0;
         const NtAllocator * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23883,7 +23918,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 962: {
+    case 965: {
         if (count != 1) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23891,14 +23926,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 963: {
+    case 966: {
         if (count != 1) return 0;
         NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_simulation_destroy(a0);
         return 1;
     }
-    case 964: {
+    case 967: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23910,7 +23945,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 965: {
+    case 968: {
         if (count != 4) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23924,7 +23959,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 966: {
+    case 969: {
         if (count != 5) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23940,7 +23975,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 967: {
+    case 970: {
         if (count != 2) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23950,7 +23985,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 968: {
+    case 971: {
         if (count != 4) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23964,7 +23999,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 969: {
+    case 972: {
         if (count != 1) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23972,7 +24007,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 970: {
+    case 973: {
         if (count != 1) return 0;
         const NtSimBodyDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23980,7 +24015,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 971: {
+    case 974: {
         if (count != 1) return 0;
         const NtSimDepositDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23988,7 +24023,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 972: {
+    case 975: {
         if (count != 1) return 0;
         const NtSimFloorDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -23996,7 +24031,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 973: {
+    case 976: {
         if (count != 1) return 0;
         const NtSimParticleDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24004,7 +24039,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 974: {
+    case 977: {
         if (count != 1) return 0;
         const NtSimDepositDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24012,7 +24047,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 975: {
+    case 978: {
         if (count != 4) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24026,7 +24061,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 976: {
+    case 979: {
         if (count != 3) return 0;
         NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24038,7 +24073,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 977: {
+    case 980: {
         if (count != 2) return 0;
         NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24048,7 +24083,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 978: {
+    case 981: {
         if (count != 3) return 0;
         NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24060,7 +24095,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 979: {
+    case 982: {
         if (count != 2) return 0;
         const NtSimSurfaceDraw * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24070,7 +24105,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 980: {
+    case 983: {
         if (count != 4) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24084,7 +24119,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 981: {
+    case 984: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24096,7 +24131,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 982: {
+    case 985: {
         if (count != 6) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24114,7 +24149,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 983: {
+    case 986: {
         if (count != 3) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24126,7 +24161,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 984: {
+    case 987: {
         if (count != 2) return 0;
         const NtSimulation * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24136,7 +24171,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 985: {
+    case 988: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24148,7 +24183,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 986: {
+    case 989: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24164,7 +24199,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 987: {
+    case 990: {
         if (count != 3) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24176,7 +24211,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 988: {
+    case 991: {
         if (count != 4) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24190,7 +24225,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 989: {
+    case 992: {
         if (count != 6) return 0;
         const NtSprayOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24208,7 +24243,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 990: {
+    case 993: {
         if (count != 5) return 0;
         const NtSprayBatch * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24224,7 +24259,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 991: {
+    case 994: {
         if (count != 3) return 0;
         NtSurfaceResponse * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24236,7 +24271,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 992: {
+    case 995: {
         if (count != 4) return 0;
         const NtSurfaceResponseOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24250,7 +24285,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 993: {
+    case 996: {
         if (count != 3) return 0;
         const NtSurfaceResponseShade * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24262,7 +24297,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 994: {
+    case 997: {
         if (count != 3) return 0;
         const NtSurfaceResponseOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24274,7 +24309,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 995: {
+    case 998: {
         if (count != 3) return 0;
         const NtSurfaceResponseOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24286,7 +24321,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 996: {
+    case 999: {
         if (count != 7) return 0;
         const NtSurfaceSweepOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24306,7 +24341,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 997: {
+    case 1000: {
         if (count != 4) return 0;
         const NtTransportOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24320,7 +24355,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 998: {
+    case 1001: {
         if (count != 4) return 0;
         const NtThermalPair * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24334,7 +24369,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 999: {
+    case 1002: {
         if (count != 4) return 0;
         const NtWaterCellOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24348,7 +24383,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1000: {
+    case 1003: {
         if (count != 4) return 0;
         const NtWaterCellOptions * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24362,7 +24397,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1001: {
+    case 1004: {
         if (count != 5) return 0;
         const NtWaterFacet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24378,7 +24413,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1002: {
+    case 1005: {
         if (count != 6) return 0;
         const NtWaterFacet * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24396,7 +24431,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1003: {
+    case 1006: {
         if (count != 5) return 0;
         const NtWaterWave * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24414,7 +24449,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
     }
 #endif
 #if defined(NT_BINDING_posix_host)
-    case 1004: {
+    case 1007: {
         if (count != 1) return 0;
         NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24422,14 +24457,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1005: {
+    case 1008: {
         if (count != 1) return 0;
         NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_posix_host_destroy(a0);
         return 1;
     }
-    case 1006: {
+    case 1009: {
         if (count != 2) return 0;
         const NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24439,7 +24474,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1007: {
+    case 1010: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24455,7 +24490,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1008: {
+    case 1011: {
         if (count != 2) return 0;
         const NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24465,7 +24500,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1009: {
+    case 1012: {
         if (count != 3) return 0;
         NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24477,7 +24512,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1010: {
+    case 1013: {
         if (count != 4) return 0;
         NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24491,7 +24526,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1011: {
+    case 1014: {
         if (count != 2) return 0;
         NtPosixHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24501,7 +24536,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1012: {
+    case 1015: {
         if (count != 4) return 0;
         int a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24517,7 +24552,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
     }
 #endif
 #if defined(NT_BINDING_windows_host)
-    case 1013: {
+    case 1016: {
         if (count != 1) return 0;
         NtWindowsHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24525,14 +24560,14 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1014: {
+    case 1017: {
         if (count != 1) return 0;
         NtWindowsHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
         nt_windows_host_destroy(a0);
         return 1;
     }
-    case 1015: {
+    case 1018: {
         if (count != 5) return 0;
         NtTree * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24548,7 +24583,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1016: {
+    case 1019: {
         if (count != 4) return 0;
         NtWindowsHost * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));
@@ -24562,7 +24597,7 @@ int nt_binding_call(uint32_t id, uintptr_t result, const uintptr_t *args, uint32
         memcpy((void *)result, &value, sizeof(value));
         return 1;
     }
-    case 1017: {
+    case 1020: {
         if (count != 3) return 0;
         void * a0;
         memcpy(&a0, (const void *)args[0], sizeof(a0));

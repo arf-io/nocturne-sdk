@@ -626,11 +626,58 @@ static bool is_expression(const NtJson *j, uint32_t token)
     return t && t->type == NT_JSON_OBJECT && t->count == 1 && nt_json_field(j, token, "expression") != NT_JSON_NONE;
 }
 
+/* A color object whose channels or alpha are expressions, such as
+ * {"space":"oklch","channels":[{"expression":{"track":...}},0.12,250]}:
+ * an element field's color moves channel by channel, each channel an
+ * expression of its own. */
+static bool color_moves(const NtJson *j, uint32_t token)
+{
+    const NtJsonToken *t = nt_json_token(j, token);
+    if (!t || t->type != NT_JSON_OBJECT) return false;
+    const uint32_t channels = nt_json_field(j, token, "channels"), alpha = nt_json_field(j, token, "alpha");
+    if (alpha != NT_JSON_NONE && is_expression(j, alpha)) return true;
+    if (channels == NT_JSON_NONE || nt_json_token(j, channels)->type != NT_JSON_ARRAY) return false;
+    for (uint32_t at = nt_json_first(j, channels); at != NT_JSON_NONE; at = nt_json_after(j, channels, at))
+        if (is_expression(j, at)) return true;
+    return false;
+}
+
 static NtResult validate_object(Validate *v, const NtSceneField *fields, size_t count, const NtSceneField *extra,
                                 size_t extra_count, const NtJson *j, uint32_t token, const char *at, bool skip_op,
                                 bool check_required);
 
 static NtResult validate_field(Validate *v, const NtSceneField *f, const NtJson *j, uint32_t token, const char *at);
+
+/* An element field's moving color: the shape of a color object, each
+ * channel and the alpha a number or an expression that compiles. */
+static NtResult validate_moving_color(Validate *v, const NtJson *j, uint32_t token, const char *at)
+{
+    NtScene *s = v->scene;
+    const uint32_t space = nt_json_field(j, token, "space"), channels = nt_json_field(j, token, "channels"),
+                   alpha = nt_json_field(j, token, "alpha"), gamut = nt_json_field(j, token, "gamut");
+    size_t which, policy;
+    if (space == NT_JSON_NONE || channels == NT_JSON_NONE ||
+        nt_json_token(j, token)->count != 2u + (alpha != NT_JSON_NONE) + (gamut != NT_JSON_NONE) ||
+        !choice_index("srgb linear-srgb hsl hsv oklab oklch cmyk", j, space, &which) ||
+        (gamut != NT_JSON_NONE && !choice_index("clip reduce-chroma reject", j, gamut, &policy)))
+        return scene_fail(s, at, "Invalid color");
+    const NtJsonToken *list = nt_json_token(j, channels);
+    if (list->type != NT_JSON_ARRAY || list->count != (which == NT_COLOR_CMYK ? 4u : 3u)) return scene_fail(s, at, "Invalid color");
+    for (uint32_t item = nt_json_first(j, channels); ; item = nt_json_after(j, channels, item)) {
+        const uint32_t value = item != NT_JSON_NONE ? item : alpha;
+        if (value != NT_JSON_NONE && is_expression(j, value)) {
+            NtExpression *e;
+            if (nt_expression_compile(nt_allocator_arg(&s->allocator), v->model->store, NT_EXPRESSION_DATA, j,
+                                      nt_json_field(j, value, "expression"), scene_host(s), &e))
+                return scene_fail(s, at, "Invalid expression");
+            nt_expression_destroy(e);
+        } else if (value != NT_JSON_NONE && nt_json_token(j, value)->type != NT_JSON_NUMBER)
+            return scene_fail(s, at, "Invalid color");
+        if (item == NT_JSON_NONE) break;
+    }
+    v->found = true;
+    return NT_RESULT_OK;
+}
 
 static NtResult validate_scalar(Validate *v, const NtSceneField *f, const NtJson *j, uint32_t token, const char *at)
 {
@@ -668,6 +715,7 @@ static NtResult validate_scalar(Validate *v, const NtSceneField *f, const NtJson
     }
     case NT_SCENE_COLOR: {
         NtRgba c;
+        if (v->dynamic && color_moves(j, token)) return validate_moving_color(v, j, token, at);
         return color_of(j, token, &c) ? NT_RESULT_OK : scene_fail(s, at, "Invalid color");
     }
     case NT_SCENE_GLYPH: {
@@ -842,6 +890,52 @@ typedef struct Resolve {
 static NtResult resolve_object(Resolve *r, const NtSceneField *fields, size_t count, const NtSceneField *extra,
                                size_t extra_count, const NtJson *j, uint32_t token);
 
+/* One channel of a moving color: its expression evaluated to a number. */
+static NtResult resolve_channel(Resolve *r, const NtJson *j, uint32_t token)
+{
+    NtScene *s = r->scene;
+    if (!is_expression(j, token)) return nt_json_write_raw(r->out, nt_json_span(j, token));
+    NtExpression *e;
+    if (nt_expression_compile(nt_allocator_arg(&s->allocator), r->model->store, NT_EXPRESSION_DATA, j,
+                              nt_json_field(j, token, "expression"), scene_host(s), &e))
+        return scene_fail(s, r->at, "Expression no longer compiles");
+    NtJsonWriter *w;
+    NtResult result = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w);
+    Model *saved = s->eval;
+    s->eval = r->model;
+    if (!result) result = nt_expression_evaluate(e, r->model->store, NULL, scene_host(s), w);
+    s->eval = saved;
+    nt_expression_destroy(e);
+    NtJson *value = NULL;
+    if (!result) result = parse(s, nt_json_writer_view(w), &value);
+    nt_json_writer_destroy(w);
+    if (!result && nt_json_token(value, 0)->type != NT_JSON_NUMBER) result = NT_RESULT_INVALID_ARGUMENT;
+    if (!result) result = nt_json_write_number(r->out, nt_json_token(value, 0)->number);
+    nt_json_destroy(value);
+    return result ? scene_fail(s, r->at, "Color channel evaluation failed") : NT_RESULT_OK;
+}
+
+/* A moving color as a plain one: every channel and the alpha a number. */
+static NtResult resolve_color(Resolve *r, const NtJson *j, uint32_t token)
+{
+    if (!color_moves(j, token)) return nt_json_write_raw(r->out, nt_json_span(j, token));
+    nt_json_write_begin(r->out, '{');
+    for (uint32_t key = nt_json_first(j, token); key != NT_JSON_NONE; key = nt_json_after(j, token, key)) {
+        char name[16];
+        if (nt_json_string(j, key, name, sizeof name, NULL)) name[0] = 0;
+        nt_json_write_key(r->out, name);
+        NtResult result = NT_RESULT_OK;
+        if (!strcmp(name, "channels")) {
+            nt_json_write_begin(r->out, '[');
+            for (uint32_t item = nt_json_first(j, key + 1); !result && item != NT_JSON_NONE; item = nt_json_after(j, key + 1, item))
+                result = resolve_channel(r, j, item);
+            if (!result) result = nt_json_write_end(r->out);
+        } else result = resolve_channel(r, j, key + 1);
+        if (result) return result;
+    }
+    return nt_json_write_end(r->out);
+}
+
 static NtResult resolve_value(Resolve *r, const NtSceneField *f, const NtJson *j, uint32_t token)
 {
     NtScene *s = r->scene;
@@ -914,6 +1008,17 @@ static NtResult resolve_value(Resolve *r, const NtSceneField *f, const NtJson *j
             if (result) return result;
         }
         return nt_json_write_end(r->out);
+    }
+    if (f->type == NT_SCENE_COLOR && r->element) {
+        if ((f->flags & NT_SCENE_LIST) && t->type == NT_JSON_ARRAY) {
+            nt_json_write_begin(r->out, '[');
+            for (uint32_t item = nt_json_first(j, token); item != NT_JSON_NONE; item = nt_json_after(j, token, item)) {
+                const NtResult result = resolve_color(r, j, item);
+                if (result) return result;
+            }
+            return nt_json_write_end(r->out);
+        }
+        return resolve_color(r, j, token);
     }
     return nt_json_write_raw(r->out, nt_json_span(j, token));
 }
@@ -2684,6 +2789,7 @@ void nt_scene_destroy(NtScene *scene)
     nt_heap_free(&a, scene->ops);
     nt_heap_free(&a, scene->callbacks);
     nt_heap_free(&a, scene->host_names);
+    scene_packs_free(scene);
     nt_json_writer_destroy(scene->scratch);
     nt_heap_free(&a, scene);
 }
@@ -2694,6 +2800,7 @@ NtResult nt_scene_register_stock(NtScene *scene)
 {
     if (!scene) return NT_RESULT_INVALID_ARGUMENT;
     NtResult r = scene_register_values(scene);
+    if (!r) r = scene_register_place(scene);
     if (!r) r = scene_register_components(scene);
     if (!r) r = scene_register_assets(scene);
     return r ? r : scene_register_views(scene);
@@ -2861,11 +2968,16 @@ static const char *const type_names[] = {"number", "integer", "boolean", "string
                                          "element", "path", "json", "object", "expression", "condition", "command",
                                          "callback", "map", "tuple", "resource"};
 
-static void write_fields(const NtSceneField *fields, size_t count, NtJsonWriter *w)
+/* op is the op the fields belong to ("" for the common ones), path the
+ * dotted path of the object they are members of, parent its field name: a
+ * field without help of its own takes the help the help table gives it. */
+static void write_fields(const NtSceneField *fields, size_t count, NtJsonWriter *w, const char *op, const char *path, const char *parent)
 {
     nt_json_write_begin(w, '[');
     for (size_t i = 0; i < count; i++) {
         const NtSceneField *f = &fields[i];
+        char here[SCENE_HELP_PATH];
+        snprintf(here, sizeof here, "%s%s%s", path, path[0] ? "." : "", f->name);
         nt_json_write_begin(w, '{');
         nt_json_write_key(w, "name"); nt_json_write_text(w, f->name);
         nt_json_write_key(w, "type"); nt_json_write_text(w, type_names[f->type]);
@@ -2906,10 +3018,11 @@ static void write_fields(const NtSceneField *fields, size_t count, NtJsonWriter 
         }
         if (f->fallback) { nt_json_write_key(w, "default"); nt_json_write_raw(w, (NtByteView){f->fallback, strlen(f->fallback)}); }
         if (f->property) { nt_json_write_key(w, "property"); nt_json_write_integer(w, f->property); }
-        if (f->help) { nt_json_write_key(w, "help"); nt_json_write_text(w, f->help); }
+        const char *help = f->help ? f->help : scene_help_text(op, here, parent, f->name);
+        if (help) { nt_json_write_key(w, "help"); nt_json_write_text(w, help); }
         if (f->type == NT_SCENE_OBJECT || f->type == NT_SCENE_MAP || f->type == NT_SCENE_TUPLE) {
             nt_json_write_key(w, f->type == NT_SCENE_MAP ? "values" : f->type == NT_SCENE_TUPLE ? "items" : "fields");
-            write_fields(f->fields, f->field_count, w);
+            write_fields(f->fields, f->field_count, w, op, here, f->name);
         }
         nt_json_write_end(w);
     }
@@ -2924,9 +3037,9 @@ NtResult nt_scene_help(const NtScene *scene, NtJsonWriter *w)
     nt_json_write_key(w, "format"); nt_json_write_text(w, "nocturne-scene-help");
     nt_json_write_key(w, "version"); nt_json_write_integer(w, 1);
     nt_json_write_key(w, "commonElementFields");
-    write_fields(common_fields, COMMON_COUNT, w);
+    write_fields(common_fields, COMMON_COUNT, w, "", "", "");
     nt_json_write_key(w, "commonResourceFields");
-    write_fields(resource_fields, RESOURCE_COUNT, w);
+    write_fields(resource_fields, RESOURCE_COUNT, w, "", "", "");
     nt_json_write_key(w, "elementStates");
     nt_json_write_begin(w, '[');
     static const char *const states[] = {"selected", "checked", "focused", "hovered", "pressed"};
@@ -2953,7 +3066,7 @@ NtResult nt_scene_help(const NtScene *scene, NtJsonWriter *w)
         nt_json_write_end(w);
         nt_json_write_key(w, "liveState"); nt_json_write_bool(w, op->save != NULL);
         nt_json_write_key(w, "fields");
-        write_fields(op->fields, op->field_count, w);
+        write_fields(op->fields, op->field_count, w, op->name, "", "");
         nt_json_write_end(w);
     }
     nt_json_write_end(w);
@@ -2970,6 +3083,7 @@ NtResult nt_scene_help(const NtScene *scene, NtJsonWriter *w)
         nt_json_write_end(w);
     }
     nt_json_write_end(w);
+    scene_write_packs(scene, w);
     nt_json_write_end(w);
     return nt_json_writer_status(w);
 }

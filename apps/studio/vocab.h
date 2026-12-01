@@ -9,7 +9,9 @@
 typedef enum FieldKind {
     FIELD_NUMBER, FIELD_INTEGER, FIELD_BOOLEAN, FIELD_STRING, FIELD_CHOICE, FIELD_COLOR, FIELD_GLYPH,
     FIELD_OBJECT, FIELD_TUPLE, FIELD_RESOURCE, FIELD_CALLBACK, FIELD_ELEMENT, FIELD_PATH,
-    FIELD_JSON, FIELD_COMMAND, FIELD_MAP, FIELD_OTHER
+    FIELD_JSON, FIELD_COMMAND, FIELD_MAP, FIELD_OTHER,
+    FIELD_MEMBER,               /* the Studio's own: an option of another element, named by its path */
+    FIELD_NAMED                 /* the Studio's own: one of a set the screen holds (a palette of a set, a font of a file, a mode) */
 } FieldKind;
 
 typedef struct Field {
@@ -17,6 +19,7 @@ typedef struct Field {
     char type[16];              /* the help document's type name */
     FieldKind kind;
     bool list, bounded, required;
+    bool hex_only;              /* a colour the format takes only as #rrggbb (palettes.json) */
     double minimum, maximum;
     /* choice: its names; resource: the ops it may name; callback: its kind. */
     char **choices;
@@ -35,7 +38,7 @@ typedef struct Op {
     int field_count;
 } Op;
 
-typedef struct Callback { char name[48], kind[32], signature[48], help[160]; } Callback;
+typedef struct Callback { char name[48], kind[32], signature[48], help[240]; bool parameters; } Callback;
 
 bool vocab_load(NtScene *scene);
 void vocab_free(void);

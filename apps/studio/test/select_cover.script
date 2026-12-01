@@ -10,17 +10,17 @@ key /
 text Panel
 key enter
 key escape
-click 77 22
-click 77 22
-drag 77 22 70 18 300
+click 112 22
+click 112 22
+drag 112 22 105 18 300
 key right shift
 key right shift
 key right shift
 key down shift
 wait 100
 key escape
-click 90 24
+click 125 24
 wait 1500
-drag 93 26 99 28 300
+drag 128 26 134 28 300
 key s ctrl
 dump select_cover.cells

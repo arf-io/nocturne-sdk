@@ -13,8 +13,57 @@ enum { HIT_TIME = 200, HIT_KEY, HIT_PLAY, HIT_LOOP, HIT_LANE, HIT_NATURAL };
 static const char *const easings[] = {"linear", "ease-in", "ease-out", "ease-in-out", "smooth", "smoother", "sine",
                                       "step-start", "step-end", "cubic-in-out", "bounce-out"};
 
-/* Read the keys out of a value: {"track": ...}, or the expression that wraps one. */
+static bool number_lane(const char *json, Lane *lane);
+
+/* A colour whose channels (and alpha) are tracks: one key per time of the
+ * first keyed channel, each channel sampled there. */
+static bool color_lane(const char *json, Lane *lane)
+{
+    if (!json || json[0] != '{' || !strstr(json, "\"track\"")) return false;
+    char *space = sj_get(json, "space"), name[24] = "";
+    const int index = space && sj_string(space, name, sizeof name) ? color_space_index(name) : -1;
+    free(space);
+    if (index < 0) return false;
+    const int count = color_channel_count(index);
+    Lane parts[5];
+    bool keyed[5] = {false};
+    double fixed[5] = {0, 0, 0, 0, 1};
+    int first = -1;
+    for (int k = 0; k < 5; ++k) {
+        if (k >= count && k < 4) continue;
+        char path[24];
+        if (k < 4) snprintf(path, sizeof path, "channels.%d", k);
+        else snprintf(path, sizeof path, "alpha");
+        char *value = sj_get(json, path);
+        if (value && number_lane(value, &parts[k])) { keyed[k] = true; if (first < 0) first = k; }
+        else if (value) sj_number(value, &fixed[k]);
+        free(value);
+    }
+    if (first < 0) return false;
+    memset(lane, 0, sizeof *lane);
+    lane->color = true;
+    lane->space = index;
+    lane->gamut = 0;
+    char *gamut = sj_get(json, "gamut");
+    if (gamut && strstr(gamut, "reduce-chroma")) lane->gamut = 1;
+    free(gamut);
+    lane->count = parts[first].count;
+    for (int i = 0; i < lane->count; ++i) {
+        lane->keys[i] = parts[first].keys[i];
+        const double at = (double)lane->keys[i].at_us / 1e6;
+        for (int k = 0; k < 5; ++k) lane->keys[i].c[k] = keyed[k] ? lane_sample(&parts[k], at) : fixed[k];
+    }
+    return true;
+}
+
+/* Read the keys out of a value: {"track": ...}, the expression that wraps one, or a colour of tracks. */
 bool lane_read(const char *json, Lane *lane)
+{
+    if (number_lane(json, lane)) { lane->color = false; return true; }
+    return color_lane(json, lane);
+}
+
+static bool number_lane(const char *json, Lane *lane)
 {
     static const char *const routes[] = {"track.keys", "expression.track.keys", "expression.round.track.keys"};
     char *keys = NULL;
@@ -39,7 +88,7 @@ bool lane_read(const char *json, Lane *lane)
             for (int k = 0; k < 11; ++k)
                 if (!strcmp(name, easings[k])) easing = k;
         free(text);
-        lane->keys[lane->count++] = (Key){(uint64_t)at, value, easing};
+        lane->keys[lane->count++] = (Key){.at_us = (uint64_t)at, .value = value, .easing = easing};
     }
     free(keys);
     return lane->count > 0;
@@ -57,6 +106,46 @@ char *lane_write(const Lane *lane, bool integer)
         sj_puts(&out, "}");
     }
     sj_puts(&out, integer ? "]}}}" : "]}}");
+    return sj_take(&out);
+}
+
+/* One channel of a colour lane as a number lane. */
+static Lane channel_of(const Lane *lane, int k)
+{
+    Lane one = *lane;
+    one.color = false;
+    for (int i = 0; i < one.count; ++i) one.keys[i].value = lane->keys[i].c[k];
+    return one;
+}
+
+NtColor lane_sample_color(const Lane *lane, double seconds)
+{
+    NtColor color = {.space = (NtColorSpace)lane->space, .channel = {0, 0, 0, 0}, .alpha = 1};
+    for (int k = 0; k < color_channel_count(lane->space); ++k) { const Lane one = channel_of(lane, k); color.channel[k] = lane_sample(&one, seconds); }
+    const Lane alpha = channel_of(lane, 4);
+    color.alpha = lane_sample(&alpha, seconds);
+    return color;
+}
+
+char *lane_write_color(const Lane *lane)
+{
+    SjBuffer out = {0};
+    sj_printf(&out, "{\"space\":\"%s\",\"channels\":[", color_space_name(lane->space));
+    bool fades = false;
+    for (int i = 0; i < lane->count; ++i) fades = fades || lane->keys[i].c[4] != lane->keys[0].c[4];
+    for (int k = 0; k < 5; ++k) {
+        if (k >= color_channel_count(lane->space) && k < 4) continue;
+        if (k == 4) {
+            sj_puts(&out, "],\"alpha\":");
+            if (!fades) { char a[40]; sj_number_text(lane->keys[0].c[4], a, sizeof a); sj_puts(&out, a); continue; }
+        } else if (k) sj_puts(&out, ",");
+        const Lane one = channel_of(lane, k);
+        char *track = lane_write(&one, false);
+        sj_printf(&out, "{\"expression\":%s}", track ? track : "0");
+        free(track);
+    }
+    /* A keyed colour is clipped into gamut: one that left it between keys would otherwise be refused at that time. */
+    sj_printf(&out, ",\"gamut\":\"%s\"}", lane->gamut == 1 ? "reduce-chroma" : "clip");
     return sj_take(&out);
 }
 
@@ -119,7 +208,7 @@ static void collect(Studio *studio, const char *target, const Field *fields, int
                 if (field->kind == FIELD_OBJECT || field->kind == FIELD_TUPLE)
                     collect(studio, target, field->fields, field->field_count, item, field->kind == FIELD_TUPLE, depth + 1);
             }
-        } else if ((field->kind == FIELD_NUMBER || field->kind == FIELD_INTEGER) && strstr(value, "\"track\""))
+        } else if ((field->kind == FIELD_NUMBER || field->kind == FIELD_INTEGER || field->kind == FIELD_COLOR) && strstr(value, "\"track\""))
             add_lane(studio, value, path, path, field, false);
         else if ((field->kind == FIELD_OBJECT || field->kind == FIELD_TUPLE) && depth < 6)
             collect(studio, target, field->fields, field->field_count, path, field->kind == FIELD_TUPLE, depth + 1);
@@ -148,7 +237,7 @@ void lanes_collect(Studio *studio) { lanes_build(studio); }
 
 /* ---- editing keys ---------------------------------------------------- */
 
-typedef struct LaneChange { const Row *row; Lane lane; bool constant; double value; } LaneChange;
+typedef struct LaneChange { const Row *row; Lane lane; bool constant; double value; NtColor color; } LaneChange;
 
 static void apply_lane(Studio *studio, void *context)
 {
@@ -174,7 +263,8 @@ static void apply_lane(Studio *studio, void *context)
         return;
     }
     char *value;
-    if (change->constant) value = sj_dup(number);
+    if (change->row->value_kind == FIELD_COLOR) value = change->constant ? color_write(change->color, change->color.space, -1) : lane_write_color(&change->lane);
+    else if (change->constant) value = sj_dup(number);
     else {
         char *track = lane_write(&change->lane, integer);
         SjBuffer out = {0};
@@ -206,16 +296,38 @@ static int key_near(const Lane *lane, uint64_t at)
     return -1;
 }
 
-static void insert_key(Lane *lane, uint64_t at, double value)
+static int insert_key(Lane *lane, uint64_t at, double value)
 {
     const int near = key_near(lane, at);
-    if (near >= 0) { lane->keys[near].value = value; return; }
-    if (lane->count >= KEYS_MAX) return;
+    if (near >= 0) { lane->keys[near].value = value; return near; }
+    if (lane->count >= KEYS_MAX) return -1;
     int index = 0;
     while (index < lane->count && lane->keys[index].at_us < at) ++index;
     memmove(&lane->keys[index + 1], &lane->keys[index], (size_t)(lane->count - index) * sizeof(Key));
-    lane->keys[index] = (Key){at, value, index > 0 ? lane->keys[index - 1].easing : 2};
+    lane->keys[index] = (Key){.at_us = at, .value = value, .easing = index > 0 ? lane->keys[index - 1].easing : 2};
     ++lane->count;
+    return index;
+}
+
+/* A colour key: the colour in the lane's space. */
+static void insert_color(Lane *lane, uint64_t at, NtColor color)
+{
+    NtColor in = color;
+    if ((int)color.space != lane->space) nt_color_convert(color, (NtColorSpace)lane->space, NT_GAMUT_CLIP, &in);
+    const int index = insert_key(lane, at, 0.0);
+    if (index < 0) return;
+    for (int k = 0; k < 4; ++k) lane->keys[index].c[k] = in.channel[k];
+    lane->keys[index].c[4] = in.alpha;
+}
+
+void key_set_color(Studio *studio, const Row *row, const char *value)
+{
+    LaneChange change = {.row = row};
+    NtColor color;
+    if (!color_read(value, &color, NULL, NULL)) { studio_status(studio, true, "%s: not a colour.", row->label); return; }
+    if (!current_lane(studio, row, &change.lane) || !change.lane.color) { change.constant = true; change.color = color; }
+    else insert_color(&change.lane, (uint64_t)(studio->playhead * 1e6 + 0.5), color);
+    stage_try(studio, apply_lane, &change, row->label);
 }
 
 void key_set(Studio *studio, const Row *row, double value)
@@ -228,10 +340,37 @@ void key_set(Studio *studio, const Row *row, double value)
 
 void key_toggle(Studio *studio, const Row *row)
 {
-    if (studio->selected < 0 || row->kind != ROW_VALUE) return;
-    if (row->value_kind != FIELD_NUMBER && row->value_kind != FIELD_INTEGER) return;
+    if (studio->selected < 0 || row->kind != ROW_VALUE || row->special || row->resource) return;
     const uint64_t at = (uint64_t)(studio->playhead * 1e6 + 0.5);
     LaneChange change = {.row = row};
+    if (row->value_kind == FIELD_COLOR) {
+        if (row->moving) { studio_status(studio, true, "%s moves with an expression of its own.", row->label); return; }
+        char *shown = form_value(studio, row);
+        NtColor color = {.space = NT_COLOR_SRGB, .channel = {1, 1, 1, 0}, .alpha = 1};
+        bool hex = true;
+        if (!shown && row->field && row->field->fallback[0]) shown = sj_dup(row->field->fallback);
+        if (shown) color_read(shown, &color, NULL, &hex);
+        free(shown);
+        if (!current_lane(studio, row, &change.lane) || !change.lane.color) {
+            /* The first key: the colour as it stands, keyed in its own space (OKLCH for a hex colour, where hues travel evenly). */
+            memset(&change.lane, 0, sizeof change.lane);
+            change.lane.color = true;
+            change.lane.space = hex ? NT_COLOR_OKLCH : (int)color.space;
+            insert_color(&change.lane, at, color);
+            studio_status(studio, false, "%s is keyed. Move the playhead, change the colour, and it moves.", row->label);
+        } else {
+            const int near = key_near(&change.lane, at);
+            if (near < 0) insert_color(&change.lane, at, lane_sample_color(&change.lane, studio->playhead));
+            else {
+                change.color = lane_sample_color(&change.lane, studio->playhead);
+                memmove(&change.lane.keys[near], &change.lane.keys[near + 1], (size_t)(change.lane.count - near - 1) * sizeof(Key));
+                if (--change.lane.count == 0) change.constant = true;
+            }
+        }
+        stage_try(studio, apply_lane, &change, row->label);
+        return;
+    }
+    if (row->value_kind != FIELD_NUMBER && row->value_kind != FIELD_INTEGER) return;
     char *shown = form_value(studio, row);
     double value = 0.0;
     if (shown) sj_number(shown, &value);
@@ -358,7 +497,14 @@ void timeline_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h
             const int kx = lane_x + (int)(lane->keys[k].at_us / 1e6 / loop * lane_w + 0.5);
             if (kx > lane_x + lane_w) { ++beyond; continue; }
             const bool chosen = studio->key_lane == l && studio->key_index == k;
-            nk_glyph(ink, kx, ly, "\xe2\x97\x86", chosen ? s->bright : s->d, none);
+            NtRgba tint = chosen ? s->bright : s->d;
+            if (lane->color && !chosen) {
+                /* A colour key is drawn in its colour. */
+                const NtColor c = {.space = (NtColorSpace)lane->space, .channel = {lane->keys[k].c[0], lane->keys[k].c[1], lane->keys[k].c[2], lane->keys[k].c[3]}, .alpha = 1};
+                NtRgba rgba;
+                if (nt_color_to_rgba(c, NT_GAMUT_CLIP, &rgba) == NT_RESULT_OK) tint = rgba;
+            }
+            nk_glyph(ink, kx, ly, "\xe2\x97\x86", tint, none);
             nk_hits_add(&studio->hits, ink, kx, ly, 1, 1, HIT_KEY, l * 100 + k);
         }
         /* Keys past a shortened end are kept: they play again when the timeline grows. */

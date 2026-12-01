@@ -349,3 +349,36 @@ class SceneContextTests(unittest.TestCase):
             self.assertEqual(seen["authored"][0], "inspect")
             self.assertEqual(seen["authored"][1]["note"], "hi")
             self.assertEqual(seen["time"], 0)
+
+
+PACK = {"format": "nocturne.pack.v1", "name": "binding-test", "title": "Binding test", "version": "1",
+        "description": "One label.", "components": [
+            {"name": "word", "title": "Word", "description": "A word.", "size": [10, 1],
+             "params": {"text": {"default": "night"}},
+             "commands": [{"op": "label", "id": "$id", "text": "$(text)", "foreground": "$bright"}]}]}
+
+
+class ScenePackTests(unittest.TestCase):
+    """Component packs (docs/PACKS.md): register, expand, place in a palette, unregister."""
+
+    def test_register_expand_place(self):
+        with Scene() as scene:
+            with self.assertRaises(SceneError) as caught:
+                scene.register_pack({"format": "nocturne.pack.v0"})
+            self.assertTrue(caught.exception.explanation.startswith("$.format"), caught.exception.explanation)
+            scene.register_pack(PACK)
+            self.assertEqual([pack["name"] for pack in scene.help()["packs"]], ["binding-test"])
+            expanded = scene.expand({"pack": "binding-test", "component": "word", "id": "w", "palette": "ember"})
+            self.assertEqual(expanded["root"], "w")
+            self.assertEqual(expanded["commands"][0]["text"], "night")
+            colours = []
+            for palette in ("ember", "frost"):
+                scene.command([{"op": "reset"}, {"op": "place", "pack": "binding-test", "component": "word", "id": "w",
+                                                 "palette": palette, "params": {"text": "dawn"}}])
+                self.assertEqual(rows(scene)[0].rstrip(), "dawn")
+                colours.append(scene.render(*SIZE).cell((0, 0)).foreground)
+            self.assertNotEqual(colours[0], colours[1])
+            scene.unregister_pack("binding-test")
+            with self.assertRaises(NativeError):
+                scene.unregister_pack("binding-test")
+            refused(self, scene, {"op": "place", "pack": "binding-test", "component": "word", "id": "v"}, "$.pack")

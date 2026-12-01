@@ -435,9 +435,19 @@ static void scene_fields(void)
         "{\"op\":\"shade\",\"id\":\"a\",\"glass\":{\"alpha\":1.5}}",
         "{\"op\":\"backdrop\",\"id\":\"b\",\"windowBackgroundOptions\":{\"sampling\":\"cell\"}}",
         "{\"op\":\"backdrop\",\"id\":\"b\",\"windowBackground\":\"nope\"}",
+        /* Over a window background a layer draws on cells: a samples field and dot stars are refused, not taken and left undrawable. */
+        "{\"op\":\"backdrop\",\"id\":\"b\",\"windowBackground\":\"warp\",\"layers\":[{\"kind\":\"field\"}]}",
+        "{\"op\":\"backdrop\",\"id\":\"b\",\"windowBackground\":\"warp\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"output\":\"dots\"}}]}",
     };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i)
         if (command(scene, bad[i]) == NT_RESULT_OK) { ++failures; fprintf(stderr, "scene accepted %s\n", bad[i]); }
+    /* A cell layer over a window background is taken and drawn. */
+    OK(command(scene, "{\"op\":\"backdrop\",\"id\":\"over\",\"windowBackground\":\"warp\",\"layers\":[{\"kind\":\"field\",\"field\":{\"grid\":\"half\"}}]}"));
+    {
+        const NtFrame *drawn;
+        OK(nt_scene_render(scene, screen, &drawn));
+        OK(command(scene, "{\"op\":\"remove\",\"id\":\"over\"}"));
+    }
     /* A failed update keeps drawing the background it had; a valid one then takes effect. */
     OK(command(scene, "{\"op\":\"shade\",\"id\":\"kept\",\"background\":\"plasma\"}"));
     const NtFrame *view;

@@ -110,6 +110,8 @@ add_library(nocturne STATIC
     src/json_number.c
     src/expression.c
     src/scene.c
+    src/scene_help_text.c
+    src/scene_pack.c
     src/scene_values.c
     src/scene_stock.c
     src/scene_views.c
@@ -392,6 +394,14 @@ if(BUILD_TESTING)
         add_executable(nocturne_weather tests/consumer/weather.c)
         target_link_libraries(nocturne_weather PRIVATE Nocturne::spatial)
         add_test(NAME weather COMMAND nocturne_weather)
+        find_package(Python3 QUIET COMPONENTS Interpreter)
+        if(Python3_Interpreter_FOUND)
+            add_test(NAME packs_current COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/packs/make_packs.py" --check)
+        endif()
+        add_executable(nocturne_scene_pack_shipped tests/consumer/scene_pack_shipped.c)
+        target_link_libraries(nocturne_scene_pack_shipped PRIVATE Nocturne::spatial)
+        target_compile_definitions(nocturne_scene_pack_shipped PRIVATE NOCTURNE_PACKS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/packs")
+        add_test(NAME scene_pack_shipped COMMAND nocturne_scene_pack_shipped)
         add_executable(nocturne_sky tests/consumer/sky.c)
         target_link_libraries(nocturne_sky PRIVATE Nocturne::spatial)
         add_test(NAME sky COMMAND nocturne_sky)
@@ -586,6 +596,9 @@ if(BUILD_TESTING)
     add_executable(nocturne_expression tests/consumer/expression.c)
     target_link_libraries(nocturne_expression PRIVATE Nocturne::nocturne)
     add_test(NAME expression COMMAND nocturne_expression)
+    add_executable(nocturne_scene_pack tests/consumer/scene_pack.c)
+    target_link_libraries(nocturne_scene_pack PRIVATE Nocturne::nocturne)
+    add_test(NAME scene_pack COMMAND nocturne_scene_pack)
     add_executable(nocturne_scene_motion tests/consumer/scene_motion.c)
     target_link_libraries(nocturne_scene_motion PRIVATE Nocturne::nocturne)
     add_test(NAME scene_motion COMMAND nocturne_scene_motion)
@@ -786,5 +799,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/NocturneConfig.cmake
     ${CMAKE_CURRENT_BINARY_DIR}/NocturneConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Nocturne)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne)
+# The component packs (docs/PACKS.md), for any host to register.
+install(DIRECTORY packs/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/packs FILES_MATCHING PATTERN "*.json")
 install(FILES unicode/17.0.0/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne
         RENAME Unicode-License.txt)

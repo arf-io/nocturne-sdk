@@ -16,6 +16,7 @@
 #endif
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +82,22 @@ static void scan(const char *text, Names *declared, Names *mounts)
     }
 }
 
+/* Fields under list without help, named on stderr; their count. */
+static int undescribed(const NtJson *help, uint32_t list, const char *where)
+{
+    int missing = 0;
+    for (uint32_t f = list == NT_JSON_NONE ? NT_JSON_NONE : nt_json_first(help, list); f != NT_JSON_NONE; f = nt_json_after(help, list, f)) {
+        char name[96], path[512];
+        nt_json_string(help, nt_json_field(help, f, "name"), name, sizeof name, NULL);
+        snprintf(path, sizeof path, "%s.%s", where, name);
+        const uint32_t text = nt_json_field(help, f, "help");
+        if (text == NT_JSON_NONE) { fprintf(stderr, "no help for %s\n", path); missing++; }
+        const uint32_t inner = nt_json_field(help, f, "fields"), items = nt_json_field(help, f, "items");
+        missing += undescribed(help, inner != NT_JSON_NONE ? inner : items, path);
+    }
+    return missing;
+}
+
 int main(int argc, char **argv)
 {
     static Names declared, mounts, realized;
@@ -132,6 +149,14 @@ int main(int argc, char **argv)
         }
     }
     CHECK(op_count == 0 || op_count > 40);
+    /* Every field of every op says what it does, and so does every field all elements and all resources share. */
+    for (uint32_t op = nt_json_first(help, ops); op != NT_JSON_NONE; op = nt_json_after(help, ops, op)) {
+        char name[96];
+        nt_json_string(help, nt_json_field(help, op, "op"), name, sizeof name, NULL);
+        failures += undescribed(help, nt_json_field(help, op, "fields"), name);
+    }
+    failures += undescribed(help, nt_json_field(help, 0, "commonElementFields"), "element");
+    failures += undescribed(help, nt_json_field(help, 0, "commonResourceFields"), "resource");
     for (size_t i = 0; i < mounts.count; i++)
         if (!has(&realized, mounts.items[i])) { fprintf(stderr, "no scene op realizes %s\n", mounts.items[i]); failures++; }
     nt_json_destroy(help);

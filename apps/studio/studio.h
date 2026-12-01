@@ -3,6 +3,7 @@
 
 #include "nk.h"
 #include "nk_sky.h"
+#include "examples.h"
 #include "project.h"
 #include "sj.h"
 #include "vocab.h"
@@ -10,7 +11,7 @@
 #include <nocturne/scene.h>
 
 enum { LANG_C, LANG_RUST, LANG_GO, LANG_PYTHON, LANG_TYPESCRIPT, LANG_JSON, LANG_COUNT };
-enum { ROWS_MAX = 640, KEYS_MAX = 64, LANES_MAX = 12, FORM_OPEN = 96, FORM_PAGES = 16, LIST_PAGE = 24 };
+enum { ROWS_MAX = 1600, KEYS_MAX = 64, LANES_MAX = 12, FORM_OPEN = 96, FORM_PAGES = 16, LIST_PAGE = 24 };
 
 typedef enum Drag { DRAG_NONE, DRAG_MOVE, DRAG_RESIZE, DRAG_PAN, DRAG_SCRUB, DRAG_TIME, DRAG_KEY } Drag;
 /* A line of a form:
@@ -19,7 +20,16 @@ typedef enum Drag { DRAG_NONE, DRAG_MOVE, DRAG_RESIZE, DRAG_PAN, DRAG_SCRUB, DRA
  *   PART     a part of the piece  LIST  a list's heading, with "+ add"
  *   ITEM     one row of a list, with up, down and remove
  *   ACTION   a command (All options)   NOTE  a quiet line (paging a long list) */
-typedef enum RowKind { ROW_SECTION, ROW_GROUP, ROW_VALUE, ROW_SWATCHES, ROW_PART, ROW_LIST, ROW_ITEM, ROW_ACTION, ROW_NOTE } RowKind;
+typedef enum RowKind { ROW_SECTION, ROW_GROUP, ROW_VALUE, ROW_SWATCHES, ROW_PART, ROW_LIST, ROW_ITEM, ROW_ACTION, ROW_NOTE, ROW_RESOURCE } RowKind;
+/* Rows that do more than set the value at their path:
+ *   RENAME   a resource's id: renames it and every reference to it
+ *   FILE     a path to read: its bytes become the resource's base64 field
+ *   PENDING  the path of the file a new font is made from
+ *   NEW      "+ new resource": a picker of every resource kind
+ *   DELETE   remove the selected resource
+ *   SPACE, CHANNEL, ALPHA, GAMUT  the parts of a colour (color_path) */
+typedef enum RowSpecial { SPECIAL_NONE, SPECIAL_RENAME, SPECIAL_FILE, SPECIAL_PENDING, SPECIAL_NEW, SPECIAL_DELETE,
+                          SPECIAL_SPACE, SPECIAL_CHANNEL, SPECIAL_ALPHA, SPECIAL_GAMUT } RowSpecial;
 
 typedef struct Row {
     RowKind kind;
@@ -28,12 +38,23 @@ typedef struct Row {
     FieldKind value_kind;
     bool geometry, screen, open, set, keyed, moving;
     bool data;                  /* edits the piece's data (live data, rules), not its fields */
+    bool resource;              /* edits one of the screen's resources */
+    RowSpecial special;
+    char color_path[112];       /* the colour a SPACE, CHANNEL, ALPHA or GAMUT row belongs to */
     int depth, part;            /* PART: which part (-1 the piece itself) */
     int item, items;            /* ITEM: its index; LIST: how many it holds */
     /* A position of a tuple that is absent is set by writing the whole tuple. */
     char tuple_path[112];
     const Field *tuple;
 } Row;
+
+/* A row as drawn: segments of text on visual lines. Painting draws exactly
+ * these, and the layout check measures them, so nothing is cut off:
+ *   l label  v value (wrapped)  d description (wrapped)  h heading
+ *   n note   s summary of a group or list item   c a list's count
+ *   p a part or resource's id   o its op   a an action */
+typedef struct Segment { short row, line, x; char part; bool glued; char text[160]; } Segment;   /* glued: continues the previous piece without a space */
+enum { SEGMENTS_MAX = 12000 };
 
 /* The rows the desk shows for the selection, or, in the All options sheet,
  * every option of one layer. Forms are built while painting and read by
@@ -44,19 +65,31 @@ typedef struct Form {
     bool all;
     int layer;
     Row rows[ROWS_MAX];
-    int count, focus, scroll, visible;
+    int count, focus, scroll, visible;    /* scroll and visible count visual lines */
     int paint_x, paint_y, paint_w;  /* where the rows were last painted */
     char open[FORM_OPEN][112];
     int open_count;
     char page_path[FORM_PAGES][112];
     int page_at[FORM_PAGES], page_count;
+    /* The layout: segments, the visual lines they fill, and each row's first line and count. */
+    Segment segments[SEGMENTS_MAX];
+    int segment_count, line_count;
+    short row_line[ROWS_MAX], row_lines[ROWS_MAX];
 } Form;
 
 enum { LAYER_BASICS, LAYER_LAYOUT, LAYER_STYLE, LAYER_MOTION, LAYER_DATA, LAYER_INTERACTION, LAYER_COUNT };
 extern const char *const layer_names[LAYER_COUNT];
 
-typedef struct Key { uint64_t at_us; double value; int easing; } Key;
-typedef struct Lane { char path[112]; bool geometry; Key keys[KEYS_MAX]; int count; Row row; } Lane;
+/* A key holds a number, or for a colour lane its channels and alpha (c[4]). */
+typedef struct Key { uint64_t at_us; double value; int easing; double c[5]; } Key;
+typedef struct Lane {
+    char path[112];
+    bool geometry, color;
+    int space, gamut;           /* a colour lane: NtColorSpace and NtGamutPolicy its keys are in */
+    Key keys[KEYS_MAX];
+    int count;
+    Row row;
+} Lane;
 
 typedef struct Studio {
     NtTree *tree;
@@ -78,6 +111,7 @@ typedef struct Studio {
     NtScene *scene;
     struct NocturneFeeds *feeds;
     bool feeds_failed;
+    ExampleFeed *example;       /* a Gallery screen's own feed, on the stage's scene */
     const NtFrame *frame;
     bool rebuild;
     char scene_error[220];
@@ -98,6 +132,10 @@ typedef struct Studio {
 
     int selected, hover;
     int part;                   /* the part of the selected piece the desk edits, -1 the piece itself */
+    int resource;               /* the screen's command the desk edits (selected is then -1), or -1 */
+    char pending_op[32];        /* a font waiting for the path of its file, or "" */
+    Row pending_assign;         /* the value the new resource is for, when pending_assigns */
+    bool pending_assigns;
     Drag drag;
     int handle, grab_x, grab_y;
     int before_box[4];          /* the dragged piece's cells where it was drawn when the drag began */
@@ -115,6 +153,8 @@ typedef struct Studio {
     Form desk, options;
     Form *edit_form, *scrub_form;
     int shelf_scroll;
+    /* The bar on the left is the shelf, or the configurator of the selection (or of the screen). */
+    bool bar_shelf;
     /* The shelf: type to filter ("/" or a click on the filter line), click a group to fold it. */
     char shelf_filter[40];
     bool shelf_typing;
@@ -135,12 +175,18 @@ typedef struct Studio {
     /* Modal layers over the Studio: the options sheet and the pickers. They
      * are pushed and removed between frames (the tree is busy during input). */
     NtNodeId stack, options_layer, options_node, picker_layer, picker_node, samples_layer, samples_node;
-    NtNodeId library_layer, library_node, question_layer, question_node;
+    NtNodeId library_layer, library_node, question_layer, question_node, packs_layer, packs_node;
+    bool want_packs, close_packs;
+    int packs_focus, packs_scroll;
+    char packs_filter[40];
     bool want_options, want_picker, close_options, close_picker, want_samples, close_samples;
     bool want_library, close_library, want_question, close_question;
     int samples_focus, library_focus, library_version, question_focus;
     bool library_in_history;
     Row picker_row;             /* the value being picked */
+    /* Which of its options the component takes as things stand (tried when the picker opened), and why not. */
+    bool picker_refused[320];
+    char picker_why[320][96];
     Form *picker_form;
     int picker_x, picker_y, picker_focus, picker_scroll;
     char picker_filter[40];
@@ -174,6 +220,55 @@ void library_share(struct Studio *studio);
 /* The answer to "May this screen be shown in the public Gallery?": yes, no or later. */
 void library_answer(struct Studio *studio, const char *answer);
 
+/* resources.c: the screen's own resources (paints, materials, palettes, fonts, images, art...). */
+bool command_is_resource(const char *command);
+void command_op_id(const char *command, char *op, size_t op_size, char *id, size_t id_size);
+/* The string field a file's bytes go to (base64, objBase64, ansiBase64), or NULL. */
+const char *resource_file_field(const Op *op);
+/* Whether a new one can only be made from a file (a font). */
+bool resource_needs_file(const char *op);
+/* A command that makes a new resource of op with this id, or NULL with why. base64 is a file's bytes, or NULL. */
+char *resource_seed(const Project *project, const char *op, const char *id, const char *base64, char *why, size_t capacity);
+void resource_new_id(const Project *project, const char *op, char *out, size_t capacity);
+/* Where the screen names a resource: "label1.material, material1.ink"; the count. */
+int resource_consumers(const Project *project, const char *id, char *out, size_t capacity);
+/* Give a resource a new id, and every field that names it. */
+void resource_rename_in(Project *project, const char *from, const char *to);
+/* A file as base64; malloc'd, or NULL with why. */
+char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes);
+void resource_select(Studio *studio, int index);
+/* Make one (from a file when path is given) and, when assign is given, set that value to it. */
+bool resource_create(Studio *studio, const char *op, const char *path, const Row *assign);
+void resource_delete(Studio *studio);
+void resource_rename(Studio *studio, const char *to);
+void resource_load_file(Studio *studio, const char *path);
+
+/* relations.c: what a component takes together. */
+/* Whether the option at path is offered, given the rest of target (the op's fields or command). */
+bool relation_offered(const char *op, const char *target, const char *path);
+/* After the option at path was set (or cleared): clear what it cannot stand beside, or what needed it; note names them. */
+void relation_apply(const char *op, char **target, const char *path, bool setting, char *note, size_t capacity);
+/* A new row of a list at item_path ("draws.0"), given what its component needs a row to hold. */
+void relation_seed(const char *op, const char *item_path, char **item);
+
+/* colors.c: a colour in any space the scene takes. */
+#include <nocturne/color.h>
+bool color_read(const char *json, NtColor *out, int *gamut, bool *hex);
+/* JSON for a colour: "#rrggbb[aa]" when space < 0, else {"space","channels","alpha"[,"gamut"]}; malloc'd. */
+char *color_write(NtColor color, int space, int gamut);
+bool color_rgba(const char *json, NtRgba *out);
+/* What a person typed: "#rrggbb[aa]", "rrggbb", or "oklch 0.7 0.12 250 [alpha]" (commas and parentheses allowed); malloc'd JSON or NULL. */
+char *color_typed(const char *typed, bool hex_only);
+void color_label(const char *json, char *out, size_t capacity);
+const char *color_space_name(int space);
+int color_space_index(const char *name);
+int color_channel_count(int space);
+/* The fields the parts of a colour are edited with. */
+const Field *color_space_field(bool hex_only);
+const Field *color_channel_field(int space, int channel);
+const Field *color_alpha_field(void);
+const Field *color_gamut_field(void);
+
 /* studio.c: a piece's cells as drawn at the playhead (keyed geometry sampled). */
 void piece_box(const Studio *studio, const Piece *piece, int box[4]);
 
@@ -181,6 +276,8 @@ void piece_box(const Studio *studio, const Piece *piece, int box[4]);
 void stage_rebuild(Studio *studio);
 void stage_update(Studio *studio, NtTimeUs now);
 bool stage_command(Studio *studio, const char *json);
+/* Whether a project's scene takes it, built fresh and advanced to seconds (the live stage is left alone). */
+bool stage_accepts(const Project *project, double seconds, char *why, size_t capacity);
 /* Try an edit: apply() changes the project; if the scene refuses the result the project is restored. */
 bool stage_try(Studio *studio, void (*apply)(Studio *studio, void *context), void *context, const char *what);
 void studio_status(Studio *studio, bool bad, const char *format, ...);
@@ -189,6 +286,10 @@ void studio_status(Studio *studio, bool bad, const char *format, ...);
 void form_build(Studio *studio, Form *form);
 /* The rows in a rectangle, scrolled; describe adds each option's description where there is room. */
 void form_paint(Studio *studio, Form *form, const NkInk *ink, int x, int y, int w, int h, NkHits *hits, bool describe);
+/* Lay the rows out at width w from column x: every label, value and description whole, wrapped. */
+void form_layout(Studio *studio, Form *form, int x, int w);
+/* The text a row's value reads as (what the layout wraps). */
+void form_value_text(Studio *studio, const Form *form, const Row *row, int index, char *out, size_t capacity);
 /* The desk: the selection's name and its form. */
 void desk_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h);
 /* A press on a form's hit (see form_hit); x is the window column. */
@@ -200,7 +301,10 @@ void form_text(Studio *studio, const char *text);
 void form_scrub(Studio *studio, int x);
 void form_release(Studio *studio, int x);
 void form_wheel(Studio *studio, Form *form, int row, int dy);
-void form_set(Studio *studio, const Row *row, const char *value);
+/* Set a row's value (NULL: back to its default); false when the scene refused it. */
+bool form_set(Studio *studio, const Row *row, const char *value);
+/* "+ add" on a list row, as a press makes it; false when the scene refused the new row. */
+bool form_list_add(Studio *studio, Form *form, const Row *row);
 /* The current value of a row as JSON text (sampled at the playhead when keyed); malloc'd or NULL. */
 char *form_value(const Studio *studio, const Row *row);
 /* The JSON the forms edit for the selected piece: its fields, or one of its
@@ -217,6 +321,12 @@ bool field_editable(const Field *field, char *why, size_t capacity);
 /* What a picker offers for a row: count, and the i-th value (as shown, and as JSON). */
 int picker_count(Studio *studio, const Row *row);
 bool picker_option(Studio *studio, const Row *row, int index, char *label, size_t label_size, char *json, size_t json_size);
+/* A line saying what the i-th option is (a callback's help, an event, a kind of resource); false when none. */
+bool picker_help(Studio *studio, const Row *row, int index, char *help, size_t capacity);
+/* Whether setting a row's value would be taken by the scene, tried on a copy of the screen. */
+bool form_accepts(Studio *studio, const Row *row, const char *json, char *why, size_t capacity);
+/* Take a picked option: set the value, or make, assign or open a resource. */
+void form_pick(Studio *studio, const Row *row, const char *json);
 
 /* layers.c: the options sheet and the pickers, on the SDK's modal stack. */
 bool layers_mount(Studio *studio, NtNodeId parent, NtNodeId *studio_parent);
@@ -235,6 +345,11 @@ double lane_sample(const Lane *lane, double seconds);
 /* Add, move or remove the key at the playhead for a row; value NULL toggles. */
 void key_toggle(Studio *studio, const Row *row);
 void key_set(Studio *studio, const Row *row, double value);
+/* A colour at the playhead on a keyed colour row (value is colour JSON). */
+void key_set_color(Studio *studio, const Row *row, const char *value);
+/* A colour lane's channels at a time. */
+NtColor lane_sample_color(const Lane *lane, double seconds);
+char *lane_write_color(const Lane *lane);
 
 void key_move(Studio *studio, int lane, int key, double seconds);
 /* Every keyed value of the selection, in the order of the vocabulary. */
@@ -250,6 +365,40 @@ void timeline_length(Studio *studio, double seconds);
 /* After an edit: a screen whose length nobody chose follows its natural loop, up to 60 s. */
 void timeline_settle(Studio *studio);
 bool timeline_key(Studio *studio, const NtEvent *event);
+
+/* packs.c: component packs (docs/PACKS.md), shipped and the person's own. */
+typedef struct PackItem {
+    char pack[64], pack_title[96], name[64], title[96], description[400];
+    char targets[160];          /* the element kinds it applies to, space-separated */
+    int w, h, pw, ph, rules;    /* its size, its preview's size, how many rules it has */
+    double at;                  /* the preview's time, seconds */
+    bool standalone, own;       /* placed on its own; from the person's own pack */
+} PackItem;
+bool packs_load(void);
+void packs_free(void);
+int pack_item_count(void);
+const PackItem *pack_item(int index);
+int pack_find(const char *pack, const char *component);
+/* The packs in order: how many, and one's first component (its pack and title) with its count. */
+int pack_group_count(void);
+const PackItem *pack_group(int group, int *components);
+/* The document of a registered pack, or NULL. */
+const char *pack_document(const char *pack);
+/* nt_scene_expand for a component: id NULL with target_op for the fields it merges; malloc'd or NULL with why. */
+char *pack_expand(const PackItem *item, const char *id, const char *palette, const char *target_op, char *why, size_t capacity);
+/* Fill a piece from an expansion: the root's fields, the parts, the rules and hidden parts; false without a root. */
+bool pack_fill_piece(Piece *piece, const char *expanded);
+bool pack_applies(const PackItem *item, const char *op);
+/* fields with an expansion's target fields merged in; malloc'd. */
+char *pack_apply_fields(const char *fields, const char *expanded);
+/* Place a component at the centre of the view, or apply it to the selected piece. */
+bool pack_place(Studio *studio, int index, bool apply);
+bool pack_save_selection(Studio *studio, char *message, size_t capacity);
+/* The component placed by the scene's place op in a scene of its own, at the time since it was first shown. */
+const NtFrame *pack_preview(int index, int story, NtTimeUs now, char *why, size_t capacity);
+void packs_open(Studio *studio);
+/* Open the sheet with a filter typed (a pack's title, the shelf's filter). */
+void packs_open_filtered(Studio *studio, const char *filter);
 
 /* codegen.c */
 char *codegen(const Project *project, int language);

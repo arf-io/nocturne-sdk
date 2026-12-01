@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-enum { PROJECT_PIECES = 256, PROJECT_UNDO = 128, PIECE_PARTS = 12 };
+enum { PROJECT_PIECES = 256, PROJECT_UNDO = 128, PIECE_PARTS = 2048 };
 
 /* One element of the scene vocabulary at a place on the canvas, with the
  * parts it brings: resources it names (a mesh, a paint) and elements inside
@@ -19,8 +19,8 @@ typedef struct Piece {
     int x, y, w, h;
     char *fields;       /* the op's fields: a JSON object, expressions included */
     char *motion;       /* optional {"x"|"y"|"width"|"height": {"track": ...}}: geometry that moves */
-    char *parts[PIECE_PARTS];
-    int part_count;
+    char **parts;       /* as many as it brings, up to PIECE_PARTS (a whole Gallery screen is one piece) */
+    int part_count, part_capacity;
     /* What the piece does when the screen runs, or NULL:
      *   {"feeds": [...], "rules": [...], "hidden": [part ids]}
      * feeds: live data written into it or its parts (nocturne_feed.h);
@@ -36,10 +36,15 @@ typedef struct Project {
     char background[12];
     double seconds;     /* the length of the timeline: 60 s for a new screen, or its natural loop */
     bool seconds_chosen;        /* the person set the length; otherwise it follows the natural loop */
-    char *commands;     /* a JSON array of commands that run before the pieces (resources, values) */
+    /* Commands that run before the pieces, each a JSON object: the screen's
+     * own resources (paints, materials, palettes, fonts, images, art...)
+     * and values. Compiled in an order where each comes after what it names. */
+    char **commands;
+    int command_count;
     char *note;         /* what the screen is for and what to look at, or NULL */
     char share[8];      /* may the public Gallery show it: "yes", "no", or "" not answered */
     char share_date[16];        /* when that was answered */
+    char feed[32];      /* a Gallery screen's feed (apps/exhibits/<id>/feed.c) that runs with it, or "" */
     Piece pieces[PROJECT_PIECES];
     int count;
 } Project;
@@ -55,6 +60,15 @@ int project_reorder(Project *project, int index, int direction);
 int project_find(const Project *project, const char *id);
 bool piece_set_fields(Piece *piece, const char *fields);
 bool piece_set_motion(Piece *piece, const char *motion);
+/* The screen's commands: append (at == count), replace, or remove (command NULL). */
+bool project_command_put(Project *project, int at, const char *command);
+/* Replace them all with the commands of a JSON array. */
+bool project_commands_set(Project *project, const char *array);
+/* As a JSON array, in the order they were made; malloc'd. */
+char *project_commands_json(const Project *project);
+/* The index of the command with this id, or -1. */
+int project_command_find(const Project *project, const char *id);
+
 /* Replace a piece's parts with the commands of a JSON array (NULL or "[]": none). */
 bool piece_set_parts(Piece *piece, const char *array);
 /* The parts as a JSON array; malloc'd. */

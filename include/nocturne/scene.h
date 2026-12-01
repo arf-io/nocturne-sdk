@@ -308,6 +308,27 @@ NtResult nt_scene_context_emit(NtSceneContext *context, const char *what, double
  * as payload. Names live with the tree: a restore or reset forgets them. */
 NtResult nt_scene_name_node(NtScene *scene, NtNodeId node, const char *name);
 
+/* ---- component packs (docs/PACKS.md) ----
+ *
+ * A pack is a named, versioned set of ready components in the scene
+ * vocabulary ("format": "nocturne.pack.v1"): commands with $id, palette role
+ * and $(parameter) tokens, interaction rules, and fields to merge into an
+ * element of a given kind. Packs are vocabulary like ops and callbacks: kept
+ * beside the model, never in snapshots, kept by reset and restore. The
+ * "place" op makes one component in its transaction.
+ *
+ * register reads and checks the document (its own limits: 16 MiB, 2^21
+ * tokens, depth 40) and keeps a copy; a pack of the same name is replaced.
+ * An invalid document is INVALID_ARGUMENT with nt_scene_error saying where.
+ * unregister forgets one; what was placed from it stays. expand writes what
+ * place would run for a request (the fields of place, and targetOp, the op
+ * of the element target names) without running it:
+ * {"pack","component","root","size","commands","hidden","rules","fields"}.
+ * All three are WRONG_PHASE inside a transaction. */
+NtResult nt_scene_register_pack(NtScene *scene, NtByteView json);
+NtResult nt_scene_unregister_pack(NtScene *scene, const char *name);
+NtResult nt_scene_expand(NtScene *scene, NtByteView request, NtJsonWriter *out);
+
 #ifdef __cplusplus
 }
 #endif

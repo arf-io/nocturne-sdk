@@ -2,6 +2,7 @@
  *
  *   scene_json FILE [--time MS] [--size CxR] [--dump PATH] [--info PATH]
  *              [--log PATH] [--help-doc PATH] [--snapshot PATH] [--restore PATH]
+ *              [--pack PATH]...
  *
  * FILE holds an array of steps, or {"size":[C,R], "timeUs":N, "steps":[...]}.
  * A step is one command object, an array of commands (one transaction) or
@@ -21,7 +22,8 @@
  * writes glyphless cells as spaces in their background), --info the scene
  * description, --log one {"ok","error"} record per step, --help-doc the
  * vocabulary, --snapshot the scene snapshot. Without --dump the frame goes
- * to stdout as ANSI.
+ * to stdout as ANSI. --pack registers a component pack (docs/PACKS.md) before
+ * the steps run, so they can place its components with the place op.
  *
  * The runner registers the stock vocabulary, whose callbacks include the
  * widget looks "rule-hue", "segment-hue", "bar-ink" and "pulse-fill"
@@ -170,6 +172,8 @@ static NtResult register_streams(NtScene *scene)
 int main(int argc, char **argv)
 {
     const char *restore_path = NULL;
+    const char *packs[32];
+    int pack_count = 0;
     const char *file = NULL, *dump_path = NULL, *info_path = NULL, *log_path = NULL, *help_path = NULL, *snap_path = NULL;
     long long time_ms = -1;
     uint32_t chunk = 0;
@@ -191,6 +195,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--restore") && more) restore_path = argv[++i];
         else if (!strcmp(argv[i], "--chunk") && more) chunk = (uint32_t)atoll(argv[++i]);
         else if (!strcmp(argv[i], "--dump-style") && more) lead_style = !strcmp(argv[++i], "lead");
+        else if (!strcmp(argv[i], "--pack") && more && pack_count < 32) packs[pack_count++] = argv[++i];
         else if (!file && argv[i][0] != '-') file = argv[i];
         else { fprintf(stderr, "scene_json: unexpected argument %s\n", argv[i]); return 2; }
     }
@@ -217,6 +222,15 @@ int main(int argc, char **argv)
         nt_json_writer_create(NULL, 0, &w) || nt_json_writer_create(NULL, 0, &log)) {
         fputs("scene_json: scene setup failed\n", stderr);
         return 1;
+    }
+    for (int k = 0; k < pack_count; k++) {
+        size_t n;
+        char *bytes = slurp(packs[k], &n);
+        if (!bytes || nt_scene_register_pack(scene, (NtByteView){bytes, n})) {
+            fprintf(stderr, "scene_json: pack %s: %s\n", packs[k], bytes ? nt_scene_error(scene) : "cannot read it");
+            return 1;
+        }
+        free(bytes);
     }
     if (restore_path) {
         size_t n;

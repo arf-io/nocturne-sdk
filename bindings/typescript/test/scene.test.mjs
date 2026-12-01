@@ -251,3 +251,38 @@ test("a translating op reads authored fields, the authored time and the trial's 
     scene.close();
   }
 });
+
+// Component packs (docs/PACKS.md), after tests/consumer/scene_pack.c.
+const pack = { format: "nocturne.pack.v1", name: "binding-test", title: "Binding test", version: "1", description: "One label.",
+  components: [{ name: "word", title: "Word", description: "A word.", size: [10, 1], params: { text: { default: "night" } },
+    commands: [{ op: "label", id: "$id", text: "$(text)", foreground: "$bright" }] }] };
+
+test("a scene registers a pack, expands a component and places it in two palettes", async () => {
+  const sdk = await loadNocturne(source);
+  const scene = sdk.createScene();
+  try {
+    assert.throws(() => scene.registerPack({ format: "nocturne.pack.v0" }), error => {
+      assert.ok(error instanceof SceneError);
+      assert.match(error.explanation, /^\$\.format/);
+      return true;
+    });
+    scene.registerPack(pack);
+    assert.deepEqual(scene.help().packs.map(entry => entry.name), ["binding-test"]);
+    const expanded = scene.expand({ pack: "binding-test", component: "word", id: "w", palette: "ember" });
+    assert.equal(expanded.root, "w");
+    assert.equal(expanded.commands[0].text, "night");
+    const inks = [];
+    for (const palette of ["ember", "frost"]) {
+      scene.command([{ op: "reset" }, { op: "place", pack: "binding-test", component: "word", id: "w", palette, params: { text: "dawn" } }]);
+      const frame = scene.render(size);
+      assert.match(rowText(frame, 0), /^dawn/);
+      inks.push(JSON.stringify(frame.cell({ x: 0, y: 0 }).style.foreground));
+    }
+    assert.notEqual(inks[0], inks[1]);
+    scene.unregisterPack("binding-test");
+    assert.throws(() => scene.unregisterPack("binding-test"));
+    assert.throws(() => scene.command({ op: "place", pack: "binding-test", component: "word", id: "v" }), /\$\.pack/);
+  } finally {
+    scene.close();
+  }
+});

@@ -7,12 +7,12 @@ wait 300
 key tab
 wait 300
 dump interaction-0.cells
-click 49 29
+click-on @from=60 I accept
 wait 400
 dump interaction-1.cells
-click 51 33
+click-on @from=60 Send
 wait 500
 dump interaction-2.cells
-click 107 22
+click-on @from=60 OK
 wait 500
 dump interaction-3.cells

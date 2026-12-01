@@ -7,6 +7,7 @@
 
 #include "scene_backdrop.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,6 +24,9 @@
 #define US 86400000000.0
 #define COUNT(t) (sizeof t / sizeof *t)
 enum { B = NT_SCENE_BOUNDED };
+/* A member the row cannot do without. */
+#define NEED_INT(n, lo, hi, help) FLD(n, NT_SCENE_INTEGER, B | NT_SCENE_REQUIRED, lo, hi, NULL, NULL, help)
+#define NEED_NUM(n, help) FLD(n, NT_SCENE_NUMBER, NT_SCENE_REQUIRED, 0, 0, NULL, NULL, help)
 
 #define SAMPLINGS "cell half-block braille hybrid"
 #define METHODS "uniformized step-exponential"
@@ -66,7 +70,7 @@ static const NtSceneField water_fields[] = {
     NUM("capacity", NULL), INT("evaporationUs", 0, US, NULL), CHOICE("method", METHODS, NULL),
 };
 static const NtSceneField surface_fields[] = {
-    INT("id", 1, NT_SIM_MAX_SURFACES, NULL), BOOL("hidden", NULL), BOOL("passive", "Not collided with."),
+    NEED_INT("id", 1, NT_SIM_MAX_SURFACES, NULL), BOOL("hidden", NULL), BOOL("passive", "Not collided with."),
     OBJ("response", response_fields, NULL), NUM("darkening", NULL), NUM("heatStrength", NULL), COLOR("heatColor", NULL),
     NUM("restitution", NULL), NUM("friction", NULL), NUM("settleSpeed", NULL), NUM("reentrainSpeed", NULL),
     OBJ("deposits", deposit_fields, NULL), TUP("waves", wave, NT_SCENE_LIST, 0, NT_WATER_MAX_WAVES, "[amplitude, kx, kz, omega, phase] each."),
@@ -76,18 +80,18 @@ static const NtSceneField surface_fields[] = {
 };
 static const NtSceneField change_fields[] = {INT("atUs", 0, US, NULL), NUM("width", NULL), NUM("speed", NULL)};
 static const NtSceneField thickness_fields[] = {
-    INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), NUM("width", NULL), NUM("speed", NULL), NUM("maximumDepth", NULL),
+    NEED_INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), NUM("width", NULL), NUM("speed", NULL), NUM("maximumDepth", NULL),
     CHOICE("arithmetic", "exact binary64", NULL), VEC("direction", NULL), LST("changes", change_fields, 0, NT_SIM_MAX_CHANGES, NULL),
 };
 static const NtSceneField stage_fields[] = {INT("transitUs", 0, US, NULL), INT("residenceUs", 0, US, NULL)};
 static const NtSceneField rate_fields[] = {INT("atUs", 0, US, NULL), NUM("rate", NULL)};
 static const NtSceneField flow_fields[] = {
-    INT("id", 1, 65535, NULL), LST("stages", stage_fields, 0, NT_FLOW_MAX_STAGES - 1, NULL),
+    NEED_INT("id", 1, 65535, NULL), LST("stages", stage_fields, 0, NT_FLOW_MAX_STAGES - 1, NULL),
     LST("rates", rate_fields, 0, NT_SIM_MAX_RATES, "Each rate holds from atUs to the next."), CHOICE("method", METHODS, NULL),
     INT("seriesTerms", 0, 64, NULL), NUM("scalingNorm", NULL),
 };
 static const NtSceneField sink_fields[] = {
-    INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), INT("flow", 1, 65535, NULL), NUM("fraction", NULL), NUM("capacity", NULL),
+    NEED_INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), NEED_INT("flow", 1, 65535, NULL), NEED_NUM("fraction", NULL), NEED_NUM("capacity", NULL),
     INT("evaporationUs", 0, US, NULL), INT("createdUs", 0, US, NULL),
 };
 static const NtSceneField hull_fields[] = {
@@ -96,12 +100,12 @@ static const NtSceneField hull_fields[] = {
     TUP("orientation", xyzw, 0, 0, 0, "Quaternion (zero: identity)."), VEC("angularVelocity", NULL),
 };
 static const NtSceneField body_fields[] = {
-    INT("id", 1, 65535, NULL), INT("surface", 0, NT_SIM_MAX_SURFACES, NULL), NUM("radius", NULL), NUM("mass", NULL),
+    NEED_INT("id", 1, 65535, NULL), INT("surface", 0, NT_SIM_MAX_SURFACES, NULL), NUM("radius", NULL), NUM("mass", NULL),
     NUM("fluidDensity", NULL), NUM("gravity", NULL), NUM("drag", NULL), VEC("position", NULL), VEC("velocity", NULL),
     COLOR("color", NULL), BOOL("hidden", NULL), OBJ("hull", hull_fields, NULL),
 };
 static const NtSceneField emitter_fields[] = {
-    INT("id", 1, 65535, NULL), INT("seed", 0, 4294967295.0, NULL),
+    NEED_INT("id", 1, 65535, NULL), INT("seed", 0, 4294967295.0, NULL),
     CHOICE("shape", "box point sphere disc line ellipsoid", NULL), INT("count", 0, 1000000, NULL), INT("cycles", 0, 10000, NULL),
     NUM("rate", "Births a second, instead of count."), BOOL("jitter", NULL), INT("startUs", 0, US, NULL),
     INT("runningUs", 0, US, NULL), INT("gapUs", 0, US, NULL), INT("lifeMinUs", 0, US, NULL), INT("lifeMaxUs", 0, US, NULL),
@@ -400,11 +404,85 @@ static NtResult options_of(NtSceneContext *c, const NtSceneArgs *a, NtSimulation
     return NT_RESULT_OK;
 }
 
+/* Why the simulation would refuse these lists, said at the row and member:
+ * the ids each row needs, the ids rows name in other lists, and the ranges
+ * a sink and an emitter keep. The simulation checks the same and more; this
+ * names the mistakes a person editing rows makes. */
+static NtResult row_fail(NtSceneContext *c, const char *list, size_t index, const char *member, const char *message)
+{
+    char at[96];
+    snprintf(at, sizeof at, "%s[%zu].%s", list, index, member);
+    return nt_scene_context_fail(c, at, message);
+}
+
+static NtResult explain(NtSceneContext *c, const NtSimulationOptions *o)
+{
+    for (size_t i = 0; i < o->surface_count; ++i) {
+        const NtSimSurface *q = &o->surfaces[i];
+        for (size_t j = 0; j < i; ++j) if (o->surfaces[j].id == q->id) return row_fail(c, "surfaces", i, "id", "Another surface has this id");
+        if (!q->flow) continue;
+        size_t k = 0;
+        while (k < o->flow_count && o->flows[k].id != q->flow) ++k;
+        if (k == o->flow_count) return row_fail(c, "surfaces", i, "flow", "No flow has this id");
+        if (q->flow_stage >= o->flows[k].stage_count) return row_fail(c, "surfaces", i, "flowStage", "The flow has no such stage");
+        if (!(q->reference_flux > 0)) return row_fail(c, "surfaces", i, "referenceFlux", "A surface with a flow needs a flux above zero");
+    }
+    for (size_t i = 0; i < o->flow_count; ++i) {
+        const NtSimFlow *f = &o->flows[i];
+        for (size_t j = 0; j < i; ++j) if (o->flows[j].id == f->id) return row_fail(c, "flows", i, "id", "Another flow has this id");
+        for (size_t k = 1; k < f->rate_count; ++k)
+            if (f->rates[k].at_us <= f->rates[k - 1].at_us) return row_fail(c, "flows", i, "rates", "Each rate starts later than the one before");
+    }
+    for (size_t i = 0; i < o->thickness_count; ++i) {
+        const NtSimThickness *v = &o->thickness[i];
+        size_t k = 0;
+        while (k < o->surface_count && o->surfaces[k].id != v->surface) ++k;
+        if (k == o->surface_count) return row_fail(c, "thickness", i, "surface", "No surface has this id");
+        if (!o->surfaces[k].flow) return row_fail(c, "thickness", i, "surface", "The surface has no flow to give it depth");
+        for (size_t j = 0; j < i; ++j) if (o->thickness[j].surface == v->surface) return row_fail(c, "thickness", i, "surface", "Another row is on this surface");
+    }
+    for (size_t i = 0; i < o->sink_count; ++i) {
+        const NtSimSink *k = &o->sinks[i];
+        bool surface = false, flow = false;
+        for (size_t j = 0; j < o->surface_count; ++j) surface |= o->surfaces[j].id == k->surface;
+        for (size_t j = 0; j < o->flow_count; ++j) flow |= o->flows[j].id == k->flow;
+        if (!surface) return row_fail(c, "sinks", i, "surface", "No surface has this id");
+        if (!flow) return row_fail(c, "sinks", i, "flow", "No flow has this id");
+        if (!(k->fraction > 0 && k->fraction <= 1)) return row_fail(c, "sinks", i, "fraction", "Above 0 and at most 1 required");
+        if (!(k->capacity > 0)) return row_fail(c, "sinks", i, "capacity", "Above zero required");
+        for (size_t j = 0; j < i; ++j) if (o->sinks[j].surface == k->surface) return row_fail(c, "sinks", i, "surface", "Another sink is on this surface");
+    }
+    for (size_t i = 0; i < o->body_count; ++i) {
+        for (size_t j = 0; j < i; ++j) if (o->bodies[j].id == o->bodies[i].id) return row_fail(c, "bodies", i, "id", "Another body has this id");
+        const NtSimHull *h = o->bodies[i].hull;
+        if (!h) continue;
+        if (!h->vertex_count) return row_fail(c, "bodies", i, "hull.vertices", "A hull needs its corners: at least four");
+        if (!h->triangle_count) return row_fail(c, "bodies", i, "hull.triangles", "A hull needs its faces: at least four");
+        if (!(h->inertia.x > 0) || !(h->inertia.y > 0) || !(h->inertia.z > 0))
+            return row_fail(c, "bodies", i, "hull.inertia", "Above zero on every axis required");
+    }
+    for (size_t i = 0; i < o->emitter_count; ++i) {
+        const NtSimEmitter *e = &o->emitters[i];
+        for (size_t j = 0; j < i; ++j) if (o->emitters[j].id == e->id) return row_fail(c, "emitters", i, "id", "Another emitter has this id");
+        if (e->rate > 0 && e->count) return row_fail(c, "emitters", i, "rate", "An emitter takes a rate or a count, not both");
+        if (e->life_max_us < e->life_min_us) return row_fail(c, "emitters", i, "lifeMaxUs", "At least lifeMinUs required");
+        if (e->size_max < e->size_min) return row_fail(c, "emitters", i, "sizeMax", "At least sizeMin required");
+        if (e->spray_flow) {
+            bool flow = false;
+            for (size_t j = 0; j < o->flow_count; ++j) flow |= o->flows[j].id == e->spray_flow;
+            if (!flow) return row_fail(c, "emitters", i, "sprayFlow", "No flow has this id");
+            if (!(e->particle_volume > 0)) return row_fail(c, "emitters", i, "particleVolume", "A spray needs a droplet volume above zero");
+        }
+    }
+    return NT_RESULT_OK;
+}
+
 static NtResult op_view(NtSceneContext *c, const NtSceneArgs *a, void *user)
 {
     (void)user;
     NtSimulationViewOptions o;
     NtResult r = options_of(c, a, &o);
+    if (!r) r = explain(c, &o.simulation);
     if (r) return r;
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_simulation_view_set_at(nt_scene_context_tree(c), node, &o, nt_scene_context_authored_time(c));

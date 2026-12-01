@@ -14,17 +14,17 @@ key /
 text Progress
 key enter
 wait 200
-click 140 15
+click-on @to=12 value
 key w
 wait 200
 key /
 text Progress
 key enter
 wait 200
-click 140 15
+click-on @to=12 value
 key w
 wait 200
-click 150 17
+click-on @to=16 periodUs
 wait 500
 key enter
 key backspace
@@ -38,26 +38,26 @@ text 6000000
 key enter
 wait 300
 dump timeline-natural.cells
-click 53 43
+click-on @from=56 @top=40 12 s
 wait 100
-click 53 43
+click-on @from=56 @top=40 12 s
 text 30
 key enter
 wait 300
 dump timeline-chosen.cells
-click 49 44
+click-on @from=56 @top=40 @dx=5 0s
 wait 200
-click 140 10
+click-on The column of the piece's left edge
 key k
 wait 200
-click 98 44
-wait 200
-click 140 10
+click-on @from=56 @top=40 @dx=-1 20s
+wait 600
+click-on The column of the piece's left edge
 key k
 wait 200
-click 53 43
+click-on @from=56 @top=40 30 s
 wait 100
-click 53 43
+click-on @from=56 @top=40 30 s
 text 8
 key enter
 wait 300

@@ -349,6 +349,47 @@ func (scene *Scene) Restore(snapshot string) error {
 	})
 }
 
+// RegisterPack reads a component pack (docs/PACKS.md, nocturne.pack.v1) and
+// keeps it: the place op then makes its components by name. A pack of the
+// same name is replaced. Packs are vocabulary: snapshots never hold them.
+func (scene *Scene) RegisterPack(pack string) error {
+	return scene.call(func(native *C.NtScene) C.NtResult {
+		status := C.nt_scene_register_pack(native, nativeBytes(pack))
+		runtime.KeepAlive(pack)
+		return status
+	})
+}
+
+// UnregisterPack forgets a pack; what was placed from it stays.
+func (scene *Scene) UnregisterPack(name string) error {
+	return scene.call(func(native *C.NtScene) C.NtResult {
+		text := C.CString(name)
+		defer C.free(unsafe.Pointer(text))
+		return C.nt_scene_unregister_pack(native, text)
+	})
+}
+
+// Expand writes what a place request would run, without running it: the
+// component's commands with its tokens replaced, its hidden parts, its rules
+// and, with targetOp, the fields it merges into a target.
+func (scene *Scene) Expand(request string) (string, error) {
+	var text string
+	err := scene.call(func(native *C.NtScene) C.NtResult {
+		var writer *C.NtJsonWriter
+		if status := C.nt_json_writer_create(nil, 0, &writer); status != C.NT_RESULT_OK {
+			return status
+		}
+		defer C.nt_json_writer_destroy(writer)
+		status := C.nt_scene_expand(native, nativeBytes(request), writer)
+		runtime.KeepAlive(request)
+		if status == C.NT_RESULT_OK {
+			text, _ = copyBytes(C.nt_json_writer_view(writer))
+		}
+		return status
+	})
+	return text, err
+}
+
 // LastError is the "where: why" of the last failure, or "" after success.
 func (scene *Scene) LastError() string {
 	if scene.acquire() != nil {

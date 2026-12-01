@@ -12,8 +12,8 @@
 #include <string.h>
 
 enum { HIT_SHELF = 1, HIT_LAYER, HIT_STAGE, HIT_HANDLE, HIT_MODE, HIT_LANG, HIT_SHEET, HIT_DESK, HIT_SHELF_AREA, HIT_BUTTON,
-       HIT_SHELF_GROUP, HIT_SHELF_FILTER };
-enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP };
+       HIT_SHELF_GROUP, HIT_SHELF_FILTER, HIT_BAR_TAB, HIT_SHELF_PACK };
+enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP, BUTTON_PACKS };
 enum { AREA_STAGE, AREA_DESK, AREA_TIME };
 
 int timeline_hit_time(void);
@@ -67,6 +67,13 @@ static int piece_at(const Studio *studio, int cx, int cy) { return piece_under(s
 
 static void select_piece(Studio *studio, int index)
 {
+    if (studio->resource >= 0 || studio->pending_op[0]) {
+        studio->resource = -1;
+        studio->pending_op[0] = 0;
+        studio->desk.focus = -1;
+        studio->editing = false;
+    }
+    studio->bar_shelf = index < 0;
     if (studio->selected != index) {
         studio->part = -1;
         studio->desk.focus = -1;
@@ -149,6 +156,8 @@ static void place(Studio *studio, int starter_index)
     const int before = studio->selected;
     if (stage_try(studio, apply_place, &placement, starter->label)) {
         studio->desk.focus = -1;
+        studio->desk.scroll = 0;
+        studio->bar_shelf = false;
         studio_status(studio, false, placement.under ? "%s placed beneath the other pieces. Drag it, pull its handles, or change it on the desk."
                                                      : "%s placed. Drag it, pull its handles, or change it on the desk.", starter->label);
     } else studio->selected = before;
@@ -161,27 +170,12 @@ static void apply_remove(Studio *studio, void *context)
     const Piece *piece = &studio->project.pieces[studio->selected];
     char prefix[64];
     snprintf(prefix, sizeof prefix, "%s-", piece->id);
-    SjBuffer out = {0};
-    sj_puts(&out, "[");
-    bool first = true;
-    for (int i = 0; i < 512; ++i) {
-        char path[24], id[64] = "";
-        snprintf(path, sizeof path, "%d", i);
-        char *command = sj_get(studio->project.commands, path);
-        if (!command) break;
-        char *name = sj_get(command, "id");
+    for (int k = studio->project.command_count - 1; k >= 0; --k) {
+        char *name = sj_get(studio->project.commands[k], "id"), id[64] = "";
         if (name) sj_string(name, id, sizeof id);
         free(name);
-        if (strncmp(id, prefix, strlen(prefix))) {
-            if (!first) sj_puts(&out, ",");
-            sj_puts(&out, command);
-            first = false;
-        }
-        free(command);
+        if (!strncmp(id, prefix, strlen(prefix))) project_command_put(&studio->project, k, NULL);
     }
-    sj_puts(&out, "]");
-    char *commands = sj_take(&out);
-    if (commands) { free(studio->project.commands); studio->project.commands = commands; }
     project_remove(&studio->project, studio->selected);
     studio->selected = -1;
 }
@@ -278,7 +272,8 @@ bool studio_open(Studio *studio, const char *path)
 
 extern const char embedded_samples_json[];
 
-int sample_count(void)
+/* The samples of samples.json, then every Gallery screen (apps/exhibits/ORDER). */
+static int json_sample_count(void)
 {
     static int count = -1;
     if (count < 0) {
@@ -294,8 +289,16 @@ int sample_count(void)
     return count;
 }
 
+int sample_count(void) { return json_sample_count() + example_count(); }
+
 bool sample_info(int index, char *slug, size_t slug_size, char *name, size_t name_size, char *note, size_t note_size)
 {
+    if (index >= json_sample_count()) {
+        char line[400];
+        if (!example_info(index - json_sample_count(), slug, slug_size, name, name_size, line, sizeof line)) return false;
+        snprintf(note, note_size, "From the Gallery: %s Its feed runs on the stage, as it does in the Gallery.", line);
+        return true;
+    }
     char path[24];
     snprintf(path, sizeof path, "%d.sample", index);
     char *text = sj_get(embedded_samples_json, path);
@@ -324,14 +327,25 @@ int sample_find(const char *slug)
 
 bool studio_open_sample(Studio *studio, int index)
 {
-    char path[16], slug[48], error[160] = "";
-    snprintf(path, sizeof path, "%d", index);
-    char *json = sj_get(embedded_samples_json, path);
-    char *text = json ? sj_get(json, "sample") : NULL;
-    if (!text || !sj_string(text, slug, sizeof slug)) slug[0] = 0;
-    free(text);
-    const bool ok = json && project_load(&studio->project, json, error, sizeof error);
-    free(json);
+    char path[16], slug[48], error[240] = "";
+    bool ok;
+    if (index >= json_sample_count()) {
+        /* A Gallery screen: one piece holding the whole document, with its feed. */
+        char title[96], line[400];
+        if (!example_info(index - json_sample_count(), slug, sizeof slug, title, sizeof title, line, sizeof line)) return false;
+        Project made;
+        ok = example_project(index - json_sample_count(), &made, error, sizeof error);
+        if (ok) { project_clear(&studio->project); studio->project = made; }
+        else project_clear(&made);
+    } else {
+        snprintf(path, sizeof path, "%d", index);
+        char *json = sj_get(embedded_samples_json, path);
+        char *text = json ? sj_get(json, "sample") : NULL;
+        if (!text || !sj_string(text, slug, sizeof slug)) slug[0] = 0;
+        free(text);
+        ok = json && project_load(&studio->project, json, error, sizeof error);
+        free(json);
+    }
     if (!ok) { studio_status(studio, true, "sample %s: %s", slug, error); return false; }
     snprintf(studio->file, sizeof studio->file, "%s.nocturne.json", slug);
     studio->file_given = false;
@@ -430,9 +444,7 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
 {
     const NkStory *s = nk_now();
     const NtRgba none = {0, 0, 0, 0};
-    nk_glass(ink, x, y, w, h, s->deep, 0.80);
-    nk_hits_add(&studio->hits, ink, x, y, w, h, HIT_SHELF_AREA, 0);
-    nk_spaced(ink, x + 2, y + 1, "SHELF", s->dim);
+    nk_hits_add(&studio->hits, ink, x, y + 2, w, h - 2, HIT_SHELF_AREA, 0);   /* below the tabs */
     /* The filter line. */
     const bool filtering = studio->shelf_filter[0] != 0;
     if (studio->shelf_typing || filtering) nk_fill(ink, x + 1, y + 2, w - 2, 1, nk_alpha(studio->shelf_typing ? s->ink : s->raised, 0.9));
@@ -456,6 +468,21 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
         if (strcmp(group, starter->group)) { group = starter->group; ++group_index; total += 2; }
         if (shelf_shows(studio, starter, group_index)) ++total;
     }
+    /* The packs come last: a heading and a row for each (or, while filtering, one row for the components that match). */
+    int pack_matches = 0;
+    if (filtering)
+        for (int i = 0; i < pack_item_count(); ++i) {
+            const PackItem *item = pack_item(i);
+            const char *f = studio->shelf_filter;
+            bool hit = false;
+            for (const char *p = item->title; *p && !hit; ++p) {
+                size_t k = 0;
+                while (f[k] && p[k] && (p[k] | 32) == (f[k] | 32)) ++k;
+                hit = !f[k];
+            }
+            pack_matches += hit;
+        }
+    total += filtering ? (pack_matches ? 3 : 0) : 2 + pack_group_count();
     if (studio->shelf_scroll > total - list_h) studio->shelf_scroll = total - list_h;
     if (studio->shelf_scroll < 0) studio->shelf_scroll = 0;
     int row = list_y - studio->shelf_scroll, shown = 0;
@@ -492,6 +519,28 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
         }
         ++row;
     }
+    if (!filtering || pack_matches) {
+        if (shown) ++row;
+        if (row >= list_y && row < list_y + list_h) nk_spaced(ink, x + 4, row, "PACKS", s->faint);
+        ++row;
+        for (int g = 0; g < (filtering ? 1 : pack_group_count()); ++g) {
+            int components = 0;
+            const PackItem *first = filtering ? NULL : pack_group(g, &components);
+            char label[120];
+            if (filtering) snprintf(label, sizeof label, "%d ready component%s", pack_matches, pack_matches == 1 ? "" : "s");
+            else if (first) snprintf(label, sizeof label, "%s", first->pack_title);
+            else continue;
+            if (row >= list_y && row < list_y + list_h) {
+                nk_glyph(ink, x + 2, row, "\xe2\x96\xa6", s->c, none);
+                const NkType name = {.fg = s->text, .max = w - 12};
+                nk_type(ink, x + 6, row, label, &name);
+                if (!filtering) nk_textf(ink, x + w - 5, row, s->faint, "%3d", components);
+                nk_hits_add(&studio->hits, ink, x + 1, row, w - 2, 1, HIT_SHELF_PACK, filtering ? -1 : g);
+            }
+            ++row;
+            ++shown;
+        }
+    }
     if (filtering && !shown) {
         const NkType quiet = {.fg = s->faint, .max = w - 4};
         nk_type(ink, x + 2, list_y, "Nothing by that name.", &quiet);
@@ -510,6 +559,37 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
         if (piece->motion || strstr(piece->fields, "\"track\"")) nk_glyph(ink, x + w - 3, ly + 3 + k, "\xe2\x97\x86", s->d, none);
         nk_hits_add(&studio->hits, ink, x + 1, ly + 3 + k, w - 2, 1, HIT_LAYER, index);
     }
+}
+
+/* The bar: tabs (the shelf, and the screen or the selection), then the shelf or the configurator. */
+static void paint_bar(Studio *studio, const NkInk *ink, int x, int y, int w, int h)
+{
+    const NkStory *s = nk_now();
+    nk_glass(ink, x, y, w, h, s->deep, 0.80);
+    const bool shelf = studio->bar_shelf || studio->shelf_typing;
+    char second[80];
+    if (studio->pending_op[0]) snprintf(second, sizeof second, "new %s", studio->pending_op);
+    else if (studio->resource >= 0 && studio->resource < studio->project.command_count)
+        command_op_id(studio->project.commands[studio->resource], NULL, 0, second, sizeof second);
+    else if (studio->selected >= 0 && studio->selected < studio->project.count) snprintf(second, sizeof second, "%s", studio->project.pieces[studio->selected].id);
+    else snprintf(second, sizeof second, "SCREEN");
+    const char *tabs[2] = {"SHELF", second};
+    int tx = x + 1;
+    for (int i = 0; i < 2; ++i) {
+        char tab[96];
+        snprintf(tab, sizeof tab, " %s ", tabs[i]);
+        const bool on = (i == 0) == shelf;
+        const int room = x + w - 1 - tx, n = nk_measure(tab, 0) < room ? nk_measure(tab, 0) : room;
+        if (n < 3) break;
+        nk_fill(ink, tx, y + 1, n, 1, on ? nk_alpha(s->c, 0.92) : nk_alpha(s->raised, 0.9));
+        const NkType words = {.fg = on ? s->ink : s->text, .max = n};
+        nk_type(ink, tx, y + 1, tab, &words);
+        nk_hits_add(&studio->hits, ink, tx, y + 1, n, 1, HIT_BAR_TAB, i);
+        tx += n + 1;
+    }
+    if (shelf) { paint_shelf(studio, ink, x, y, w, h); return; }
+    nk_hits_add(&studio->hits, ink, x, y + 2, w, h - 2, HIT_DESK, 0);
+    desk_paint(studio, ink, x, y + 3, w, h - 3);
 }
 
 static NtRgba parse_color(const char *text, NtRgba fallback)
@@ -707,6 +787,7 @@ static void paint_help(const NkInk *ink, int w, int h)
         {"ctrl+z  ctrl+y", "undo; redo"},
         {"1 2 3 4", "colour story for new pieces"},
         {"ctrl+o", "the sample screens: open one to see how it is made"},
+        {"p  or  packs", "ready components: preview, place, apply a flight"},
         {"ctrl+l", "the library: saved screens, their history, share"},
         {"ctrl+q", "leave"},
     };
@@ -738,9 +819,11 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
 
     /* Top bar: the buttons on the right first, so the title gives way to them. */
     int rx = w - 3;
-    static const char *const labels[] = {"library", "samples", "save", "export", "code", "?"};
-    for (int i = 5; i >= 0; --i) {
-        if ((i == BUTTON_SAMPLES || i == BUTTON_LIBRARY) && w < 100) continue;
+    static const char *const labels[] = {"library", "samples", "save", "export", "code", "?", "packs"};
+    static const int order[] = {BUTTON_PACKS, BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP};
+    for (int k = 6; k >= 0; --k) {
+        const int i = order[k];
+        if ((i == BUTTON_SAMPLES || i == BUTTON_LIBRARY || i == BUTTON_PACKS) && w < 100) continue;
         rx -= nk_measure(labels[i], 0) + 3;
         button(studio, &ink, rx, 1, labels[i], HIT_BUTTON, i, i == BUTTON_CODE && studio->sheet_open);
     }
@@ -761,18 +844,17 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
     }
 
     /* Panels. The stage takes what the shelf and the desk leave, at any window from 80 by 24. */
-    studio->shelf_w = w >= 150 ? 24 : w >= 110 ? 20 : 16;
-    studio->desk_w = w >= 170 ? 40 : w >= 140 ? 34 : w >= 110 ? 30 : 26;
+    /* One bar on the left: the shelf, or the configurator of what is selected. */
+    studio->shelf_w = w >= 200 ? 66 : w >= 150 ? 54 : w >= 120 ? 46 : w >= 100 ? 40 : 36;
+    studio->desk_w = studio->shelf_w;
     const int lanes = studio->lane_count > 2 ? studio->lane_count : 2;
     studio->timeline_h = 3 + (h >= 40 ? lanes : h >= 30 ? (lanes < 3 ? lanes : 3) : 1);
-    const int top = 3, bottom = h - 2, mid_x = 1 + studio->shelf_w + 1, mid_w = w - mid_x - studio->desk_w - 2;
-    paint_shelf(studio, &ink, 1, top, studio->shelf_w, bottom - top);
+    const int top = 3, bottom = h - 2, mid_x = 1 + studio->shelf_w + 1, mid_w = w - mid_x - 1;
+    paint_bar(studio, &ink, 1, top, studio->shelf_w, bottom - top);
     const int tl_y = bottom - studio->timeline_h;
     paint_stage(studio, &ink, mid_x, top, mid_w, tl_y - top - 1);
     studio->timeline_x = mid_x; studio->timeline_y = tl_y; studio->timeline_w = mid_w;
     timeline_paint(studio, &ink, mid_x, tl_y, mid_w, studio->timeline_h);
-    nk_hits_add(&studio->hits, &ink, w - studio->desk_w - 1, top, studio->desk_w, bottom - top, HIT_DESK, 0);
-    desk_paint(studio, &ink, w - studio->desk_w - 1, top, studio->desk_w, bottom - top);
 
     /* The line at the bottom: what just happened, or what can happen. */
     const bool fresh = studio->status[0] && ink.now - studio->status_at < 6000000;
@@ -953,6 +1035,7 @@ static void on_key(Studio *studio, const NtEvent *event)
     case 'c': studio->sheet_open = !studio->sheet_open; studio->code_stale = true; nk_spring_to(&studio->sheet, studio->sheet_open ? 1.0 : 0.0, studio->now); break;
     case '?': studio->help_open = true; break;
     case 'o': options_open(studio); break;
+    case 'p': packs_open(studio); break;
     case 'w': form_wave(studio, &studio->desk); break;
     case 'k':
         if (chosen && studio->desk.focus >= 0 && studio->desk.focus < studio->desk.count) key_toggle(studio, &studio->desk.rows[studio->desk.focus]);
@@ -999,12 +1082,21 @@ static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t mo
     if (hit->id == HIT_SHELF) { place(studio, hit->data); area = AREA_STAGE; studio->shelf_typing = false; }
     else if (hit->id == HIT_SHELF_FILTER) { studio->shelf_typing = true; studio->shelf_scroll = 0; }
     else if (hit->id == HIT_SHELF_GROUP) studio->shelf_folded ^= 1u << (hit->data & 31);
+    else if (hit->id == HIT_SHELF_PACK) {
+        /* A pack's components, or the ones the shelf's filter names, in the packs sheet. */
+        int components = 0;
+        const PackItem *first = hit->data >= 0 ? pack_group(hit->data, &components) : NULL;
+        packs_open_filtered(studio, first ? first->pack_title : studio->shelf_filter);
+        studio->shelf_typing = false;
+    }
+    else if (hit->id == HIT_BAR_TAB) { studio->bar_shelf = hit->data == 0; studio->shelf_typing = false; }
     else if (hit->id == HIT_LAYER) { select_piece(studio, hit->data); area = AREA_STAGE; }
     else if (hit->id == HIT_MODE) studio->interact = !studio->interact;
     else if (hit->id == HIT_LANG) { studio->language = hit->data; studio->code_stale = true; studio->code_scroll = 0; }
     else if (hit->id == HIT_BUTTON) {
         if (hit->data == BUTTON_LIBRARY) library_sheet_open(studio);
         else if (hit->data == BUTTON_SAMPLES) samples_open(studio);
+        else if (hit->data == BUTTON_PACKS) packs_open(studio);
         else if (hit->data == BUTTON_SAVE) studio_save(studio);
         else if (hit->data == BUTTON_EXPORT) export_project(studio);
         else if (hit->data == BUTTON_HELP) studio->help_open = true;
@@ -1243,7 +1335,7 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
         else if (hit && hit->id == HIT_SHEET) { studio->code_scroll += dy * 3; if (studio->code_scroll < 0) studio->code_scroll = 0; }
         else if (hit && hit->id == form_hit()) form_wheel(studio, &studio->desk, (hit->data >> 8) & 0xffff, dy);
         else if (hit && hit->id == HIT_DESK) form_wheel(studio, &studio->desk, -1, dy);
-        else if (hit && (hit->id == HIT_SHELF || hit->id == HIT_SHELF_AREA || hit->id == HIT_SHELF_GROUP || hit->id == HIT_SHELF_FILTER)) {
+        else if (hit && (hit->id == HIT_SHELF || hit->id == HIT_SHELF_AREA || hit->id == HIT_SHELF_GROUP || hit->id == HIT_SHELF_FILTER || hit->id == HIT_SHELF_PACK)) {
             studio->shelf_scroll += dy * 2;
             if (studio->shelf_scroll < 0) studio->shelf_scroll = 0;
         }
@@ -1280,7 +1372,8 @@ static const NtComponentOps studio_ops = {.measure = studio_measure, .layout = s
 
 bool studio_mount(Studio *studio, NtNodeId parent)
 {
-    studio->selected = studio->hover = studio->part = -1;
+    studio->selected = studio->hover = studio->part = studio->resource = -1;
+    studio->bar_shelf = true;
     studio->key_lane = studio->key_index = -1;
     studio->playing = true;
     studio->language = LANG_C;
