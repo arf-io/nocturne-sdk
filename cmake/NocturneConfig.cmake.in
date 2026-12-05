@@ -1,7 +1,7 @@
 @PACKAGE_INIT@
 include("${CMAKE_CURRENT_LIST_DIR}/NocturneTargets.cmake")
 set(Nocturne_INSTALLED_COMPONENTS "")
-foreach(_Nocturne_component IN ITEMS nocturne posix_host windows_host graph spatial simulation)
+foreach(_Nocturne_component IN ITEMS nocturne posix_host web_host windows_host graph spatial simulation)
     if(TARGET Nocturne::${_Nocturne_component})
         set(Nocturne_${_Nocturne_component}_FOUND TRUE)
         list(APPEND Nocturne_INSTALLED_COMPONENTS "${_Nocturne_component}")

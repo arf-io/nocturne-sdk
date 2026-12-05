@@ -193,3 +193,83 @@ test('the v1 projects open unchanged in the catalog vocabulary, edit, and round-
         console.log(`# catalog projects: ${shows.join('; ')}`);
     } finally { await browser.close(); }
 });
+
+// The SDK's own enumeration of its stock effects, by the family names the
+// Workshop's shelf uses (gallery/web/effects.mjs).
+const ENUMERATE = `#include <nocturne/pattern_material.h>
+#include <nocturne/prompt_material.h>
+#include <nocturne/sky.h>
+#include <nocturne/stage_background.h>
+#include <nocturne/stage_look.h>
+#include <nocturne/text_transition.h>
+#include <nocturne/weather.h>
+#include <nocturne/widget_look.h>
+#include <nocturne/window_background.h>
+#include <nocturne/window_transition.h>
+#include <stdio.h>
+#define LIST(family, kind, type) for (size_t i = 0; i < nt_##kind##_count(); ++i) { type info; \\
+    if (nt_##kind##_info(i, &info) == NT_RESULT_OK) printf("%s\\t%s\\n", family, info.name); }
+int main(void)
+{
+    LIST("Text transitions", text_transition, NtTextTransitionInfo)
+    LIST("Window transitions", window_transition, NtWindowTransitionInfo)
+    LIST("Window backgrounds", window_background, NtWindowBackgroundInfo)
+    LIST("Weather", weather, NtWeatherInfo)
+    LIST("Surface fields", surface_field, NtSurfaceFieldInfo)
+    LIST("Skies", sky, NtSkyInfo)
+    LIST("Stage backgrounds", stage_background, NtStageBackgroundInfo)
+    LIST("Stage inks", stage_ink, NtStageInkInfo)
+    LIST("Prompt looks", prompt_material, NtPromptMaterialInfo)
+    LIST("Pattern materials", material_stock, NtStockMaterialInfo)
+    LIST("Widget looks", widget_look, NtWidgetLookInfo)
+    return 0;
+}
+`;
+
+test('every stock effect of the SDK is on the Workshop shelf, as the SDK enumerates it, and plays', {skip}, async () => {
+    const dir = join(scratch, 'enumerate');
+    mkdirSync(dir, {recursive: true});
+    writeFileSync(join(dir, 'main.c'), ENUMERATE);
+    writeFileSync(join(dir, 'CMakeLists.txt'), 'cmake_minimum_required(VERSION 3.20)\nproject(enumerate C)\n' +
+        'find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)\nadd_executable(enumerate main.c)\n' +
+        'target_link_libraries(enumerate PRIVATE Nocturne::nocturne Nocturne::spatial)\n');
+    execFileSync('cmake', ['-S', dir, '-B', join(dir, 'build'), `-DCMAKE_PREFIX_PATH=${install}`], {stdio: 'pipe'});
+    execFileSync('cmake', ['--build', join(dir, 'build')], {stdio: 'pipe'});
+    const sdk = new Map();
+    for (const line of execFileSync(join(dir, 'build', 'enumerate'), {encoding: 'utf8'}).trim().split('\n')) {
+        const [family, name] = line.split('\t');
+        if (!sdk.has(family)) sdk.set(family, []);
+        sdk.get(family).push(name);
+    }
+    const browser = await launch({width: 1600, height: 1000});
+    try {
+        const page = await workshopPage(browser);
+        const shelf = await page.evaluate('workshop.effects()');
+        for (const [family, names] of sdk) {
+            const on = shelf.filter(e => e.family === family).map(e => e.name);
+            assert.deepEqual([...on].sort(), [...names].sort(), `${family}: the shelf holds what the SDK enumerates`);
+        }
+        assert.equal(shelf.length, [...sdk.values()].reduce((n, names) => n + names.length, 0), 'no effect on the shelf the SDK does not have');
+        // Each plays: the scene takes it, it draws, and over a second most move.
+        const results = [];
+        for (const e of shelf) results.push({...e, ...await page.evaluate(`workshop.tryEffect(${JSON.stringify(e.family)}, ${JSON.stringify(e.name)})`)});
+        const refused = results.filter(r => !r.ok).map(r => `${r.family}/${r.name}: ${r.error}`);
+        assert.deepEqual(refused, [], 'every effect is taken by the scene');
+        const blank = results.filter(r => !r.drawn).map(r => `${r.family}/${r.name}`);
+        assert.deepEqual(blank, [], 'every effect draws');
+        const still = results.filter(r => !r.moved).map(r => `${r.family}/${r.name}`);
+        console.log(`${shelf.length} effects in ${sdk.size} families: ${results.length - still.length} move between 0.4 and 1.4 s` +
+                    (still.length ? `; still there: ${still.join(', ')}` : ''));
+        // From the shelf itself: one of each family, clicked.
+        await page.evaluate(`workshop.newProject && workshop.newProject()`);
+        await page.waitFor('workshop.project().elements.length === 0');
+        for (const family of sdk.keys()) {
+            const before = await page.evaluate('workshop.project().elements.length');
+            await page.evaluate(`(() => { const b = document.querySelector('button[data-family=${JSON.stringify(family)}]');
+                b.closest('details').open = true; b.click(); return true; })()`);
+            await page.waitFor(`workshop.project().elements.length > ${before}`, 60000);
+        }
+    } finally {
+        await browser.close();
+    }
+});

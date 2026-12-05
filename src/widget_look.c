@@ -88,14 +88,20 @@ NtResult nt_segment_hue_color(void *user, NtDigitsSegment segment, NtRgba *color
     return oklch(h->lightness, h->chroma, (double)hue, h->conversion, color);
 }
 
+/* A channel of a mix that a level far past 1 takes past its ends: held at 0 or 255, rounded, before it is a byte. */
+static uint8_t channel(double value)
+{
+    return value <= 0 ? 0 : value >= 255 ? 255 : (uint8_t)(value + .5);
+}
+
 NtResult nt_bar_ink_color(void *user, const NtPlotInkAt *at, NtRgba *color)
 {
     const NtBarInk *k = user;
     if (!k || !at || !color || !unit(k->share) || !(at->point.y >= -1e9 && at->point.y <= 1e9)) return NT_RESULT_INVALID_ARGUMENT;
     const double amount = at->point.y * k->share;
     const NtRgba a = k->ink, b = k->toward;
-    *color = (NtRgba){(uint8_t)(a.red + (b.red - a.red) * amount + .5), (uint8_t)(a.green + (b.green - a.green) * amount + .5),
-                      (uint8_t)(a.blue + (b.blue - a.blue) * amount + .5), 255};
+    *color = (NtRgba){channel(a.red + (b.red - a.red) * amount), channel(a.green + (b.green - a.green) * amount),
+                      channel(a.blue + (b.blue - a.blue) * amount), 255};
     return NT_RESULT_OK;
 }
 

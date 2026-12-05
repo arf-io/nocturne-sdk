@@ -112,6 +112,12 @@ int main(void)
     CHECK(nt_editor_undo(editor,&changed) == NT_RESULT_OK && changed && text_is("abc def") && caret() == 2);
     CHECK(nt_editor_replace(editor,(NtByteSpan){5,2},TEXT(""),after) == NT_RESULT_INVALID_ARGUMENT);
 
+    const NtModalMode empty_mode = {0};
+    const NtModalOptions unbound = {.modes=&empty_mode,.mode_count=1};
+    CHECK(nt_modal_editor_create(NULL,editor,&unbound,&modal) == NT_RESULT_OK);
+    CHECK(nt_modal_editor_mode_record(modal,0)->bindings == NULL);
+    nt_modal_editor_destroy(modal);
+
     const NtModalMode modes[] = {
         {.label=TEXT("NORMAL"),.bindings=normal,.count=sizeof(normal)/sizeof(*normal),.inserts=false,.counts=true,.registers=true,.command_line=false,.return_mode=0,.own_caret=false,.caret={0}},
         {.label=TEXT("INSERT"),.bindings=insert,.count=sizeof(insert)/sizeof(*insert),.inserts=true,.counts=false,.registers=false,.command_line=false,.return_mode=0,.own_caret=false,.caret={0}},

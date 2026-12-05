@@ -230,7 +230,7 @@ static NtResult pool_append(const NtAllocator *allocator, DiffGrid *grid, NtByte
 /* The bytes a resolved slot goes out as. `based` holds 3 + NT_ANSI_BASED_LIMIT bytes. */
 static NtByteView slot_bytes(const DiffGrid *grid, const DiffCell *cell, char *based)
 {
-    const NtByteView glyph = {grid->pool + cell->glyph, cell->bytes};
+    const NtByteView glyph = {cell->bytes ? grid->pool + cell->glyph : NULL, cell->bytes};
     return nt_ansi_glyph_bytes((NtAnsiGlyphKind)cell->kind,
                                nt_ansi_glyph_candidate(cell->glyph_class, glyph, based), cell->width);
 }

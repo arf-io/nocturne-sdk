@@ -19,6 +19,13 @@ forbids connections.
   - It edits fields in a generated inspector, with undo and redo.
   - Every element op of the registry can be placed; the ops that need a
     resource or a parent are placed with it.
+  - Under Effects it lists every stock effect the SDK registers, by family:
+    text and window transitions, window backgrounds, weather, surface
+    fields, skies, stage backgrounds and inks, prompt looks, pattern
+    materials and widget looks (193 on this build). The names come from the
+    scene registry (`nt_scene_help`); `gallery/web/effects.mjs` says, per
+    family, which field selects one and the element that shows it. Clicking
+    a name places that element.
   - It imports and exports `nocturne.project.v2` JSON.
     `nocturne.project.v1` projects open unchanged in the catalog command
     vocabulary and export back as v1. See [PROJECT.md](PROJECT.md).

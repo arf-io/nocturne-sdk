@@ -134,11 +134,16 @@ materials with `stock` and its parameters and pattern members with
 `stockOptions` (a `paint` resource takes the same two fields for the
 stock ink alone); the material's other fields, when present, then
 replace the stock's.
-The stock vocabulary registers five callbacks itself, marked `"stock": true`
+The stock vocabulary registers eight callbacks itself, marked `"stock": true`
 in `nt_scene_help`: `caret-breathe` (`nt_caret_breathe`) for a caret's
-`style`, and the widget looks of `<nocturne/widget_look.h>`: `rule-hue` and
+`style`; the widget looks of `<nocturne/widget_look.h>`: `rule-hue` and
 `pulse-fill` for a `paintHook`, `segment-hue` for a digits `ink` and
-`bar-ink` for a plot `ink`, each taking its record's members as `params`.
+`bar-ink` for a plot `ink`, each taking its record's members as `params`;
+and three formulas: `nocturne-weave` (a `content` provider: a slow
+interference field in braille), `nocturne-sway` (a `panel-mesh` formula: a
+texture hung from its top edge, swinging with the element's `clock`) and
+`nocturne-tide` (a shade's subcell `sample`: bands drifting between its
+`ink` and `paper`).
 An application that registers one of these names replaces it. Other formulas are
 callbacks that the application registers by name with
 `nt_scene_register_callback`: a paint hook (`NT_SCENE_CALLBACK_PAINT_HOOK`),
@@ -223,6 +228,250 @@ Each of these other paths runs one tick right away:
   `{slot, generation}`
 
 `batch` defers to one tick at its end.
+
+## Live data
+
+`<nocturne/scene_feed.h>` writes live values into a scene from a list
+that is itself data, so a document and its data travel together:
+
+```json
+[{"op": "progress", "id": "cpu", "field": "value", "source": "walk", "min": 10, "max": 90, "step": 6, "intervalUs": 400000, "round": true},
+ {"op": "label", "id": "time", "field": "text", "source": "clock", "format": "%a %H:%M:%S", "intervalUs": 1000000}]
+```
+
+`nt_scene_feeds_create` reads the list and refuses one with an unknown
+source or a missing `op`, `id` or `field`; `nt_scene_feeds_run` sends, as
+ordinary commands, every write that is due at the given scene time. The
+sources are seeded random walks, series and bars, a clock, a counter, a
+cycle of lines, a log of templated lines (filtered by what is typed into
+another element), status-area messages, and `follow`, which writes the
+line chosen by another element's selection. The library reads no clock:
+the clock source shows `wall_seconds` from the options, shifted by
+`utc_offset_seconds`, plus the scene's time, so two hosts that call
+`nt_scene_feeds_run` at the same times show the same values. The Studio's
+preview and every program it exports run their live data this way.
+
+## Importing a program
+
+`nt_scene_import(scene, name, source, writer)` reads the source of a program
+in C, Rust, Go, Python or TypeScript and writes the scene commands in its
+string literals, in the order they are written. The language is the
+extension of `name`: `.c .h .rs .go .py .ts .mts .tsx`. The source is never
+compiled, run or evaluated. Each language's literals are decoded as that
+language decodes them: C escapes and adjacent literals, Rust raw strings and
+`concat!`, Go back-quoted strings, Python prefixes, triple quotes and
+f-strings, and TypeScript templates. Literals joined with `+` are read as one.
+C text the compiler never reads is not read either: a `//` comment carried
+on by a backslash at the end of its line, and `#if 0` blocks up to their
+`#else`, `#elif` or `#endif`. The text may be any bytes, and nothing past
+its length is read.
+
+A literal that reads as JSON is one of these:
+
+- a command: an object with an `op`, or an array of them (a transaction);
+- a scene document: an object with `steps`, whose `size` is reported;
+- live data: an array whose entries all have `field` and `source`
+  ([Live data](#live-data));
+- a component pack: an object with `"format": "nocturne.pack.v1"`.
+
+A part put together at run time is set aside. That includes a `printf`,
+`fmt.Sprintf`, `format!`, `%` or `.format` placeholder, a variable joined
+with `+`, and a template's or f-string's `{...}`. When the file gives that
+name exactly one literal value, the value is used and listed under
+`assumed`. Otherwise computed text is shown as `…`, a computed value is left
+out so the element takes its default, and either is listed under `unread`,
+with its line:
+
+```json
+{"language": "go",
+ "commands": [{"line": 22, "command": {"op": "label", "id": "hint", "text": "capacity …%"}}],
+ "feeds": [], "packs": [],
+ "unread": [{"line": 22, "what": "the text of label `hint` is computed (from `load`); shown as `…`"}],
+ "assumed": [], "typed": [], "calls": 3}
+```
+
+Each of `unread`, `assumed` and `typed` lists at most 1,000 entries. A last
+note says how many more there were (`calls` counts every `nt_` call).
+Strings and templates nested more than 256 deep make the rest of the file
+one computed part, with a note.
+
+A text passed to a function of the program's own that has `%` placeholders
+and values after it is read as a format, and that is listed under `assumed`
+too. A program the Studio exported carries its project in comments, as
+base64 between `nocturne-project-base64 begin` and `end`. The import
+returns that project's text under `project`. The Studio opens it when the
+project's scene is the one the file's literals hold.
+
+A call of the typed API that an op of the scene stands for (each op's
+`realizes` in `nt_scene_help`, such as `nt_label_mount` for `label`) is
+listed under `typed` with its line and op. Its arguments are not read, so
+a program that builds its tree with typed calls imports none of it yet.
+
+The commands are not run. Check them with `nt_scene_command` on a scene of
+your own: the line of each command says where a refusal comes from. The
+import refuses, with `INVALID_ARGUMENT` and `nt_scene_error`, these cases:
+
+- a name with another extension;
+- a file over `NT_SCENE_IMPORT_BYTES` (16 MiB);
+- a NUL byte or invalid UTF-8;
+- a command that is not valid JSON (`line N: ...`);
+- a file with no scene commands and no Nocturne calls;
+- a file past what the reader holds: more than 1,048,576 names, literals
+  and marks, more than 524,288 parts of strings (each format placeholder
+  is one), or strings over more than 1,048,576 lines (`line N: ...`);
+- an object with more than 4,096 members (`line N: ...`);
+- a literal holding private-use characters of all three ranges the reader
+  marks computed parts with (U+E000, U+F0000 and U+100000 on), beside a
+  computed part. A private-use character is otherwise text like any other,
+  also when its bytes or its escape are split between two literals.
+
+Running out of memory is `ALLOCATION_FAILED`, never a refusal and never an
+OK with less read: the test fails each allocation in turn, alone and with
+every one after it.
+
+The Debug tests allow 10 s for each of nine 16 MiB import fixtures, or
+100 s with the sanitizers. The fixtures include a hole, a format or a
+typed call on every line, and brackets that never close.
+
+The JSON parser and scene importer also check two large objects. Both tests
+allow 10 s for 500,000 members and 5 s for 100,000 keys chosen to collide.
+With the sanitizers these limits are 100 s and 50 s, respectively. In the
+original measurement the scene importer refused the two commands in 0.93 s
+and 0.17 s. CTest runs each timed consumer serially.
+
+Repeated keys are found by sorting an object's keys, so no choice of keys
+makes the reader slower. The reviewer's 28 hostile files of up to 16 MiB
+each took at most 0.59 s. Memory is bounded by the caps above more than by
+the file's size. The most the reader held was 147 MiB, for 16 MiB of one
+array, and 141 MiB in
+the test's memory cases, against a bound of 192 MiB. A 1 MiB literal
+whose every part is a placeholder takes 55 MB: the caps allow about
+524,000 such parts.
+
+### In the Studio
+
+`nocturne-studio --import FILE` opens a program as a project. With
+`--export DIR` it writes the project as programs in all five languages
+without opening the Studio. In the Studio, `I` opens the import sheet,
+which takes a path and lists what the last import read and each line it
+could not read, until another project is opened. A file dropped on the
+terminal, or picked or dropped on the Studio page, is imported the same
+way. The Studio checks the commands in a scene of its own first, 200 to a
+transaction, and one at a time only to find the line of one the scene
+refuses. Then it says which line and why, and the open project is left as
+it was. Every refusal names the file. Each root element becomes a piece
+holding the elements inside it.
+Elements nested more than 125 deep below a piece's root are refused with
+the line, because the stage does not draw deeper. A screen is checked in
+the scene as one transaction. A piece with more parts than one transaction
+holds is refused with the scene's reason, never opened without them. A
+stack of 1,810 one-line labels fits; 1,820 do not. A `place` command becomes
+the component's parts, with its rules. A screen saved to the library never
+replaces another of the same name: it is saved beside it as `NAME-2` and so
+on. The import ends by saving the project it made and opening that again,
+as a save and an undo will. A project that cannot be saved is refused
+there, with the reason.
+
+A screen is 4 to 4,000 columns, 2 to 2,000 rows and at most 1,048,576
+cells. That holds for an import, a `project.json` and the screen's form
+alike. At that size the Studio holds about 130 MB and draws a frame in
+2.6 s. On the reviewer's 48 hostile programs for the Studio,
+`--import --export` took at most 3.96 s and 79 MiB. Its four programs of
+12,500 to 100,000 keys chosen to collide took at most 0.24 s.
+
+A program's carried project is opened only when it loads as a
+`project.json` does (below) and compiles to the program's own scene and
+live data. Then the Studio keeps:
+- its pieces, their parts, rules and hidden parts;
+- the screen's size and colour, and its name;
+- its note, its colour story, and a timeline length the person chose.
+The report says that each of these was taken, with its value. The Studio
+always leaves out, and says so:
+- a Gallery feed, because that is code that runs with the screen;
+- the list of where its files came from;
+- the Gallery answer.
+A carried project that does not load is not used. The program is then
+read from its scene commands, and the report gives the reason.
+
+A `project.json`, opened directly or carried, is read in one parse.
+Everything the Studio copies into what it builds is checked for its type
+and for the members it may hold before it is copied:
+- the screen's commands, and a piece's parts, are lists of commands of an
+  op the scene has. A screen command is a resource, and a part is an
+  element or a resource. A command of the scene (`batch`, `trigger`,
+  `schedule`, `set`, `reset` and the rest) is held nowhere.
+  `nocturne-studio --check-ops` lists every op with where it may be held.
+  Its id, and an element's parent, are scene ids. Its other members are
+  fields of its op, and none of them holds a command, an object with an
+  `op`;
+- a piece's fields are an object of its op's fields, without `op`, `id`
+  or `parent`, none holding a command. The piece's command is built from
+  these members one by one;
+- its motion is an object of `x`, `y`, `width` and `height`, each an
+  object holding no command;
+- its data is an object of `feeds`, `rules`, `hidden` and `focus`. Live
+  data and rules hold only the members the Studio's form lists, each of
+  its kind. `hidden` is a list of scene ids, and `focus` is a scene id.
+  A rule's typed value is a number only when it is a JSON number.
+The file is also refused, with the reason, when:
+- it is not valid JSON, a repeated key among them, or an object of it has
+  more than 4,096 members;
+- its name holds a control, a line or paragraph separator, a bidi control,
+  a byte order mark or a slash;
+- its pieces are not elements;
+- its colour, story or Gallery feed is not one this Studio has;
+- its screen is out of the size above;
+- a place or size is past 1,000,000 cells, or the timeline length is
+  outside 0.5 to 3,600 s;
+- it holds more than the scene does: 32 rules in all and 256 resources in
+  all, the screen's own commands and the pieces' resource parts together
+  (the stock capacities of a scene);
+- it holds more than it may list: 4,096 sources, and per piece 256 lists
+  of live data, 32 rules and 256 hidden parts.
+A file at all these bounds opens and exports in 0.40 s.
+Each source is an object of `id` and `from`, both text.
+A source label that is not one line is dropped. Whether the public Gallery
+may show a screen is the person's answer: it is kept only for a file in
+the library, and never taken from a program.
+
+A program exported by a Studio from before projects were carried has
+nothing in its comments, so it is read from its scene commands. So is
+one whose carried project is not valid or no longer matches. The frames
+are the same, but rules, parts that start hidden and a Gallery screen's
+feed come back only through the export's `project.json`. A program whose
+scene uses a field the scene has since changed, such as a paint's `solid`
+written as a colour where it is now an object, is refused with the
+scene's message and its line, as any other command the scene refuses.
+
+Every program the Studio exports carries its project, and `export` also
+writes each program as one file with its runtime in `single/` (`NAME.c`,
+`.rs`, `.go`, `.py`, `.ts`). One of those files and the language's binding
+are enough to build it, and the file imports back to the same project.
+Exported again, it gives the same files, byte for byte, when the project
+has no Gallery feed and no list of where its files came from.
+
+A program leaves its project out when carrying it would take the program
+past 16 MiB, the import's limit. How large a project that is depends on
+what it holds. For the six samples and the signal desk (4 to 15 KB of
+project), the largest program is 2.7 to 3.0 times the project file. For
+projects that are mostly one model's mesh, the measured ratio is 2.4.
+A 5.7 MiB project of that kind was carried in a 13.6 MiB program, and a
+7.1 MiB one was not. Without its project, `export` writes the programs
+and says so. `--import` then reads their scene commands, which give the
+same frames but not what only the project holds: rules, parts that start
+hidden, the timeline's length, the note and a Gallery screen's feed. A
+program over 16 MiB even without its project is refused by `--import`.
+
+`tests/consumer/scene_import.c` reads programs in all five languages: the
+Studio's exports, programs written by hand, the Gallery's signal desk feed
+and literals made to mislead a reader. It also covers:
+- files cut at every byte;
+- each allocation failing in turn;
+- private-use characters;
+- the time and memory bounds.
+`--fuzz` runs 3,000 mutated programs per language from fixed seeds, each
+from a buffer of its exact length, and checks that the output of every
+one read is valid JSON.
 
 ## Input and time as commands
 
@@ -395,6 +644,7 @@ What an op can use from its context:
 | A prompt's `look` and `lookOptions` draw the frames `nt_prompt_surface_mount` does, update in place, switch between a look and a plain prompt, and take typing through focus | `tests/consumer/prompt_look.c` |
 | A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly | `tests/consumer/simulation_view.c` |
 | Packs register, place in a palette, roll back, keep their rules apart, merge into a target, survive reset and restore and stay out of snapshots | `tests/consumer/scene_pack.c`, `scene_pack_shipped.c` |
+| A program's scene commands are read without running it: every literal form of five languages, the lines of commands and of what could not be read, the Studio's exports to their scene document, and each refusal | `tests/consumer/scene_import.c` |
 | Op override, unregister and op composition | `scene.c` |
 | A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back | `scene.c` |
 | Element expressions re-evaluate on values, time and element state; bindings write element fields | `scene.c` |

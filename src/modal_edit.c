@@ -856,7 +856,7 @@ NtResult nt_modal_editor_create(const NtAllocator *allocator, NtEditor *editor, 
     for (size_t i = 0; i < options->mode_count; ++i) {
         m->modes[i] = options->modes[i];
         if (options->modes[i].count) memcpy(m->bindings + at,options->modes[i].bindings,options->modes[i].count * sizeof(NtModalBinding));
-        m->modes[i].bindings = m->bindings + at;
+        m->modes[i].bindings = m->bindings ? m->bindings + at : NULL;
         at += options->modes[i].count;
     }
     m->options.modes = m->modes;

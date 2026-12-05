@@ -1,7 +1,8 @@
 // Drive headless Chrome over the DevTools protocol with Node's own
 // WebSocket: no packages. CHROME names the browser binary.
 import {spawn} from 'node:child_process';
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -15,25 +16,57 @@ export function chromePath() {
 }
 
 export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
+    const executable = chromePath();
     const profile = mkdtempSync(join(tmpdir(), 'nocturne-chrome-'));
-    const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+    const child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
                                        '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
                                        `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`, 'about:blank'],
                         {stdio: ['ignore', 'ignore', 'pipe']});
-    const exited = new Promise(resolve => child.once('exit', resolve));
+    let spawnError;
+    child.once('error', error => { spawnError = error; });
+    const closed = new Promise(resolve => child.once('close', resolve));
     let stderr = '';
-    child.stderr.on('data', d => { stderr += d; });
-    const portFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; i < 200 && !existsSync(portFile); i++) await new Promise(r => setTimeout(r, 50));
-    if (!existsSync(portFile)) { child.kill(); throw new Error(`Chrome did not start: ${stderr.slice(0, 400)}`); }
-    let port, path;
-    for (let i = 0; i < 50; i++) {
-        [port, path] = readFileSync(portFile, 'utf8').split('\n');
-        if (path) break;
-        await new Promise(r => setTimeout(r, 50));
+    child.stderr.on('data', d => { stderr = (stderr + d).slice(-4096); });
+    async function cleanUp() {
+        // Browser helpers can still write profile files after the main process exits.
+        // 'close' also waits for the stderr pipe inherited by those helpers.
+        const forceExit = setTimeout(() => {
+            child.kill('SIGKILL');
+            child.stderr.destroy();
+        }, 15000);
+        try {
+            await closed;
+        } finally {
+            clearTimeout(forceExit);
+        }
+        await rm(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
     }
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const portFile = join(profile, 'DevToolsActivePort');
+    const deadline = performance.now() + 60000;
+    let ws;
+    try {
+        while (!ws) {
+            if (spawnError) throw spawnError;
+            if (child.exitCode !== null || child.signalCode) {
+                throw new Error(`Chrome exited during startup (${child.signalCode ?? child.exitCode}): ${stderr}`);
+            }
+            if (performance.now() >= deadline) throw new Error(`Chrome startup timed out after 60 seconds: ${stderr}`);
+            if (existsSync(portFile)) {
+                const [port, path] = readFileSync(portFile, 'utf8').split('\n');
+                if (port && path) ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
+            }
+            if (!ws) await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('Chrome DevTools connection timed out')), deadline - performance.now());
+            ws.onopen = () => { clearTimeout(timer); resolve(); };
+            ws.onerror = () => { clearTimeout(timer); reject(new Error(`Chrome DevTools connection failed: ${stderr}`)); };
+        });
+    } catch (error) {
+        child.kill('SIGKILL');
+        await cleanUp();
+        throw error;
+    }
     let next = 0;
     const waiting = new Map(), listeners = [];
     ws.onmessage = m => {
@@ -98,17 +131,12 @@ export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
             return page;
         },
         async close() {
-            const forceExit = setTimeout(() => child.kill('SIGKILL'), 3000);
             try {
                 // Chrome can disconnect before acknowledging Browser.close.
                 void send('Browser.close').catch(() => {});
-                await exited;
+                await cleanUp();
             } finally {
-                clearTimeout(forceExit);
                 ws.close();
-                // Chrome helpers can inherit stderr and hold the pipe after exit.
-                child.stderr.destroy();
-                rmSync(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
             }
         },
     };

@@ -14,7 +14,6 @@
 #include <nocturne/scene_graph.h>
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
-#include "nocturne_stock.h"
 
 #include <nocturne/page_palette.h>
 
@@ -196,6 +195,12 @@ bool packs_load(void)
     free(mine);
     index_packs();
     return item_count > 0;
+}
+
+void packs_register(NtScene *scene)
+{
+    packs_load();
+    for (int k = 0; k < pack_count; ++k) nt_scene_register_pack(scene, (NtByteView){texts[k], strlen(texts[k])});
 }
 
 int pack_item_count(void) { packs_load(); return item_count; }
@@ -724,7 +729,6 @@ const NtFrame *pack_preview(int index, int story, NtTimeUs now, char *why, size_
         nt_scene_register_graph(preview);
         nt_scene_register_spatial(preview);
         nt_scene_register_simulation(preview);
-        nocturne_stock_register(preview);
         const char *text = pack_document(item->pack);
         const NkStory *s = nk_story(story);
         char command[400];

@@ -1246,18 +1246,20 @@ static NtResult keep_order(NtSceneContext *c)
 NtResult nt_scene_context_bind(NtSceneContext *c, NtNodeId node)
 {
     if (!c || !c->element || !node_alive(c->scene, node)) return NT_RESULT_INVALID_ARGUMENT;
-    if (!same_node(c->element->node, node)) {
-        /* A new node: descendants lost theirs and mount again. */
+    /* First mounts run in creation order. Only replacing a previous node
+     * can displace existing descendants or put it after later siblings. */
+    const bool replaced = c->element->bound_before && !same_node(c->element->node, node);
+    if (replaced) {
         Model *m = c->model;
         for (size_t i = 0; i < m->element_count; i++) {
             for (Element *p = m->elements[i]; p && p->parent; p = scene_element(m, p->parent))
                 if (!strcmp(p->parent, c->element->id)) { m->elements[i]->fresh = true; break; }
         }
     }
-    const bool moved = !same_node(c->element->node, node);
     c->element->node = node;
     c->element->fresh = false;
-    return moved ? keep_order(c) : NT_RESULT_OK;
+    c->element->bound_before = true;
+    return replaced ? keep_order(c) : NT_RESULT_OK;
 }
 
 NtMountOptions nt_scene_context_mount(const NtSceneContext *c)
@@ -2803,7 +2805,8 @@ NtResult nt_scene_register_stock(NtScene *scene)
     if (!r) r = scene_register_place(scene);
     if (!r) r = scene_register_components(scene);
     if (!r) r = scene_register_assets(scene);
-    return r ? r : scene_register_views(scene);
+    if (!r) r = scene_register_views(scene);
+    return r ? r : scene_register_formulas(scene);
 }
 
 /* ---- descriptions ---- */

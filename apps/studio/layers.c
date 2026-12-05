@@ -464,6 +464,140 @@ static NtResult samples_event(void *state, NtEventContext *context, const NtEven
 
 static const NtComponentOps samples_ops = {.measure = fill_measure, .layout = no_layout, .paint = samples_paint, .event = samples_event};
 
+/* ---- importing a program ---------------------------------------------- */
+
+/* The report as visual lines at a width: each line wrapped at spaces, its continuations indented. */
+enum { IMPORT_LINES = 600 };
+typedef struct Wrapped { char text[IMPORT_LINES][200]; bool first[IMPORT_LINES], numbered[IMPORT_LINES]; int count; } Wrapped;
+
+static void wrap_into(Wrapped *out, const char *text, int width, bool lead)
+{
+    for (const char *p = text ? text : ""; *p && out->count < IMPORT_LINES;) {
+        const char *end = strchr(p, '\n');
+        const size_t n = end ? (size_t)(end - p) : strlen(p);
+        const bool numbered = n > 5 && !strncmp(p, "line ", 5);
+        size_t at = 0;
+        bool first = true;
+        while (at < n && out->count < IMPORT_LINES) {
+            const int room = first ? width : width - 2;
+            /* As many bytes as fit, by display width, ended at a space when the line goes on. */
+            size_t k = at, cut = 0;
+            int used = 0;
+            while (k < n && used < room) {
+                const unsigned char c = (unsigned char)p[k];
+                const size_t step = c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+                if (p[k] == ' ') cut = k;
+                k += step;
+                ++used;
+            }
+            if (k < n && cut > at) k = cut;
+            snprintf(out->text[out->count], sizeof out->text[0], "%s%.*s", first ? "" : "  ", (int)(k - at), p + at);
+            out->first[out->count] = first && lead;
+            out->numbered[out->count] = numbered;
+            ++out->count;
+            at = k;
+            while (at < n && p[at] == ' ') ++at;
+            first = false;
+            lead = false;
+        }
+        p = end ? end + 1 : p + n;
+    }
+}
+
+static NtResult import_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
+{
+    Studio *studio = (Studio *)state;
+    const NkStory *s = nk_now();
+    NkInk ink = nk_ink(paint, assigned);
+    const int w = nk_w(&ink), h = nk_h(&ink);
+    nk_hits_clear(&studio->picker_hits);
+    nk_glass(&ink, 0, 0, w, h, s->ink, 0.6);
+    const int sw = w - 6 < 120 ? w - 6 : 120, sh = h - 4 < 34 ? h - 4 : 34, sx = (w - sw) / 2, sy = (h - sh) / 2, tw = sw - 6;
+    nk_clear(&ink, sx, sy, sw, sh, s->deep);
+    nk_hits_add(&studio->picker_hits, &ink, sx, sy, sw, sh, HIT_INSIDE, 0);
+    const NkFrame frame = {.line = s->line, .line_to = nk_mix(s->line, s->c, 0.5), .sheen = nk_alpha(s->bright, 0.7), .sheen_at = ink.t * 0.05};
+    nk_frame(&ink, sx, sy, sw, sh, &frame);
+    const int title = nk_spaced(&ink, sx + 3, sy + 1, "IMPORT", s->dim);
+    const NkType sub = {.fg = s->faint, .max = sw - title - 9};
+    nk_type(&ink, sx + 6 + title, sy + 1, sw >= 100 ? "a program in C, Rust, Go, Python or TypeScript, read without running it" : "a program, read without running it", &sub);
+    /* The path, as typed. */
+    nk_text(&ink, sx + 3, sy + 3, "path \xe2\x80\xba", s->dim);
+    const int fx = sx + 10, fw = sx + sw - 3 - fx;
+    nk_fill(&ink, fx - 1, sy + 3, fw + 1, 1, nk_alpha(s->raised, 0.8));
+    const size_t length = strlen(studio->import_path);
+    const char *shown = studio->import_path + (length > (size_t)(fw - 2) ? length - (size_t)(fw - 2) : 0);
+    const int cx = fx + nk_text(&ink, fx, sy + 3, shown, s->bright);
+    if (cx < fx + fw) nk_fill(&ink, cx, sy + 3, 1, 1, nk_alpha(s->c, 0.9));
+    static Wrapped notes;
+    notes.count = 0;
+    wrap_into(&notes, "enter reads it \xc2\xb7 a file dropped on the Studio is read too: .c .h .rs .go .py .ts .mts .tsx", tw, false);
+    if (studio->import_error[0]) wrap_into(&notes, studio->import_error, tw, true);
+    int y = sy + 5;
+    for (int k = 0; k < notes.count && y < sy + sh - 4; ++k, ++y)
+        nk_text(&ink, sx + 3, y, notes.text[k], k && studio->import_error[0] ? s->bad : s->faint);
+    /* What the last import read, and each thing it could not, by line: wrapped, never cut. */
+    const int top = y + 1, room = sy + sh - 2 - (top + 1);
+    nk_spaced(&ink, sx + 3, top, studio->import_report ? "WHAT IT READ" : "NOTHING IMPORTED YET", s->faint);
+    static Wrapped report;
+    report.count = 0;
+    wrap_into(&report, studio->import_report, tw, true);
+    const int total = report.count;
+    if (studio->import_scroll > total - room) studio->import_scroll = total - room;
+    if (studio->import_scroll < 0) studio->import_scroll = 0;
+    for (int k = 0; k < room && studio->import_scroll + k < total; ++k) {
+        const int i = studio->import_scroll + k;
+        nk_text(&ink, sx + 3, top + 1 + k, report.text[i], report.first[i] ? s->bright : report.numbered[i] ? s->text : s->dim);
+    }
+    if (total > room) nk_textf(&ink, sx + sw - 22, sy + sh - 1, s->dim, " %d-%d of %d \xe2\x86\x91\xe2\x86\x93 ", studio->import_scroll + 1,
+                               studio->import_scroll + room < total ? studio->import_scroll + room : total, total);
+    return NT_RESULT_OK;
+}
+
+static void import_take(Studio *studio, const char *text, size_t count)
+{
+    size_t length = strlen(studio->import_path);
+    for (size_t i = 0; i < count && length + 1 < sizeof studio->import_path; ++i)
+        if (text[i] != '\n' && text[i] != '\r') studio->import_path[length++] = text[i];
+    studio->import_path[length] = 0;
+}
+
+static NtResult import_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
+{
+    Studio *studio = state;
+    if (nt_event_phase(context) != NT_EVENT_TARGET) return NT_RESULT_OK;
+    reply->invalidate = NT_INVALIDATE_PAINT;
+    reply->consume = true;
+    NtCellPoint at = {0, 0};
+    const bool positioned = nt_event_local_position(context, &at);
+    if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
+        const uint32_t code = event->data.key.key;
+        const size_t length = strlen(studio->import_path);
+        if (code == NT_KEY_ESCAPE) studio->close_import = true;
+        else if (code == NT_KEY_UP) --studio->import_scroll;
+        else if (code == NT_KEY_DOWN) ++studio->import_scroll;
+        else if (code == NT_KEY_BACKSPACE) { if (length) studio->import_path[length - 1] = 0; }
+        else if (code == NT_KEY_ENTER && length) {
+            char full[1024];
+            file_path_clean(studio->import_path, full, sizeof full);
+            studio->import_error[0] = 0;
+            if (studio_import(studio, full)) { studio->import_scroll = 0; studio->import_path[0] = 0; }
+            else snprintf(studio->import_error, sizeof studio->import_error, "%s", studio->status);
+        } else if (code >= 32 && code < 127 && !(event->data.key.modifiers & (NT_MOD_CONTROL | NT_MOD_ALT))) {
+            const char c = (char)code;
+            import_take(studio, &c, 1);
+        }
+    } else if (event->kind == NT_EVENT_TEXT || event->kind == NT_EVENT_PASTE) {
+        import_take(studio, event->data.text.data, event->data.text.count);
+    } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
+        if (!nk_hits_at(&studio->picker_hits, at.x, at.y)) studio->close_import = true;
+    } else if (event->kind == NT_EVENT_WHEEL) studio->import_scroll += event->data.wheel.dy > 0 ? 3 : -3;
+    return NT_RESULT_OK;
+}
+
+static const NtComponentOps import_ops = {.measure = fill_measure, .layout = no_layout, .paint = import_paint, .event = import_event};
+
+void import_sheet_open(Studio *studio) { studio->want_import = true; studio->import_error[0] = 0; }
+
 void samples_open(Studio *studio) { studio->want_samples = true; }
 
 /* ---- the component packs --------------------------------------------- */
@@ -981,6 +1115,14 @@ void layers_frame(Studio *studio)
     if (studio->close_samples) {
         if (studio->samples_node.tree) pop(studio, &studio->samples_layer, &studio->samples_node);
         studio->close_samples = false;
+    }
+    if (studio->close_import) {
+        if (studio->import_node.tree) pop(studio, &studio->import_layer, &studio->import_node);
+        studio->close_import = false;
+    }
+    if (studio->want_import) {
+        studio->want_import = false;
+        if (!studio->import_node.tree && !studio->options_node.tree) push(studio, &import_ops, &studio->import_layer, &studio->import_node);
     }
     if (studio->want_samples) {
         studio->want_samples = false;

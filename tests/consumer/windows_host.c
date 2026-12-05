@@ -225,7 +225,10 @@ static int exercise(HANDLE input, HANDLE output)
     };
     CHECK(enqueue(input, mouse, sizeof(mouse) / sizeof(*mouse)));
     OK(nt_windows_host_step(host, 105, &policy, &report));
-    CHECK(fixture.down == 1 && fixture.move == 1 && fixture.wheel == 1 && fixture.cancel == 1);
+    CHECK(fixture.down == 1);
+    CHECK(fixture.move == 1);
+    CHECK(fixture.wheel == 1);
+    CHECK(fixture.cancel == 1);
     fixture.fail_reserved = true;
     CHECK(enqueue(input, &keys[2], 1));
     CHECK(nt_windows_host_step(host, 106, &policy, &report) == NT_RESULT_CALLBACK_FAILED);
@@ -270,6 +273,9 @@ int main(void)
 {
     /* Use an isolated console so no test records reach the invoking shell. */
     CHECK(FreeConsole() && AllocConsole());
+    /* A visible console can receive real mouse moves and focus changes while
+       the fixture is feeding its own records. */
+    ShowWindow(GetConsoleWindow(), SW_HIDE);
     const HANDLE input = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE,
         FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     const HANDLE output = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE,

@@ -96,7 +96,7 @@ Angles marked ° are degrees. The window is then posed in 3D (yaw,
 pitch, roll and position) and projected by a perspective camera.
 
 These are the SDK's stock window transitions
-([`<nocturne/window_transition.h>`](../include/nocturne/window_transition.h)),
+(`<nocturne/window_transition.h>`),
 selected by name. They come in two families: "native", drawn with a 12 x 8
 mesh, and "source", with an 8 x 12 mesh (6 x 4 for shard-burst); a third,
 "texel", moves each texel of a splat panel. The window blend is

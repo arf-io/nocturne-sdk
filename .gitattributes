@@ -1,2 +1,6 @@
 # Keep the published Unicode data byte-identical across checkout platforms.
 unicode/17.0.0/*.txt -text -diff
+
+# Private CI must be omitted from archives used for public export.
+/.forgejo export-ignore
+/.forgejo/** export-ignore

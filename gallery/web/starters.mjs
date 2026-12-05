@@ -92,12 +92,11 @@ export const NEEDS = {
 export function placementPlan(op, fields, needs, taken, base) {
     const fresh = stem => { let i = 1; while (taken.has(`${stem}${i}`)) i++; taken.add(`${stem}${i}`); return `${stem}${i}`; };
     const names = {}, commands = [];
-    for (const r of needs?.resources ?? []) {
-        names[r.key] = fresh(`${base}-${r.key}`);
-        commands.push({op: r.op, id: names[r.key], ...structuredClone(r.fields)});
-    }
+    for (const r of needs?.resources ?? []) names[r.key] = fresh(`${base}-${r.key}`);
     const bind = v => typeof v === 'string' && v.startsWith('$') && names[v.slice(1)] ? names[v.slice(1)]
         : Array.isArray(v) ? v.map(bind) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, bind(x)])) : v;
+    // A resource may name one made before it (a material inked with a paint).
+    for (const r of needs?.resources ?? []) commands.push({op: r.op, id: names[r.key], ...bind(structuredClone(r.fields))});
     const elements = [];
     for (const w of needs?.wrap ?? []) elements.push({op: w.op, fields: structuredClone(w.fields), parent: elements.length ? elements.length - 1 : null});
     const own = elements.length;

@@ -27,9 +27,11 @@ typedef enum RowKind { ROW_SECTION, ROW_GROUP, ROW_VALUE, ROW_SWATCHES, ROW_PART
  *   PENDING  the path of the file a new font is made from
  *   NEW      "+ new resource": a picker of every resource kind
  *   DELETE   remove the selected resource
- *   SPACE, CHANNEL, ALPHA, GAMUT  the parts of a colour (color_path) */
+ *   SPACE, CHANNEL, ALPHA, GAMUT  the parts of a colour (color_path)
+ *   OBJ      a Model's mesh from a Wavefront OBJ file: the path to read
+ *   TDF      a font resource from the tdfiglet collection: a searchable list of its files */
 typedef enum RowSpecial { SPECIAL_NONE, SPECIAL_RENAME, SPECIAL_FILE, SPECIAL_PENDING, SPECIAL_NEW, SPECIAL_DELETE,
-                          SPECIAL_SPACE, SPECIAL_CHANNEL, SPECIAL_ALPHA, SPECIAL_GAMUT } RowSpecial;
+                          SPECIAL_SPACE, SPECIAL_CHANNEL, SPECIAL_ALPHA, SPECIAL_GAMUT, SPECIAL_OBJ, SPECIAL_TDF } RowSpecial;
 
 typedef struct Row {
     RowKind kind;
@@ -109,7 +111,7 @@ typedef struct Studio {
 
     /* The stage: the project as a live scene, with its live data running. */
     NtScene *scene;
-    struct NocturneFeeds *feeds;
+    struct NtSceneFeeds *feeds;
     bool feeds_failed;
     ExampleFeed *example;       /* a Gallery screen's own feed, on the stage's scene */
     const NtFrame *frame;
@@ -201,6 +203,15 @@ typedef struct Studio {
     char status[220];
     NtTimeUs status_at;
     bool status_bad;
+
+    /* What the last import read and could not read, line by line, until the project is closed. */
+    char *import_report;
+    char import_file[128];
+    /* The import sheet: a path typed or pasted, and the report of the last import. */
+    NtNodeId import_layer, import_node;
+    bool want_import, close_import;
+    char import_path[1024], import_error[300];
+    int import_scroll;
 } Studio;
 
 /* library.c: saved screens, kept in a Git repository in a terminal. */
@@ -208,6 +219,8 @@ typedef struct LibraryEntry { char file[100], name[64], saved[32], message[120];
 typedef struct LibraryVersion { char hash[16], date[32], message[120]; } LibraryVersion;
 void library_set(const char *directory);
 const char *library_path(void);
+/* Whether a file is in the library (by its real path). */
+bool library_holds(const char *path);
 bool library_save(struct Studio *studio);
 bool library_open(struct Studio *studio, const char *file);
 int library_list(LibraryEntry *entries, int capacity);
@@ -236,6 +249,25 @@ int resource_consumers(const Project *project, const char *id, char *out, size_t
 void resource_rename_in(Project *project, const char *from, const char *to);
 /* A file as base64; malloc'd, or NULL with why. */
 char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes);
+/* The bytes of a file of at most 6 MiB (full: the cleaned path), or NULL and why. */
+unsigned char *file_bytes(const char *path, char *why, size_t capacity, size_t *count, char *full, size_t full_capacity);
+void file_path_clean(const char *path, char *full, size_t capacity);
+char *base64_of(const unsigned char *data, size_t count);
+/* A Wavefront OBJ file read into the selected Model, or a new one placed from
+ * the shelf: its mesh becomes the file (objBase64) and the camera fits it.
+ * False, with the reason on the status line, when the file is refused. */
+bool model_load_obj(Studio *studio, const char *path);
+/* Whether text names an OBJ file, as a terminal pastes a dragged one. */
+bool looks_like_obj_path(const char *text, size_t length);
+/* fonts.c: TheDraw fonts by their path in the tdfiglet collection. */
+int tdf_collection_count(void);
+const char *tdf_collection_at(int index);
+bool tdf_collection_path(const char *path);
+/* Where the file of a collection path is on this machine: a clone, the cache, or fetched now. */
+bool tdf_resolve(Studio *studio, const char *path, char *full, size_t capacity, char *why, size_t why_capacity);
+/* A font by collection path or file path into the selected font resource, or a new one (assigned to assign). */
+bool tdf_load(Studio *studio, const char *path, bool into_selected, const Row *assign);
+bool looks_like_tdf_path(const char *text, size_t length);
 void resource_select(Studio *studio, int index);
 /* Make one (from a file when path is given) and, when assign is given, set that value to it. */
 bool resource_create(Studio *studio, const char *op, const char *path, const Row *assign);
@@ -274,6 +306,8 @@ void piece_box(const Studio *studio, const Piece *piece, int box[4]);
 
 /* stage.c */
 void stage_rebuild(Studio *studio);
+/* Live data's clock shows midnight, 1 January 1970, plus the scene time from now on, not the time of day: for headless runs. */
+void stage_pin_clock(bool pinned);
 void stage_update(Studio *studio, NtTimeUs now);
 bool stage_command(Studio *studio, const char *json);
 /* Whether a project's scene takes it, built fresh and advanced to seconds (the live stage is left alone). */
@@ -334,6 +368,8 @@ void layers_frame(Studio *studio);
 void options_open(Studio *studio);
 void samples_open(Studio *studio);
 void library_sheet_open(Studio *studio);
+/* The import sheet: a path to read, and what the last import read and could not. */
+void import_sheet_open(Studio *studio);
 void picker_open(Studio *studio, Form *form, const Row *row, int x, int y);
 
 /* timeline.c */
@@ -375,6 +411,8 @@ typedef struct PackItem {
     bool standalone, own;       /* placed on its own; from the person's own pack */
 } PackItem;
 bool packs_load(void);
+/* Every pack the Studio has (shipped and the person's own), registered in a scene. */
+void packs_register(NtScene *scene);
 void packs_free(void);
 int pack_item_count(void);
 const PackItem *pack_item(int index);
@@ -401,9 +439,32 @@ void packs_open(Studio *studio);
 void packs_open_filtered(Studio *studio, const char *filter);
 
 /* codegen.c */
+/* Text from a file as Markdown text on one line: what opens Markdown or HTML inside a line (\\ ` * _ [ ] < > & | ~)
+ * escaped with a backslash, unsafe code points (project_code_unsafe) as ?. */
+void md_text(SjBuffer *out, const char *text);
+/* Text as one Markdown code span: nothing in it is a link, emphasis or HTML. */
+void md_code(SjBuffer *out, const char *text);
+/* Text as md_text writes it, or as a code span when GitHub's Markdown would make a link of it (://, www., @). */
+void md_safe(SjBuffer *out, const char *text);
+/* A name as a file and target name: a-z, 0-9 and single hyphens ("screen" when nothing is left). */
+void name_slug(const char *name, char *out, size_t capacity);
 char *codegen(const Project *project, int language);
+/* A program as the export writes it: with carried, the project at its end in
+ * comments for --import (carries says whether it fitted). */
+char *codegen_program(const Project *project, int language, bool carried, bool *carries);
+/* A program and its runtime in one file (nocturne_app.h, .rs, .go, .py or .ts inside it), carrying the project:
+ * what export writes to single/, for one file to pass on. */
+char *codegen_single(const Project *project, int language, bool *carries);
 bool codegen_export(const Project *project, const char *directory, char *message, size_t capacity);
 extern const char *const language_labels[LANG_COUNT];
+
+/* import.c: a program's source opened as a project (nt_scene_import). */
+/* The project the source makes, and a report of what was read and what was not, a line each; false with why. */
+bool import_source(const char *name, const char *source, size_t length, Project *out, char **report, char *why, size_t capacity);
+/* Open a file as the project; false with the reason on the status line, the open project unchanged. */
+bool studio_import(Studio *studio, const char *path);
+/* Whether text names a source file by its extension, as a terminal pastes a dragged one. */
+bool looks_like_source_path(const char *text, size_t length);
 
 /* studio.c */
 bool studio_mount(Studio *studio, NtNodeId parent);

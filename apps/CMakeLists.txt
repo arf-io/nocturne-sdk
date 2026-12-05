@@ -25,7 +25,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 function(nocturne_app_target name)
-    target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L _DARWIN_C_SOURCE)
+    # POSIX 2008 with the XSI functions (realpath): glibc does not declare
+    # them under _POSIX_C_SOURCE alone, and clang refuses the implicit call.
+    target_compile_definitions(${name} PRIVATE _XOPEN_SOURCE=700 _DARWIN_C_SOURCE)
     if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()
@@ -72,7 +74,7 @@ nocturne_app_target(nocturne_kit)
 function(nocturne_embed target symbol file)
     get_filename_component(path "${file}" ABSOLUTE)
     file(READ "${path}" hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "(char)0x\\1," bytes "${hex}")
     set(generated "${CMAKE_CURRENT_BINARY_DIR}/embed/${symbol}.c")
     file(WRITE "${generated}" "const char ${symbol}[] = {${bytes}0};\n")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
@@ -88,3 +90,25 @@ endif()
 add_subdirectory(gallery)
 add_subdirectory(studio)
 add_subdirectory(front)
+
+# --serve and --web-only with the real applications (loopback TCP only).
+if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND AND TARGET Nocturne::web_host)
+    # The kit again with test seams (a shorter address renewal interval), for
+    # a test program only; the applications link the kit without them.
+    add_library(nocturne_kit_test STATIC EXCLUDE_FROM_ALL
+                kit/nk_color.c kit/nk_ink.c kit/nk_app.c kit/nk_sky.c kit/nk_shell.c)
+    target_link_libraries(nocturne_kit_test PUBLIC Nocturne::posix_host Nocturne::spatial Nocturne::web_host m)
+    target_include_directories(nocturne_kit_test PUBLIC kit)
+    target_compile_definitions(nocturne_kit_test PUBLIC NK_WEB_HOST NK_TEST_SEAMS)
+    if(NK_HAVE_POSIX_TUNE)
+        target_compile_definitions(nocturne_kit_test PUBLIC NK_POSIX_TUNE)
+    endif()
+    nocturne_app_target(nocturne_kit_test)
+    add_executable(nk_serve_test kit/test/serve_app.c)
+    target_link_libraries(nk_serve_test PRIVATE nocturne_kit_test)
+    nocturne_app_target(nk_serve_test)
+    add_test(NAME kit_serve
+             COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/serve.py
+                     $<TARGET_FILE:nocturne-gallery> $<TARGET_FILE:nocturne-studio> $<TARGET_FILE:nk_serve_test>)
+    set_tests_properties(kit_serve PROPERTIES TIMEOUT 300)
+endif()

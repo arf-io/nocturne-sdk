@@ -12,8 +12,8 @@ import { averageCode, cellRuleCode, writeMixRules, digitsCellFaceRecord, digitsI
 export type { CellRule, DigitsCellFace, DigitsInk, DigitsSegment, Flatten, LineRule, MixRounding, MixRules, PlotGround,
   PlotInk, PlotInkAt, SampleAverage } from "./charts.js";
 import { createScene, type Scene, type SceneOptions } from "./scene.js";
-export type { Scene, SceneArg, SceneArgs, SceneCallback, SceneContext, SceneField, SceneFieldType, SceneNativeScope,
-  SceneOp, SceneOptions } from "./scene.js";
+export type { Scene, SceneArg, SceneArgs, SceneCallback, SceneContext, SceneFeedOptions, SceneFeeds, SceneField,
+  SceneFieldType, SceneDispatchPolicy, SceneInput, SceneNativeScope, SceneOp, SceneOptions } from "./scene.js";
 import { cellLayerBindings, type CellLayers } from "./cell_layer.js";
 export type { CellCompositeOptions, CellLayer, CellLayers, LayerCell } from "./cell_layer.js";
 import { cameraPoses, deterministicMath, mathPointer, type CameraPoses, type DeterministicMath,

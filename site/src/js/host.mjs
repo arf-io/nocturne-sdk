@@ -23,25 +23,65 @@ const MOD = {SHIFT: 1, ALT: 2, CONTROL: 4, SUPER: 8};
 export class Files {
     constructor() { this.files = new Map(); this.dirs = new Set(['/']); this.onwrite = null; this.keep = null; }
     // Keep the files under a directory in the browser's storage, so they are
-    // there next time (the Studio's library). Storage that is full or
-    // refused only loses the keeping, never the write.
-    persist(directory) {
+    // there next time (the Studio's library). They live in IndexedDB, which
+    // holds a screen carrying a model of several megabytes; a library an
+    // earlier page kept in localStorage is read and moved there. Storage that
+    // is full or refused only loses the keeping, never the write.
+    async persist(...directories) {
         const prefix = 'nocturne-file:';
-        const dir = Files.norm(directory);
+        const dirs = directories.map(Files.norm);
+        const under = path => dirs.some(dir => path.startsWith(dir + '/'));
+        const db = await Files.database().catch(error => { console.warn('this browser keeps no IndexedDB', error); return null; });
+        const known = path => {
+            for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
+        };
         try {
+            const moved = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
-                if (!key?.startsWith(prefix + dir + '/')) continue;
+                if (!key?.startsWith(prefix) || !under(key.slice(prefix.length))) continue;
                 const path = key.slice(prefix.length);
                 this.set(path, localStorage.getItem(key));
-                for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
+                known(path);
+                moved.push([key, path]);
             }
+            if (db) for (const [key, path] of moved)
+                await Files.put(db, path, this.get(path)).then(() => localStorage.removeItem(key)).catch(() => {});
         } catch (error) { console.warn('the library could not be read from this browser', error); }
+        if (db) {
+            for (const [path, data] of await Files.all(db).catch(() => []))
+                if (under(path)) { this.set(path, data); known(path); }
+        }
         this.keep = (path, data) => {
-            if (!path.startsWith(dir + '/')) return;
-            try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
+            if (!under(path)) return;
+            if (db) Files.put(db, path, data).catch(error => console.warn('the library could not be kept in this browser', error));
+            else try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
             catch (error) { console.warn('the library could not be kept in this browser', error); }
         };
+    }
+    static database() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open('nocturne-files', 1);
+            request.onupgradeneeded = () => request.result.createObjectStore('files');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+    static put(db, path, data) {
+        return new Promise((resolve, reject) => {
+            const write = db.transaction('files', 'readwrite');
+            write.objectStore('files').put(data.slice(), path);
+            write.oncomplete = () => resolve();
+            write.onerror = () => reject(write.error);
+        });
+    }
+    static all(db) {
+        return new Promise((resolve, reject) => {
+            const store = db.transaction('files').objectStore('files');
+            const keys = store.getAllKeys(), values = store.getAll();
+            values.onsuccess = () => resolve(keys.result.map((key, i) => [key, values.result[i]]));
+            values.onerror = () => reject(values.error);
+        });
     }
     static norm(path) {
         const out = [];

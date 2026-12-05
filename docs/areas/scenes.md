@@ -14,6 +14,7 @@ be snapshotted and restored in another process. The full reference is
 |---|---|
 | [`<nocturne/scene.h>`](../../include/nocturne/scene.h) | `nt_scene_create`, `nt_scene_command` (one object or an array, as one transaction), `nt_scene_advance`, `nt_scene_render`, `nt_scene_dispatch`, `nt_scene_info`, `nt_scene_help`, `nt_scene_snapshot`, `nt_scene_restore`; `nt_scene_register_stock` and `nt_scene_register` for your own ops |
 | [`<nocturne/scene_spatial.h>`](../../include/nocturne/scene_spatial.h), [`<nocturne/scene_graph.h>`](../../include/nocturne/scene_graph.h), [`<nocturne/scene_simulation.h>`](../../include/nocturne/scene_simulation.h) | Model views, 3D graphs, backdrops and layer views; the graph view; the simulation view |
+| [`<nocturne/scene_feed.h>`](../../include/nocturne/scene_feed.h) | Live data described as data: `nt_scene_feeds_create` reads a list of sources (walk, series, bars, clock, counter, cycle, log, messages, follow), each naming the element and option it writes, and `nt_scene_feeds_run` sends what is due before each advance. The library reads no clock: the clock source shows the time the options give plus the scene's time |
 | [`<nocturne/json.h>`](../../include/nocturne/json.h) | A strict, bounded JSON reader and writer with exact number conversion, used on its own or by the scene |
 | [`<nocturne/expression.h>`](../../include/nocturne/expression.h) | `NtStore`, the numeric and data expression languages, and Schmitt-trigger conditions |
 
@@ -68,6 +69,7 @@ cmp resumed.tsv straight.tsv && echo identical
 | `scene` ([`tests/consumer/scene.c`](../../tests/consumer/scene.c)) | Rollback of failed commands, hostile JSON, op overrides, snapshots restored into a fresh scene |
 | `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | Setters, tuples, resources, reset, chunked advance, pointer states, editor snapshots and keys, host intents, callback instances, focus rollback, reading authored fields |
 | `scene_motion`, `scene_mix_choices` | Keyframe tracks and waves moving element fields on the scene clock; every mix and flatten name rendered and checked against the rule it names |
+| `scene_feed` ([`tests/consumer/scene_feed.c`](../../tests/consumer/scene_feed.c)) | Every live-data source, `follow` reading a checkbox, the clock in a given zone, restarting when time goes back, refused lists, and the three stock formulas |
 | `scene_vocabulary` ([`tests/consumer/scene_vocabulary.c`](../../tests/consumer/scene_vocabulary.c)) | Every public mount function has an op, and help lists every op and field |
 | [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The 36 widget documents against `widget_sheet` and the 22 scene documents against their C examples, cell by cell |
 

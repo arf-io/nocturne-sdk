@@ -1,4 +1,4 @@
-add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c resources.c colors.c relations.c packs.c examples.c)
+add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c resources.c colors.c relations.c packs.c examples.c fonts.c import.c)
 target_link_libraries(nocturne-studio PRIVATE nocturne_kit nocturne_exhibits Nocturne::graph Nocturne::simulation)
 nocturne_app_program(nocturne-studio)
 if(NK_WEB_PAGE)
@@ -6,9 +6,14 @@ if(NK_WEB_PAGE)
 endif()
 # The one-header runtime that C exports carry with them.
 nocturne_embed(nocturne-studio embedded_nocturne_app_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_app.h)
-nocturne_embed(nocturne-studio embedded_nocturne_stock_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_stock.h)
-nocturne_embed(nocturne-studio embedded_nocturne_feed_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_feed.h)
+# Its twins for the Rust, Go, Python and TypeScript exports.
+nocturne_embed(nocturne-studio embedded_nocturne_app_rs ${CMAKE_CURRENT_SOURCE_DIR}/export/rust/nocturne_app.rs)
+nocturne_embed(nocturne-studio embedded_nocturne_app_go ${CMAKE_CURRENT_SOURCE_DIR}/export/go/nocturne_app.go)
+nocturne_embed(nocturne-studio embedded_nocturne_app_py ${CMAKE_CURRENT_SOURCE_DIR}/export/python/nocturne_app.py)
+nocturne_embed(nocturne-studio embedded_nocturne_app_ts ${CMAKE_CURRENT_SOURCE_DIR}/export/typescript/nocturne_app.ts)
 nocturne_embed(nocturne-studio embedded_starters_json ${CMAKE_CURRENT_SOURCE_DIR}/starters.json)
+# The names (only) of the tdfiglet collection's font files, for the Studio's searchable list.
+nocturne_embed(nocturne-studio embedded_tdfiglet_fonts ${CMAKE_CURRENT_SOURCE_DIR}/tdfiglet-fonts.txt)
 nocturne_embed(nocturne-studio embedded_samples_json ${CMAKE_CURRENT_SOURCE_DIR}/samples.json)
 # The component packs that ship with the SDK (docs/PACKS.md).
 foreach(pack operations writing sky windows motion interaction)
@@ -30,8 +35,109 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
              COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                      --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test samples --prefix "${CMAKE_PREFIX_PATH}")
     set_tests_properties(studio_samples PROPERTIES TIMEOUT 900)
-    # A project file from anyone: its name stays inside the comment, the string and the heading it is written into.
-    add_test(NAME studio_hostile_name
+    # Models from OBJ files: the desk row and a pasted path, bad files refused, the saved project and the exports.
+    add_test(NAME studio_models
              COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
-                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test hostile_name --prefix "${CMAKE_PREFIX_PATH}")
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test models --prefix "${CMAKE_PREFIX_PATH}")
+    set_tests_properties(studio_models PROPERTIES TIMEOUT 900)
+    # TheDraw fonts by their path in the tdfiglet collection: a file, a local mirror the test serves, a clone, the
+    # cache, the searchable list, no curl, no network, the saved project and the export README.
+    add_test(NAME studio_fonts
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test fonts)
+    set_tests_properties(studio_fonts PROPERTIES TIMEOUT 600)
+    # Importing programs: what the Studio exported, in each language, opens as the same project, draws the same
+    # frames and exports the same files again.
+    add_test(NAME studio_import_roundtrip
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_roundtrip)
+    set_tests_properties(studio_import_roundtrip PROPERTIES TIMEOUT 900)
+    # Programs written by hand that send scene commands, in five languages; documents, packs and each refusal.
+    add_test(NAME studio_import_sources
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_sources)
+    set_tests_properties(studio_import_sources PROPERTIES TIMEOUT 900)
+    # In the terminal: --import, the import sheet, a pasted path, the list until the project closes, and conversion.
+    add_test(NAME studio_import_terminal
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_terminal)
+    set_tests_properties(studio_import_terminal PROPERTIES TIMEOUT 900)
+    # Sharing: an imported screen through the library and the Gallery question; each program as one file, imported back.
+    add_test(NAME studio_import_sharing
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_sharing)
+    set_tests_properties(studio_import_sharing PROPERTIES TIMEOUT 900)
+    # Text from a file at every site it is written into an export: literals decode to it, comments stay comments,
+    # build files and JSON parse, C passes -fsyntax-only with trigraphs read.
+    add_test(NAME studio_export_hostile
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test export_hostile --prefix "${CMAKE_PREFIX_PATH}")
+    set_tests_properties(studio_export_hostile PROPERTIES TIMEOUT 1800)
+    # Every op the scene registers, in every place a project holds a command; and mutated projects compile to drawn ops only.
+    foreach(test project_ops project_mutants)
+        add_test(NAME studio_${test}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
+        set_tests_properties(studio_${test} PROPERTIES TIMEOUT 900)
+    endforeach()
+    # What a project's name, labels and text can do to the files it exports, read as text.
+    add_test(NAME studio_export_names
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test export_names)
+    set_tests_properties(studio_export_names PROPERTIES TIMEOUT 900)
+    # The Python runtime answers --help for any title; skipped (77) without a Python that has the binding.
+    add_test(NAME studio_python_runtime
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test python_runtime --prefix "${CMAKE_PREFIX_PATH}")
+    set_tests_properties(studio_python_runtime PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+    # What a program's carried project may decide: only what its scene shows.
+    add_test(NAME studio_import_carried
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_carried)
+    set_tests_properties(studio_import_carried PROPERTIES TIMEOUT 900)
+    # A project file opened directly: refused where the scene does not hold it, the Gallery answer kept only in the library.
+    add_test(NAME studio_project_checks
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test project_checks)
+    set_tests_properties(studio_project_checks PROPERTIES TIMEOUT 900)
+    # Every member of a project file the Studio copies into what it builds is read as what it must be.
+    add_test(NAME studio_project_members
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test project_members)
+    set_tests_properties(studio_project_members PROPERTIES TIMEOUT 900)
+    # What an import accepts, the Studio can save and open again.
+    add_test(NAME studio_import_saves
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_saves)
+    set_tests_properties(studio_import_saves PROPERTIES TIMEOUT 900)
+    # One bound on a screen's size, for a project file and an import alike.
+    add_test(NAME studio_screen_bounds
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test screen_bounds)
+    set_tests_properties(studio_screen_bounds PROPERTIES TIMEOUT 900)
+    # Saving never replaces a different screen in the library.
+    add_test(NAME studio_library_names
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test library_names)
+    set_tests_properties(studio_library_names PROPERTIES TIMEOUT 900)
+    # The Studio's own reading is about linear, and refuses nesting deeper than the stage draws.
+    add_test(NAME studio_import_scale
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_scale)
+    # Its per-import wall-clock limits assume an uncontended test process.
+    set_tests_properties(studio_import_scale PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
+    # The Operations sample and a screen made by a script, exported, built and run headless in
+    # each language: the frame must be the Studio's own, cell for cell. A language whose
+    # toolchain or binding is not on this machine is reported as skipped (exit 77), not passed.
+    foreach(language c rust go python typescript)
+        add_test(NAME studio_export_${language}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test export_${language} --prefix "${CMAKE_PREFIX_PATH}")
+        set_tests_properties(studio_export_${language} PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+        # The same program as one file with its runtime, alone with its build file.
+        add_test(NAME studio_single_${language}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test single_${language} --prefix "${CMAKE_PREFIX_PATH}")
+        set_tests_properties(studio_single_${language} PROPERTIES TIMEOUT 1800 SKIP_RETURN_CODE 77)
+    endforeach()
 endif()

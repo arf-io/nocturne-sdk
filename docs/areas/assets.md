@@ -53,6 +53,23 @@ declared height are drawn as descenders, so the tails of `Q`, `g` and `y`
 and of a comma appear. tdfiglet is the quick way to look through the
 collection and pick a font before loading it here.
 
+The Studio loads these fonts by their path in that repository, such as
+`fonts/fraktur.tdf`. A font resource offers the collection as a searchable
+list ("from tdfiglet's fonts"), and a `tdf-text` element's font field lists
+it beside the screen's own fonts; a path typed, pasted or dragged onto the
+terminal works too, as does a plain `.tdf` file on disk. The fonts are not
+part of this repository (its `apps/studio/tdfiglet-fonts.txt` holds their
+names only), and the collection does not state their licence. A path is
+read from a clone of tdfiglet when `NOCTURNE_TDFIGLET` names one, otherwise
+from the Studio's cache (`$XDG_DATA_HOME/nocturne/tdfiglet`), otherwise
+fetched once with the system's `curl` from
+`https://raw.githubusercontent.com/arf-io/tdfiglet/master/` and kept in the
+cache; `NOCTURNE_TDFIGLET_URL` names another address. Without curl or a
+network the Studio says which, and that a clone works offline. On the web
+page the page fetches the file and keeps it in the browser. The font
+becomes part of the screen (the `tdf-font` resource's `base64`), and an
+export's README names where each font came from.
+
 ## Stock materials
 
 `nt_material_stock(name, options, &material)` fills a record that is ready

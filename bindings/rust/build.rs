@@ -13,6 +13,7 @@ const COMPONENTS: [(&str, &str); 4] = [
 fn header_component(header: &str) -> Option<&'static str> {
     match header {
         "posix_host.h" => Some("posix_host"),
+        "web_host.h" => Some("web_host"),
         "windows_host.h" => Some("windows_host"),
         "graph.h" | "scene_graph.h" => Some("graph"),
         "spatial.h" | "spatial_mesh.h" | "spatial_surface.h" | "model_view.h" | "camera_rig.h"

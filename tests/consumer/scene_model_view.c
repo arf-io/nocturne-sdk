@@ -55,6 +55,66 @@ int main(void)
     CHECK(nt_scene_advance(scene, 4000000, NT_MOTION_FULL) != NT_RESULT_OK);
     nt_scene_destroy(scene);
 
+    /* A file that does not read says which line and why. */
+    scene = scene_with_mesh();
+    static const struct { const char *command, *says; } refused[] = {
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 4\\n\"}", "OBJ line 4: a face names a vertex"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"# a comment\\r\\nv 0 0 zero\\r\\n\"}", "OBJ line 2: a coordinate is missing or is not a number"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"v 0 0 0\\nv 1 0 0\\ncurv 1 2\\n\"}", "OBJ line 3: a statement this reader does not take"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"v 0 0 0\\nv 1 0 0\\nf 1 2\\n\"}", "OBJ line 3: a face has fewer than three corners"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"v 0 0 0 0.5 0.5\\n\"}", "OBJ line 1: a vertex colour needs three channels"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"vt 0 0 0 7\\n\"}", "OBJ line 1: the line has more values than it takes"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"obj\":\"v 0 0 0\\nv 1 0 0\\nv 1 1 1\\nv 0 1 0\\nf 1 2 3 4\\n\",\"strictPolygons\":true}",
+         "OBJ line 5: a polygon is not flat or crosses itself"},
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"objBase64\":\"not base64!\"}", "objBase64: Not base64"},
+        /* "v 0 0 0\nf 1 1 9\n" */
+        {"{\"op\":\"mesh\",\"id\":\"bad\",\"objBase64\":\"diAwIDAgMApmIDEgMSA5Cg==\"}", "OBJ line 2: a face names a vertex"},
+    };
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; ++i) {
+        CHECK(nt_scene_command(scene, (NtByteView){refused[i].command, strlen(refused[i].command)}) != NT_RESULT_OK);
+        if (!strstr(nt_scene_error(scene), refused[i].says)) fprintf(stderr, "got: %s\n", nt_scene_error(scene));
+        CHECK(strstr(nt_scene_error(scene), refused[i].says) != NULL);
+    }
+    /* What a real exporter writes reads: CRLF, groups, materials, vt and vn, negative indices, quads. */
+    static const char real[] =
+        "{\"op\":\"mesh\",\"id\":\"real\",\"obj\":\"# exported\\r\\nmtllib scene.mtl\\r\\no Box\\r\\nv 1 1 -1\\r\\nv 1 -1 -1\\r\\nv 1 1 1\\r\\nv 1 -1 1\\r\\n"
+        "vt 0 0\\r\\nvt 1 0\\r\\nvt 1 1\\r\\nvt 0 1\\r\\nvn 1 0 0\\r\\nusemtl Material\\r\\ns off\\r\\nf -4/-4/-1 -2/-3/-1 -1/-2/-1 -3/-1/-1\\r\\n\"}";
+    OK(nt_scene_command(scene, (NtByteView){real, strlen(real)}));
+    nt_scene_destroy(scene);
+
+    /* distance zero fits the mesh, wherever it sits and however large it is: a box far from the origin, 500 units
+     * across, fills the view about as a unit box at the origin does. */
+    int filled[2];
+    for (int pass = 0; pass < 2; ++pass) {
+        const double scale = pass ? 500.0 : 1.0, shift = pass ? 1000.0 : 0.0;
+        char obj[600];
+        int n = 0;
+        for (int k = 0; k < 8; ++k)
+            n += snprintf(obj + n, sizeof obj - (size_t)n, "v %g %g %g\\n", shift + scale * (k & 1 ? 1 : -1),
+                          shift + scale * (k & 2 ? 1 : -1), shift + scale * (k & 4 ? 1 : -1));
+        snprintf(obj + n, sizeof obj - (size_t)n, "f 1 2 4 3\\nf 5 7 8 6\\nf 1 5 6 2\\nf 3 4 8 7\\nf 1 3 7 5\\nf 2 6 8 4\\n");
+        char command[1200];
+        snprintf(command, sizeof command, "[{\"op\":\"mesh\",\"id\":\"box\",\"obj\":\"%s\"},{\"op\":\"model-view\",\"id\":\"v\",\"mesh\":\"box\","
+                 "\"distance\":0,\"azimuth\":0.6,\"elevation\":0.3,\"draw\":\"faces\",\"tint\":\"#ffffff\"}]", obj);
+        OK(nt_scene_create(NULL, NULL, &scene));
+        OK(nt_scene_register_stock(scene));
+        OK(nt_scene_register_spatial(scene));
+        OK(nt_scene_command(scene, (NtByteView){command, strlen(command)}));
+        OK(nt_scene_advance(scene, 0, NT_MOTION_FULL));
+        const NtFrame *frame = NULL;
+        OK(nt_scene_render(scene, (NtCellSize){40, 20}, &frame));
+        filled[pass] = 0;
+        for (int y = 0; y < 20; ++y)
+            for (int x = 0; x < 40; ++x) {
+                NtCellView cell;
+                if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) == NT_RESULT_OK && (cell.glyph.count || cell.style.background.alpha)) ++filled[pass];
+            }
+        nt_scene_destroy(scene);
+    }
+    if (getenv("MODEL_FIT_DEBUG")) fprintf(stderr, "fit: %d %d\n", filled[0], filled[1]);
+    CHECK(filled[0] > 80 && filled[1] > 80);
+    CHECK(filled[1] * 10 > filled[0] * 8 && filled[1] * 8 < filled[0] * 10);
+
     /* The vocabulary carries the range and the unit. */
     scene = scene_with_mesh();
     NtJsonWriter *writer = NULL;

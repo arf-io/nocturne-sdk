@@ -2529,6 +2529,9 @@ supplies its terminal capabilities, including independent motion and input
 settings. Pointer reporting enables button tracking with SGR coordinates;
 hover tuning replaces it with any-motion tracking.
 Bracketed paste and focus reports use their respective terminal modes.
+Input for a mode the host did not enable is ignored: pointer reports
+without pointer capabilities, pastes without bracketed paste, and a
+focus-out report (`ESC [ O`) when `report_focus` is off.
 Alternate screen and cursor hiding are opt-in. For each requested mode, the
 application starts from its normal terminal setting. The keyboard protocol
 option tells the decoder which reports to interpret. The adapter sends no
@@ -2629,6 +2632,211 @@ The [PTY consumer](../tests/consumer/posix_host.c) and its
 [driver](../tests/consumer/posix_host.py) exercise the public API through
 real terminal input and output. Other hosts can use the core decoder,
 event, tree and frame-sink APIs directly.
+
+## Web host
+
+Link `Nocturne::web_host` and include `<nocturne/web_host.h>` to show a
+tree in a browser on the same machine and take its input back. The
+library is built on POSIX platforms when a Python 3 interpreter is
+available at configure time (`NOCTURNE_BUILD_WEB_HOST`); nothing listens
+until an application calls `nt_web_host_open`. No language binding exposes
+it.
+
+**What it listens on.** `nt_web_host_open` binds one TCP socket to a
+literal loopback address: `127.0.0.1` by default, any IPv4 `127.0.0.0/8`
+address, or `::1` (bound IPv6-only). Other addresses, host names, zone ids
+and port 80 are refused with `INVALID_ARGUMENT`; a busy fixed port returns
+`TRANSPORT_FAILED` (the socket does not use `SO_REUSEADDR`, so after an
+application stops, its fixed port can stay busy while its old connections
+wait out TIME_WAIT: 30 to 45 s observed on macOS, not measured on Linux,
+where the default is longer).
+Sockets are non-blocking and close-on-exec. On Linux both flags are set
+as the listening socket is created and as each connection is accepted
+(`SOCK_CLOEXEC`, `SOCK_NONBLOCK`, `accept4`). macOS has neither, so they
+are set with `fcntl` just after: a `fork` and `exec` in another thread at
+that moment can inherit the descriptor. An application that starts
+programs from other threads should spawn them with
+`POSIX_SPAWN_CLOEXEC_DEFAULT`. The library changes no signal disposition,
+umask or resource limit: `SIGPIPE` is suppressed per send with
+`MSG_NOSIGNAL`. It writes nothing to standard output or standard error,
+and after open it reads no file.
+
+**Access.** With `NT_WEB_ACCESS_TOKEN` (the zero value), open draws a
+32-byte key from `getentropy` (or one read of `/dev/urandom` where it is missing), and each call to `nt_web_host_url` returns a
+new address `http://127.0.0.1:PORT/#t=SECRET`; the string lasts until the
+next call, close or destroy. The secret is in the fragment, so it is never
+in the page request or a `Referer`; the page sends it in the query of its
+`/ws` upgrade, up to three times if the upgrade does not succeed. The page itself (`GET /`)
+is public and holds nothing secret; it moves the secret to the tab's
+`sessionStorage`, replaces the address with `/` and connects to `/ws`.
+The first upgrade spends that secret; at most four unspent addresses are
+kept, and a fifth retires the oldest; an unspent address also expires 10
+minutes after it was made, measured by the times passed to
+`nt_web_host_step`. Each upgrade that spends an address
+makes a new session token and sends it, with the host's verifier, in an
+`S` message to that connection only, before its first hello. A session
+token opens `/ws?s=TOKEN` for one connection at a time: while a connection
+holds it, another upgrade with it is refused with 403, and when that
+connection goes the token can open the next one (a reload, or a reconnect
+after a drop). Tokens are compared in constant time against every entry
+of a 64-entry table; making a 65th retires the oldest token that no
+connection holds, and close forgets them all. The verifier is the same for
+every connection of one host and no request ever carries it. On every
+later admission through its session token, the page compares it and sends
+no input to a server that does not know it; an admission through a new
+address may come from a new run of the application, so that one gives the
+tab a new session and verifier instead. `NtWebStep.admissions`
+counts the browsers admitted with an address in a step, so an application
+can show a fresh one on its terminal (never on a captured output stream:
+its last line would always be a working address). Because an unused
+address expires after 10 minutes, an application that shows addresses
+should also show a fresh one before that while no browser is connected
+(`NtWebStep.clients` is 0); the app kit does so 9 minutes after the last
+address it showed. An application that cannot show one later (a terminal
+host on the alternate screen) should say that its first address must be
+opened within 10 minutes. With `NT_WEB_ACCESS_OPEN` there are no addresses
+with secrets and no session tokens; open still draws the key, for ping
+payloads, and fails with `TRANSPORT_FAILED` if it cannot.
+
+What `TOKEN` protects against: web pages in the user's browser (they
+cannot know the secret, and an `Origin` other than the server's own is
+refused); DNS rebinding (the `Host` header must be the bound IP literal and
+port, never a name); other local users and processes that connect without
+the secret; a program that takes the port after the application exits (it
+never learns the verifier). What it does not protect against: anyone who
+reads the address before the user's browser uses it, from the terminal,
+shell scrollback, a screenshot, a log the application chose to write it
+to, or a process's command line (for example a browser started with the
+address as an argument); that reader can connect first and holds one
+session. A process that can read the browser's memory or profile can take
+a tab's session token and connect while that tab is not connected. An
+address opened after its application exited can deliver your input to
+whoever took the port: the page it loads comes from that program, which
+the verifier cannot check on first contact. Anyone
+holding the secret has the terminal user's authority over the application:
+every connected browser can type, click and paste, and the application's
+reserved-key callback runs for them. The web host is intended for local users and trusted systems.
+When many connections arrive together, a pending page download can be
+interrupted. A new connection still needs a valid address or session
+to join a protected host. Replacing a pending connection preserves the
+sessions of connected browsers. A tab that has lost its connection presents its session token on
+each automatic reconnect. If the path was an SSH forward that dropped,
+another user of the browser's machine can bind the forward's local port
+and read that token; the page therefore stops reconnecting by itself
+about two minutes after the first failed attempt, and then tries again
+only when the user presses a key, clicks, the browser comes back online
+or the tab becomes visible.
+
+What `OPEN` does not protect against: **any local user or process on this
+machine can watch the screen and type into the application. Do not use
+`OPEN` on a multi-user machine.** `OPEN` still refuses other `Host` values
+and foreign `Origin`s, which stops web pages and DNS rebinding.
+
+Show the address on the terminal, before a terminal host switches to the
+alternate screen, or inside the application. Never write it to a log.
+Never open `localhost`: it can resolve to `::1`, where another local user
+may have bound the same port and would receive the secret. From another
+machine, forward the port with
+`ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:P:127.0.0.1:P host` (the
+same `P` on both ends, so the `Host` header matches) and open the address
+exactly as printed.
+
+**Requests.** Only `GET` over `HTTP/1.1` with lines ending in CR LF, an
+origin-form target and one `Host` header; a head is at most 8 KiB and must
+arrive within 5 s of the connection, and a page response must be fully
+sent 15 s after it (a reader that keeps taking a little at a time cannot
+hold a slot longer). Checks run in a fixed order: the
+request grammar (400, 405, 431), `Host` (403), the secret or token in the
+query (403), the path (404), the WebSocket headers (400) and `Origin`
+(403), then a full pool (503). Bytes after a refused head are never
+parsed. Every response other than 101 carries `Connection: close`, a fixed
+body and a content security policy; the page's policy allows only its own
+script and style (by hash) and connections to its own origin
+(`connect-src 'self' ws://HOST`, which its WebSocket uses); the page itself
+makes no other request. The host keeps up to 64 pending connections across request
+reading, response writing and draining. At capacity, each newly accepted
+connection replaces the earliest accepted pending connection, including a
+page download in progress. Acceptance order also breaks ties within a step.
+Each occupied place uses an 8 KiB request buffer allocated on demand. This
+bounds request-buffer storage at 512 KiB and releases it when the place closes.
+An established WebSocket occupies a separate browser slot.
+
+**Browsers.** At most `max_clients` (8 by default, 16 at most) browsers
+are connected at once. Each has its own pointer id, never reused and
+never 0. A browser that sends a malformed frame or message is closed with
+the WebSocket status that names the fault (1002, 1003, 1007, 1008, 1009);
+an event that is out of range, holds a control character in text, or fails
+`nt_event_validate` is dropped and counted in `NtWebStep.dropped_events`,
+as is an event whose dispatch or callback fails. A message is at most
+1 MiB; text other than a paste is at most 4 KiB. A browser that stops
+reading is dropped 5 s of step time after its last send progress (over at
+least two steps); each connection's send buffer is set to 256 KiB so that
+happens soon after a reader stops, though the kernel still takes that much
+first, plus whatever the peer's receive buffer holds. Every browser is pinged 15 s after its previous ping, whatever it
+sends meanwhile, with an 8-byte payload derived from the host's key; one
+that has not returned a pong carrying that payload 5 s after the ping went
+out is dropped (pongs it was not asked for, or with another payload, do
+not count). Queue limits (1 MiB of unsent frames, 8 MiB per browser, 32 MiB for
+the host, a shared frame counted once) are kept by sending a full frame
+later instead of a backlog, or by dropping the most backlogged browser.
+None of this fails `nt_web_host_step` or affects another browser. A gap of
+more than 5 s between steps restarts those timers instead of firing them.
+
+Keys from a browser are normalised to what the terminal decoder gives for
+the same chord: `A` arrives as `a` with Shift and the text "A", `!`
+without Shift, Ctrl or Alt chords carry no text. A browser's Ctrl+Shift+A
+keeps its Shift, which a terminal loses. `focus` messages are never
+dispatched as focus events; a browser losing focus cancels that browser's
+held pointer (`NT_CANCEL_FOCUS_LOSS`), and a disconnect cancels it with
+`NT_CANCEL_HOST`.
+
+**Steps.** Call `nt_web_host_step` with nondecreasing microseconds from one
+thread. It never waits for a browser. Each step accepts at most 16
+connections, reads at most 256 KiB and 64 events per browser and 512
+events in all, starting with a different browser each step. On `EMFILE`,
+`ENFILE`, `ENOBUFS` or `ENOMEM`
+the listener is left until the next step and `nt_web_host_poll_fds`
+reports it as not wanted. `nt_web_host_deadline` gives the time the next
+step is due. While a step runs, `step` and `close` on the same host return
+`WRONG_PHASE` and `destroy` is ignored. `step` fails only for the host's
+own failures: memory while encoding a frame, or in DRIVE a tick or publish
+failure; the host stays open and the next step sends a full frame.
+
+**DRIVE.** The zero mode. The web host ticks the tree, sizes it and
+publishes it. A zero `size` follows the window of the first connected
+browser (the lead), clamped to `min_size` and `max_size` (20x6 and 400x120
+by default); when the lead leaves, the next one leads. A frame never
+exceeds 50,000 cells on the wire: a larger one is cut to fit. Close
+cancels each browser's pointer, sends a 1001 close to each browser that
+has its 101 and is not in the middle of receiving a message (others are
+simply disconnected), and dispatches a host cancel.
+
+**MIRROR, the caller contract.** For an application that also runs a
+terminal host on the same tree:
+
+- Open the web host first, show its address, then open the POSIX host
+  with `report_focus = false`. A terminal's focus report would arrive as a
+  host cancel, which clears the tree's focus and every gesture, including
+  the browsers'. With focus reports off the terminal is not asked for
+  them, and the POSIX host ignores one it sends anyway.
+- Set `mode = NT_WEB_HOST_MIRROR`. A zero mode is DRIVE, and two hosts
+  ticking one tree tick it twice.
+- Step both hosts from one thread, in either order. The web host never
+  ticks or publishes, never dispatches a resize or a host cancel, and
+  sends whatever the tree last published (with the web host first, a
+  browser sees the previous frame for one step).
+- Hover, pressed styling and the tree's focus are shared by the terminal
+  and every browser: a click in a browser can move focus away from what
+  the terminal user was typing into.
+- Only the terminal host's failures end the application. If
+  `nt_web_host_step` fails, destroy the web host and go on in the
+  terminal. After the POSIX host closes, close the web host.
+
+The [probe](../tests/consumer/web_host.c) and its
+[driver](../tests/consumer/web_host.py) exercise the library over loopback
+sockets, including a mirror beside a POSIX host on a pseudoterminal;
+`apps/kit/test/serve.py` runs the Gallery and the Studio with `--serve`
+and `--web-only`.
 
 ## Graph layout and mounted graph view
 

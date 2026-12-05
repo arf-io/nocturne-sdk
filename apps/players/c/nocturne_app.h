@@ -7,12 +7,24 @@
  *   #define NOCTURNE_APP_IMPLEMENTATION
  *   #include "nocturne_app.h"
  *   static void feed(NtScene *scene, NtTimeUs now, void *user) { ... nt_scene_command ... }
- *   int main(void) { return nocturne_app_run("Title", STEPS_JSON, 96, 28, feed, NULL); }
+ *   int main(int argc, char **argv)
+ *   { return nocturne_app_main(argc, argv, "Title", STEPS_JSON, LIVE_JSON, 96, 28, feed, NULL); }
  *
  * The document is drawn at its designed size, centred in the terminal.
  * Keys, text, paste, the pointer and the wheel go to the scene. Ctrl+Q
- * and Ctrl+C leave. The stock formulas in nocturne_stock.h (next to this
- * header) are registered before the document loads.
+ * and Ctrl+C leave. LIVE_JSON (or NULL) is the screen's live data, run
+ * by <nocturne/scene_feed.h> before the feed on every frame.
+ *
+ * Headless, as every Studio export in every language runs:
+ *
+ *   program --seconds S [--fps N] [--dump PATH]
+ *
+ * frame k is run at round(k * 1e6 / N) microseconds (N defaults to 30)
+ * while that is within S, the live data's clock showing midnight, 1 January
+ * 1970, plus the scene's time, and the last frame is
+ * written to PATH, one line per cell: x y scalar fg bg lead, colours
+ * flattened over black. The Studio writes the same cells for the same
+ * screen (nocturne-studio FILE --scene-dump PATH --scene-seconds S).
  *
  * NOCTURNE_APP_CHECK=SECONDS in the environment runs the program without a
  * terminal instead: the feed and the clock for that long at 30 frames a
@@ -30,18 +42,21 @@
 /* Called before every frame with the scene's time: send commands to change it. */
 typedef void (*NocturneFeed)(NtScene *scene, NtTimeUs now, void *user);
 
-/* Returns a process exit status. steps is the document's array of commands. */
+/* Returns a process exit status. steps is the document's array of commands;
+ * live is its live data (a JSON array, see <nocturne/scene_feed.h>) or NULL. */
+int nocturne_app_main(int argc, char **argv, const char *title, const char *steps, const char *live, unsigned columns,
+                      unsigned rows, NocturneFeed feed, void *user);
+/* The same without arguments or live data. */
 int nocturne_app_run(const char *title, const char *steps, unsigned columns, unsigned rows, NocturneFeed feed, void *user);
 
 #endif
 
 #ifdef NOCTURNE_APP_IMPLEMENTATION
 
-#define NOCTURNE_STOCK_IMPLEMENTATION
-#include "nocturne_stock.h"
-
 #include <nocturne/panel_transform.h>
 #include <nocturne/posix_host.h>
+#include <nocturne/scene_feed.h>
+#include <nocturne/text.h>
 #ifdef NOCTURNE_APP_GRAPH
 #include <nocturne/scene_graph.h>
 #endif
@@ -61,6 +76,9 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 
 typedef struct NocturneApp {
     NtScene *scene;
+    NtSceneFeeds *live;
+    NocturneFeed feed;
+    void *user;
     const NtFrame *frame;
     NtCellSize design;
     NtCellPoint origin;         /* where the document sits in the window */
@@ -140,18 +158,89 @@ static NtTimeUs nocturne_app_clock(void)
     return (NtTimeUs)now.tv_sec * 1000000 + (NtTimeUs)now.tv_nsec / 1000;
 }
 
+/* One frame at now: the live data, the feed, the clock and the frame. */
+static bool nocturne_app_frame(NocturneApp *app, NtTimeUs now)
+{
+    if (app->live && nt_scene_feeds_run(app->live, app->scene, now) != NT_RESULT_OK && getenv("NOCTURNE_APP_CHECK")) return false;
+    if (app->feed) app->feed(app->scene, now, app->user);
+    return nt_scene_advance(app->scene, now, NT_MOTION_FULL) == NT_RESULT_OK &&
+           nt_scene_render(app->scene, app->design, &app->frame) == NT_RESULT_OK;
+}
+
+static NtRgba nocturne_app_over(NtRgba below, NtRgba above)
+{
+    if (above.alpha == 255) return above;
+    if (above.alpha == 0) return below;
+    const int a = above.alpha;
+    return (NtRgba){(uint8_t)((below.red * (255 - a) + above.red * a + 127) / 255),
+                    (uint8_t)((below.green * (255 - a) + above.green * a + 127) / 255),
+                    (uint8_t)((below.blue * (255 - a) + above.blue * a + 127) / 255),
+                    (uint8_t)(below.alpha + (255 - below.alpha) * a / 255)};
+}
+
+/* The frame, one line per cell: x y scalar fg bg lead, over black. */
+static bool nocturne_app_dump(const NtFrame *frame, const char *path)
+{
+    FILE *file = fopen(path, "w");
+    if (!file) return false;
+    const NtCellSize size = nt_frame_size(frame);
+    const NtRgba matte = {0, 0, 0, 255};
+    for (uint32_t y = 0; y < size.rows; ++y)
+        for (uint32_t x = 0; x < size.columns; ++x) {
+            const NtCellPoint at = {(int32_t)x, (int32_t)y};
+            NtCellView cell;
+            if (nt_frame_cell(frame, at, &cell) != NT_RESULT_OK) continue;
+            NtCellBackground background = {0};
+            (void)nt_frame_background(frame, at, &background);
+            const NtRgba bg = nocturne_app_over(matte, background.color), fg = nocturne_app_over(bg, cell.style.foreground);
+            uint32_t scalar = 0x20;
+            const bool lead = cell.lead.x == at.x && cell.lead.y == at.y;
+            if (cell.glyph.count && cell.style.foreground.alpha && lead) {
+                size_t offset = 0;
+                (void)nt_utf8_decode(cell.glyph, &offset, &scalar);
+            }
+            fprintf(file, "%u %u %u %u %u %d\n", x, y, scalar, (unsigned)(fg.red << 16 | fg.green << 8 | fg.blue),
+                    (unsigned)(bg.red << 16 | bg.green << 8 | bg.blue), lead ? 1 : 0);
+        }
+    return fclose(file) == 0;
+}
+
+/* The program without a terminal on an exact clock: frame k at round(k * 1e6 / fps). */
+static int nocturne_app_headless(NocturneApp *app, const char *title, double seconds, double fps, const char *path)
+{
+    const NtTimeUs end = (NtTimeUs)(seconds * 1e6 + 0.5);
+    for (unsigned k = 0;; ++k) {
+        const NtTimeUs now = (NtTimeUs)((double)k * 1e6 / fps + 0.5);
+        if (now > end) break;
+        if (app->live && nt_scene_feeds_run(app->live, app->scene, now) != NT_RESULT_OK) {
+            fprintf(stderr, "%s: live data refused at %.3f s: %s\n", title, (double)now / 1e6, nt_scene_feeds_error(app->live));
+            return 1;
+        }
+        if (app->feed) app->feed(app->scene, now, app->user);
+        if (nt_scene_advance(app->scene, now, NT_MOTION_FULL) != NT_RESULT_OK ||
+            nt_scene_render(app->scene, app->design, &app->frame) != NT_RESULT_OK) {
+            fprintf(stderr, "%s: at %.3f s: %s\n", title, (double)now / 1e6, nt_scene_error(app->scene));
+            return 1;
+        }
+    }
+    if (path && !nocturne_app_dump(app->frame, path)) {
+        fprintf(stderr, "%s: cannot write %s\n", title, path);
+        return 1;
+    }
+    return 0;
+}
+
 /* The program without a terminal: time, the feed and input, checked. */
-static int nocturne_app_check(NocturneApp *app, const char *title, double seconds, NocturneFeed feed, void *user)
+static int nocturne_app_check(NocturneApp *app, const char *title, double seconds)
 {
     static const uint32_t keys[] = {NT_KEY_TAB, NT_KEY_DOWN, NT_KEY_DOWN, NT_KEY_ENTER, NT_KEY_UP, 'a', NT_KEY_TAB, NT_KEY_ENTER, NT_KEY_ESCAPE};
     const NtDispatchPolicy policy = {.traverse_focus = true};
     const int frames = (int)(seconds * 30.0);
     for (int frame = 0; frame <= frames; ++frame) {
         const NtTimeUs now = (NtTimeUs)frame * 1000000 / 30;
-        if (feed) feed(app->scene, now, user);
-        if (nt_scene_advance(app->scene, now, NT_MOTION_FULL) != NT_RESULT_OK ||
-            nt_scene_render(app->scene, app->design, &app->frame) != NT_RESULT_OK) {
-            fprintf(stderr, "%s: at %.2f s: %s\n", title, (double)now / 1e6, nt_scene_error(app->scene));
+        if (!nocturne_app_frame(app, now)) {
+            fprintf(stderr, "%s: at %.2f s: %s\n", title, (double)now / 1e6,
+                    app->live && nt_scene_feeds_error(app->live)[0] ? nt_scene_feeds_error(app->live) : nt_scene_error(app->scene));
             return 1;
         }
         if (frame % 10 == 5) {
@@ -180,9 +269,32 @@ static int nocturne_app_check(NocturneApp *app, const char *title, double second
 
 int nocturne_app_run(const char *title, const char *steps, unsigned columns, unsigned rows, NocturneFeed feed, void *user)
 {
+    return nocturne_app_main(0, NULL, title, steps, NULL, columns, rows, feed, user);
+}
+
+int nocturne_app_main(int argc, char **argv, const char *title, const char *steps, const char *live, unsigned columns,
+                      unsigned rows, NocturneFeed feed, void *user)
+{
     static const NtComponentOps ops = {.measure = nocturne_app_measure, .layout = nocturne_app_layout,
                                        .paint = nocturne_app_paint, .event = nocturne_app_event};
-    NocturneApp app = {.design = {columns, rows}};
+    NocturneApp app = {.design = {columns, rows}, .feed = feed, .user = user};
+    const char *dump = NULL;
+    double seconds = -1.0, fps = 30.0;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
+        else if (!strcmp(argv[i], "--seconds") && i + 1 < argc) seconds = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--fps") && i + 1 < argc) fps = atof(argv[++i]);
+        else {
+            fprintf(stderr, "usage: %s [--seconds S] [--fps N] [--dump PATH]\n", argv[0]);
+            return 2;
+        }
+    }
+    const bool headless = dump || seconds >= 0.0;
+    if (headless && seconds < 0.0) seconds = 4.0;
+    if (headless && (!(seconds <= 3600.0) || !(fps >= 1.0 && fps <= 1000.0))) {
+        fprintf(stderr, "%s: --seconds is 0 to 3600 and --fps 1 to 1000\n", title);
+        return 2;
+    }
     NtTree *tree = NULL;
     NtNodeId stage;
     NtPosixHost *host = NULL;
@@ -198,16 +310,36 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 #ifdef NOCTURNE_APP_SIMULATION
     nt_scene_register_simulation(app.scene);
 #endif
-    if (nocturne_stock_register(app.scene) != NT_RESULT_OK) {
-        fprintf(stderr, "%s: the stock formulas did not register\n", title);
-        goto done;
+    if (live) {
+        /* The clock shows the time of day; headless runs show midnight, 1 January 1970, plus the scene's time. */
+        NtSceneFeedOptions clock = {0};
+        if (!headless && !getenv("NOCTURNE_APP_CHECK")) {
+            const time_t wall = time(NULL);
+            struct tm utc;
+            if (gmtime_r(&wall, &utc)) {
+                utc.tm_isdst = -1;
+                clock.utc_offset_seconds = (int32_t)difftime(wall, mktime(&utc));
+            }
+            clock.wall_seconds = (int64_t)wall;
+        }
+        if (nt_scene_feeds_create(NULL, (NtByteView){live, strlen(live)}, &clock, &app.live) != NT_RESULT_OK) {
+            fprintf(stderr, "%s: the live data is not valid\n", title);
+            goto done;
+        }
     }
-    if (nt_scene_command(app.scene, (NtByteView){steps, strlen(steps)}) != NT_RESULT_OK) {
+    /* The document, then the scene at time zero, drawn once: as the Studio's stage opens it. */
+    if (nt_scene_command(app.scene, (NtByteView){steps, strlen(steps)}) != NT_RESULT_OK ||
+        nt_scene_advance(app.scene, 0, NT_MOTION_FULL) != NT_RESULT_OK ||
+        nt_scene_render(app.scene, app.design, &app.frame) != NT_RESULT_OK) {
         fprintf(stderr, "%s: %s\n", title, nt_scene_error(app.scene));
         goto done;
     }
+    if (headless) {
+        status = nocturne_app_headless(&app, title, seconds, fps, dump);
+        goto done;
+    }
     if (getenv("NOCTURNE_APP_CHECK")) {
-        status = nocturne_app_check(&app, title, atof(getenv("NOCTURNE_APP_CHECK")), feed, user);
+        status = nocturne_app_check(&app, title, atof(getenv("NOCTURNE_APP_CHECK")));
         goto done;
     }
     NtPosixTerminalReport terminal;
@@ -230,9 +362,7 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
     status = 0;
     while (!app.quit) {
         const NtTimeUs wall = nocturne_app_clock(), now = wall - epoch;
-        if (feed) feed(app.scene, now, user);
-        if (nt_scene_advance(app.scene, now, NT_MOTION_FULL) != NT_RESULT_OK ||
-            nt_scene_render(app.scene, app.design, &app.frame) != NT_RESULT_OK) {
+        if (!nocturne_app_frame(&app, now)) {
             status = 1;
             break;
         }
@@ -253,6 +383,7 @@ int nocturne_app_run(const char *title, const char *steps, unsigned columns, uns
 done:
     if (host) nt_posix_host_destroy(host);
     if (tree) nt_tree_destroy(tree);
+    nt_scene_feeds_destroy(app.live);
     nt_scene_destroy(app.scene);
     return status;
 }

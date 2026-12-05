@@ -16,6 +16,10 @@ bool nt_spatial_mesh_counts_valid(size_t vertices, size_t faces);
 NtResult nt_spatial_mesh_allocate(const NtAllocator *allocator, size_t vertices, size_t faces,
                                    NtSpatialMesh **out);
 NtResult nt_spatial_mesh_color_vertices(NtSpatialMesh *mesh);
+/* nt_spatial_mesh_decode_obj_with, and on refusal the 1-based line at fault
+ * (0 when no one line is) and a sentence saying why (NULL when unknown). */
+NtResult spatial_obj_decode(const NtAllocator *allocator, NtByteView source, const NtSpatialObjOptions *options,
+                            NtSpatialMesh **out, size_t *line, const char **reason);
 bool nt_spatial_polygon_triangulate(NtSpatialMesh *mesh, size_t base, size_t count, size_t first_face,
                                     bool strict);
 

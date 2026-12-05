@@ -54,6 +54,9 @@ const Callback *vocab_callback_at(int index);
 /* The field at a dotted path under an op, or NULL. List indexes and tuple
  * positions are digits; the common fields are found too. */
 const Field *vocab_field(const Op *op, const char *path);
+/* The Studio's own members of a piece's data (form.c): "feeds" and "rules", lists of objects whose members are
+ * its fields, and "hidden", a list of element ids. NULL for another name. */
+const Field *studio_data_field(const char *name);
 
 /* What the shelf offers (starters.json): an op with a look worth starting
  * from. Colours in `fields` and `commands` are written as story tokens

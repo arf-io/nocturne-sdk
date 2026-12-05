@@ -92,6 +92,13 @@ static Field data_fields[] = {
      .kind = FIELD_OBJECT, .list = true, .max_items = 32, .fields = rule_members, .field_count = 7},
     {.name = "hidden", .help = "Parts that start hidden, for a rule to show.", .kind = FIELD_ELEMENT, .list = true, .max_items = 12},
 };
+const Field *studio_data_field(const char *name)
+{
+    for (size_t k = 0; k < sizeof data_fields / sizeof data_fields[0]; ++k)
+        if (!strcmp(data_fields[k].name, name)) return &data_fields[k];
+    return NULL;
+}
+
 static bool building_data;      /* rows being built edit the piece's data */
 static bool building_resource;  /* rows being built edit one of the screen's resources */
 static const char *building_op; /* the op whose fields are being built, for the rules of what it takes together */
@@ -505,11 +512,13 @@ static void add_field(Studio *studio, Form *form, const char *target, const Fiel
 /* The screen itself, shown when no piece is selected. A screen may be any
  * size up to 65535 cells a side: the scene places a piece with a box's
  * padding, and that is the padding's range. */
-enum { SCREEN_LIMIT = 65535 };
+
 static Field screen_fields[] = {
     {.name = "name", .help = "What the screen is called: the title of the exported program.", .kind = FIELD_STRING},
-    {.name = "columns", .help = "Width of the screen in cells, 4 to 65535, whatever the window.", .kind = FIELD_INTEGER, .bounded = true, .minimum = 4, .maximum = SCREEN_LIMIT},
-    {.name = "rows", .help = "Height of the screen in cells, 2 to 65535.", .kind = FIELD_INTEGER, .bounded = true, .minimum = 2, .maximum = SCREEN_LIMIT},
+    {.name = "columns", .help = "Width of the screen in cells, 4 to 4000, whatever the window; at most 1048576 cells in all.", .kind = FIELD_INTEGER,
+     .bounded = true, .minimum = 4, .maximum = PROJECT_COLUMNS_MAX},
+    {.name = "rows", .help = "Height of the screen in cells, 2 to 2000; at most 1048576 cells in all.", .kind = FIELD_INTEGER, .bounded = true,
+     .minimum = 2, .maximum = PROJECT_ROWS_MAX},
     {.name = "background", .help = "The colour behind every piece.", .kind = FIELD_COLOR},
     {.name = "note", .help = "What the screen is for and what to look at; shown here when nothing is selected.", .kind = FIELD_STRING},
 };
@@ -591,6 +600,11 @@ static void resource_list_rows(Studio *studio, Form *form)
     if (row) { row->field = new_resource_field(); row->value_kind = FIELD_CHOICE; }
 }
 
+/* The tdfiglet collection, as a value with a searchable list of its files. */
+static Field tdf_collection_field = {.name = "collection", .type = "choice", .kind = FIELD_CHOICE,
+                                     .help = "A font file of the tdfiglet collection (github.com/arf-io/tdfiglet), read from a clone "
+                                             "named by NOCTURNE_TDFIGLET, or fetched once and kept. Type to search its 1198 files."};
+
 /* One of the screen's resources: its id, the file it can be read from, every option, who names it. */
 static void resource_rows(Studio *studio, Form *form)
 {
@@ -604,6 +618,12 @@ static void resource_rows(Studio *studio, Form *form)
     if (resource_file_field(op) && (row = add_row(form, ROW_VALUE, resource_file_field(op), "from a file", 0))) {
         row->special = SPECIAL_FILE;
         row->value_kind = FIELD_STRING;
+        row->set = true;
+    }
+    if (!strcmp(op->name, "tdf-font") && (row = add_row(form, ROW_VALUE, "collection", "from tdfiglet's fonts", 0))) {
+        row->special = SPECIAL_TDF;
+        row->field = &tdf_collection_field;
+        row->value_kind = FIELD_CHOICE;
         row->set = true;
     }
     for (int i = 0; i < op->field_count; ++i)
@@ -678,6 +698,12 @@ void form_build(Studio *studio, Form *form)
             row->part = k;
             row->set = k == studio->part;
         }
+    }
+    if (!form->all && studio->part < 0 && !strcmp(piece->op, "model-view")) {
+        /* The Model's mesh from a file of one's own; a path dragged onto the terminal does the same. */
+        add_row(form, ROW_SECTION, "", "MODEL", 0);
+        Row *row = add_row(form, ROW_VALUE, "obj-file", "from an OBJ file", 0);
+        if (row) { row->special = SPECIAL_OBJ; row->value_kind = FIELD_STRING; row->set = true; }
     }
     if (!form->all && studio->part < 0) {
         add_row(form, ROW_SECTION, "", "PLACE", 0);
@@ -887,8 +913,14 @@ static void apply_change(Studio *studio, void *context)
         else if (change->value && sj_number(change->value, &number)) {
             const Field *field = change->row->field;
             const int cells = (int)nk_clamp(floor(number + 0.5), field->minimum, field->maximum);
-            if (!strcmp(change->row->path, "columns")) project->columns = cells;
-            else project->rows = cells;
+            /* Within the most cells a screen holds: the side being set gives way. */
+            if (!strcmp(change->row->path, "columns")) {
+                project->columns = cells;
+                if ((long long)project->columns * project->rows > PROJECT_CELLS_MAX) project->columns = PROJECT_CELLS_MAX / project->rows;
+            } else {
+                project->rows = cells;
+                if ((long long)project->columns * project->rows > PROJECT_CELLS_MAX) project->rows = PROJECT_CELLS_MAX / project->columns;
+            }
         }
         return;
     }
@@ -971,7 +1003,7 @@ bool form_set(Studio *studio, const Row *row, const char *value)
     const bool resource = studio->resource >= 0 && studio->resource < studio->project.command_count;
     if (!row->screen && !(row->resource ? resource : piece)) return false;
     if (row->special == SPECIAL_RENAME || row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING ||
-        row->special == SPECIAL_NEW || row->special == SPECIAL_DELETE) return false;
+        row->special == SPECIAL_NEW || row->special == SPECIAL_DELETE || row->special == SPECIAL_OBJ || row->special == SPECIAL_TDF) return false;
     if (row->special == SPECIAL_SPACE) {
         /* Another space: the colour converted, its gamut policy kept. */
         Row color;
@@ -1219,6 +1251,14 @@ void form_value_text(Studio *studio, const Form *form, const Row *row, int index
 {
     out[0] = 0;
     if (index == form->focus && studio->editing && studio->edit_form == form) { snprintf(out, capacity, "%s", studio->edit); return; }
+    if (row->special == SPECIAL_OBJ) {
+        snprintf(out, capacity, "enter a path, or drag an .obj file onto the terminal");
+        return;
+    }
+    if (row->special == SPECIAL_TDF) {
+        snprintf(out, capacity, "choose one of %d files", tdf_collection_count());
+        return;
+    }
     if (row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING) {
         char *bytes = row->special == SPECIAL_FILE ? sj_get(target_text(studio), row->path) : NULL;
         if (bytes && strlen(bytes) > 2) snprintf(out, capacity, "%zu bytes \xc2\xb7 enter a path to replace them", (strlen(bytes) - 2) / 4 * 3);
@@ -1557,7 +1597,7 @@ void form_paint(Studio *studio, Form *form, const NkInk *ink, int x, int y, int 
                 else if (row->moving || row->keyed) fg = s->d;
                 else if (!row->set && !row->screen && !row->special) fg = s->faint;
                 else if (row->value_kind == FIELD_BOOLEAN) fg = strstr(seg->text, "on") ? s->c : s->dim;
-                else if (row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING) fg = s->dim;
+                else if (row->special == SPECIAL_FILE || row->special == SPECIAL_PENDING || row->special == SPECIAL_OBJ) fg = s->dim;
                 break;
             default: break;
             }
@@ -1634,7 +1674,7 @@ void desk_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h)
 
 static void begin_edit(Studio *studio, Form *form, const Row *row)
 {
-    char *value = row->special == SPECIAL_FILE ? NULL : form_value(studio, row);
+    char *value = row->special == SPECIAL_FILE || row->special == SPECIAL_OBJ ? NULL : form_value(studio, row);
     studio->edit[0] = 0;
     NtColor color;
     bool hex;
@@ -1671,7 +1711,15 @@ static void commit_edit(Studio *studio)
     const Row row = form->rows[form->focus];
     const char *typed = studio->edit;
     if (row.special == SPECIAL_RENAME) { resource_rename(studio, typed); return; }
-    if (row.special == SPECIAL_FILE) { if (typed[0]) resource_load_file(studio, typed); return; }
+    if (row.special == SPECIAL_FILE) {
+        char op[32] = "";
+        if (studio->resource >= 0 && studio->resource < studio->project.command_count)
+            command_op_id(studio->project.commands[studio->resource], op, sizeof op, NULL, 0);
+        if (typed[0] && !strcmp(op, "tdf-font")) tdf_load(studio, typed, true, NULL);
+        else if (typed[0]) resource_load_file(studio, typed);
+        return;
+    }
+    if (row.special == SPECIAL_OBJ) { if (typed[0]) model_load_obj(studio, typed); return; }
     if (row.special == SPECIAL_PENDING) {
         if (!typed[0]) return;
         char op[32];
@@ -1679,7 +1727,9 @@ static void commit_edit(Studio *studio)
         const Row assign = studio->pending_assign;
         const bool assigns = studio->pending_assigns;
         studio->pending_op[0] = 0;
-        if (!resource_create(studio, op, typed, assigns ? &assign : NULL)) {
+        const bool made = !strcmp(op, "tdf-font") ? tdf_load(studio, typed, false, assigns ? &assign : NULL)
+                                                  : resource_create(studio, op, typed, assigns ? &assign : NULL);
+        if (!made && studio->status_bad) {
             /* Not read: ask again. */
             snprintf(studio->pending_op, sizeof studio->pending_op, "%s", op);
             studio->editing = true;
@@ -1822,7 +1872,7 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
     default: return;
     }
     if (row.moving) { studio_status(studio, false, "%s moves with time; type a number to hold it still.", row.label); begin_edit(studio, form, &row); return; }
-    if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING) { begin_edit(studio, form, &row); return; }
+    if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING || row.special == SPECIAL_OBJ) { begin_edit(studio, form, &row); return; }
     switch (row.value_kind) {
     case FIELD_BOOLEAN: toggle(studio, &row); break;
     case FIELD_CHOICE: case FIELD_RESOURCE: case FIELD_CALLBACK: case FIELD_ELEMENT: case FIELD_PATH: case FIELD_MEMBER: case FIELD_NAMED:
@@ -1982,7 +2032,7 @@ bool form_key(Studio *studio, Form *form, const NtEvent *event)
         const bool colorish = kind == FIELD_COLOR && (code == '#' || (code >= '0' && code <= '9') || ((code | 0x20) >= 'a' && (code | 0x20) <= 'f') ||
                                                       strchr("slhoc", (int)(code | 0x20)) != NULL);
         if ((numeric && digit) || kind == FIELD_STRING || kind == FIELD_GLYPH || colorish) {
-            if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING) { begin_edit(studio, form, &row); studio->edit[0] = 0; return true; }
+            if (row.special == SPECIAL_RENAME || row.special == SPECIAL_FILE || row.special == SPECIAL_PENDING || row.special == SPECIAL_OBJ) { begin_edit(studio, form, &row); studio->edit[0] = 0; return true; }
             studio->editing = true;
             studio->edit_form = form;
             studio->edit[0] = 0;
@@ -2077,7 +2127,7 @@ static const Op *element_op(const Studio *studio, const char *id)
     return NULL;
 }
 
-enum { OPTIONS_MAX = 320 };
+enum { OPTIONS_MAX = 1600 };   /* room for the 1198 files of the tdfiglet collection beside a field's own choices */
 typedef struct Option { char label[64], json[160], help[240]; } Option;
 static Option options[OPTIONS_MAX];
 
@@ -2247,6 +2297,14 @@ static int options_for(Studio *studio, const Row *row)
         }
         return n;
     }
+    if (row->special == SPECIAL_TDF) {
+        for (int i = 0; i < tdf_collection_count(); ++i) {
+            char json[120];
+            snprintf(json, sizeof json, "\001tdfload:%s", tdf_collection_at(i));
+            n = option_add(n, tdf_collection_at(i), json, "Read into this font: from a clone, the cache, or fetched once.");
+        }
+        return n;
+    }
     switch (row->value_kind) {
     case FIELD_CHOICE:
         for (int i = 0; i < field->choice_count; ++i)
@@ -2271,6 +2329,13 @@ static int options_for(Studio *studio, const Row *row)
             snprintf(json, sizeof json, "\001new:%s", field->choices[c]);
             const Op *op = vocab_op(field->choices[c]);
             n = option_add(n, label, json, op ? op->help : NULL);
+            /* A TheDraw font straight from the tdfiglet collection, made and named here. */
+            if (!strcmp(field->choices[c], "tdf-font"))
+                for (int i = 0; i < tdf_collection_count(); ++i) {
+                    char tdf[120];
+                    snprintf(tdf, sizeof tdf, "\001tdf:%s", tdf_collection_at(i));
+                    n = option_add(n, tdf_collection_at(i), tdf, "A new font from the tdfiglet collection: from a clone, the cache, or fetched once.");
+                }
         }
         return n;
     }
@@ -2350,6 +2415,8 @@ void form_pick(Studio *studio, const Row *picked, const char *json)
     const Row row = *picked;
     if (json[0] != '\001') { form_set(studio, &row, !strcmp(json, "null") ? NULL : json); return; }
     const char *what = json + 1;
+    if (!strncmp(what, "tdfload:", 8)) { tdf_load(studio, what + 8, true, NULL); return; }
+    if (!strncmp(what, "tdf:", 4)) { tdf_load(studio, what + 4, false, &row); studio->close_options = true; return; }
     if (!strncmp(what, "edit:", 5)) {
         const int index = project_command_find(&studio->project, what + 5);
         if (index >= 0) { resource_select(studio, index); studio->close_options = true; }

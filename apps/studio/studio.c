@@ -13,7 +13,7 @@
 
 enum { HIT_SHELF = 1, HIT_LAYER, HIT_STAGE, HIT_HANDLE, HIT_MODE, HIT_LANG, HIT_SHEET, HIT_DESK, HIT_SHELF_AREA, HIT_BUTTON,
        HIT_SHELF_GROUP, HIT_SHELF_FILTER, HIT_BAR_TAB, HIT_SHELF_PACK };
-enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP, BUTTON_PACKS };
+enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP, BUTTON_PACKS, BUTTON_IMPORT };
 enum { AREA_STAGE, AREA_DESK, AREA_TIME };
 
 int timeline_hit_time(void);
@@ -163,6 +163,153 @@ static void place(Studio *studio, int starter_index)
     } else studio->selected = before;
 }
 
+/* ---- a model from a file --------------------------------------------- */
+
+bool looks_like_obj_path(const char *text, size_t length)
+{
+    char path[1024];
+    const char *newline = length ? memchr(text, '\n', length) : NULL;
+    if (!length || length >= sizeof path || (newline && newline != text + length - 1)) return false;
+    memcpy(path, text, length);
+    path[length] = 0;
+    char full[1024];
+    file_path_clean(path, full, sizeof full);
+    const size_t n = strlen(full);
+    return n > 4 && full[n - 4] == '.' && (full[n - 3] | 0x20) == 'o' && (full[n - 2] | 0x20) == 'b' && (full[n - 1] | 0x20) == 'j';
+}
+
+typedef struct ModelLoad { int piece; const char *base64; bool colored; } ModelLoad;
+
+/* The Model's mesh becomes the file, wherever the Model names it from: one of
+ * its parts, or one of the screen's resources. The camera fits it. */
+static void apply_model(Studio *studio, void *context)
+{
+    const ModelLoad *load = context;
+    Piece *piece = &studio->project.pieces[load->piece];
+    char id[64] = "";
+    char *named = sj_get(piece->fields, "mesh");
+    if (!named || !sj_string(named, id, sizeof id) || !id[0]) snprintf(id, sizeof id, "%s-mesh", piece->id);
+    free(named);
+    SjBuffer out = {0};
+    sj_puts(&out, "{\"op\":\"mesh\",\"id\":");
+    sj_put_string(&out, id);
+    sj_puts(&out, ",\"objBase64\":");
+    sj_put_string(&out, load->base64);
+    sj_puts(&out, "}");
+    char *mesh = sj_take(&out);
+    if (!mesh) return;
+    bool placed = false;
+    for (int k = 0; k < piece->part_count && !placed; ++k) {
+        char part[64];
+        command_op_id(piece->parts[k], NULL, 0, part, sizeof part);
+        if (strcmp(part, id)) continue;
+        free(piece->parts[k]);
+        piece->parts[k] = sj_dup(mesh);
+        placed = true;
+    }
+    const int command = placed ? -1 : project_command_find(&studio->project, id);
+    if (command >= 0) placed = project_command_put(&studio->project, command, mesh);
+    if (!placed) {
+        /* A Model with no mesh of its own yet: the file becomes its part. */
+        char *parts = piece_parts_json(piece);
+        SjBuffer list = {0};
+        sj_puts(&list, "[");
+        if (parts && strcmp(parts, "[]")) { sj_put(&list, parts + 1, strlen(parts) - 2); sj_puts(&list, ","); }
+        sj_puts(&list, mesh);
+        sj_puts(&list, "]");
+        char *joined = sj_take(&list);
+        if (joined) piece_set_parts(piece, joined);
+        free(joined); free(parts);
+    }
+    char *quoted = sj_quote(id);
+    char *fields = quoted ? sj_set(piece->fields, "mesh", quoted) : NULL;
+    char *fitted = fields ? sj_set(fields, "distance", "0") : NULL;
+    /* A real model is drawn as its faces (its edges would cover them); its own colours, when it has them, untinted. */
+    char *drawn = fitted ? sj_set(fitted, "draw", "\"faces\"") : NULL;
+    char *tinted = drawn && load->colored ? sj_set(drawn, "tint", "\"#ffffff\"") : NULL;
+    if (tinted) piece_set_fields(piece, tinted);
+    else if (drawn) piece_set_fields(piece, drawn);
+    free(quoted); free(fields); free(fitted); free(drawn); free(tinted); free(mesh);
+}
+
+bool model_load_obj(Studio *studio, const char *path)
+{
+    char why[600], full[1024];
+    size_t count = 0;
+    unsigned char *data = file_bytes(path, why, sizeof why, &count, full, sizeof full);
+    if (!data) { studio_status(studio, true, "%s", why); return false; }
+    const char *name = strrchr(full, '/') ? strrchr(full, '/') + 1 : full;
+    if (memchr(data, 0, count)) {
+        free(data);
+        studio_status(studio, true, "%s holds a NUL byte: it is not an OBJ text file.", name);
+        return false;
+    }
+    /* What it holds, for the status line; a file with no faces would draw nothing. */
+    long vertices = 0, faces = 0;
+    bool colored = false;
+    for (size_t i = 0; i < count;) {
+        size_t j = i;
+        while (j < count && (data[j] == ' ' || data[j] == '\t')) ++j;
+        if (j + 1 < count && (data[j + 1] == ' ' || data[j + 1] == '\t')) {
+            vertices += data[j] == 'v';
+            faces += data[j] == 'f';
+            if (data[j] == 'v' && !colored) {
+                /* "v x y z r g b": six numbers. */
+                int words = 0;
+                for (size_t k = j + 1; k < count && data[k] != '\n' && data[k] != '#'; ++k)
+                    words += (data[k] != ' ' && data[k] != '\t' && data[k] != '\r') && (data[k - 1] == ' ' || data[k - 1] == '\t');
+                colored = words == 6;
+            }
+        }
+        while (i < count && data[i] != '\n') ++i;
+        ++i;
+    }
+    if (!faces) {
+        free(data);
+        studio_status(studio, true, "%s has no faces (no f lines): there is nothing to draw.", name);
+        return false;
+    }
+    char *base64 = base64_of(data, count);
+    free(data);
+    if (!base64) { studio_status(studio, true, "Out of memory."); return false; }
+    /* Into the selected Model, or a new one from the shelf, which goes again if the file is refused. */
+    const bool selected = studio->selected >= 0 && studio->selected < studio->project.count &&
+                          !strcmp(studio->project.pieces[studio->selected].op, "model-view");
+    Project before = {0};
+    const int was_selected = studio->selected;
+    if (!selected) project_copy(&before, &studio->project);
+    if (!selected) {
+        int starter = -1;
+        for (int k = 0; k < starter_count() && starter < 0; ++k)
+            if (!strcmp(starter_at(k)->op, "model-view")) starter = k;
+        const int count = studio->project.count;
+        if (starter >= 0) place(studio, starter);
+        if (studio->project.count == count) { free(base64); project_clear(&before); return false; }
+    }
+    studio->part = -1;
+    ModelLoad load = {studio->selected, base64, colored};
+    const bool ok = stage_try(studio, apply_model, &load, name);
+    free(base64);
+    /* The scene's refusal names the command; the file's own fault reads better alone. */
+    const char *fault = ok ? NULL : strstr(studio->status, "OBJ ");
+    if (fault) {
+        char reason[300];
+        snprintf(reason, sizeof reason, "%s", fault);
+        studio_status(studio, true, "%s: %s", name, reason);
+    }
+    if (!ok && !selected) {
+        /* The Model placed for it goes too: what is left is the screen as it was. */
+        project_clear(&studio->project);
+        studio->project = before;
+        studio->selected = was_selected;
+        stage_rebuild(studio);
+        history_push(&studio->history, &studio->project);
+    } else if (!selected) project_clear(&before);
+    if (ok) studio_status(studio, false, "%s: %ld vertices, %ld faces, %zu KiB, in %s; the camera fits it.", name, vertices, faces,
+                          (count + 1023) / 1024, studio->project.pieces[studio->selected].id);
+    return ok;
+}
+
 static void apply_remove(Studio *studio, void *context)
 {
     (void)context;
@@ -256,6 +403,12 @@ bool studio_open(Studio *studio, const char *path)
     const bool ok = json && project_load(&studio->project, json, error, sizeof error);
     free(json);
     if (!ok) { studio_status(studio, true, "%s: %s", path, error); return false; }
+    /* Whether the public Gallery may show it is the person's answer, kept with their screens in the library: a
+     * file from anywhere else does not answer it for them. */
+    if (!library_holds(path)) studio->project.share[0] = studio->project.share_date[0] = 0;
+    /* Another project: what an import read belonged to the one before. */
+    free(studio->import_report);
+    studio->import_report = NULL;
     snprintf(studio->file, sizeof studio->file, "%s", path);
     history_clear(&studio->history);
     history_push(&studio->history, &studio->project);
@@ -347,6 +500,8 @@ bool studio_open_sample(Studio *studio, int index)
         free(json);
     }
     if (!ok) { studio_status(studio, true, "sample %s: %s", slug, error); return false; }
+    free(studio->import_report);
+    studio->import_report = NULL;
     snprintf(studio->file, sizeof studio->file, "%s.nocturne.json", slug);
     studio->file_given = false;
     studio->library_file[0] = 0;
@@ -743,8 +898,7 @@ static void paint_sheet(Studio *studio, const NkInk *ink, int w, int h, double o
     }
     if (!studio->code) {
         const NkType quiet = {.fg = s->dim, .max = sw - 8};
-        nk_type(ink, sx + 4, sy + 4, "This language's runtime is not in this build yet.", &quiet);
-        nk_type(ink, sx + 4, sy + 5, "The document (JSON) plays in every binding today.", &quiet);
+        nk_type(ink, sx + 4, sy + 4, "The program could not be written: the screen does not compile.", &quiet);
         return;
     }
     int number = 0, row = sy + 3;
@@ -787,6 +941,7 @@ static void paint_help(const NkInk *ink, int w, int h)
         {"ctrl+z  ctrl+y", "undo; redo"},
         {"1 2 3 4", "colour story for new pieces"},
         {"ctrl+o", "the sample screens: open one to see how it is made"},
+        {"i", "import a program in C, Rust, Go, Python or TypeScript; a source file dropped on the terminal is imported too"},
         {"p  or  packs", "ready components: preview, place, apply a flight"},
         {"ctrl+l", "the library: saved screens, their history, share"},
         {"ctrl+q", "leave"},
@@ -819,11 +974,13 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
 
     /* Top bar: the buttons on the right first, so the title gives way to them. */
     int rx = w - 3;
-    static const char *const labels[] = {"library", "samples", "save", "export", "code", "?", "packs"};
-    static const int order[] = {BUTTON_PACKS, BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP};
-    for (int k = 6; k >= 0; --k) {
+    static const char *const labels[] = {"library", "samples", "save", "export", "code", "?", "packs", "import"};
+    /* Import sits at the left end, so the buttons already there keep their places. */
+    static const int order[] = {BUTTON_IMPORT, BUTTON_PACKS, BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP};
+    for (int k = 7; k >= 0; --k) {
         const int i = order[k];
-        if ((i == BUTTON_SAMPLES || i == BUTTON_LIBRARY || i == BUTTON_PACKS) && w < 100) continue;
+        if ((i == BUTTON_SAMPLES || i == BUTTON_LIBRARY || i == BUTTON_PACKS || i == BUTTON_IMPORT) && w < 100) continue;
+        if (i == BUTTON_IMPORT && w < 140) continue;
         rx -= nk_measure(labels[i], 0) + 3;
         button(studio, &ink, rx, 1, labels[i], HIT_BUTTON, i, i == BUTTON_CODE && studio->sheet_open);
     }
@@ -1036,6 +1193,7 @@ static void on_key(Studio *studio, const NtEvent *event)
     case '?': studio->help_open = true; break;
     case 'o': options_open(studio); break;
     case 'p': packs_open(studio); break;
+    case 'i': import_sheet_open(studio); break;
     case 'w': form_wave(studio, &studio->desk); break;
     case 'k':
         if (chosen && studio->desk.focus >= 0 && studio->desk.focus < studio->desk.count) key_toggle(studio, &studio->desk.rows[studio->desk.focus]);
@@ -1097,6 +1255,7 @@ static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t mo
         if (hit->data == BUTTON_LIBRARY) library_sheet_open(studio);
         else if (hit->data == BUTTON_SAMPLES) samples_open(studio);
         else if (hit->data == BUTTON_PACKS) packs_open(studio);
+        else if (hit->data == BUTTON_IMPORT) import_sheet_open(studio);
         else if (hit->data == BUTTON_SAVE) studio_save(studio);
         else if (hit->data == BUTTON_EXPORT) export_project(studio);
         else if (hit->data == BUTTON_HELP) studio->help_open = true;
@@ -1309,7 +1468,37 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
         }
         break;
     case NT_EVENT_PASTE:
-        if (studio->interact) forward(studio, event, NULL);
+        /* A file dragged onto the terminal arrives as its path: an OBJ file becomes a Model, whatever was being edited. */
+        if (!studio->interact && looks_like_obj_path(event->data.text.data, event->data.text.count)) {
+            char path[1024];
+            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
+            memcpy(path, event->data.text.data, n);
+            path[n] = 0;
+            studio->editing = false;
+            studio->shelf_typing = false;
+            model_load_obj(studio, path);
+        } else if (!studio->interact && looks_like_tdf_path(event->data.text.data, event->data.text.count)) {
+            /* A TheDraw font, dragged or pasted back by the page's fetch: into the selected font, or a new one. */
+            char path[1024], op[32] = "";
+            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
+            memcpy(path, event->data.text.data, n);
+            path[n] = 0;
+            studio->editing = false;
+            studio->shelf_typing = false;
+            if (studio->resource >= 0 && studio->resource < studio->project.command_count)
+                command_op_id(studio->project.commands[studio->resource], op, sizeof op, NULL, 0);
+            tdf_load(studio, path, !strcmp(op, "tdf-font"), NULL);
+        } else if (!studio->interact && looks_like_source_path(event->data.text.data, event->data.text.count)) {
+            /* A program's source, dragged onto the terminal: opened as the project, or refused with the open one left as it is. */
+            char path[1024], full[1024];
+            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
+            memcpy(path, event->data.text.data, n);
+            path[n] = 0;
+            file_path_clean(path, full, sizeof full);
+            studio->editing = false;
+            studio->shelf_typing = false;
+            studio_import(studio, full);
+        } else if (studio->interact) forward(studio, event, NULL);
         break;
     case NT_EVENT_POINTER_DOWN:
         if (!positioned) break;

@@ -13,7 +13,7 @@ from nocturne import available_components
 from nocturne import raw
 from nocturne.raw import ffi, lib
 
-HEADERS = {"posix_host.h": "posix_host", "windows_host.h": "windows_host", "graph.h": "graph",
+HEADERS = {"posix_host.h": "posix_host", "web_host.h": "web_host", "windows_host.h": "windows_host", "graph.h": "graph",
            "scene_graph.h": "graph", "spatial.h": "spatial", "spatial_mesh.h": "spatial",
            "spatial_surface.h": "spatial", "model_view.h": "spatial", "camera_rig.h": "spatial",
            "backdrop.h": "spatial", "layer_raster.h": "spatial", "spatial_ribbon.h": "spatial",

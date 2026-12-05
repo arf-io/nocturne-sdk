@@ -33,7 +33,7 @@ NtBoxItem box_item_of(NtSceneArg o);
 NtMark mark_of(NtSceneArg o);
 NtControlStyle control_style_of(NtSceneArg o);
 NtLabelStyle label_style_of(NtSceneArg o, bool top);
-NtResult place(NtSceneContext *c, NtResult mounted, NtNodeId node);
+NtResult place(NtSceneContext *c, NtResult mounted, const NtNodeId *node);
 NtMountOptions mount_of(NtSceneContext *c, const NtSceneArgs *a, bool interactive);
 
 /* scene_views.c */

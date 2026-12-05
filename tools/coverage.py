@@ -73,11 +73,10 @@ def main():
         env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(raw, "%p-%m.profraw"))
         tests = subprocess.run(["ctest", "--test-dir", build, "-j", args.jobs, "--output-on-failure"], env=env,
                                capture_output=True, text=True)
-        tail = [line for line in tests.stdout.splitlines() if "tests passed" in line or "Failed" in line]
-        print("\n".join(tail))
         if tests.returncode:
-            sys.stdout.write(tests.stdout[-4000:])
+            sys.stdout.write(tests.stdout)
             sys.exit("coverage: the tests failed, so there is nothing to measure")
+        print("\n".join(line for line in tests.stdout.splitlines() if "tests passed" in line))
 
     profiles = glob.glob(os.path.join(raw, "*.profraw"))
     if not profiles:

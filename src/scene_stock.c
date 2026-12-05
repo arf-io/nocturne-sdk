@@ -204,9 +204,9 @@ NtLabelStyle label_style_of(NtSceneArg o, bool top)
 }
 
 /* Mount, or update in place when the component has a setter. */
-NtResult place(NtSceneContext *c, NtResult mounted, NtNodeId node)
+NtResult place(NtSceneContext *c, NtResult mounted, const NtNodeId *node)
 {
-    return mounted ? mounted : nt_scene_context_bind(c, node);
+    return mounted ? mounted : nt_scene_context_bind(c, *node);
 }
 
 /* Components without a full setter mount again: the old node goes first. */
@@ -259,7 +259,7 @@ static NtResult op_panel(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_panel_set(nt_scene_context_tree(c), node, &p);
     NtNodeId out;
-    return place(c, nt_panel_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &p, &out), out);
+    return place(c, nt_panel_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &p, &out), &out);
 }
 
 static const NtSceneField label_fields[] = {
@@ -281,7 +281,7 @@ static NtResult op_label(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_label_set(nt_scene_context_tree(c), node, &l);
     NtNodeId out;
-    return place(c, nt_label_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &l, &out), out);
+    return place(c, nt_label_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &l, &out), &out);
 }
 
 static const NtSceneField rule_fields[] = {
@@ -301,7 +301,7 @@ static NtResult op_rule(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_rule_set(nt_scene_context_tree(c), node, r);
     NtNodeId out;
-    return place(c, nt_rule_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), r, &out), out);
+    return place(c, nt_rule_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), r, &out), &out);
 }
 
 static const NtSceneField box_fields[] = {
@@ -335,7 +335,7 @@ static NtResult op_box(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_box_layout_set(nt_scene_context_tree(c), node, &b);
     NtNodeId out;
-    return place(c, nt_box_layout_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &b, &out), out);
+    return place(c, nt_box_layout_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &b, &out), &out);
 }
 
 /* ---- controls ---- */
@@ -365,7 +365,7 @@ static NtResult op_button(NtSceneContext *c, const NtSceneArgs *a, void *user)
     NtResult r = replace(c);
     NtNodeId out = {0};
     if (!r) r = nt_button_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), label, &style, &out);
-    return place(c, r, out);
+    return place(c, r, &out);
 }
 
 static NtResult op_item(NtSceneContext *c, const NtSceneArgs *a, void *user)
@@ -381,7 +381,7 @@ static NtResult op_item(NtSceneContext *c, const NtSceneArgs *a, void *user)
     }
     NtNodeId out = {0};
     return place(c, nt_item_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), label, &style,
-                                  selected, &out), out);
+                                  selected, &out), &out);
 }
 
 static NtResult op_checkbox(NtSceneContext *c, const NtSceneArgs *a, void *user)
@@ -397,7 +397,7 @@ static NtResult op_checkbox(NtSceneContext *c, const NtSceneArgs *a, void *user)
     }
     NtNodeId out = {0};
     return place(c, nt_checkbox_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), label,
-                                      &style, checked, &out), out);
+                                      &style, checked, &out), &out);
 }
 
 static const NtSceneField entry_fields[] = {
@@ -432,7 +432,7 @@ static NtResult op_choice(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     NtNodeId out = node;
     const NtResult r = node.tree ? nt_choice_configure(nt_scene_context_tree(c), node, &o) :
-        place(c, nt_choice_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), out);
+        place(c, nt_choice_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), &out);
     if (entries != stack) nt_heap_free(&c->scene->allocator, entries);
     return r;
 }
@@ -453,7 +453,7 @@ static NtResult op_cursor(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_cursor_set(nt_scene_context_tree(c), node, o);
     NtNodeId out;
-    return place(c, nt_cursor_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
+    return place(c, nt_cursor_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), &out);
 }
 
 static const NtSceneField wait_fields[] = {
@@ -481,7 +481,7 @@ static NtResult op_wait(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_wait_set(nt_scene_context_tree(c), node, o);
     NtNodeId out;
-    return place(c, nt_wait_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
+    return place(c, nt_wait_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), &out);
 }
 
 static const NtSceneField progress_fields[] = {
@@ -503,7 +503,7 @@ static NtResult op_progress(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_progress_set(nt_scene_context_tree(c), node, o);
     NtNodeId out;
-    return place(c, nt_progress_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
+    return place(c, nt_progress_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), &out);
 }
 
 /* A colour reduction node (<nocturne/color_reduction.h>): while it exists,
@@ -539,7 +539,7 @@ static NtResult op_color_reduction(NtSceneContext *c, const NtSceneArgs *a, void
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_color_reduction_set(nt_scene_context_tree(c), node, &reduction);
     NtNodeId out;
-    return place(c, nt_color_reduction_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &reduction, &out), out);
+    return place(c, nt_color_reduction_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &reduction, &out), &out);
 }
 
 static const NtSceneField scrollbar_fields[] = {
@@ -567,7 +567,7 @@ static NtResult op_scrollbar(NtSceneContext *c, const NtSceneArgs *a, void *user
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_scrollbar_set(nt_scene_context_tree(c), node, o);
     NtNodeId out;
-    return place(c, nt_scrollbar_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
+    return place(c, nt_scrollbar_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), &out);
 }
 
 /* ---- plot and digits ---- */
@@ -711,7 +711,7 @@ static NtResult op_plot(NtSceneContext *c, const NtSceneArgs *a, void *user)
     NtNodeId out = node;
     if (r) {}
     else if (node.tree) r = nt_plot_set(nt_scene_context_tree(c), node, &o);
-    else r = place(c, nt_plot_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    else r = place(c, nt_plot_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
     if (data != stack) nt_heap_free(&c->scene->allocator, data);
     return r;
 }
@@ -803,7 +803,7 @@ static NtResult op_digits(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_digits_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_digits_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_digits_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 /* ---- notification and windows ---- */
@@ -853,7 +853,7 @@ static NtResult op_notification(NtSceneContext *c, const NtSceneArgs *a, void *u
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_notification_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_notification_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), out);
+    return place(c, nt_notification_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), &out);
 }
 
 static const NtSceneField workspace_fields[] = { OBJ("preferred", size_fields, NULL) };
@@ -868,7 +868,7 @@ static NtResult op_workspace(NtSceneContext *c, const NtSceneArgs *a, void *user
     if (node.tree) return nt_window_workspace_set(nt_scene_context_tree(c), node, size);
     NtNodeId out = {0};
     return place(c, nt_window_workspace_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), size, &out),
-                 out);
+                 &out);
 }
 
 const NtSceneField rect_fields[] = {
@@ -921,7 +921,7 @@ static NtResult op_window(NtSceneContext *c, const NtSceneArgs *a, void *user)
         return r ? r : nt_window_set_panel(nt_scene_context_tree(c), node, &o.panel);
     }
     NtNodeId out;
-    return place(c, nt_window_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), out);
+    return place(c, nt_window_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), &out);
 }
 
 /* ---- viewport, editor, caller content ---- */
@@ -942,7 +942,7 @@ static NtResult op_viewport(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_viewport_set(nt_scene_context_tree(c), node, o);
     NtNodeId out;
-    return place(c, nt_viewport_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), out);
+    return place(c, nt_viewport_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), o, &out), &out);
 }
 
 static const NtSceneField editor_fields[] = {
@@ -985,7 +985,7 @@ static NtResult op_editor(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_editor_view_configure(nt_scene_context_tree(c), node, &o);
     NtNodeId out = {0};
-    return place(c, nt_editor_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), out);
+    return place(c, nt_editor_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), &out);
 }
 
 /* The edited document and its selection are live state. Undo history is
@@ -1068,7 +1068,7 @@ static NtResult op_content(NtSceneContext *c, const NtSceneArgs *a, void *user)
     NtResult r = replace(c);
     NtNodeId out = {0};
     if (!r) r = nt_panel_content_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), provider, &out);
-    return place(c, r, out);
+    return place(c, r, &out);
 }
 
 

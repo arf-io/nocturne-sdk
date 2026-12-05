@@ -811,3 +811,64 @@ fn packs_register_expand_and_place() {
         .unwrap_err();
     assert!(gone.message.starts_with("$.pack"), "{}", gone.message);
 }
+
+/// Import reads a program's scene commands without running it, and refuses what it cannot read.
+#[test]
+fn import_reads_a_program_and_refuses_other_files() {
+    let mut scene = fresh();
+    let source = "title = \"Harbour\"\nscene.command('{\"op\":\"label\",\"id\":\"t\",\"text\":\"%s\",\"value\":%d}' % (title, n))\n";
+    let read = scene.import("main.py", source.as_bytes()).unwrap();
+    for want in [
+        r#""language":"python""#,
+        r#""line":2,"command":{"op":"label","id":"t","text":"Harbour"}"#,
+        "is set once, on line 1",
+        "is computed (from",
+    ] {
+        assert!(read.contains(want), "{read} lacks {want}");
+    }
+    let refused = scene.import("notes.txt", source.as_bytes()).unwrap_err();
+    assert!(refused.message.contains("not a C, Rust, Go, Python or TypeScript source"), "{}", refused.message);
+    let binary = scene.import("data.rs", b"fn main() {}\n\0").unwrap_err();
+    assert!(binary.message.contains("not text: a NUL byte at line 2"), "{}", binary.message);
+}
+
+#[test]
+fn live_data_runs_on_a_pinned_clock_and_refuses_bad_lists() {
+    use nocturne::{SceneFeedOptions, SceneFeeds};
+    let mut scene = built();
+    let list = r#"[{"op":"label","id":"title","field":"text","source":"clock","format":"%H:%M:%S"},
+                  {"op":"progress","id":"bar","field":"value","source":"counter","min":10,"max":30,"step":10,"intervalUs":100000}]"#;
+    let pinned = SceneFeedOptions {
+        wall_seconds: 3600,
+        utc_offset_seconds: 0,
+    };
+    let mut feeds = SceneFeeds::new(list, pinned).unwrap();
+    assert_eq!(feeds.len(), 2);
+    feeds.run(&mut scene, 0).unwrap();
+    assert!(any_row(&mut scene, "01:00:00"));
+    assert!(scene.info().unwrap().contains("\"value\":10"));
+    feeds.run(&mut scene, 1_000_000).unwrap();
+    assert!(any_row(&mut scene, "01:00:01"));
+    assert!(scene.info().unwrap().contains("\"value\":20"));
+    assert_eq!(feeds.error(), "");
+    // A write the element refuses names it; the scene says why.
+    let mut wrong = SceneFeeds::new(
+        r#"[{"op":"label","id":"title","field":"text","source":"counter"}]"#,
+        SceneFeedOptions::default(),
+    )
+    .unwrap();
+    assert!(wrong.run(&mut scene, 2_000_000).is_err());
+    assert!(wrong.error().starts_with("title.text: "));
+    for bad in [
+        "",
+        "{}",
+        r#"[{"op":"label","id":"title","field":"text","source":"weather"}]"#,
+        r#"[{"op":"label","id":"title","source":"walk"}]"#,
+    ] {
+        let refused = SceneFeeds::new(bad, SceneFeedOptions::default());
+        assert!(
+            matches!(refused, Err(e) if e.code() == raw::NT_RESULT_INVALID_ARGUMENT as u32),
+            "{bad} was not refused"
+        );
+    }
+}

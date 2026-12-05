@@ -1,11 +1,16 @@
 #include "project.h"
 
+#include "examples.h"
 #include "nk.h"
 #include "sj.h"
+#include "vocab.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* One read of a project file or of a member of it. */
+#define file_limits sj_limits
 
 static void hex_color(NtRgba color, char out[12])
 {
@@ -45,6 +50,16 @@ static bool part_room(Piece *piece)
     return true;
 }
 
+bool project_size_valid(double columns, double rows, char *why, size_t capacity)
+{
+    /* Compared as read, before any number becomes an int. */
+    if (columns >= 4 && columns <= PROJECT_COLUMNS_MAX && rows >= 2 && rows <= PROJECT_ROWS_MAX &&
+        (long long)columns * (long long)rows <= PROJECT_CELLS_MAX) return true;
+    snprintf(why, capacity, "a screen of %g x %g is out of range: 4 to %d columns, 2 to %d rows and at most %d cells", columns, rows,
+             PROJECT_COLUMNS_MAX, PROJECT_ROWS_MAX, PROJECT_CELLS_MAX);
+    return false;
+}
+
 void project_clear(Project *project)
 {
     for (int i = 0; i < project->count; ++i) {
@@ -56,6 +71,7 @@ void project_clear(Project *project)
     for (int k = 0; k < project->command_count; ++k) free(project->commands[k]);
     free(project->commands);
     free(project->note);
+    free(project->sources);
     memset(project, 0, sizeof *project);
 }
 
@@ -126,6 +142,7 @@ bool project_copy(Project *to, const Project *from)
     to->command_count = 0;
     for (int k = 0; k < from->command_count; ++k) project_command_put(to, k, from->commands[k]);
     to->note = from->note ? sj_dup(from->note) : NULL;
+    to->sources = from->sources ? sj_dup(from->sources) : NULL;
     for (int i = 0; i < from->count; ++i) {
         to->pieces[i].fields = sj_dup(from->pieces[i].fields ? from->pieces[i].fields : "{}");
         to->pieces[i].motion = from->pieces[i].motion ? sj_dup(from->pieces[i].motion) : NULL;
@@ -136,6 +153,72 @@ bool project_copy(Project *to, const Project *from)
         to->pieces[i].data = from->pieces[i].data ? sj_dup(from->pieces[i].data) : NULL;
     }
     return true;
+}
+
+/* The sources, parsed once: NULL when there are none (or they are not a list). */
+static NtJson *sources_parsed(const Project *project)
+{
+    NtJson *json = NULL;
+    if (!project->sources) return NULL;
+    if (nt_json_parse(NULL, (NtByteView){project->sources, strlen(project->sources)}, &file_limits, &json, NULL) != NT_RESULT_OK) return NULL;
+    if (nt_json_token(json, 0)->type != NT_JSON_ARRAY) { nt_json_destroy(json); return NULL; }
+    return json;
+}
+
+/* The sources again, each entry but the one of the id skip ("" none), then id and from when id is given. */
+static void sources_with(Project *project, const char *skip, const char *id, const char *from)
+{
+    NtJson *json = sources_parsed(project);
+    SjBuffer out = {0};
+    sj_puts(&out, "[");
+    bool comma = false;
+    for (uint32_t entry = json ? nt_json_first(json, 0) : NT_JSON_NONE; entry != NT_JSON_NONE; entry = nt_json_after(json, 0, entry)) {
+        const uint32_t named = nt_json_field(json, entry, "id");
+        if (named != NT_JSON_NONE && nt_json_string_equal(json, named, skip)) continue;
+        const NtByteView span = nt_json_span(json, entry);
+        if (comma) sj_puts(&out, ",");
+        sj_put(&out, span.data, span.count);
+        comma = true;
+    }
+    nt_json_destroy(json);
+    if (id) {
+        sj_printf(&out, "%s{\"id\":", comma ? "," : "");
+        sj_put_string(&out, id);
+        sj_puts(&out, ",\"from\":");
+        sj_put_string(&out, from);
+        sj_puts(&out, "}");
+    }
+    sj_puts(&out, "]");
+    char *next = sj_take(&out);
+    if (!next) return;
+    free(project->sources);
+    project->sources = strcmp(next, "[]") ? next : NULL;
+    if (!project->sources) free(next);
+}
+
+void project_source_set(Project *project, const char *id, const char *from)
+{
+    sources_with(project, id, id, from);
+}
+
+bool project_source_get(const Project *project, const char *id, char *out, size_t capacity)
+{
+    NtJson *json = sources_parsed(project);
+    bool found = false;
+    for (uint32_t entry = json ? nt_json_first(json, 0) : NT_JSON_NONE; entry != NT_JSON_NONE && !found; entry = nt_json_after(json, 0, entry))
+        found = nt_json_field(json, entry, "id") != NT_JSON_NONE && nt_json_field(json, entry, "from") != NT_JSON_NONE &&
+                nt_json_string_equal(json, nt_json_field(json, entry, "id"), id) &&
+                nt_json_string(json, nt_json_field(json, entry, "from"), out, capacity, NULL) == NT_RESULT_OK;
+    nt_json_destroy(json);
+    return found;
+}
+
+void project_source_rename(Project *project, const char *from, const char *to)
+{
+    char text[400];
+    if (!project_source_get(project, from, text, sizeof text)) return;
+    sources_with(project, to, to, text);
+    sources_with(project, from, NULL, NULL);
 }
 
 int project_find(const Project *project, const char *id)
@@ -209,6 +292,15 @@ bool piece_set_parts(Piece *piece, const char *array)
         if (!part_room(piece)) { free(part); return false; }
         piece->parts[piece->part_count++] = part;
     }
+    return true;
+}
+
+bool piece_add_part(Piece *piece, const char *command)
+{
+    if (!part_room(piece)) return false;
+    char *part = sj_dup(command);
+    if (!part) return false;
+    piece->parts[piece->part_count++] = part;
     return true;
 }
 
@@ -439,6 +531,15 @@ static char *with_loops(const char *text)
     return sj_take(&out);
 }
 
+/* Text as a JSON string, with a suffix ("label1" "__at"): ids are of their alphabet when loaded, and written as
+ * strings all the same, so nothing in one can change the JSON around it. */
+static void put_text(SjBuffer *out, const char *text, const char *suffix)
+{
+    char joined[160];
+    snprintf(joined, sizeof joined, "%s%s", text, suffix);
+    sj_put_string(out, joined);
+}
+
 /* A geometry number: fixed, or the piece's track for it, rounded to cells. */
 static void geometry(SjBuffer *out, const Piece *piece, const char *name, int fixed)
 {
@@ -452,7 +553,9 @@ static void geometry(SjBuffer *out, const Piece *piece, const char *name, int fi
 
 static void slot(SjBuffer *out, const Piece *piece)
 {
-    sj_printf(out, "{\"op\":\"box\",\"id\":\"%s__at\",\"parent\":\"__layers\",\"kind\":\"stack\",\"padding\":{\"left\":", piece->id);
+    sj_puts(out, "{\"op\":\"box\",\"id\":");
+    put_text(out, piece->id, "__at");
+    sj_puts(out, ",\"parent\":\"__layers\",\"kind\":\"stack\",\"padding\":{\"left\":");
     geometry(out, piece, "x", piece->x);
     sj_puts(out, ",\"top\":");
     geometry(out, piece, "y", piece->y);
@@ -467,20 +570,30 @@ static void slot(SjBuffer *out, const Piece *piece)
     sj_puts(out, ",\"bounded\":true}}}");
 }
 
+/* The piece's own command: its op, id and parent, then each member of its fields as the parse of them gives it (a
+ * key, a colon, a value); fields that are not one object add nothing. */
 static void element(SjBuffer *out, const Piece *piece)
 {
-    sj_printf(out, "{\"op\":\"%s\",\"id\":\"%s\",\"parent\":\"%s__at\"", piece->op, piece->id, piece->id);
+    sj_puts(out, "{\"op\":");
+    put_text(out, piece->op, "");
+    sj_puts(out, ",\"id\":");
+    put_text(out, piece->id, "");
+    sj_puts(out, ",\"parent\":");
+    put_text(out, piece->id, "__at");
     char *compiled = with_loops(piece->fields);
-    const char *fields = compiled ? compiled : "{}";
-    const char *open = strchr(fields, '{'), *close = strrchr(fields, '}');
-    if (open && close && close > open + 1) {
-        const char *inner = open + 1;
-        while (inner < close && (*inner == ' ' || *inner == '\n')) ++inner;
-        if (inner < close) {
+    NtJson *json = NULL;
+    if (compiled && nt_json_parse(NULL, (NtByteView){compiled, strlen(compiled)}, &file_limits, &json, NULL) == NT_RESULT_OK &&
+        nt_json_token(json, 0)->type == NT_JSON_OBJECT) {
+        for (uint32_t key = nt_json_first(json, 0); key != NT_JSON_NONE; key = nt_json_after(json, 0, key)) {
+            if (nt_json_string_equal(json, key, "op") || nt_json_string_equal(json, key, "id") || nt_json_string_equal(json, key, "parent")) continue;
+            const NtByteView name = nt_json_span(json, key), value = nt_json_span(json, key + 1);
             sj_puts(out, ",");
-            sj_put(out, inner, (size_t)(close - inner));
+            sj_put(out, name.data, name.count);
+            sj_puts(out, ":");
+            sj_put(out, value.data, value.count);
         }
     }
+    nt_json_destroy(json);
     sj_puts(out, "}");
     free(compiled);
 }
@@ -508,30 +621,75 @@ static bool text_member(const char *json, const char *name, char *out, size_t ca
     return ok;
 }
 
-/* Whether a part starts hidden: it, or the part it is inside, is listed. */
-static bool part_hidden(const Piece *piece, int k, int depth)
+static unsigned text_hash(const char *text)
 {
-    if (!piece->data || depth > 64) return false;
-    char id[64], parent[64];
-    text_member(piece->parts[k], "id", id, sizeof id);
-    for (int i = 0; i < 64; ++i) {
-        char path[24], hidden[64];
-        snprintf(path, sizeof path, "hidden.%d", i);
-        if (!text_member(piece->data, path, hidden, sizeof hidden)) {
-            char *more = sj_get(piece->data, path);
-            if (!more) break;
-            free(more);
-            continue;
+    unsigned h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)text; *p; ++p) h = (h ^ *p) * 16777619u;
+    return h;
+}
+
+/* Which parts of a piece start hidden: a part listed in its data's hidden, or one inside a part that starts hidden.
+ * Read once for the piece: each part's id and parent once, the list once, then each part's state from its parent's
+ * through a table of ids, remembered, up to 64 levels (deeper is not hidden). malloc'd, one per part; NULL when
+ * none starts hidden or memory is not there (then none is). */
+static bool *parts_hidden(const Piece *piece)
+{
+    if (!piece->data || !piece->part_count) return NULL;
+    char *list = sj_get(piece->data, "hidden");
+    if (!list) return NULL;
+    const int n = piece->part_count;
+    char (*ids)[64] = calloc((size_t)n, sizeof *ids), (*parents)[64] = calloc((size_t)n, sizeof *parents);
+    signed char *state = calloc((size_t)n, 1);     /* 0 not known yet, 1 shown, 2 hidden */
+    int slots = 64;
+    while (slots < n * 2) slots *= 2;
+    int *table = malloc((size_t)slots * sizeof *table);
+    bool *hidden = calloc((size_t)n, sizeof *hidden);
+    int *chain = malloc(66 * sizeof *chain);
+    bool any = false;
+    if (ids && parents && state && table && hidden && chain) {
+        for (int i = 0; i < slots; ++i) table[i] = -1;
+        for (int k = 0; k < n; ++k) {
+            text_member(piece->parts[k], "id", ids[k], sizeof ids[k]);
+            text_member(piece->parts[k], "parent", parents[k], sizeof parents[k]);
+            if (!ids[k][0]) continue;
+            /* Every part, in order: the parts of one id follow each other along their probe, the first first. */
+            int at = (int)(text_hash(ids[k]) & (unsigned)(slots - 1));
+            while (table[at] >= 0) at = (at + 1) & (slots - 1);
+            table[at] = k;
         }
-        if (!strcmp(hidden, id)) return true;
+        NtJson *json = NULL;
+        if (nt_json_parse(NULL, (NtByteView){list, strlen(list)}, &file_limits, &json, NULL) == NT_RESULT_OK && nt_json_token(json, 0)->type == NT_JSON_ARRAY) {
+            for (uint32_t entry = nt_json_first(json, 0); entry != NT_JSON_NONE; entry = nt_json_after(json, 0, entry)) {
+                char id[64];
+                if (nt_json_string(json, entry, id, sizeof id, NULL) != NT_RESULT_OK) continue;
+                /* Every part of that id is listed. */
+                for (int at = (int)(text_hash(id) & (unsigned)(slots - 1)); table[at] >= 0; at = (at + 1) & (slots - 1))
+                    if (!strcmp(ids[table[at]], id)) state[table[at]] = 2;
+            }
+        }
+        nt_json_destroy(json);
+        for (int k = 0; k < n; ++k) {
+            int length = 0, at = k;
+            signed char found = 1;
+            while (length <= 64) {
+                if (state[at]) { found = state[at]; break; }
+                chain[length++] = at;
+                if (!parents[at][0]) break;
+                /* The first other part of the parent's id, as a search through the parts finds it. */
+                int up = -1;
+                for (int slot = (int)(text_hash(parents[at]) & (unsigned)(slots - 1)); table[slot] >= 0 && up < 0; slot = (slot + 1) & (slots - 1))
+                    if (table[slot] != at && !strcmp(ids[table[slot]], parents[at])) up = table[slot];
+                if (up < 0) break;
+                at = up;
+            }
+            if (length > 64) found = 1;
+            for (int i = 0; i < length; ++i) state[chain[i]] = found;
+        }
+        for (int k = 0; k < n; ++k) if ((hidden[k] = state[k] == 2)) any = true;
     }
-    if (!text_member(piece->parts[k], "parent", parent, sizeof parent)) return false;
-    for (int j = 0; j < piece->part_count; ++j) {
-        char other[64];
-        text_member(piece->parts[j], "id", other, sizeof other);
-        if (j != k && !strcmp(other, parent)) return part_hidden(piece, j, depth + 1);
-    }
-    return false;
+    free(ids); free(parents); free(state); free(table); free(chain); free(list);
+    if (!any) { free(hidden); return NULL; }
+    return hidden;
 }
 
 /* A piece's commands: its resources, its slot, itself, then its child elements. */
@@ -543,8 +701,10 @@ static void piece_commands(SjBuffer *out, const Piece *piece, bool comma)
     slot(out, piece);
     sj_puts(out, ",");
     element(out, piece);
+    bool *hidden = parts_hidden(piece);
     for (int k = 0; k < piece->part_count; ++k)
-        if (part_is_element(piece->parts[k]) && !part_hidden(piece, k, 0)) { sj_puts(out, ","); sj_puts(out, piece->parts[k]); }
+        if (part_is_element(piece->parts[k]) && !(hidden && hidden[k])) { sj_puts(out, ","); sj_puts(out, piece->parts[k]); }
+    free(hidden);
 }
 
 /* The fields of an element of the project by id (a piece's fields, or a part command); borrowed. */
@@ -604,9 +764,18 @@ static void show_commands(SjBuffer *out, const Project *project, const char *id,
 static void typed_value(SjBuffer *out, const char *text)
 {
     double number;
-    if (sj_number(text, &number)) { char n[48]; sj_number_text(number, n, sizeof n); sj_puts(out, n); }
+    if (nt_json_decimal((NtByteView){text, strlen(text)}, &number) == NT_RESULT_OK) { char n[48]; sj_number_text(number, n, sizeof n); sj_puts(out, n); }
     else if (!strcmp(text, "true") || !strcmp(text, "false")) sj_puts(out, text);
     else sj_put_string(out, text);
+}
+
+/* A value of parsed JSON as text; malloc'd. */
+static char *span_text_of(const NtJson *json, uint32_t at)
+{
+    const NtByteView span = nt_json_span(json, at);
+    char *copy = malloc(span.count + 1);
+    if (copy) { memcpy(copy, span.data, span.count); copy[span.count] = 0; }
+    return copy;
 }
 
 /* Every rule of every piece, as a scene trigger on the event it waits for. */
@@ -615,10 +784,13 @@ static void rules(SjBuffer *out, const Project *project)
     int trigger = 1;
     for (int i = 0; i < project->count; ++i) {
         const Piece *piece = &project->pieces[i];
-        for (int r = 0; piece->data && r < 64; ++r) {
-            char path[24];
-            snprintf(path, sizeof path, "rules.%d", r);
-            char *rule = sj_get(piece->data, path);
+        char *list = piece->data ? sj_get(piece->data, "rules") : NULL;
+        NtJson *parsed = NULL;
+        if (list && nt_json_parse(NULL, (NtByteView){list, strlen(list)}, &file_limits, &parsed, NULL) != NT_RESULT_OK) parsed = NULL;
+        free(list);
+        const bool listed = parsed && nt_json_token(parsed, 0)->type == NT_JSON_ARRAY;
+        for (uint32_t entry = listed ? nt_json_first(parsed, 0) : NT_JSON_NONE; entry != NT_JSON_NONE; entry = nt_json_after(parsed, 0, entry)) {
+            char *rule = span_text_of(parsed, entry);
             if (!rule) break;
             char when[40], action[16], target[64], field[112], value[400], source[64], op[32], from[16], extra[64] = "";
             text_member(rule, "when", when, sizeof when);
@@ -632,9 +804,9 @@ static void rules(SjBuffer *out, const Project *project)
             if (!target[0]) snprintf(target, sizeof target, "%s", piece->id);
             SjBuffer commands = {0};
             bool comma = false;
-            if (!strcmp(action, "hide")) sj_printf(&commands, "{\"op\":\"remove\",\"id\":\"%s\"}", target), comma = true;
+            if (!strcmp(action, "hide")) { sj_puts(&commands, "{\"op\":\"remove\",\"id\":"); put_text(&commands, target, ""); sj_puts(&commands, "}"); comma = true; }
             else if (!strcmp(action, "show")) show_commands(&commands, project, target, &comma);
-            else if (!strcmp(action, "focus")) sj_printf(&commands, "{\"op\":\"focus\",\"id\":\"%s\"}", target), comma = true;
+            else if (!strcmp(action, "focus")) { sj_puts(&commands, "{\"op\":\"focus\",\"id\":"); put_text(&commands, target, ""); sj_puts(&commands, "}"); comma = true; }
             else if (field[0] && op_of(project, target, op, sizeof op)) {
                 /* The value: typed, or read from the value the trigger writes (the event's value or its time). */
                 const bool live = !strcmp(from, "event-value") || !strcmp(from, "event-time");
@@ -654,7 +826,11 @@ static void rules(SjBuffer *out, const Project *project)
                     member = json ? sj_set(base && base[0] == '{' ? base : "{}", dot + 1, json) : NULL;
                     free(base);
                 }
-                sj_printf(&commands, "{\"op\":\"%s\",\"id\":\"%s\",", op, target);
+                sj_puts(&commands, "{\"op\":");
+                put_text(&commands, op, "");
+                sj_puts(&commands, ",\"id\":");
+                put_text(&commands, target, "");
+                sj_puts(&commands, ",");
                 sj_put_string(&commands, top);
                 sj_puts(&commands, ":");
                 sj_puts(&commands, member ? member : json ? json : "null");
@@ -672,15 +848,18 @@ static void rules(SjBuffer *out, const Project *project)
             if (comma && list) {
                 /* An event rule rides on a scalar that always holds: the value /studio/rules, 1. */
                 if (trigger == 1) sj_puts(out, ",{\"op\":\"define\",\"path\":\"/studio/rules\",\"value\":1,\"readonly\":true}");
-                if (extra[0]) sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":\"/element/%s/%s\","
-                                            "\"target\":\"/studio/rule/%d\"%s,\"commands\":[%s]}", trigger, source, when, trigger, extra, list);
-                else sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":\"/element/%s/%s\",\"commands\":[%s]}",
-                               trigger, source, when, list);
+                char event[160];
+                snprintf(event, sizeof event, "/element/%s/%s", source, when);
+                sj_printf(out, ",{\"op\":\"trigger\",\"id\":%d,\"source\":\"/studio/rules\",\"threshold\":0,\"event\":", trigger);
+                put_text(out, event, "");
+                if (extra[0]) sj_printf(out, ",\"target\":\"/studio/rule/%d\"%s", trigger, extra);
+                sj_printf(out, ",\"commands\":[%s]}", list);
                 ++trigger;
             }
             free(list);
             free(rule);
         }
+        nt_json_destroy(parsed);
     }
 }
 
@@ -691,10 +870,13 @@ char *project_feeds(const Project *project)
     bool comma = false;
     for (int i = 0; i < project->count; ++i) {
         const Piece *piece = &project->pieces[i];
-        for (int f = 0; piece->data && f < 64; ++f) {
-            char path[24];
-            snprintf(path, sizeof path, "feeds.%d", f);
-            char *feed = sj_get(piece->data, path);
+        char *list = piece->data ? sj_get(piece->data, "feeds") : NULL;
+        NtJson *parsed = NULL;
+        if (list && nt_json_parse(NULL, (NtByteView){list, strlen(list)}, &file_limits, &parsed, NULL) != NT_RESULT_OK) parsed = NULL;
+        free(list);
+        const bool listed = parsed && nt_json_token(parsed, 0)->type == NT_JSON_ARRAY;
+        for (uint32_t entry = listed ? nt_json_first(parsed, 0) : NT_JSON_NONE; entry != NT_JSON_NONE; entry = nt_json_after(parsed, 0, entry)) {
+            char *feed = span_text_of(parsed, entry);
             if (!feed) break;
             char target[64], op[32];
             if (!text_member(feed, "target", target, sizeof target) || !target[0]) snprintf(target, sizeof target, "%s", piece->id);
@@ -708,6 +890,7 @@ char *project_feeds(const Project *project)
             }
             free(feed);
         }
+        nt_json_destroy(parsed);
     }
     sj_puts(&out, "]");
     return sj_take(&out);
@@ -734,7 +917,9 @@ static bool text_member_of(const char *json, const char *name, char *out, size_t
 static void steps(SjBuffer *out, const Project *project)
 {
     loop_us = (project->seconds > 0.0 ? project->seconds : 60.0) * 1e6;
-    sj_printf(out, "[{\"op\":\"panel\",\"id\":\"__screen\",\"fill\":\"%s\"},", project->background);
+    sj_puts(out, "[{\"op\":\"panel\",\"id\":\"__screen\",\"fill\":");
+    put_text(out, project->background, "");
+    sj_puts(out, "},");
     sj_printf(out, "{\"op\":\"box\",\"id\":\"__layers\",\"parent\":\"__screen\",\"kind\":\"stack\",\"item\":{\"columns\":{\"min\":%d,\"max\":%d,"
                    "\"bounded\":true},\"rows\":{\"min\":%d,\"max\":%d,\"bounded\":true}}}",
               project->columns, project->columns, project->rows, project->rows);
@@ -774,7 +959,7 @@ static void steps(SjBuffer *out, const Project *project)
     for (int i = 0; i < project->count; ++i) {
         char focus[64];
         if (project->pieces[i].data && text_member_of(project->pieces[i].data, "focus", focus, sizeof focus) && focus[0])
-            sj_printf(out, ",{\"op\":\"focus\",\"id\":\"%s\"}", focus);
+            { sj_puts(out, ",{\"op\":\"focus\",\"id\":"); put_text(out, focus, ""); sj_puts(out, "}"); }
     }
     sj_puts(out, "]");
 }
@@ -803,26 +988,39 @@ char *project_save(const Project *project)
     sj_puts(&out, "{\"schema\":\"nocturne.project.v2\",\"name\":");
     sj_put_string(&out, project->name);
     char *commands = project_commands_json(project);
-    sj_printf(&out, ",\"viewport\":{\"columns\":%d,\"rows\":%d},\"background\":\"%s\",\"timeUs\":0,\"seed\":2030,"
+    sj_printf(&out, ",\"viewport\":{\"columns\":%d,\"rows\":%d},\"background\":", project->columns, project->rows);
+    put_text(&out, project->background, "");
+    sj_printf(&out, ",\"timeUs\":0,\"seed\":2030,"
                     "\"story\":%d,\"seconds\":%.3f,\"secondsChosen\":%s,\"commands\":%s,\"elements\":[",
-              project->columns, project->rows, project->background, project->story, project->seconds,
+              project->story, project->seconds,
               project->seconds_chosen ? "true" : "false", commands ? commands : "[]");
     free(commands);
-    if (project->note || project->share[0] || project->feed[0]) {
+    if (project->note || project->share[0] || project->feed[0] || project->sources) {
         /* Before the elements, where a reader of the file meets them. */
         out.count -= strlen(",\"elements\":[");
         out.text[out.count] = 0;
         if (project->note) { sj_puts(&out, ",\"note\":"); sj_put_string(&out, project->note); }
-        if (project->share[0]) sj_printf(&out, ",\"gallery\":{\"share\":\"%s\",\"answered\":\"%s\"}", project->share, project->share_date);
-        if (project->feed[0]) sj_printf(&out, ",\"feed\":\"%s\"", project->feed);
+        if (project->share[0]) {
+            sj_puts(&out, ",\"gallery\":{\"share\":");
+            put_text(&out, project->share, "");
+            sj_puts(&out, ",\"answered\":");
+            put_text(&out, project->share_date, "");
+            sj_puts(&out, "}");
+        }
+        if (project->feed[0]) { sj_puts(&out, ",\"feed\":"); put_text(&out, project->feed, ""); }
+        if (project->sources) sj_printf(&out, ",\"sources\":%s", project->sources);
         sj_puts(&out, ",\"elements\":[");
     }
     for (int i = 0; i < project->count; ++i) {
         const Piece *piece = &project->pieces[i];
-        sj_printf(&out, "%s{\"id\":\"%s\",\"op\":\"%s\",\"name\":\"%s\",\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,\"fields\":%s,"
-                        "\"activation\":[]",
-                  i ? "," : "", piece->id, piece->op, piece->id, piece->x, piece->y, piece->w, piece->h,
-                  piece->fields ? piece->fields : "{}");
+        sj_puts(&out, i ? ",{\"id\":" : "{\"id\":");
+        put_text(&out, piece->id, "");
+        sj_puts(&out, ",\"op\":");
+        put_text(&out, piece->op, "");
+        sj_puts(&out, ",\"name\":");
+        put_text(&out, piece->id, "");
+        sj_printf(&out, ",\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,\"fields\":%s,\"activation\":[]",
+                  piece->x, piece->y, piece->w, piece->h, piece->fields ? piece->fields : "{}");
         if (piece->motion) sj_printf(&out, ",\"motion\":%s", piece->motion);
         if (piece->part_count) {
             char *parts = piece_parts_json(piece);
@@ -836,84 +1034,647 @@ char *project_save(const Project *project)
     return sj_take(&out);
 }
 
-static bool read_int(const char *json, const char *path, int *out)
+/* ---- what a file may hold ----------------------------------------- */
+
+/* The code point at p, and its length in bytes; a byte that does not start UTF-8 is itself, length 1. */
+static uint32_t code_at(const unsigned char *p, int *length)
 {
-    char *text = sj_get(json, path);
-    double value;
-    const bool ok = sj_number(text, &value);
-    if (ok) *out = (int)value;
-    free(text);
-    return ok;
+    const unsigned char c = p[0];
+    int n = c < 0x80 ? 1 : c >= 0xc2 && c <= 0xdf ? 2 : c >= 0xe0 && c <= 0xef ? 3 : c >= 0xf0 && c <= 0xf4 ? 4 : 1;
+    for (int k = 1; k < n; ++k) if ((p[k] & 0xc0) != 0x80) n = 1;
+    *length = n;
+    if (n == 1) return c;
+    uint32_t code = c & (0x7f >> n);
+    for (int k = 1; k < n; ++k) code = code << 6 | (p[k] & 0x3f);
+    return code;
 }
 
-static bool read_text(const char *json, const char *path, char *out, size_t capacity)
+/* A code point that can end a line, reorder text or hide in it where generated text is read: controls (C0, DEL,
+ * C1), the line and paragraph separators, the bidi controls and marks, and the byte order mark. */
+bool project_code_unsafe(uint32_t code)
 {
-    char *text = sj_get(json, path);
-    const bool ok = text && sj_string(text, out, capacity);
-    free(text);
-    return ok;
+    return code < 0x20 || code == 0x7f || (code >= 0x80 && code <= 0x9f) || code == 0x2028 || code == 0x2029 ||
+           (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069) || code == 0x200e || code == 0x200f ||
+           code == 0x061c || code == 0xfeff;
+}
+
+bool project_name_valid(const char *name, char *why, size_t capacity)
+{
+    if (!name[0]) { snprintf(why, capacity, "its name is empty"); return false; }
+    for (const unsigned char *p = (const unsigned char *)name; *p;) {
+        int n;
+        const uint32_t code = code_at(p, &n);
+        if (project_code_unsafe(code)) { snprintf(why, capacity, "its name holds U+%04X, which a name may not hold", (unsigned)code); return false; }
+        if (code == '/' || code == '\\') { snprintf(why, capacity, "its name holds a slash"); return false; }
+        p += n;
+    }
+    return true;
+}
+
+void project_name_from(const char *text, char *out, size_t capacity)
+{
+    size_t k = 0;
+    for (const unsigned char *p = (const unsigned char *)text; *p && k + 5 < capacity;) {
+        int n;
+        const uint32_t code = code_at(p, &n);
+        const bool keep = !project_code_unsafe(code) && code != '/' && code != '\\';
+        if (keep) { memcpy(out + k, p, (size_t)n); k += (size_t)n; }
+        else if (k && out[k - 1] != '-') out[k++] = '-';
+        p += n;
+    }
+    out[k] = 0;
+    if (!k) snprintf(out, capacity, "imported");
+}
+
+bool project_id_valid(const char *id, size_t capacity)
+{
+    const size_t n = strlen(id);
+    if (!n || n >= capacity) return false;
+    for (size_t i = 0; i < n; ++i) {
+        const char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.')) return false;
+    }
+    return strcmp(id, ".") && strcmp(id, "..");
+}
+
+/* Text of a small alphabet: an op or an event name (a-z, 0-9, -), a feed's name (also _), a date (0-9, -). */
+static bool alphabet(const char *text, const char *extra)
+{
+    for (const char *p = text; *p; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || strchr(extra, *p))) return false;
+    return true;
+}
+
+/* The op of a command, read; "" when it has none. */
+static void op_of_command(const char *command, char *out, size_t capacity)
+{
+    char *op = sj_get(command, "op");
+    if (!op || !sj_string(op, out, capacity)) out[0] = 0;
+    free(op);
+}
+
+/* What the scene and the Studio hold: pieces are elements of the vocabulary, their parts elements or resources,
+ * the screen's own commands anything but elements; the colour story is one of the Studio's; a Gallery feed is
+ * one this Studio has. */
+static bool project_meaning(const Project *project, char *why, size_t capacity)
+{
+    if (!vocab_count()) { snprintf(why, capacity, "the scene's vocabulary is not loaded"); return false; }
+    if (project->story < 0 || project->story >= NK_STORY_COUNT) { snprintf(why, capacity, "its colour story is out of range"); return false; }
+    if (project->feed[0] && example_find(project->feed) < 0) { snprintf(why, capacity, "it names a Gallery feed, %s, that this Studio does not have", project->feed); return false; }
+    char op[40];
+    /* What the scene holds in all: its triggers (one per rule) and its resources. */
+    int rules = 0, resources = project->command_count;
+    for (int i = 0; i < project->count; ++i) {
+        const Piece *piece = &project->pieces[i];
+        char *list = piece->data ? sj_get(piece->data, "rules") : NULL;
+        NtJson *parsed = NULL;
+        if (list && nt_json_parse(NULL, (NtByteView){list, strlen(list)}, &file_limits, &parsed, NULL) == NT_RESULT_OK)
+            rules += (int)nt_json_token(parsed, 0)->count;
+        nt_json_destroy(parsed);
+        free(list);
+        for (int k = 0; k < piece->part_count; ++k) {
+            op_of_command(piece->parts[k], op, sizeof op);
+            const Op *known = vocab_op(op);
+            if (known && known->resource) ++resources;
+        }
+    }
+    if (rules > PROJECT_RULES_MAX) {
+        snprintf(why, capacity, "it has %d rules in all; the scene holds %d", rules, PROJECT_RULES_MAX);
+        return false;
+    }
+    if (resources > PROJECT_RESOURCES_MAX) {
+        snprintf(why, capacity, "it has %d resources in all; the scene holds %d", resources, PROJECT_RESOURCES_MAX);
+        return false;
+    }
+    for (int k = 0; k < project->command_count; ++k) {
+        op_of_command(project->commands[k], op, sizeof op);
+        const Op *known = vocab_op(op);
+        /* A resource, and nothing else: what the load checks, held to again for a project made another way. */
+        if (!known || !known->resource) { snprintf(why, capacity, "the screen holds a command of op %s, which is no resource of the scene", op); return false; }
+    }
+    for (int i = 0; i < project->count; ++i) {
+        const Piece *piece = &project->pieces[i];
+        const Op *known = vocab_op(piece->op);
+        if (!known || !known->element) { snprintf(why, capacity, "piece %s is of op %s, which is no element of the scene", piece->id, piece->op); return false; }
+        for (int k = 0; k < piece->part_count; ++k) {
+            op_of_command(piece->parts[k], op, sizeof op);
+            known = vocab_op(op);
+            if (!known || (!known->element && !known->resource)) {
+                snprintf(why, capacity, "piece %s holds a part of op %s, which is no element or resource of the scene", piece->id, op);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/* What the project file may hold where it is written into what the Studio generates: names without line
+ * breaks or direction controls, and ids, ops, colours, dates and feed names of their alphabets. */
+static bool project_check(const Project *project, char *why, size_t capacity)
+{
+    if (!project_name_valid(project->name, why, capacity)) return false;
+    bool hex = strlen(project->background) == 7 && project->background[0] == '#';
+    for (int i = 1; hex && i < 7; ++i) hex = strchr("0123456789abcdefABCDEF", project->background[i]) != NULL;
+    if (!hex) { snprintf(why, capacity, "its background is not a colour (#rrggbb)"); return false; }
+    if (project->share[0] && strcmp(project->share, "yes") && strcmp(project->share, "no") && strcmp(project->share, "later")) {
+        snprintf(why, capacity, "its Gallery answer is not yes, no or later");
+        return false;
+    }
+    if (!alphabet(project->share_date, "-")) { snprintf(why, capacity, "its Gallery answer's date is not a date"); return false; }
+    if (!alphabet(project->feed, "_-")) { snprintf(why, capacity, "its feed's name is not a feed's name"); return false; }
+    for (int i = 0; i < project->count; ++i) {
+        const Piece *piece = &project->pieces[i];
+        if (!project_id_valid(piece->id, sizeof piece->id)) { snprintf(why, capacity, "a piece's id is not a scene id"); return false; }
+        if (!piece->op[0] || !alphabet(piece->op, "-")) { snprintf(why, capacity, "piece %s has an op of another alphabet", piece->id); return false; }
+    }
+    return true;
+}
+
+/* ---- the members of a project file, as parsed ---- */
+
+/* A member's name for a reason: as it is when it is of the id alphabet, otherwise said to be not. */
+static void name_of(const NtJson *j, uint32_t key, char *out, size_t capacity)
+{
+    char text[48];
+    if (nt_json_string(j, key, text, sizeof text, NULL) == NT_RESULT_OK && project_id_valid(text, 40)) snprintf(out, capacity, "`%s`", text);
+    else snprintf(out, capacity, "a member named outside the id alphabet");
+}
+
+/* Whether a value holds a command anywhere inside it: an object with a member named op. */
+static bool holds_op(const NtJson *j, uint32_t at)
+{
+    const NtJsonType type = nt_json_token(j, at)->type;
+    if (type != NT_JSON_OBJECT && type != NT_JSON_ARRAY) return false;
+    for (uint32_t child = nt_json_first(j, at); child != NT_JSON_NONE; child = nt_json_after(j, at, child)) {
+        if (type == NT_JSON_OBJECT && nt_json_string_equal(j, child, "op")) return true;
+        if (holds_op(j, type == NT_JSON_OBJECT ? child + 1 : child)) return true;
+    }
+    return false;
+}
+
+static const Field *field_named(const Field *fields, int count, const NtJson *j, uint32_t key)
+{
+    for (int k = 0; k < count; ++k)
+        if (nt_json_string_equal(j, key, fields[k].name)) return &fields[k];
+    return NULL;
+}
+
+/* A member an op takes: one of its own fields, or for an element one of the fields every element takes. Exact names
+ * only: a dotted name is no member. */
+static const Field *op_field(const Op *op, const NtJson *j, uint32_t key)
+{
+    const Field *field = field_named(op->fields, op->field_count, j, key);
+    if (!field && op->element) {
+        int count;
+        const Field *common = vocab_common(&count);
+        field = field_named(common, count, j, key);
+    }
+    return field;
+}
+
+static bool is_id(const NtJson *j, uint32_t at)
+{
+    char text[80];
+    return nt_json_token(j, at)->type == NT_JSON_STRING && nt_json_string(j, at, text, sizeof text, NULL) == NT_RESULT_OK &&
+           project_id_valid(text, 64);
+}
+
+/* A command of the screen or a part of a piece: an object of an op the scene has, whose id (and an element's parent)
+ * are scene ids and whose other members are that op's fields, none holding a command but a field of JSON. */
+const char *project_op_places(const Op *op)
+{
+    if (op && op->resource) return "commands,parts";
+    if (op && op->element) return "pieces,parts";
+    return "";
+}
+
+/* Whether a project may hold a command of this op among the screen's own commands (screen) or a piece's parts. */
+static bool op_held(const Op *op, bool screen)
+{
+    return screen ? op && op->resource : op && (op->element || op->resource);
+}
+
+static bool command_ok(const NtJson *j, uint32_t at, const char *what, bool screen, char *why, size_t capacity)
+{
+    if (nt_json_token(j, at)->type != NT_JSON_OBJECT) { snprintf(why, capacity, "%s is not an object", what); return false; }
+    char name[40] = "";
+    const uint32_t op_at = nt_json_field(j, at, "op");
+    if (op_at == NT_JSON_NONE || nt_json_string(j, op_at, name, sizeof name, NULL) != NT_RESULT_OK || !name[0] || !alphabet(name, "-")) {
+        snprintf(why, capacity, "%s has no op, or one of another alphabet", what);
+        return false;
+    }
+    const Op *op = vocab_op(name);
+    if (!op) { snprintf(why, capacity, "%s is of op %s, which the scene does not have", what, name); return false; }
+    /* Only what the screen draws: resources among the screen's commands, elements and resources among a piece's
+     * parts; never a command of the scene (batch, trigger, schedule, set, reset, ...). */
+    if (!op_held(op, screen)) {
+        snprintf(why, capacity, "%s is of op %s, which is not a resource%s of the scene", what, name, screen ? "" : " or an element");
+        return false;
+    }
+    for (uint32_t key = nt_json_first(j, at); key != NT_JSON_NONE; key = nt_json_after(j, at, key)) {
+        char member[64];
+        name_of(j, key, member, sizeof member);
+        if (nt_json_string_equal(j, key, "op")) continue;
+        const bool parent = nt_json_string_equal(j, key, "parent");
+        if (parent && !op->element) {
+            snprintf(why, capacity, "%s, a %s, has a member `parent`, which only an element has", what, name);
+            return false;
+        }
+        if (parent || nt_json_string_equal(j, key, "id")) {
+            if (!is_id(j, key + 1)) { snprintf(why, capacity, "%s, a %s command, has an id that is not a scene id", what, name); return false; }
+            continue;
+        }
+        const Field *field = op_field(op, j, key);
+        if (!field) { snprintf(why, capacity, "%s has a member %s, which is not a field of %s", what, member, name); return false; }
+        /* No member holds a command, a field of JSON included: nothing a project holds is run as one. */
+        if (holds_op(j, key + 1)) {
+            snprintf(why, capacity, "%s holds a command in its member %s", what, member);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A piece's fields: an object of the fields of its op, without the op, id and parent the piece sets itself, none
+ * holding a command. An op the scene does not have is named by project_meaning. */
+static bool fields_ok(const NtJson *j, uint32_t at, const char *op_name, const char *piece, char *why, size_t capacity)
+{
+    if (nt_json_token(j, at)->type != NT_JSON_OBJECT) { snprintf(why, capacity, "piece %s: its fields are not an object", piece); return false; }
+    const Op *op = vocab_op(op_name);
+    for (uint32_t key = nt_json_first(j, at); key != NT_JSON_NONE; key = nt_json_after(j, at, key)) {
+        char member[64];
+        name_of(j, key, member, sizeof member);
+        if (nt_json_string_equal(j, key, "op") || nt_json_string_equal(j, key, "id") || nt_json_string_equal(j, key, "parent")) {
+            snprintf(why, capacity, "piece %s: its fields hold %s, which the piece itself sets", piece, member);
+            return false;
+        }
+        if (!op) continue;
+        const Field *field = op_field(op, j, key);
+        if (!field) { snprintf(why, capacity, "piece %s: its fields hold %s, which is not a field of %s", piece, member, op_name); return false; }
+        if (holds_op(j, key + 1)) {
+            snprintf(why, capacity, "piece %s: its field %s holds a command", piece, member);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A piece's motion: an object of x, y, width and height, each an object (a track or an expression) holding no command. */
+static bool motion_ok(const NtJson *j, uint32_t at, const char *piece, char *why, size_t capacity)
+{
+    if (nt_json_token(j, at)->type != NT_JSON_OBJECT) { snprintf(why, capacity, "piece %s: its motion is not an object", piece); return false; }
+    for (uint32_t key = nt_json_first(j, at); key != NT_JSON_NONE; key = nt_json_after(j, at, key)) {
+        char member[64];
+        name_of(j, key, member, sizeof member);
+        if (!nt_json_string_equal(j, key, "x") && !nt_json_string_equal(j, key, "y") && !nt_json_string_equal(j, key, "width") &&
+            !nt_json_string_equal(j, key, "height")) {
+            snprintf(why, capacity, "piece %s: its motion holds %s, which is not x, y, width or height", piece, member);
+            return false;
+        }
+        if (nt_json_token(j, key + 1)->type != NT_JSON_OBJECT) {
+            snprintf(why, capacity, "piece %s: its motion's %s is not an object", piece, member);
+            return false;
+        }
+        if (holds_op(j, key + 1)) { snprintf(why, capacity, "piece %s: its motion's %s holds a command", piece, member); return false; }
+    }
+    return true;
+}
+
+/* A value of a member of the Studio's own data, of the kind its field says (list or one). */
+static bool value_of_kind(const NtJson *j, uint32_t at, const Field *field, bool item)
+{
+    const NtJsonToken *token = nt_json_token(j, at);
+    if (field->list && !item) {
+        if (token->type != NT_JSON_ARRAY) return false;
+        for (uint32_t entry = nt_json_first(j, at); entry != NT_JSON_NONE; entry = nt_json_after(j, at, entry))
+            if (!value_of_kind(j, entry, field, true)) return false;
+        return true;
+    }
+    switch (field->kind) {
+    case FIELD_NUMBER: return token->type == NT_JSON_NUMBER;
+    case FIELD_INTEGER: return token->type == NT_JSON_NUMBER && token->number == (double)(long long)token->number;
+    case FIELD_BOOLEAN: return token->type == NT_JSON_TRUE || token->type == NT_JSON_FALSE;
+    case FIELD_ELEMENT: return is_id(j, at);
+    case FIELD_CHOICE:
+        for (int k = 0; k < field->choice_count; ++k)
+            if (token->type == NT_JSON_STRING && nt_json_string_equal(j, at, field->choices[k])) return true;
+        return false;
+    default: return token->type == NT_JSON_STRING;
+    }
+}
+
+/* An entry of live data or a rule: an object holding only the members its field lists, each of its kind. */
+static bool entry_ok(const NtJson *j, uint32_t at, const Field *list, const char *what, char *why, size_t capacity)
+{
+    if (nt_json_token(j, at)->type != NT_JSON_OBJECT) { snprintf(why, capacity, "%s is not an object", what); return false; }
+    for (uint32_t key = nt_json_first(j, at); key != NT_JSON_NONE; key = nt_json_after(j, at, key)) {
+        char member[64];
+        name_of(j, key, member, sizeof member);
+        const Field *field = field_named(list->fields, list->field_count, j, key);
+        if (!field) { snprintf(why, capacity, "%s holds %s, which it may not hold", what, member); return false; }
+        if (!value_of_kind(j, key + 1, field, false)) { snprintf(why, capacity, "%s: its member %s is not what that member holds", what, member); return false; }
+    }
+    return true;
+}
+
+/* A piece's data: an object of live data (feeds), rules, hidden parts and the focus, each as the Studio writes it. */
+static bool data_ok(const NtJson *j, uint32_t at, const char *piece, char *why, size_t capacity)
+{
+    if (nt_json_token(j, at)->type != NT_JSON_OBJECT) { snprintf(why, capacity, "piece %s: its data is not an object", piece); return false; }
+    for (uint32_t key = nt_json_first(j, at); key != NT_JSON_NONE; key = nt_json_after(j, at, key)) {
+        char member[64], what[120];
+        name_of(j, key, member, sizeof member);
+        const uint32_t value = key + 1;
+        const bool feeds = nt_json_string_equal(j, key, "feeds"), rules = nt_json_string_equal(j, key, "rules");
+        if (feeds || rules) {
+            const Field *list = studio_data_field(feeds ? "feeds" : "rules");
+            if (nt_json_token(j, value)->type != NT_JSON_ARRAY) {
+                snprintf(why, capacity, "piece %s: its %s are not a list", piece, feeds ? "live data" : "rules");
+                return false;
+            }
+            const int most = feeds ? PIECE_FEEDS : PIECE_RULES;
+            if ((int)nt_json_token(j, value)->count > most) {
+                snprintf(why, capacity, "piece %s holds more than %d %s", piece, most, feeds ? "lists of live data" : "rules");
+                return false;
+            }
+            int n = 0;
+            for (uint32_t entry = nt_json_first(j, value); entry != NT_JSON_NONE; entry = nt_json_after(j, value, entry)) {
+                snprintf(what, sizeof what, "piece %s: %s %d", piece, feeds ? "live data" : "rule", ++n);
+                if (!list || !entry_ok(j, entry, list, what, why, capacity)) return false;
+            }
+        } else if (nt_json_string_equal(j, key, "hidden")) {
+            const Field *hidden = studio_data_field("hidden");
+            if (nt_json_token(j, value)->type == NT_JSON_ARRAY && (int)nt_json_token(j, value)->count > PIECE_HIDDEN) {
+                snprintf(why, capacity, "piece %s holds more than %d hidden parts", piece, PIECE_HIDDEN);
+                return false;
+            }
+            if (!hidden || !value_of_kind(j, value, hidden, false)) {
+                snprintf(why, capacity, "piece %s: its hidden parts are not a list of scene ids", piece);
+                return false;
+            }
+        } else if (nt_json_string_equal(j, key, "focus")) {
+            if (!is_id(j, value)) { snprintf(why, capacity, "piece %s: its focus is not a scene id", piece); return false; }
+        } else {
+            snprintf(why, capacity, "piece %s: its data holds %s, which it may not hold", piece, member);
+            return false;
+        }
+    }
+    return true;
+}
+
+static char *span_copy(const NtJson *j, uint32_t at)
+{
+    const NtByteView span = nt_json_span(j, at);
+    char *copy = malloc(span.count + 1);
+    if (copy) { memcpy(copy, span.data, span.count); copy[span.count] = 0; }
+    return copy;
+}
+
+/* A member by a dotted path of object members, or NT_JSON_NONE. */
+static uint32_t member_at(const NtJson *j, uint32_t at, const char *path)
+{
+    char name[40];
+    while (*path && at != NT_JSON_NONE) {
+        const char *dot = strchr(path, '.');
+        const size_t n = dot ? (size_t)(dot - path) : strlen(path);
+        if (n >= sizeof name) return NT_JSON_NONE;
+        memcpy(name, path, n);
+        name[n] = 0;
+        at = nt_json_field(j, at, name);
+        path = dot ? dot + 1 : path + n;
+    }
+    return at;
+}
+
+static bool number_member(const NtJson *j, uint32_t at, const char *path, double *out)
+{
+    const uint32_t value = member_at(j, at, path);
+    if (value == NT_JSON_NONE || nt_json_token(j, value)->type != NT_JSON_NUMBER) return false;
+    *out = nt_json_token(j, value)->number;
+    return true;
+}
+
+/* A whole number of cells or a choice, from lo to hi, made an int only once it is within them; absent leaves out as it
+ * is. False, with why, for a number outside them (one too large for an int among them). */
+static bool int_member(const NtJson *j, uint32_t at, const char *path, int *out, int lo, int hi, const char *what, char *error, size_t capacity)
+{
+    double value;
+    if (!number_member(j, at, path, &value)) return true;
+    if (!(value >= lo && value <= hi)) {
+        snprintf(error, capacity, "%s, %g, is out of range (%d to %d)", what, value, lo, hi);
+        return false;
+    }
+    *out = (int)value;
+    return true;
+}
+
+static bool text_member_at(const NtJson *j, uint32_t at, const char *path, char *out, size_t capacity)
+{
+    const uint32_t value = member_at(j, at, path);
+    return value != NT_JSON_NONE && nt_json_token(j, value)->type == NT_JSON_STRING && nt_json_string(j, value, out, capacity, NULL) == NT_RESULT_OK;
+}
+
+/* Every member the Studio reads, from one parse: scalars decoded, and what it copies into what it builds (the
+ * commands, and each piece's fields, motion, parts and data) checked for what it must be before it is copied. The
+ * pieces' "activation" and "name" and the file's "timeline", "timeUs" and "seed" are not read. */
+static bool load_members(const NtJson *j, Project *loaded, char *error, size_t capacity)
+{
+    if (nt_json_token(j, 0)->type != NT_JSON_OBJECT || !nt_json_string_equal(j, nt_json_field(j, 0, "schema"), "nocturne.project.v2")) {
+        snprintf(error, capacity, "not a nocturne.project.v2 file");
+        return false;
+    }
+    const uint32_t name = nt_json_field(j, 0, "name");
+    if (name != NT_JSON_NONE && nt_json_string(j, name, loaded->name, sizeof loaded->name, NULL) != NT_RESULT_OK) {
+        snprintf(error, capacity, "its name is not text of up to %d bytes", (int)sizeof loaded->name - 1);
+        return false;
+    }
+    double columns = loaded->columns, rows = loaded->rows;
+    number_member(j, 0, "viewport.columns", &columns);
+    number_member(j, 0, "viewport.rows", &rows);
+    if (!project_size_valid(columns, rows, error, capacity)) return false;
+    loaded->columns = (int)columns;
+    loaded->rows = (int)rows;
+    if (!int_member(j, 0, "story", &loaded->story, 0, NK_STORY_COUNT - 1, "its colour story", error, capacity)) return false;
+    text_member_at(j, 0, "background", loaded->background, sizeof loaded->background);
+    /* A file keeps the length it was saved with: one the timeline can have, 0.5 to 3600 s. */
+    if (number_member(j, 0, "seconds", &loaded->seconds)) {
+        if (!(loaded->seconds >= 0.5 && loaded->seconds <= 3600.0)) {
+            snprintf(error, capacity, "its timeline length, %g s, is out of range (0.5 to 3600 s)", loaded->seconds);
+            return false;
+        }
+        loaded->seconds_chosen = true;
+    }
+    const uint32_t chosen = nt_json_field(j, 0, "secondsChosen");
+    if (chosen != NT_JSON_NONE && (nt_json_token(j, chosen)->type == NT_JSON_TRUE || nt_json_token(j, chosen)->type == NT_JSON_FALSE))
+        loaded->seconds_chosen = nt_json_token(j, chosen)->type == NT_JSON_TRUE;
+    if (!(loaded->seconds > 0.0)) loaded->seconds = 60.0;
+    const uint32_t commands = nt_json_field(j, 0, "commands");
+    if (commands != NT_JSON_NONE) {
+        if (nt_json_token(j, commands)->type != NT_JSON_ARRAY) { snprintf(error, capacity, "its commands are not a list"); return false; }
+        if (nt_json_token(j, commands)->count > PROJECT_COMMANDS_MAX) {
+            snprintf(error, capacity, "it has more than %d commands of its own", PROJECT_COMMANDS_MAX);
+            return false;
+        }
+        int n = 0;
+        for (uint32_t c = nt_json_first(j, commands); c != NT_JSON_NONE; c = nt_json_after(j, commands, c)) {
+            char what[64];
+            snprintf(what, sizeof what, "the screen's command %d", ++n);
+            if (!command_ok(j, c, what, true, error, capacity)) return false;
+            char *command = span_copy(j, c);
+            const bool put = command && project_command_put(loaded, loaded->command_count, command);
+            free(command);
+            if (!put) { snprintf(error, capacity, "Out of memory."); return false; }
+        }
+    }
+    text_member_at(j, 0, "gallery.share", loaded->share, sizeof loaded->share);
+    text_member_at(j, 0, "gallery.answered", loaded->share_date, sizeof loaded->share_date);
+    text_member_at(j, 0, "feed", loaded->feed, sizeof loaded->feed);
+    /* Where the screen's files came from: a list of {id, from}. An entry whose id is no scene id, or whose label is
+     * not one line of text, is dropped (it only labels where a file came from); the rest is refused. */
+    const uint32_t sources = nt_json_field(j, 0, "sources");
+    if (sources != NT_JSON_NONE) {
+        if (nt_json_token(j, sources)->type != NT_JSON_ARRAY) { snprintf(error, capacity, "its sources are not a list"); return false; }
+        if (nt_json_token(j, sources)->count > SOURCES_MAX) { snprintf(error, capacity, "it lists more than %d sources", SOURCES_MAX); return false; }
+        SjBuffer kept = {0};
+        sj_puts(&kept, "[");
+        bool comma = false;
+        int n = 0;
+        for (uint32_t entry = nt_json_first(j, sources); entry != NT_JSON_NONE; entry = nt_json_after(j, sources, entry)) {
+            ++n;
+            if (nt_json_token(j, entry)->type != NT_JSON_OBJECT) {
+                snprintf(error, capacity, "source %d is not an object", n);
+                free(kept.text);
+                return false;
+            }
+            for (uint32_t key = nt_json_first(j, entry); key != NT_JSON_NONE; key = nt_json_after(j, entry, key)) {
+                char member[64];
+                name_of(j, key, member, sizeof member);
+                const bool known = nt_json_string_equal(j, key, "id") || nt_json_string_equal(j, key, "from");
+                if (!known || nt_json_token(j, key + 1)->type != NT_JSON_STRING) {
+                    snprintf(error, capacity, "source %d holds %s%s", n, member, known ? ", which is not text" : ", which it may not hold");
+                    free(kept.text);
+                    return false;
+                }
+            }
+            char id[80], from[400];
+            bool keep = text_member_at(j, entry, "id", id, sizeof id) && text_member_at(j, entry, "from", from, sizeof from) && project_id_valid(id, 64);
+            for (const unsigned char *p = (const unsigned char *)from; keep && *p;) {
+                int length;
+                keep = !project_code_unsafe(code_at(p, &length));
+                p += length;
+            }
+            if (!keep) continue;
+            sj_printf(&kept, "%s{\"id\":", comma ? "," : "");
+            sj_put_string(&kept, id);
+            sj_puts(&kept, ",\"from\":");
+            sj_put_string(&kept, from);
+            sj_puts(&kept, "}");
+            comma = true;
+        }
+        sj_puts(&kept, "]");
+        char *text = sj_take(&kept);
+        if (!text) { snprintf(error, capacity, "Out of memory."); return false; }
+        if (strcmp(text, "[]")) loaded->sources = text;
+        else free(text);
+    }
+    char note[2048];
+    if (text_member_at(j, 0, "note", note, sizeof note) && note[0]) {
+        /* Text the Studio shows: lines of it, and nothing that moves a terminal's cursor or reorders what it shows. */
+        for (const unsigned char *p = (const unsigned char *)note; *p;) {
+            int length;
+            const uint32_t code = code_at(p, &length);
+            if (code != '\n' && project_code_unsafe(code)) {
+                snprintf(error, capacity, "its note holds U+%04X, which a note may not hold", (unsigned)code);
+                return false;
+            }
+            p += length;
+        }
+        loaded->note = sj_dup(note);
+    }
+    const uint32_t elements = nt_json_field(j, 0, "elements");
+    if (elements == NT_JSON_NONE) return true;
+    if (nt_json_token(j, elements)->type != NT_JSON_ARRAY) { snprintf(error, capacity, "its elements are not a list"); return false; }
+    if (nt_json_token(j, elements)->count > PROJECT_PIECES) { snprintf(error, capacity, "it has more than %d pieces", PROJECT_PIECES); return false; }
+    int i = 0;
+    for (uint32_t e = nt_json_first(j, elements); e != NT_JSON_NONE; e = nt_json_after(j, elements, e), ++i) {
+        char op[32], id[48] = "", piece_name[64], what[96];
+        if (nt_json_token(j, e)->type != NT_JSON_OBJECT) { snprintf(error, capacity, "element %d is not an object", i + 1); return false; }
+        if (!text_member_at(j, e, "op", op, sizeof op)) { snprintf(error, capacity, "element %d has no op of up to %d bytes", i + 1, (int)sizeof op - 1); return false; }
+        const uint32_t id_at = nt_json_field(j, e, "id");
+        if (id_at != NT_JSON_NONE && !(is_id(j, id_at) && nt_json_string(j, id_at, id, sizeof id, NULL) == NT_RESULT_OK)) {
+            snprintf(error, capacity, "element %d: its id is not a scene id of up to %d bytes", i + 1, (int)sizeof id - 1);
+            return false;
+        }
+        if (id[0]) snprintf(piece_name, sizeof piece_name, "%s", id);
+        else snprintf(piece_name, sizeof piece_name, "%d", i + 1);
+        const uint32_t fields = nt_json_field(j, e, "fields");
+        if (fields != NT_JSON_NONE && !fields_ok(j, fields, op, piece_name, error, capacity)) return false;
+        char *fields_text = fields != NT_JSON_NONE ? span_copy(j, fields) : NULL;
+        Piece *piece = project_add(loaded, op, fields_text ? fields_text : "{}", 0, 0, 8, 1);
+        free(fields_text);
+        if (!piece) { snprintf(error, capacity, "Out of memory."); return false; }
+        if (id[0]) snprintf(piece->id, sizeof piece->id, "%s", id);
+        static const char *const places[4] = {"x", "y", "width", "height"};
+        int *const at[4] = {&piece->x, &piece->y, &piece->w, &piece->h};
+        for (int k = 0; k < 4; ++k) {
+            snprintf(what, sizeof what, "piece %s's %s", piece_name, places[k]);
+            if (!int_member(j, e, places[k], at[k], k < 2 ? -PROJECT_PLACE_MAX : 0, PROJECT_PLACE_MAX, what, error, capacity)) return false;
+        }
+        const uint32_t motion = nt_json_field(j, e, "motion");
+        if (motion != NT_JSON_NONE) {
+            if (!motion_ok(j, motion, piece_name, error, capacity)) return false;
+            char *text = span_copy(j, motion);
+            if (!text) { snprintf(error, capacity, "Out of memory."); return false; }
+            piece_set_motion(piece, text);
+            free(text);
+        }
+        const uint32_t parts = nt_json_field(j, e, "parts");
+        if (parts != NT_JSON_NONE) {
+            if (nt_json_token(j, parts)->type != NT_JSON_ARRAY) { snprintf(error, capacity, "piece %s: its parts are not a list", piece_name); return false; }
+            int n = 0;
+            for (uint32_t c = nt_json_first(j, parts); c != NT_JSON_NONE; c = nt_json_after(j, parts, c)) {
+                snprintf(what, sizeof what, "piece %s's part %d", piece_name, ++n);
+                if (!command_ok(j, c, what, false, error, capacity)) return false;
+                if (piece->part_count >= PIECE_PARTS) { snprintf(error, capacity, "piece %s has more parts than a piece holds (%d)", piece_name, PIECE_PARTS); return false; }
+                char *part = span_copy(j, c);
+                const bool added = part && piece_add_part(piece, part);
+                free(part);
+                if (!added) { snprintf(error, capacity, "Out of memory."); return false; }
+            }
+        }
+        const uint32_t data = nt_json_field(j, e, "data");
+        if (data != NT_JSON_NONE) {
+            if (!data_ok(j, data, piece_name, error, capacity)) return false;
+            piece->data = span_copy(j, data);
+            if (!piece->data) { snprintf(error, capacity, "Out of memory."); return false; }
+        }
+    }
+    return true;
 }
 
 bool project_load(Project *project, const char *json, char *error, size_t capacity)
 {
+    NtJson *j = NULL;
+    NtJsonError problem = {0};
+    const NtResult parsed = nt_json_parse(NULL, (NtByteView){json, strlen(json)}, &file_limits, &j, &problem);
+    if (parsed == NT_RESULT_ALLOCATION_FAILED) { snprintf(error, capacity, "Out of memory."); return false; }
+    if (parsed != NT_RESULT_OK) { snprintf(error, capacity, "not valid JSON: %s at byte %zu", problem.message, problem.offset); return false; }
+    /* No object of a project holds more members than any the Studio writes could. */
+    for (uint32_t t = 0; t < (uint32_t)nt_json_count(j); ++t)
+        if (nt_json_token(j, t)->type == NT_JSON_OBJECT && nt_json_token(j, t)->count > PROJECT_OBJECT_MEMBERS) {
+            snprintf(error, capacity, "an object at byte %u has more than %d members", (unsigned)nt_json_token(j, t)->start, PROJECT_OBJECT_MEMBERS);
+            nt_json_destroy(j);
+            return false;
+        }
     Project loaded;
-    char schema[40] = "";
-    if (!read_text(json, "schema", schema, sizeof schema) || strcmp(schema, "nocturne.project.v2")) {
-        snprintf(error, capacity, "not a nocturne.project.v2 file");
+    project_init(&loaded, "untitled", 96, 28, 0);
+    const bool read = load_members(j, &loaded, error, capacity);
+    nt_json_destroy(j);
+    if (!read) {
+        project_clear(&loaded);
         return false;
     }
-    project_init(&loaded, "untitled", 96, 28, 0);
-    read_text(json, "name", loaded.name, sizeof loaded.name);
-    read_int(json, "viewport.columns", &loaded.columns);
-    read_int(json, "viewport.rows", &loaded.rows);
-    read_int(json, "story", &loaded.story);
-    read_text(json, "background", loaded.background, sizeof loaded.background);
-    /* A file keeps the length it was saved with. */
-    char *seconds = sj_get(json, "seconds");
-    if (seconds && sj_number(seconds, &loaded.seconds)) loaded.seconds_chosen = true;
-    free(seconds);
-    char *chosen = sj_get(json, "secondsChosen");
-    if (chosen) sj_bool(chosen, &loaded.seconds_chosen);
-    free(chosen);
-    if (!(loaded.seconds > 0.0)) loaded.seconds = 60.0;
-    char *commands = sj_get(json, "commands");
-    if (commands) project_commands_set(&loaded, commands);
-    free(commands);
-    read_text(json, "gallery.share", loaded.share, sizeof loaded.share);
-    read_text(json, "gallery.answered", loaded.share_date, sizeof loaded.share_date);
-    read_text(json, "feed", loaded.feed, sizeof loaded.feed);
-    char *note = sj_get(json, "note");
-    if (note) {
-        char text[2048];
-        if (sj_string(note, text, sizeof text) && text[0]) loaded.note = sj_dup(text);
-        free(note);
-    }
-    for (int i = 0; i < PROJECT_PIECES; ++i) {
-        char path[64], op[32], id[48];
-        snprintf(path, sizeof path, "elements.%d.op", i);
-        if (!read_text(json, path, op, sizeof op)) break;
-        snprintf(path, sizeof path, "elements.%d.fields", i);
-        char *fields = sj_get(json, path);
-        Piece *piece = project_add(&loaded, op, fields ? fields : "{}", 0, 0, 8, 1);
-        free(fields);
-        if (!piece) break;
-        snprintf(path, sizeof path, "elements.%d.id", i);
-        if (read_text(json, path, id, sizeof id)) snprintf(piece->id, sizeof piece->id, "%s", id);
-        snprintf(path, sizeof path, "elements.%d.x", i); read_int(json, path, &piece->x);
-        snprintf(path, sizeof path, "elements.%d.y", i); read_int(json, path, &piece->y);
-        snprintf(path, sizeof path, "elements.%d.width", i); read_int(json, path, &piece->w);
-        snprintf(path, sizeof path, "elements.%d.height", i); read_int(json, path, &piece->h);
-        snprintf(path, sizeof path, "elements.%d.motion", i);
-        piece->motion = sj_get(json, path);
-        snprintf(path, sizeof path, "elements.%d.parts", i);
-        char *parts = sj_get(json, path);
-        if (parts) piece_set_parts(piece, parts);
-        free(parts);
-        snprintf(path, sizeof path, "elements.%d.data", i);
-        piece->data = sj_get(json, path);
-    }
-    if (loaded.columns < 4 || loaded.columns > 65535 || loaded.rows < 2 || loaded.rows > 65535) {
-        snprintf(error, capacity, "viewport out of range");
+    if (!project_check(&loaded, error, capacity) || !project_meaning(&loaded, error, capacity)) {
         project_clear(&loaded);
         return false;
     }

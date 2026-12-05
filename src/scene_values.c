@@ -945,6 +945,7 @@ static const NtSceneField time_fields[] = {
 
 static NtResult input_slot(NtSceneContext *c, SceneInput **out)
 {
+    *out = NULL;
     NtScene *s = c->scene;
     if (!s->inputs && !(s->inputs = nt_heap_alloc(&s->allocator, SCENE_INPUTS * sizeof *s->inputs))) return NT_RESULT_ALLOCATION_FAILED;
     if (s->input_count == SCENE_INPUTS) return fail(c, NULL, "Too many input commands in one transaction");

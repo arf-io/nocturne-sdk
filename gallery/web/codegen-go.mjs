@@ -188,7 +188,7 @@ func main() {
 
 go 1.23
 
-require github.com/arf-io/nocturne-sdk/bindings/go/v2 v2.0.0
+require github.com/arf-io/nocturne-sdk/bindings/go/v2 v2.0.1
 `;
     const readme = `# Nocturne Workshop scene for Go
 
@@ -198,7 +198,7 @@ verified offline proxy and set GOSUMDB=off to use that proxy without a
 network checksum lookup.
 
     go mod download github.com/arf-io/nocturne-sdk/bindings/go/v2
-    go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.0 \\
+    go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.1 \\
       -prefix /path/to/nocturne-sdk -components graph,spatial,simulation > cgo.env
     . ./cgo.env
     go run -tags "$NOCTURNE_GO_TAGS" .

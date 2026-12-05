@@ -914,6 +914,30 @@ impl Scene {
             })
     }
 
+    /// Read the scene commands in the source of a program in C, Rust, Go,
+    /// Python or TypeScript (chosen by the extension of `name`) without
+    /// running it, as JSON: the commands with their lines, live data, packs,
+    /// a Studio project carried in comments, and each part the import could
+    /// not read or took a value for, by line. A refusal's message says why.
+    pub fn import(&mut self, name: &str, source: &[u8]) -> Result<String, SceneError> {
+        let scene = self.raw();
+        let file = c_string(name).map_err(|native| SceneError {
+            native: Some(native),
+            message: "the name holds a NUL".to_owned(),
+            callbacks: Vec::new(),
+        })?;
+        let view = raw::NtByteView {
+            data: source.as_ptr().cast(),
+            count: source.len(),
+        };
+        self.document(|writer| unsafe { raw::nt_scene_import(scene, file.as_ptr(), view, writer) })
+            .map_err(|native| SceneError {
+                native: Some(native),
+                message: self.error().to_owned(),
+                callbacks: Vec::new(),
+            })
+    }
+
     /// Register an op, replacing one of the same name.
     pub fn register_op(&mut self, op: SceneOp) -> Result<(), NativeError> {
         let name = c_string(&op.name)?;
@@ -1066,5 +1090,60 @@ impl Drop for Scene {
         if let Some(scene) = self.native.take() {
             unsafe { raw::nt_scene_destroy(scene.as_ptr()) };
         }
+    }
+}
+
+/// Live data for a scene, described as data (`<nocturne/scene_feed.h>`): a
+/// JSON array whose entries name an element, the option it writes and where
+/// the value comes from. `run` sends what is due before each advance.
+pub struct SceneFeeds {
+    native: NonNull<raw::NtSceneFeeds>,
+}
+
+/// What the clock source shows at scene time zero: `wall_seconds` (Unix
+/// time) shifted by `utc_offset_seconds`. Default shows midnight, 1 January
+/// 1970, plus the scene's time, the same on every machine.
+pub use raw::NtSceneFeedOptions as SceneFeedOptions;
+
+impl SceneFeeds {
+    /// Read a list; an invalid one is refused with `INVALID_ARGUMENT`.
+    pub fn new(json: &str, options: SceneFeedOptions) -> Result<Self, NativeError> {
+        ensure_abi()?;
+        let mut handle = ptr::null_mut();
+        status(unsafe { raw::nt_scene_feeds_create(ptr::null(), bytes(json), &options, &mut handle) })?;
+        Ok(Self {
+            native: NonNull::new(handle).expect("successful feed creation returned no handle"),
+        })
+    }
+
+    /// The number of entries.
+    pub fn len(&self) -> usize {
+        unsafe { raw::nt_scene_feeds_count(self.native.as_ptr()) }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Send what is due at `now` (the scene's time in microseconds). Every
+    /// due source runs; a refused write is returned and `error` says which.
+    pub fn run(&mut self, scene: &mut Scene, now: u64) -> Result<(), NativeError> {
+        status(unsafe { raw::nt_scene_feeds_run(self.native.as_ptr(), scene.raw(), now) })
+    }
+
+    /// "<id>.<field>: <the scene's reason>" for the last refused run, or "".
+    pub fn error(&self) -> &str {
+        let message = unsafe { raw::nt_scene_feeds_error(self.native.as_ptr()) };
+        if message.is_null() {
+            ""
+        } else {
+            unsafe { CStr::from_ptr(message) }.to_str().unwrap_or("")
+        }
+    }
+}
+
+impl Drop for SceneFeeds {
+    fn drop(&mut self) {
+        unsafe { raw::nt_scene_feeds_destroy(self.native.as_ptr()) };
     }
 }

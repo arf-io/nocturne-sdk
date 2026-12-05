@@ -33,6 +33,7 @@ pages were made that way.
 | [Simulation view](simulation-view.md) | A whole surface simulation as one component, redefinable, captured and restored | `surface-flow-float`, `scene-json` |
 | [Assets](assets.md) | TheDraw and TrueType fonts, cell art, palettes, 24 stock materials and the pattern material, and bundled math | `asset-lab` |
 | [Declarative scenes](scenes.md) | JSON commands, values, expressions, resources, snapshots, and the document check | `scene-json` |
+| [Web host](web-host.md) | A tree served to browsers on a loopback address, alone or beside a terminal, with keyboard, text, paste, pointer and wheel input | `web-mirror` |
 | [Catalogue screens](catalogue-screens.md) | The catalog command vocabulary and the 160 catalogue documents written in it | `catalog_run` |
 
 The contracts behind these pages are in [Public contracts](../CONTRACTS.md),

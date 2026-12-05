@@ -25,11 +25,10 @@ type exhibit struct {
 	size    nocturne.Size
 }
 
-// openExhibit loads dir/id/scene.json into a scene with the stock, graph
-// and spatial vocabularies and sends the document's steps as one command.
-// (NewScene does not register the simulation vocabulary, so a document that
-// uses simulation-view does not load here yet.) The steps are passed on byte
-// for byte.
+// openExhibit loads dir/id/scene.json into a scene with the stock vocabulary
+// and those of the linked libraries (graph, spatial and simulation with their
+// build tags) and sends the document's steps as one command. The steps are
+// passed on byte for byte.
 func openExhibit(dir, id string) (*exhibit, error) {
 	if !validID.MatchString(id) {
 		return nil, fmt.Errorf("%q is not an exhibit id (lowercase letters, digits and underscores)", id)

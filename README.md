@@ -1,7 +1,7 @@
 # Nocturne component SDK
 
 Nocturne is a software development kit for composing dynamic terminal interfaces
-from reusable components and documented contracts. Version 2.0.0 uses native ABI 2
+from reusable components and documented contracts. Version 2.0.1 uses native ABI 2
 and includes bindings for Go, Rust, TypeScript and Python.
 
 The SDK provides animation, 2D path movement, Unicode 17 text layout,
@@ -49,7 +49,11 @@ pages are not recordings: they host the same C programs.
 
 - The [Studio](https://arf-io.github.io/nocturne-sdk/studio/) composes a
   screen by hand, keys its values on a timeline and exports the scene
-  document and a C program ([apps/studio](apps/studio)).
+  document with a program that plays it in C, Rust, Go, Python and
+  TypeScript, each on that language's binding ([apps/studio](apps/studio)).
+  It also opens a program in any of those languages that sends scene
+  commands, reading it without running it: `nocturne-studio --import FILE`
+  ([Importing a program](docs/SCENE.md#importing-a-program)).
 - [site/](site/README.md) builds the pages. In a terminal, the same programs
   are `nocturne-gallery`, `nocturne-studio` and `nocturne-front`:
 
@@ -443,6 +447,12 @@ loop, and close the host before handing the terminal back. A step drives
 component updates, key and pointer dispatch, terminal resize, and rendering.
 Use the same portable tree and frame APIs with a different host if your
 application already owns the terminal. [POSIX host contract](docs/CONTRACTS.md#posix-terminal-host)
+
+To show the same tree in a browser, link `Nocturne::web_host` and include
+`<nocturne/web_host.h>`. It listens on 127.0.0.1 only, prints nothing, and
+admits a browser that opens the address `nt_web_host_url` returns. It can
+drive the tree alone or mirror a terminal host. [Web host contract](docs/CONTRACTS.md#web-host),
+[web host page](docs/areas/web-host.md)
 
 `nt_posix_terminal_probe` suggests color, glyph and input settings for the
 available descriptors. When output is redirected, use the reported capabilities

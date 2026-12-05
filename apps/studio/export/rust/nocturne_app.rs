@@ -1,0 +1,598 @@
+//! nocturne_app.rs: run a scene document as a terminal application, in Rust.
+//!
+//! The Rust twin of the C export's nocturne_app.h, on the Nocturne Rust
+//! binding. A Nocturne Studio export puts it beside main.rs:
+//!
+//! ```text
+//! mod nocturne_app;
+//! fn main() -> std::process::ExitCode {
+//!     nocturne_app::App::new("Title", STEPS, LIVE, Size { columns: 96, rows: 28 }).run()
+//! }
+//! ```
+//!
+//! STEPS is the document's array of commands (JSON text); LIVE is its live
+//! data (a JSON array, see <nocturne/scene_feed.h>) or "". `App::feed` sets a
+//! function called before every frame with the scene and its time in
+//! microseconds.
+//!
+//! The document is drawn at its designed size, centred in the terminal. Keys,
+//! text, paste, the pointer and the wheel go to the scene; Ctrl+Q and Ctrl+C
+//! leave. Headless:
+//!
+//! ```text
+//! program --seconds S [--fps N] [--dump PATH]
+//! ```
+//!
+//! runs frame k at round(k * 1e6 / N) microseconds (N defaults to 30) while
+//! that is within S, the live data's clock showing midnight, 1 January 1970,
+//! plus the scene's time, and writes the last frame to PATH, one line per
+//! cell: x y scalar fg bg lead, colours flattened over black. Every Studio
+//! export, in every language, writes the same cells for the same screen.
+//!
+//! The terminal is the SDK's POSIX host, reached through `nocturne::raw`, as
+//! in the Rust player (apps/players/rust): one stage component paints a copy
+//! of the scene's frame and hands every event to the scene.
+#![allow(dead_code)]
+
+use nocturne::{
+    raw, DispatchPolicy, Frame, Input, Point, Rgba, Scene, SceneFeedOptions, SceneFeeds,
+    SceneOptions, Size,
+};
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::fs::File;
+use std::io::{BufWriter, IsTerminal, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::process::ExitCode;
+use std::ptr;
+use std::rc::Rc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+type Feed = Box<dyn FnMut(&mut Scene, u64)>;
+
+/// A scene document with its live data, at its designed size.
+pub struct App {
+    title: String,
+    steps: String,
+    live: String,
+    size: Size,
+    feed: Option<Feed>,
+}
+
+/// What the stage and the loop share.
+struct Shared {
+    scene: RefCell<Scene>,
+    snapshot: RefCell<Snapshot>,
+    origin: Cell<Point>,
+    quit: Cell<bool>,
+}
+
+impl App {
+    pub fn new(title: &str, steps: &str, live: &str, size: Size) -> Self {
+        Self {
+            title: title.to_owned(),
+            steps: steps.to_owned(),
+            live: live.to_owned(),
+            size,
+            feed: None,
+        }
+    }
+
+    /// A function to call before every frame, after the live data.
+    pub fn feed(mut self, feed: impl FnMut(&mut Scene, u64) + 'static) -> Self {
+        self.feed = Some(Box::new(feed));
+        self
+    }
+
+    /// Run with the process's arguments; the result is its exit status.
+    pub fn run(mut self) -> ExitCode {
+        match self.main(std::env::args().skip(1).collect()) {
+            Ok(code) => ExitCode::from(code),
+            Err((message, code)) => {
+                eprintln!("{}: {message}", self.title);
+                ExitCode::from(code)
+            }
+        }
+    }
+
+    fn main(&mut self, args: Vec<String>) -> Result<u8, (String, u8)> {
+        let (mut seconds, mut fps, mut dump) = (None, 30.0f64, None);
+        let mut args = args.into_iter();
+        while let Some(arg) = args.next() {
+            let mut value = || args.next().ok_or(("an option needs a value".to_owned(), 2));
+            match arg.as_str() {
+                "--seconds" => seconds = Some(value()?.parse::<f64>().map_err(|_| ("--seconds: not a number".to_owned(), 2))?),
+                "--fps" => fps = value()?.parse::<f64>().map_err(|_| ("--fps: not a number".to_owned(), 2))?,
+                "--dump" => dump = Some(value()?),
+                other => return Err((format!("unknown argument {other}\nusage: [--seconds S] [--fps N] [--dump PATH]"), 2)),
+            }
+        }
+        let headless = dump.is_some() || seconds.is_some();
+        let seconds = seconds.unwrap_or(4.0);
+        if headless && (!(0.0..=3600.0).contains(&seconds) || !(1.0..=1000.0).contains(&fps)) {
+            return Err(("--seconds is 0 to 3600 and --fps 1 to 1000".to_owned(), 2));
+        }
+        let (shared, mut live) = self.open(headless).map_err(|e| (e, 1))?;
+        if headless {
+            self.headless(&shared, live.as_mut(), seconds, fps, dump.as_deref()).map_err(|e| (e, 1))?;
+            return Ok(0);
+        }
+        self.terminal(&shared, live.as_mut()).map_err(|e| (e, 1))
+    }
+
+    /// The scene with every vocabulary and the live data, then the document
+    /// and the scene at time zero, drawn once: as the Studio's stage opens it.
+    fn open(&mut self, headless: bool) -> Result<(Rc<Shared>, Option<SceneFeeds>), String> {
+        let mut scene = Scene::new(SceneOptions::default()).map_err(|e| format!("create: {e}"))?;
+        scene
+            .register_stock()
+            .and_then(|()| scene.register_graph())
+            .and_then(|()| scene.register_spatial())
+            .and_then(|()| scene.register_simulation())
+            .map_err(|e| format!("create: {e}"))?;
+        let live = if self.live.is_empty() {
+            None
+        } else {
+            let mut options = SceneFeedOptions::default();
+            if !headless {
+                let wall = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                options.wall_seconds = wall as i64;
+                options.utc_offset_seconds = utc_offset();
+            }
+            Some(SceneFeeds::new(&self.live, options).map_err(|e| format!("the live data is not valid: {e}"))?)
+        };
+        scene.command(&self.steps).map_err(|_| scene.error().to_owned())?;
+        scene.advance(0, raw::NT_MOTION_FULL).map_err(|_| scene.error().to_owned())?;
+        let shared = Rc::new(Shared {
+            scene: RefCell::new(scene),
+            snapshot: RefCell::new(Snapshot::default()),
+            origin: Cell::new(Point { x: 0, y: 0 }),
+            quit: Cell::new(false),
+        });
+        {
+            let mut scene = shared.scene.borrow_mut();
+            let frame = scene.render(self.size).map_err(|e| e.message.clone())?;
+            shared.snapshot.borrow_mut().update(&frame);
+        }
+        Ok((shared, live))
+    }
+
+    /// One frame at `now`: the live data, the feed, the clock and the frame.
+    fn step(&mut self, shared: &Shared, live: Option<&mut SceneFeeds>, now: u64, strict: bool) -> Result<(), String> {
+        let mut scene = shared.scene.borrow_mut();
+        if let Some(live) = live {
+            if live.run(&mut scene, now).is_err() && strict {
+                return Err(format!("live data refused at {:.3} s: {}", now as f64 / 1e6, live.error()));
+            }
+        }
+        if let Some(feed) = self.feed.as_mut() {
+            feed(&mut scene, now);
+        }
+        scene.advance(now, raw::NT_MOTION_FULL).map_err(|e| e.message.clone())?;
+        let frame = scene.render(self.size).map_err(|e| e.message.clone())?;
+        shared.snapshot.borrow_mut().update(&frame);
+        Ok(())
+    }
+
+    fn headless(&mut self, shared: &Shared, mut live: Option<&mut SceneFeeds>, seconds: f64, fps: f64, dump: Option<&str>) -> Result<(), String> {
+        let end = (seconds * 1e6 + 0.5) as u64;
+        let mut k = 0u64;
+        loop {
+            let now = (k as f64 * 1e6 / fps + 0.5) as u64;
+            if now > end {
+                break;
+            }
+            self.step(shared, live.as_deref_mut(), now, true)?;
+            k += 1;
+        }
+        if let Some(path) = dump {
+            let mut scene = shared.scene.borrow_mut();
+            let frame = scene.render(self.size).map_err(|e| e.message.clone())?;
+            dump_frame(&frame, path).map_err(|e| format!("cannot write {path}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    fn terminal(&mut self, shared: &Rc<Shared>, mut live: Option<&mut SceneFeeds>) -> Result<u8, String> {
+        let mut report = raw::NtPosixTerminalReport::default();
+        // SAFETY: descriptors 0 and 1; the report is written on success.
+        let probed = unsafe { raw::nt_posix_terminal_probe(0, 1, ptr::null(), &mut report) };
+        if probed != raw::NT_RESULT_OK || !report.host_available || !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            return Err("needs a terminal on stdin and stdout (or --dump PATH)".to_owned());
+        }
+        let stage = Stage::new(shared)?;
+        let mut palette = [raw::NtRgba::default(); raw::NT_XTERM256_COLORS as usize];
+        // SAFETY: the palette holds the count it is asked for.
+        unsafe { raw::nt_xterm256_palette(palette.as_mut_ptr(), palette.len()) };
+        let options = raw::NtPosixHostOptions {
+            input_fd: 0,
+            output_fd: 1,
+            capabilities: report.capabilities,
+            matte: Rgba { red: 0, green: 0, blue: 0, alpha: 255 },
+            palette: raw::NtPaletteView { colors: palette.as_ptr(), count: palette.len() },
+            input: ptr::null(),
+            motion: raw::NT_MOTION_FULL,
+            output_timeout_ms: 250,
+            alternate_screen: true,
+            hide_cursor: true,
+            report_focus: true,
+            catch_signals: true,
+            reserved_key: None,
+            reserved_context: ptr::null_mut(),
+            after_input: None,
+            input_context: ptr::null_mut(),
+        };
+        let mut native = ptr::null_mut();
+        // SAFETY: the tree outlives the host (the host is dropped first); the
+        // palette and options are copied during open.
+        let opened = unsafe { raw::nt_posix_host_open(stage.tree, 0, ptr::null(), &options, &mut native) };
+        if opened != raw::NT_RESULT_OK {
+            return Err(format!("could not open the terminal ({opened})"));
+        }
+        let host = Host(native);
+        let tuning = raw::NtPosixHostTuning { hover: true, ..Default::default() };
+        // SAFETY: the host is open.
+        unsafe { raw::nt_posix_host_tune(host.0, &tuning) };
+        let policy = raw::NtDispatchPolicy { reserved: ptr::null(), reserved_count: 0, traverse_focus: false };
+        let epoch = Instant::now();
+        let period = Duration::from_micros(16_666);
+        while !shared.quit.get() {
+            let started = Instant::now();
+            let now = epoch.elapsed().as_micros() as u64;
+            self.step(shared, live.as_deref_mut(), now, false)?;
+            stage.prepare();
+            let mut step = raw::NtPosixStep::default();
+            // SAFETY: the host is open; a failure or signal closes it before returning.
+            let stepped = unsafe { raw::nt_posix_host_step(host.0, now, &policy, &mut step) };
+            if stepped != raw::NT_RESULT_OK {
+                return Err(format!("the terminal host failed ({stepped})"));
+            }
+            if step.signal_number != 0 {
+                return Ok((128 + step.signal_number).clamp(0, 255) as u8);
+            }
+            if let Some(rest) = period.checked_sub(started.elapsed()) {
+                std::thread::sleep(rest);
+            }
+        }
+        drop(host);
+        Ok(0)
+    }
+}
+
+/// Local time minus UTC, in seconds, from the C library's zone.
+fn utc_offset() -> i32 {
+    #[repr(C, align(8))]
+    struct Tm([i32; 9], [u8; 64]);
+    extern "C" {
+        fn time(out: *mut i64) -> i64;
+        fn gmtime_r(at: *const i64, out: *mut Tm) -> *mut Tm;
+        fn mktime(tm: *mut Tm) -> i64;
+    }
+    // SAFETY: time, gmtime_r and mktime read and write only the values given;
+    // Tm is larger than any platform's struct tm and starts with its nine ints.
+    unsafe {
+        let now = time(ptr::null_mut());
+        let mut utc = Tm([0; 9], [0; 64]);
+        if gmtime_r(&now, &mut utc).is_null() {
+            return 0;
+        }
+        utc.0[8] = -1; // tm_isdst: let mktime decide
+        (now - mktime(&mut utc)) as i32
+    }
+}
+
+// ---- the dump -----------------------------------------------------------------
+
+/// `above` composited over `below` in whole bytes.
+fn over(below: Rgba, above: Rgba) -> Rgba {
+    if above.alpha == 255 {
+        return above;
+    }
+    if above.alpha == 0 {
+        return below;
+    }
+    let a = u32::from(above.alpha);
+    let mix = |below: u8, above: u8| ((u32::from(below) * (255 - a) + u32::from(above) * a + 127) / 255) as u8;
+    Rgba {
+        red: mix(below.red, above.red),
+        green: mix(below.green, above.green),
+        blue: mix(below.blue, above.blue),
+        alpha: (u32::from(below.alpha) + (255 - u32::from(below.alpha)) * a / 255) as u8,
+    }
+}
+
+fn packed(color: Rgba) -> u32 {
+    u32::from(color.red) << 16 | u32::from(color.green) << 8 | u32::from(color.blue)
+}
+
+/// One line per cell, `x y scalar fg bg lead`: colours flattened over black,
+/// scalar 32 for a cell with no visible glyph, lead 0 for the continuation of
+/// a wide glyph.
+fn dump_frame(frame: &Frame<'_>, path: &str) -> std::io::Result<()> {
+    let mut out = BufWriter::new(File::create(path)?);
+    let matte = Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
+    let size = frame.size();
+    for y in 0..size.rows as i32 {
+        for x in 0..size.columns as i32 {
+            let at = Point { x, y };
+            let Ok(cell) = frame.cell(at) else { continue };
+            let background = frame.background(at).map(|(color, _)| color).unwrap_or_default();
+            let bg = over(matte, background);
+            let lead = cell.lead == at;
+            let mut scalar = 0x20;
+            if !cell.glyph.is_empty() && cell.style.foreground.alpha != 0 && lead {
+                scalar = cell.glyph.chars().next().map_or(0x20, u32::from);
+            }
+            writeln!(out, "{x} {y} {scalar} {} {} {}", packed(over(bg, cell.style.foreground)), packed(bg), u8::from(lead))?;
+        }
+    }
+    out.flush()
+}
+
+// ---- the stage ------------------------------------------------------------------
+
+/// One cell of the scene's frame, kept for the stage to paint.
+struct SnapCell {
+    glyph_start: usize,
+    glyph_len: usize,
+    columns: u8,
+    lead: bool,
+    foreground: Rgba,
+    background: Rgba,
+}
+
+/// The scene's frame copied cell by cell, so the stage can paint it while the
+/// scene is free to render the next one.
+#[derive(Default)]
+struct Snapshot {
+    size: Size,
+    cells: Vec<SnapCell>,
+    glyphs: String,
+}
+
+impl Snapshot {
+    fn update(&mut self, frame: &Frame<'_>) {
+        self.size = frame.size();
+        self.cells.clear();
+        self.glyphs.clear();
+        for y in 0..self.size.rows as i32 {
+            for x in 0..self.size.columns as i32 {
+                let point = Point { x, y };
+                let background = frame.background(point).map(|(color, _)| color).unwrap_or_default();
+                let Ok(cell) = frame.cell(point) else {
+                    self.cells.push(SnapCell { glyph_start: 0, glyph_len: 0, columns: 0, lead: false, foreground: Rgba::default(), background });
+                    continue;
+                };
+                let glyph_start = self.glyphs.len();
+                self.glyphs.push_str(cell.glyph);
+                self.cells.push(SnapCell {
+                    glyph_start,
+                    glyph_len: cell.glyph.len(),
+                    columns: cell.columns,
+                    lead: cell.lead == point,
+                    foreground: cell.style.foreground,
+                    background,
+                });
+            }
+        }
+    }
+
+    /// Backgrounds as horizontal runs, then the glyphs over them, at `origin`.
+    fn paint(&self, paint: *mut raw::NtPaintContext, origin: Point) -> raw::NtResult {
+        let columns = self.size.columns as usize;
+        if columns == 0 {
+            return raw::NT_RESULT_OK;
+        }
+        for (y, row) in self.cells.chunks(columns).enumerate() {
+            let mut x = 0;
+            while x < row.len() {
+                let color = row[x].background;
+                let mut end = x + 1;
+                while end < row.len() && row[end].background == color {
+                    end += 1;
+                }
+                if color.alpha != 0 {
+                    let bounds = raw::NtCellRect {
+                        origin: Point { x: origin.x + x as i32, y: origin.y + y as i32 },
+                        size: Size { columns: (end - x) as u32, rows: 1 },
+                    };
+                    // SAFETY: `paint` is the live context of this callback.
+                    let result = unsafe { raw::nt_paint_fill(paint, bounds, color) };
+                    if result != raw::NT_RESULT_OK {
+                        return result;
+                    }
+                }
+                x = end;
+            }
+        }
+        for (index, cell) in self.cells.iter().enumerate() {
+            if !cell.lead || cell.glyph_len == 0 || cell.columns == 0 {
+                continue;
+            }
+            let at = Point { x: origin.x + (index % columns) as i32, y: origin.y + (index / columns) as i32 };
+            let glyph = &self.glyphs[cell.glyph_start..cell.glyph_start + cell.glyph_len];
+            let style = raw::NtCellStyle { foreground: cell.foreground, background: Rgba::default() };
+            // SAFETY: as above; the glyph bytes outlive the call.
+            let result = unsafe { raw::nt_paint_glyph(paint, at, byte_view(glyph), cell.columns, style) };
+            if result != raw::NT_RESULT_OK {
+                return result;
+            }
+        }
+        raw::NT_RESULT_OK
+    }
+}
+
+fn byte_view(text: &str) -> raw::NtByteView {
+    raw::NtByteView { data: text.as_ptr().cast(), count: text.len() }
+}
+
+fn text_of<'a>(view: raw::NtByteView) -> Option<&'a str> {
+    if view.count == 0 {
+        return Some("");
+    }
+    // SAFETY: the event owns these bytes for the callback; the slice is not kept past it.
+    let bytes = unsafe { std::slice::from_raw_parts(view.data.cast::<u8>(), view.count) };
+    std::str::from_utf8(bytes).ok()
+}
+
+/// The scene's input from a tree event, the pointer moved by `origin`.
+fn input_of(event: &raw::NtEvent, origin: Point) -> Option<Input<'_>> {
+    let moved = |mut pointer: raw::NtPointerInput| {
+        pointer.position.x -= origin.x;
+        pointer.position.y -= origin.y;
+        pointer
+    };
+    // SAFETY: each arm reads the union member the event kind selects.
+    unsafe {
+        Some(match event.kind {
+            raw::NT_EVENT_KEY => Input::Key { key: event.data.key, text: "" },
+            raw::NT_EVENT_TEXT => Input::Text(text_of(event.data.text)?),
+            raw::NT_EVENT_PASTE => Input::Paste(text_of(event.data.text)?),
+            raw::NT_EVENT_POINTER_DOWN => Input::PointerDown(moved(event.data.pointer)),
+            raw::NT_EVENT_POINTER_MOVE => Input::PointerMove(moved(event.data.pointer)),
+            raw::NT_EVENT_POINTER_UP => Input::PointerUp(moved(event.data.pointer)),
+            raw::NT_EVENT_WHEEL => {
+                let mut wheel = event.data.wheel;
+                wheel.position.x -= origin.x;
+                wheel.position.y -= origin.y;
+                Input::Wheel(wheel)
+            }
+            raw::NT_EVENT_POINTER_CANCEL => Input::PointerCancel(event.data.pointer_cancel),
+            raw::NT_EVENT_HOST_CANCEL => Input::HostCancel(event.data.reason),
+            _ => return None,
+        })
+    }
+}
+
+/// A callback body that never unwinds into C.
+fn guard(body: impl FnOnce() -> raw::NtResult) -> raw::NtResult {
+    catch_unwind(AssertUnwindSafe(body)).unwrap_or(raw::NT_RESULT_CALLBACK_FAILED)
+}
+
+unsafe extern "C" fn measure(_: *const c_void, _: *mut raw::NtMeasureContext, constraints: raw::NtConstraints, preferred: *mut Size) -> raw::NtResult {
+    let pick = |range: raw::NtExtentRange, fallback: u32| if range.bounded { range.max } else { fallback };
+    unsafe { *preferred = Size { columns: pick(constraints.columns, 80), rows: pick(constraints.rows, 24) } };
+    raw::NT_RESULT_OK
+}
+
+unsafe extern "C" fn layout(_: *const c_void, _: *mut raw::NtLayoutContext, _: Size) -> raw::NtResult {
+    raw::NT_RESULT_OK
+}
+
+unsafe extern "C" fn paint(state: *const c_void, context: *mut raw::NtPaintContext, assigned: Size) -> raw::NtResult {
+    guard(|| {
+        let shared = unsafe { &*state.cast::<Shared>() };
+        let Ok(snapshot) = shared.snapshot.try_borrow() else { return raw::NT_RESULT_OK };
+        let origin = Point {
+            x: (assigned.columns.saturating_sub(snapshot.size.columns) / 2) as i32,
+            y: (assigned.rows.saturating_sub(snapshot.size.rows) / 2) as i32,
+        };
+        shared.origin.set(origin);
+        snapshot.paint(context, origin)
+    })
+}
+
+unsafe extern "C" fn event(state: *mut c_void, context: *mut raw::NtEventContext, event: *const raw::NtEvent, reply: *mut raw::NtEventReply) -> raw::NtResult {
+    guard(|| {
+        let shared = unsafe { &*state.cast::<Shared>() };
+        let (event, reply) = unsafe { (&*event, &mut *reply) };
+        if unsafe { raw::nt_event_phase(context) } != raw::NT_EVENT_TARGET {
+            return raw::NT_RESULT_OK;
+        }
+        let mut types = false;
+        if event.kind == raw::NT_EVENT_KEY {
+            // SAFETY: a key event carries a key.
+            let pressed = unsafe { event.data.key };
+            if pressed.modifiers & raw::NT_MOD_CONTROL != 0 && (pressed.key == u32::from('q') || pressed.key == u32::from('c')) {
+                shared.quit.set(true);
+                return raw::NT_RESULT_OK;
+            }
+            let chord = raw::NT_MOD_ALT | raw::NT_MOD_CONTROL | raw::NT_MOD_SUPER | raw::NT_MOD_HYPER | raw::NT_MOD_META;
+            types = pressed.state != raw::NT_KEY_RELEASE && pressed.modifiers & chord == 0 && pressed.key >= 0x20 && pressed.key != 0x7f && pressed.key < 0x110000;
+        }
+        if let (Some(input), Ok(mut scene)) = (input_of(event, shared.origin.get()), shared.scene.try_borrow_mut()) {
+            let _ = scene.dispatch(event.at, input, DispatchPolicy { reserved: &[], traverse_focus: true });
+        }
+        if event.kind == raw::NT_EVENT_POINTER_DOWN {
+            reply.capture = raw::NT_CAPTURE_TAKE;
+        }
+        if event.kind == raw::NT_EVENT_POINTER_UP {
+            reply.capture = raw::NT_CAPTURE_RELEASE;
+        }
+        // A key that types a character is left unconsumed so its text follows.
+        reply.consume = !types;
+        reply.invalidate = raw::NT_INVALIDATE_PAINT;
+        raw::NT_RESULT_OK
+    })
+}
+
+unsafe extern "C" fn dispose(state: *mut c_void) {
+    // SAFETY: `state` is the reference `Stage::new` leaked for this node.
+    drop(unsafe { Rc::from_raw(state.cast::<Shared>()) });
+}
+
+const OPS: raw::NtComponentOps = raw::NtComponentOps {
+    measure: Some(measure),
+    layout: Some(layout),
+    update: None,
+    paint: Some(paint),
+    event: Some(event),
+    dispose: Some(dispose),
+};
+
+/// The terminal's tree with the stage mounted in it.
+struct Stage {
+    tree: *mut raw::NtTree,
+    node: raw::NtNodeId,
+}
+
+impl Stage {
+    fn new(shared: &Rc<Shared>) -> Result<Self, String> {
+        let mut tree = ptr::null_mut();
+        // SAFETY: stock allocator; `tree` is written on success.
+        let result = unsafe { raw::nt_tree_create(ptr::null(), &mut tree) };
+        if result != raw::NT_RESULT_OK {
+            return Err(format!("could not create the tree ({result})"));
+        }
+        let root = raw::NtNodeId { tree: ptr::null(), slot: 0, generation: 0 };
+        let mut node = root;
+        let state = Rc::into_raw(Rc::clone(shared)).cast_mut().cast::<c_void>();
+        let options = raw::NtMountOptions { enabled: true, focusable: true, hit_testable: true };
+        // SAFETY: the root parent is the zero id; the state is released by `dispose`.
+        let result = unsafe { raw::nt_tree_mount(tree, root, &OPS, state, options, &mut node) };
+        if result != raw::NT_RESULT_OK {
+            drop(unsafe { Rc::from_raw(state.cast::<Shared>()) });
+            unsafe { raw::nt_tree_destroy(tree) };
+            return Err(format!("could not mount the stage ({result})"));
+        }
+        Ok(Self { tree, node })
+    }
+
+    /// Before each frame: keep the stage focused and ask it to repaint.
+    fn prepare(&self) {
+        // SAFETY: the tree is live and owned by this stage.
+        unsafe {
+            if raw::nt_tree_focus(self.tree).tree.is_null() {
+                let _ = raw::nt_tree_set_focus(self.tree, self.node);
+            }
+            let _ = raw::nt_tree_invalidate(self.tree, self.node, raw::NT_INVALIDATE_PAINT);
+        }
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        // SAFETY: the host that borrowed this tree is closed before the stage drops.
+        unsafe { raw::nt_tree_destroy(self.tree) };
+    }
+}
+
+/// An open POSIX host. Dropping it restores the terminal.
+struct Host(*mut raw::NtPosixHost);
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        // SAFETY: the host is live until this destroy, which also closes it.
+        unsafe { raw::nt_posix_host_destroy(self.0) };
+    }
+}

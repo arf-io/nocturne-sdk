@@ -122,10 +122,5 @@ the same throttle, the same arithmetic, the same JSON text. Read
   cannot drive a scene, and `present.go` re-implements the differencing over
   `SceneFrame.Cell`. A `Scene.Tree()` (or `SceneFrame.Frame()`) would remove
   it.
-- `NewScene` registers the stock, graph and spatial vocabularies but not
-  simulation (`nt_scene_register_simulation`), which the C Gallery registers.
-  An exhibit document that uses simulation ops cannot load here until
-  `scene_simulation.go` (build tag `nocturne_simulation`) adds the
-  registration beside `scene_graph.go` and `scene_spatial.go`.
 - `ProbeTerminal` and the decoder exist, but there is no wrapper for terminal
   mode: raw mode and the window size are done with termios in `tty.go`.

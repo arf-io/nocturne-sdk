@@ -9,7 +9,10 @@ typedef struct ObjCounts {
     size_t positions, textures, normals, vertices, faces;
     bool colored, bytes;           /* bytes: some color channel exceeds one, so the file counts to 255. */
 } ObjCounts;
+/* Why a file was refused, and the line that says it, for the scene's message. */
+typedef struct ObjProblem { const char *line; const char *reason; } ObjProblem;
 typedef struct ObjModel {
+    ObjProblem *problem;
     NtSpatialMesh *mesh;
     NtVec3 *positions;
     NtPoint *textures;
@@ -57,11 +60,18 @@ static bool metadata(NtByteView name)
 
 static NtResult number(NtByteView field, double *out);
 
-static NtResult count_model(ObjLine input, ObjCounts *out)
+static NtResult refuse(ObjProblem *problem, const char *line, const char *reason, NtResult status)
+{
+    if (problem) *problem = (ObjProblem){line, reason};
+    return status;
+}
+
+static NtResult count_model(ObjLine input, ObjCounts *out, ObjProblem *problem)
 {
     ObjCounts counts = {0};
     while (input.at < input.end) {
         ObjLine line = next_line(&input);
+        const char *start = line.at;
         const NtByteView name = word(&line);
         if (!name.count || metadata(name)) continue;
         if (token(name,"v")) {
@@ -78,17 +88,19 @@ static NtResult count_model(ObjLine input, ObjCounts *out)
         else if (token(name,"f")) {
             size_t corners = 0;
             while (word(&line).count) {
-                if (++corners > NT_SPATIAL_OBJ_MAX_FACE_VERTICES) return NT_RESULT_OUT_OF_RANGE;
+                if (++corners > NT_SPATIAL_OBJ_MAX_FACE_VERTICES)
+                    return refuse(problem, start, "a face has more than 256 corners", NT_RESULT_OUT_OF_RANGE);
             }
-            if (corners < 3) return NT_RESULT_INVALID_ARGUMENT;
+            if (corners < 3) return refuse(problem, start, "a face has fewer than three corners", NT_RESULT_INVALID_ARGUMENT);
             counts.vertices += corners;
             counts.faces += corners-2;
-        } else return NT_RESULT_UNSUPPORTED_CAPABILITY;
+        } else return refuse(problem, start, "a statement this reader does not take (only v, vt, vn, f, o, g, s, usemtl and mtllib)",
+                             NT_RESULT_UNSUPPORTED_CAPABILITY);
     }
     if (!nt_spatial_mesh_counts_valid(counts.vertices, counts.faces) ||
         counts.positions > UINT32_MAX || counts.positions > SIZE_MAX/sizeof(NtVec3) ||
         counts.textures > UINT32_MAX || counts.textures > SIZE_MAX/sizeof(NtPoint) ||
-        counts.normals > UINT32_MAX) return NT_RESULT_OUT_OF_RANGE;
+        counts.normals > UINT32_MAX) return refuse(problem, NULL, "the model has more vertices or faces than a mesh holds", NT_RESULT_OUT_OF_RANGE);
     *out = counts;
     return NT_RESULT_OK;
 }
@@ -261,16 +273,19 @@ static NtResult vertex(ObjModel *model, NtByteView field, NtSpatialVertex *out)
 static NtResult append_face(ObjModel *model, ObjLine line)
 {
     const size_t base = model->used.vertices;
+    const char *start = line.at;
     NtByteView field;
     while ((field=word(&line)).count) {
         NtSpatialVertex *out = &model->mesh->vertices[model->used.vertices];
         const NtResult status = vertex(model,field,out);
-        if (status != NT_RESULT_OK) return status;
+        if (status != NT_RESULT_OK)
+            return refuse(model->problem, start, "a face names a vertex, texture coordinate or normal the file has not defined", status);
         ++model->used.vertices;
     }
     const size_t count = model->used.vertices-base;
     if (!nt_spatial_polygon_triangulate(model->mesh,base,count,model->used.faces,model->strict))
-        return NT_RESULT_INVALID_ARGUMENT;
+        return refuse(model->problem, start, model->strict ? "a polygon is not flat or crosses itself" :
+                      "a polygon cannot be cut into triangles", NT_RESULT_INVALID_ARGUMENT);
     model->used.faces += count-2;
     return NT_RESULT_OK;
 }
@@ -279,6 +294,7 @@ static NtResult read_model(ObjLine input, ObjModel *model)
 {
     while (input.at < input.end) {
         ObjLine line = next_line(&input);
+        const char *start = line.at;
         const NtByteView name = word(&line);
         if (!name.count || metadata(name)) continue;
         if (token(name,"f")) {
@@ -289,15 +305,18 @@ static NtResult read_model(ObjLine input, ObjModel *model)
         const bool texture = token(name,"vt"), position = token(name,"v");
         double values[3] = {0};
         NtResult status = coordinates(&line,texture ? 1u : 3u,values);
-        if (status != NT_RESULT_OK) return status;
+        if (status != NT_RESULT_OK)
+            return refuse(model->problem, start, status == NT_RESULT_OUT_OF_RANGE ? "a number is too long or too large" :
+                          "a coordinate is missing or is not a number", status);
         if (position) {
             bool colored = false;
             NtRgba color = {255,255,255,255};
             status = vertex_color(&line,model->bytes,&colored,&color);
-            if (status != NT_RESULT_OK) return status;
+            if (status != NT_RESULT_OK)
+                return refuse(model->problem, start, "a vertex colour needs three channels, each 0 to 1, or 0 to 255 in a file that uses 255", status);
             if (model->colors) model->colors[model->used.positions] = color;
         }
-        if (word(&line).count) return NT_RESULT_INVALID_ARGUMENT;
+        if (word(&line).count) return refuse(model->problem, start, "the line has more values than it takes", NT_RESULT_INVALID_ARGUMENT);
         if (texture) model->textures[model->used.textures++] = (NtPoint){values[0],values[1]};
         else if (position)
             model->positions[model->used.positions++] = (NtVec3){values[0],values[1],values[2]};
@@ -314,18 +333,30 @@ NtResult nt_spatial_mesh_decode_obj(const NtAllocator *allocator, NtByteView sou
 NtResult nt_spatial_mesh_decode_obj_with(const NtAllocator *allocator, NtByteView source,
                                          const NtSpatialObjOptions *options, NtSpatialMesh **out)
 {
+    return spatial_obj_decode(allocator, source, options, out, NULL, NULL);
+}
+
+NtResult spatial_obj_decode(const NtAllocator *allocator, NtByteView source, const NtSpatialObjOptions *options,
+                            NtSpatialMesh **out, size_t *line_number, const char **reason)
+{
+    ObjProblem problem = {0};
+    if (reason) *reason = NULL;
+    if (line_number) *line_number = 0;
     NtAllocator resolved;
     if (!out || !nt_allocator_get(allocator,&resolved) || (source.count && !source.data))
         return NT_RESULT_INVALID_ARGUMENT;
     if (source.count > PTRDIFF_MAX) return NT_RESULT_OUT_OF_RANGE;
     const char *start = source.data ? source.data : "";
-    if (memchr(start,0,source.count)) return NT_RESULT_INVALID_ARGUMENT;
+    if (memchr(start,0,source.count)) {
+        if (reason) *reason = "the file holds a NUL byte, so it is not OBJ text";
+        return NT_RESULT_INVALID_ARGUMENT;
+    }
     const ObjLine input = {start,start+source.count};
     ObjCounts counts;
-    NtResult status = count_model(input,&counts);
-    if (status != NT_RESULT_OK) return status;
+    NtResult status = count_model(input,&counts,&problem);
+    if (status != NT_RESULT_OK) goto explain;
 
-    ObjModel model = {.strict = options && options->strict_polygons, .bytes = counts.bytes};
+    ObjModel model = {.problem = &problem, .strict = options && options->strict_polygons, .bytes = counts.bytes};
     status = nt_spatial_mesh_allocate(&resolved,counts.vertices,counts.faces,&model.mesh);
     if (status != NT_RESULT_OK) return status;
     const size_t vertex_bytes = counts.positions*sizeof(model.positions[0]);
@@ -350,5 +381,14 @@ NtResult nt_spatial_mesh_decode_obj_with(const NtAllocator *allocator, NtByteVie
     nt_release(&resolved,model.positions,vertex_bytes,NT_ALIGNMENT(NtVec3));
     if (status != NT_RESULT_OK) nt_spatial_mesh_destroy(model.mesh);
     else *out = model.mesh;
+explain:
+    if (status != NT_RESULT_OK && reason) {
+        *reason = problem.reason;
+        if (problem.line && line_number) {
+            size_t n = 1;
+            for (const char *p = start; p < problem.line; ++p) n += *p == '\n';
+            *line_number = n;
+        }
+    }
     return status;
 }

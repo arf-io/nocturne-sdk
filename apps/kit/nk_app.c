@@ -4,9 +4,13 @@
 #include <nocturne/text.h>
 #ifdef NK_WEB_HOST
 #include <nocturne/web_host.h>
+enum { WEB_POLL_FDS = NT_WEB_HOST_MAX_POLL_FDS };
+#else
+enum { WEB_POLL_FDS = 0 };
 #endif
 
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -185,7 +189,7 @@ static bool find_text(const NtFrame *frame, NtCellSize size, const char *text, i
 }
 
 /* One step per line:
- *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | move X Y | down X Y | up X Y
+ *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | paste TEXT | move X Y | down X Y | up X Y
  *   click X Y [ctrl] [shift] [alt] [right] | drag X0 Y0 X1 Y1 [MS] [ctrl] [shift] [alt] [right]
  *   wheel X Y DY [ctrl] [shift] [alt] | size C R | dump PATH | # comment
  *   click-on [@dx=N] [@dy=N] [@n=N] [@from=X] [@to=X] [@top=Y] [@right] TEXT
@@ -233,6 +237,12 @@ static bool run_script(Headless *h, const char *path)
                 p += offset;
                 ok = headless_run(h, 0.06);
             }
+        } else if (!strcmp(word, "paste")) {
+            /* What a terminal sends when text is pasted or a file is dragged onto it. */
+            NtEvent event = {.kind = NT_EVENT_PASTE, .at = h->now};
+            event.data.text = (NtByteView){rest, strlen(rest)};
+            send(h, &event, NULL);
+            ok = headless_run(h, 0.05);
         } else if (!strcmp(word, "move") && sscanf(rest, "%d %d", &a, &b) == 2) {
             pointer(h, NT_EVENT_POINTER_MOVE, a, b, 0, 0);
             ok = headless_run(h, 0.03);
@@ -351,17 +361,77 @@ static bool take_flag(int *argc, char **argv, const char *name, const char **val
     return false;
 }
 
+#ifdef NK_WEB_HOST
+/* --serve and --web-only take an optional port: a decimal 1..65535. */
+static bool parse_port(const char *text, uint16_t *out)
+{
+    if (!text) { *out = 0; return true; }
+    char *end = NULL;
+    errno = 0;
+    const unsigned long value = strtoul(text, &end, 10);
+    if (errno || end == text || *end || text[0] == '-' || text[0] == '+' || value < 1 || value > 65535) return false;
+    *out = (uint16_t)value;
+    return true;
+}
+
+/* The address goes only to a terminal: stdout when it is one, else the
+ * controlling terminal. Never stderr or a redirected stdout, which are
+ * often kept in a log, where the address would stay usable. */
+static int address_fd = -1;
+
+static bool open_address_output(void)
+{
+    if (isatty(STDOUT_FILENO)) address_fd = STDOUT_FILENO;
+    else address_fd = open("/dev/tty", O_WRONLY | O_CLOEXEC);
+    return address_fd >= 0;
+}
+
+/* An address works once, within 10 minutes of being made. Without a
+ * terminal host, a fresh one is shown after an admission, and after 9
+ * minutes with no browser connected, so there is always a way in. */
+typedef enum AddressReason { ADDRESS_FIRST, ADDRESS_USED, ADDRESS_RENEWED } AddressReason;
+
+static NtTimeUs renew_interval(void)
+{
+#ifdef NK_TEST_SEAMS
+    /* Test builds only (nocturne_kit_test): a shorter interval for kit_serve. */
+    const char *milliseconds = getenv("NK_TEST_RENEW_MS");
+    if (milliseconds && atol(milliseconds) > 0) return (NtTimeUs)atol(milliseconds) * 1000;
+#endif
+    return (NtTimeUs)9 * 60 * 1000000;
+}
+
+static void show_address(const char *name, const char *url, AddressReason reason)
+{
+    char line[512];
+    const int n = snprintf(line, sizeof line, "%s: %s %s %s\n", name,
+                           reason == ADDRESS_RENEWED ? "no browser came; the earlier address expires unused. Open" : "open", url,
+                           reason == ADDRESS_FIRST ? "in a browser (it works once, within 10 minutes; that tab can reload)"
+                           : reason == ADDRESS_USED ? "in the next browser (the previous address has been used; this one works once, within 10 minutes)"
+                           : "instead (it works once, within 10 minutes)");
+    if (n <= 0 || (size_t)n >= sizeof line) return;
+    fflush(stdout);
+    for (size_t at = 0; at < (size_t)n;) {
+        const ssize_t written = write(address_fd, line + at, (size_t)n - at);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) return;
+        at += (size_t)written;
+    }
+}
+#endif
+
 int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
 {
     const char *value = NULL, *script = NULL, *dump = NULL, *record = NULL, *serve = NULL;
     NtCellSize size = options->size.columns ? options->size : (NtCellSize){132, 40};
     double fps = 30.0, seconds = 4.0;
-    bool want_serve = false, web_only = false;
+    bool want_serve = false, web_only = false, sized = false;
     state.reduced = take_flag(argc, argv, "--reduced", NULL, false);
     if (take_flag(argc, argv, "--size", &value, false)) {
         unsigned c = 0, r = 0;
         if (sscanf(value, "%ux%u", &c, &r) != 2 || !c || !r) { fprintf(stderr, "--size CxR\n"); return 2; }
         size = (NtCellSize){c, r};
+        sized = true;
     }
     take_flag(argc, argv, "--script", &script, false);
     take_flag(argc, argv, "--dump", &dump, false);
@@ -388,20 +458,75 @@ int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
     const NtTimeUs epoch = now;
     NtPosixHost *host = NULL;
     NtRgba indexed[NT_XTERM256_COLORS];
-    if (!web_only) {
-        NtPosixTerminalReport terminal;
-        if (nt_posix_terminal_probe(STDIN_FILENO, STDOUT_FILENO, NULL, &terminal) != NT_RESULT_OK || !terminal.host_available) {
-            fprintf(stderr, "%s needs a terminal on stdin and stdout (or --web-only, or --dump PATH)\n", options->name);
+    NtPosixTerminalReport terminal;
+    if (!web_only && (nt_posix_terminal_probe(STDIN_FILENO, STDOUT_FILENO, NULL, &terminal) != NT_RESULT_OK ||
+                      !terminal.host_available)) {
+        fprintf(stderr, "%s needs a terminal on stdin and stdout (or --web-only, or --dump PATH)\n", options->name);
+        return 1;
+    }
+
+    /* The web host opens first, so its address can be shown before the
+     * terminal switches to the alternate screen. */
+#ifdef NK_WEB_HOST
+    NtWebHost *web = NULL;
+    if (want_serve) {
+        uint16_t port = 0;
+        if (!parse_port(serve, &port)) {
+            fprintf(stderr, "%s: the port must be a number from 1 to 65535\n", options->name);
+            return 2;
+        }
+        if (!open_address_output()) {
+            fprintf(stderr, "%s: --web-only needs a terminal to show its address\n", options->name);
+            return 2;
+        }
+        const NtWebHostOptions web_options = {
+            .port = port, .title = options->name,
+            .mode = web_only ? NT_WEB_HOST_DRIVE : NT_WEB_HOST_MIRROR, .matte = options->matte,
+            .size = web_only && sized ? size : (NtCellSize){0, 0},
+            .motion = state.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL,
+        };
+        const NtResult opened = nt_web_host_open(options->tree, 0, NULL, &web_options, &web);
+        if (opened != NT_RESULT_OK) {
+            fprintf(stderr, "%s could not open the web host: %s\n", options->name,
+                    opened == NT_RESULT_INVALID_ARGUMENT ? "that port cannot be used (80 is refused)"
+                    : opened == NT_RESULT_TRANSPORT_FAILED ? "the port is busy or cannot be bound"
+                    : "out of memory");
             return 1;
         }
+        show_address(options->name, nt_web_host_url(web), ADDRESS_FIRST);
+        if (!web_only && isatty(STDIN_FILENO)) {
+            printf("Press Enter to start.\n");
+            fflush(stdout);
+            char line[64];
+            if (!fgets(line, sizeof line, stdin)) {
+                nt_web_host_destroy(web);
+                return 1;
+            }
+        }
+    }
+#else
+    (void)want_serve; (void)serve; (void)sized;
+    if (web_only) { fprintf(stderr, "this build has no web host\n"); return 1; }
+#endif
+
+    if (!web_only) {
         nt_xterm256_palette(indexed, NT_XTERM256_COLORS);
-        const NtPosixHostOptions host_options = {
+        NtPosixHostOptions host_options = {
             .input_fd = STDIN_FILENO, .output_fd = STDOUT_FILENO, .capabilities = terminal.capabilities,
             .matte = options->matte, .palette = {indexed, NT_XTERM256_COLORS},
             .motion = state.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL, .output_timeout_ms = 250,
             .alternate_screen = true, .hide_cursor = true, .report_focus = true, .catch_signals = true,
         };
+#ifdef NK_WEB_HOST
+        /* A terminal's focus loss would cancel the browsers' presses and
+         * clear the tree's focus under them: do not ask for focus reports
+         * while a web host mirrors the terminal. */
+        if (web) host_options.report_focus = false;
+#endif
         if (nt_posix_host_open(options->tree, 0, NULL, &host_options, &host) != NT_RESULT_OK) {
+#ifdef NK_WEB_HOST
+            if (web) nt_web_host_destroy(web);
+#endif
             fprintf(stderr, "%s could not open the terminal\n", options->name);
             return 1;
         }
@@ -410,29 +535,12 @@ int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
         (void)nt_posix_host_tune(host, &tuning);
 #endif
     }
-#ifdef NK_WEB_HOST
-    NtWebHost *web = NULL;
-    if (want_serve) {
-        const NtWebHostOptions web_options = {
-            .port = serve ? (uint16_t)atoi(serve) : 0, .title = options->name,
-            .mode = web_only ? NT_WEB_HOST_DRIVE : NT_WEB_HOST_MIRROR, .matte = options->matte,
-            .size = web_only && options->size.columns ? (NtCellSize){0, 0} : (NtCellSize){0, 0},
-            .motion = state.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL,
-        };
-        if (nt_web_host_open(options->tree, 0, NULL, &web_options, &web) != NT_RESULT_OK) {
-            if (host) nt_posix_host_destroy(host);
-            fprintf(stderr, "%s could not open the web host\n", options->name);
-            return 1;
-        }
-        if (web_only) fprintf(stderr, "%s  %s\n", options->name, nt_web_host_url(web));
-    }
-#else
-    (void)want_serve; (void)serve;
-    if (web_only) { fprintf(stderr, "this build has no web host\n"); return 1; }
-#endif
 
     const NtDispatchPolicy policy = {.traverse_focus = false};
     const NtTimeUs frame_us = 16666;
+#ifdef NK_WEB_HOST
+    NtTimeUs shown_at = now - epoch;   /* when the last address was shown */
+#endif
     NtCellSize current = size;
     int status = 0;
     while (!state.quit) {
@@ -448,18 +556,47 @@ int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
 #ifdef NK_WEB_HOST
         if (web) {
             NtWebStep step;
-            if (nt_web_host_step(web, now, &policy, &step) != NT_RESULT_OK) { status = 1; break; }
-            if (!host && step.size.columns) current = step.size;
+            const NtResult stepped = nt_web_host_step(web, now, &policy, &step);
+            if (stepped != NT_RESULT_OK && !host) { status = 1; break; }
+            if (stepped != NT_RESULT_OK) {
+                /* Mirroring: only the terminal's failures end the application. */
+                nt_web_host_destroy(web);
+                web = NULL;
+            } else {
+                if (!host && step.size.columns) current = step.size;
+                /* A fresh address for the next browser, to the same terminal: after
+                 * one is used, and before an unused one expires. */
+                if (!host && step.admissions) {
+                    show_address(options->name, nt_web_host_url(web), ADDRESS_USED);
+                    shown_at = now;
+                } else if (!host && !step.clients && now - shown_at >= renew_interval()) {
+                    show_address(options->name, nt_web_host_url(web), ADDRESS_RENEWED);
+                    shown_at = now;
+                }
+            }
         }
 #endif
         const NtTimeUs spent = monotonic() - wall;
         if (spent < frame_us) {
-            struct pollfd fds[1] = {{.fd = host ? STDIN_FILENO : -1, .events = POLLIN}};
-            (void)poll(fds, 1, (int)((frame_us - spent) / 1000));
+            struct pollfd fds[1 + WEB_POLL_FDS];
+            nfds_t count = 0;
+            if (host) fds[count++] = (struct pollfd){.fd = STDIN_FILENO, .events = POLLIN};
+#ifdef NK_WEB_HOST
+            if (web) {
+                NtWebPollFd wanted[WEB_POLL_FDS];
+                const size_t n = nt_web_host_poll_fds(web, wanted, sizeof wanted / sizeof *wanted);
+                for (size_t i = 0; i < n && i < sizeof wanted / sizeof *wanted; ++i)
+                    fds[count++] = (struct pollfd){.fd = wanted[i].fd,
+                                                   .events = (short)((wanted[i].want_read ? POLLIN : 0) |
+                                                                     (wanted[i].want_write ? POLLOUT : 0))};
+            }
+#endif
+            (void)poll(fds, count, (int)((frame_us - spent) / 1000));
         }
     }
 #ifdef NK_WEB_HOST
     if (web) nt_web_host_destroy(web);
+    if (address_fd > STDERR_FILENO) close(address_fd);
 #endif
     if (host) nt_posix_host_destroy(host);
     return status;

@@ -5,15 +5,20 @@
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
 
-#define NOCTURNE_STOCK_IMPLEMENTATION
-#include "nocturne_stock.h"
-#define NOCTURNE_FEED_IMPLEMENTATION
-#include "nocturne_feed.h"
+#include <nocturne/scene_feed.h>
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+static bool pinned_clock;
+
+void stage_pin_clock(bool pinned) { pinned_clock = pinned; }
+
+/* The playhead in microseconds, rounded: frame times given in whole microseconds come back exact. */
+static NtTimeUs playhead_us(const Studio *studio) { return (NtTimeUs)(studio->playhead * 1e6 + 0.5); }
 
 void studio_status(Studio *studio, bool bad, const char *format, ...)
 {
@@ -35,8 +40,6 @@ static NtScene *new_scene_for(const Project *project, ExampleFeed **feed)
     nt_scene_register_graph(scene);
     nt_scene_register_spatial(scene);
     nt_scene_register_simulation(scene);
-    /* The named formulas an exported program registers too (nocturne_stock.h). */
-    nocturne_stock_register(scene);
     if (project && project->feed[0]) {
         ExampleFeed *opened = example_feed_open(project->feed, scene, project->columns, project->rows);
         if (feed) *feed = opened;
@@ -56,7 +59,7 @@ void stage_rebuild(Studio *studio)
     if (!ok) snprintf(studio->scene_error, sizeof studio->scene_error, "%s", scene ? nt_scene_error(scene) : "no scene");
     free(steps);
     if (ok) {
-        const NtTimeUs at = (NtTimeUs)(studio->playhead * 1e6);
+        const NtTimeUs at = playhead_us(studio);
         ok = nt_scene_advance(scene, at, nk_app_reduced() ? NT_MOTION_REDUCED : NT_MOTION_FULL) == NT_RESULT_OK;
         if (!ok) snprintf(studio->scene_error, sizeof studio->scene_error, "%s", nt_scene_error(scene));
     }
@@ -77,11 +80,24 @@ void stage_rebuild(Studio *studio)
     if (studio->scene) nt_scene_destroy(studio->scene);
     studio->scene = scene;
     /* The live data starts over with the scene. */
-    nocturne_feeds_destroy(studio->feeds);
+    nt_scene_feeds_destroy(studio->feeds);
+    studio->feeds = NULL;
     char *feeds = project_feeds(&studio->project);
-    studio->feeds = feeds ? nocturne_feeds_create(feeds) : NULL;
+    /* The clock shows the time of day, or in a headless run midnight, 1 January 1970, plus the scene's time. */
+    NtSceneFeedOptions clock = {0};
+    if (!pinned_clock) {
+        const time_t wall = time(NULL);
+        struct tm utc;
+        if (gmtime_r(&wall, &utc)) {
+            utc.tm_isdst = -1;
+            clock.utc_offset_seconds = (int32_t)difftime(wall, mktime(&utc));
+        }
+        clock.wall_seconds = (int64_t)wall - (int64_t)studio->playhead;
+    }
+    const bool read = !feeds || nt_scene_feeds_create(NULL, (NtByteView){feeds, strlen(feeds)}, &clock, &studio->feeds) == NT_RESULT_OK;
     free(feeds);
-    studio->feeds_failed = false;
+    studio->feeds_failed = !read;
+    if (!read) studio_status(studio, true, "the live data is not valid: every entry needs op, id, field and a known source");
     studio->frame = NULL;
     studio->scene_seconds = studio->playhead;
     studio->scene_error[0] = 0;
@@ -153,17 +169,17 @@ void stage_update(Studio *studio, NtTimeUs now)
     if (studio->rebuild || !studio->scene) stage_rebuild(studio);
     if (!studio->scene) return;
     if (studio->example) {
-        example_feed_run(studio->example, (NtTimeUs)(studio->playhead * 1e6));
+        example_feed_run(studio->example, playhead_us(studio));
         if (example_feed_error(studio->example)[0] && !studio->feeds_failed) {
             studio->feeds_failed = true;
             studio_status(studio, true, "the screen's feed was refused: %s", example_feed_error(studio->example));
         }
     }
-    if (studio->feeds && nocturne_feeds_run(studio->feeds, studio->scene, (NtTimeUs)(studio->playhead * 1e6)) != NT_RESULT_OK && !studio->feeds_failed) {
+    if (studio->feeds && nt_scene_feeds_run(studio->feeds, studio->scene, playhead_us(studio)) != NT_RESULT_OK && !studio->feeds_failed) {
         studio->feeds_failed = true;
-        studio_status(studio, true, "live data was refused: %s", nocturne_feeds_error(studio->feeds));
+        studio_status(studio, true, "live data was refused: %s", nt_scene_feeds_error(studio->feeds));
     }
-    if (nt_scene_advance(studio->scene, (NtTimeUs)(studio->playhead * 1e6), nk_app_reduced() ? NT_MOTION_REDUCED : NT_MOTION_FULL) == NT_RESULT_OK)
+    if (nt_scene_advance(studio->scene, playhead_us(studio), nk_app_reduced() ? NT_MOTION_REDUCED : NT_MOTION_FULL) == NT_RESULT_OK)
         studio->scene_seconds = studio->playhead;
     const NtCellSize size = {(uint32_t)studio->project.columns, (uint32_t)studio->project.rows};
     if (nt_scene_render(studio->scene, size, &studio->frame) != NT_RESULT_OK) studio->frame = NULL;

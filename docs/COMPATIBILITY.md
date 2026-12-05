@@ -33,6 +33,7 @@ target_link_libraries(my_app PRIVATE Nocturne::nocturne)
 | --- | --- | --- |
 | `nocturne` | `Nocturne::nocturne` | Portable component tree, frames, input decoding, controls, animation, text and presentation. |
 | `posix_host` | `Nocturne::posix_host` | POSIX tty ownership and polling. |
+| `web_host` | `Nocturne::web_host` | A tree served to browsers on a loopback address (POSIX; needs Python 3 to build). |
 | `windows_host` | `Nocturne::windows_host` | Win32 console ownership and polling. |
 | `graph` | `Nocturne::graph` | Graph layout, views and matching public types. |
 | `spatial` | `Nocturne::spatial` | Geometry, transforms, cameras, clipping, meshes and surface contact. |
@@ -46,6 +47,7 @@ separate build directory and prefix with these options.
 cmake -S . -B build-minimal -DCMAKE_BUILD_TYPE=Release \
   -DNOCTURNE_BUILD_GRAPH=OFF -DNOCTURNE_BUILD_SPATIAL=OFF \
   -DNOCTURNE_BUILD_SIMULATION=OFF -DNOCTURNE_BUILD_POSIX_HOST=OFF \
+  -DNOCTURNE_BUILD_WEB_HOST=OFF \
   -DNOCTURNE_BUILD_WINDOWS_HOST=OFF
 ```
 
