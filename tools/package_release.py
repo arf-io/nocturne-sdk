@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GUIDES = (
     "ABI.md", "BINDINGS.md", "COMPATIBILITY.md", "COMPONENT-PROTOCOL.md", "COMPONENTS.md",
     "CONTRACTS.md", "CONTROL-REFERENCE.md", "CUSTOM-COMPONENT.md",
-    "PACKAGE-DEPENDENCIES.md", "PANEL-RECIPES.md", "QUICKSTART.md",
+    "PACKAGE-DEPENDENCIES.md", "PACKS.md", "PANEL-RECIPES.md", "QUICKSTART.md",
     "RELEASES.md", "TEXT-RECIPES.md", "WINDOWS-HOST.md", "component-contract.schema.json",
     "component-contracts.json", "package-dependencies.json",
 )
@@ -27,7 +27,7 @@ ADDITIONAL_REFERENCES = (
     "docs/SCENE.md", "docs/ABI-2-RENAMES.md",
     "bindings/rust/examples/widget_looks.rs",
 )
-EXTENSIONS = ("GRAPH", "SPATIAL", "SIMULATION", "POSIX_HOST", "WINDOWS_HOST")
+EXTENSIONS = ("GRAPH", "SPATIAL", "SIMULATION", "POSIX_HOST", "WEB_HOST", "WINDOWS_HOST")
 
 
 def git(*args):
@@ -167,7 +167,7 @@ def package(reference, profile, output_directory, generator, toolchain):
         expected = {"nocturne"} if profile == "minimal" else {"nocturne", "graph", "spatial", "simulation"}
         if profile == "complete":
             if info["system"] in ("darwin", "linux"):
-                expected.add("posix_host")
+                expected.update(("posix_host", "web_host"))
             if info["system"] == "windows":
                 expected.add("windows_host")
         if not expected <= set(components) or (profile == "minimal" and set(components) != expected):

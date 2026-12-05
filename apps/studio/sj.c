@@ -71,10 +71,12 @@ char *sj_dup(const char *text)
     return copy;
 }
 
+const NtJsonLimits sj_limits = {.bytes = 64u << 20, .tokens = 1u << 22, .depth = 64};
+
 static NtJson *parse(const char *json)
 {
     NtJson *parsed = NULL;
-    if (!json || nt_json_parse(NULL, (NtByteView){json, strlen(json)}, NULL, &parsed, NULL) != NT_RESULT_OK) return NULL;
+    if (!json || nt_json_parse(NULL, (NtByteView){json, strlen(json)}, &sj_limits, &parsed, NULL) != NT_RESULT_OK) return NULL;
     return parsed;
 }
 

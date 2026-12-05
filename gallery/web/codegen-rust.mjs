@@ -238,16 +238,16 @@ name = "${name}"
 path = "main.rs"
 
 [dependencies]
-nocturne = { version = "=2.0.0", path = "nocturne-2.0.0", features = ["graph", "spatial", "simulation"] }
+nocturne = { version = "=2.0.1", path = "nocturne-2.0.1", features = ["graph", "spatial", "simulation"] }
 `;
     const readme = `# Nocturne Workshop scene for Rust
 
 Use an installed complete Nocturne 2 SDK with CMake and libclang. Put the
 Nocturne 2 Rust crate beside this project by unpacking the release's
-nocturne-2.0.0.crate. Cargo also needs the binding's build dependencies
+nocturne-2.0.1.crate. Cargo also needs the binding's build dependencies
 available in its local cache or vendor directory for an offline build.
 
-    tar -xzf /path/to/nocturne-2.0.0.crate
+    tar -xzf /path/to/nocturne-2.0.1.crate
     ${''}export NOCTURNE_SDK_PREFIX=/path/to/nocturne-sdk
     cargo run --offline
     cargo run --offline -- --time 500 --dump cells.tsv

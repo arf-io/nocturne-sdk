@@ -96,13 +96,14 @@ export function setAssetVersions({script = '', css = ''} = {}) {
     ASSET = {script: script ? `?v=${script}` : '', css: css ? `?v=${css}` : ''};
 }
 
-function shell({title, description, root, path, body, bodyClass = '', script = true}) {
+// connect names the hosts a page may reach besides the site itself: none, except where a page asks.
+function shell({title, description, root, path, body, bodyClass = '', script = true, connect = ''}) {
     return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'${connect ? ` ${connect}` : ''}; base-uri 'self'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0c0d16">
 <title>${e(title)}</title>
@@ -200,7 +201,7 @@ ${stage('gallery', 'data-keys="focus" data-wheel="focus" data-min-columns="132" 
 <p class="eyebrow"><b>03</b> The Studio</p>
 <h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
 <p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
-<p class="lede">It saves a project and exports the scene document and a C program that plays it. Exports for Rust, Go, Python and TypeScript are not written yet. Below, the Studio is demonstrating itself; click it and it is yours.</p>
+<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it and it is yours.</p>
 <div class="live wide">
 ${stage('studio', 'data-keys="focus" data-wheel="focus" data-tab data-columns="170" data-rows="50" data-demo="studio"', 'The Nocturne Studio: a shelf of materials, a stage, a desk of values and a timeline.', 'Opening the Studio')}
 <p class="caption"><span>click a material to place it &nbsp; <kbd>o</kbd> all options &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
@@ -302,9 +303,9 @@ const APPS = {
         title: 'Nocturne Studio', where: 'Studio',
         description: 'The Nocturne Studio: compose a terminal screen by hand, key its values on a timeline and export the program, in your browser.',
         label: 'The Nocturne Studio: a shelf of materials, a stage to place them on, a desk of values and a timeline. Press question mark for help.',
-        attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-min-columns="80" data-min-rows="24"',
+        attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-models="model-file" data-min-columns="80" data-min-rows="24"',
         poster: 'Opening the Studio',
-        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export writes the scene document and a C program; exports arrive as downloads at the bottom right of this page. Open <strong>samples</strong> for six complete screens.</p>',
+        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export writes the scene document and a program in each of C, Rust, Go, Python and TypeScript; exports arrive as downloads at the bottom right of this page. Open <strong>samples</strong> for six complete screens. To show a 3D model of your own, choose <strong>open a model or a program</strong> at the bottom right, or drop a Wavefront OBJ file (up to 6 MiB) on the Studio: it becomes a Model on the screen. The file is kept in this browser, the page shows it again when it is reloaded, and a screen you save to the library carries it. A program in C, Rust, Go, Python or TypeScript (up to 16 MiB) opens the same way: the Studio reads the scene commands in it without running it, and its import sheet (press I) lists what it read and each line it could not. A program the Studio exported opens as the project it was made from. Files never leave your browser.</p>',
     },
 };
 
@@ -315,8 +316,10 @@ ${stage(name, app.attrs, app.label, app.poster)}
 <div class="sr-only"><h1>${app.title}</h1>${app.notes(data)}<p><a href="../">Back to Nocturne</a></p></div>
 </main>
 <a class="way-out" href="../">&larr; nocturne</a>
-${name === 'studio' ? '<div class="tray" id="tray" aria-label="Files the Studio wrote" aria-live="polite"></div>' : ''}`;
-    return shell({title: app.title, description: app.description, root: '../', path: `${name}/`, body, bodyClass: 'app'});
+${name === 'studio' ? '<div class="tray" id="tray" aria-label="Files the Studio wrote" aria-live="polite"></div>\n<label class="models">open a model or a program<input type="file" id="model-file" accept=".obj,.c,.h,.rs,.go,.py,.ts,.mts,.tsx" hidden></label>' : ''}`;
+    // The Studio fetches a TheDraw font a visitor picks from GitHub's raw file host; no other page reaches any host.
+    return shell({title: app.title, description: app.description, root: '../', path: `${name}/`, body, bodyClass: 'app',
+                  connect: name === 'studio' ? 'https://raw.githubusercontent.com' : ''});
 }
 
 // ---- documentation -------------------------------------------------------

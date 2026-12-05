@@ -50,3 +50,24 @@ func TestScenePacks(t *testing.T) {
 		t.Fatal("a forgotten pack placed")
 	}
 }
+
+// Import reads a program's scene commands without running it, and refuses a file of no language it reads.
+func TestSceneImport(t *testing.T) {
+	scene, err := NewScene(nil)
+	mustOK(t, err)
+	defer scene.Close()
+	source := "package main\n\nconst title = \"Harbour\"\n\nfunc main() {\n\t_ = fmt.Sprintf(`{\"op\":\"label\",\"id\":\"t\",\"text\":%q,\"value\":%d}`, title, n)\n}\n"
+	read, err := scene.Import("main.go", source)
+	mustOK(t, err)
+	for _, want := range []string{`"language":"go"`, `"line":6,"command":{"op":"label","id":"t","text":"Harbour"}`, `is set once, on line 3`, `is computed (from`} {
+		if !strings.Contains(read, want) {
+			t.Fatalf("import wrote %s, without %s", read, want)
+		}
+	}
+	if _, err := scene.Import("notes.txt", source); err == nil || !strings.Contains(scene.LastError(), "not a C, Rust, Go, Python or TypeScript source") {
+		t.Fatalf("a text file was read: %v %q", err, scene.LastError())
+	}
+	if _, err := scene.Import("bad.go", "const s = `{\"op\":\"label\",}`\n"); err == nil || !strings.Contains(scene.LastError(), "line 1: a scene command that is not valid JSON") {
+		t.Fatalf("invalid JSON was read: %v %q", err, scene.LastError())
+	}
+}

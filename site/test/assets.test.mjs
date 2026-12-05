@@ -15,3 +15,14 @@ test('a page names its script and stylesheet by the versions the build gives', (
     assert.match(appPage('studio', {}), /js\/site\.mjs"/);
     assert.match(notFound(), /site\.css"/);
 });
+
+test('only the Studio page may reach the font host; every other page reaches the site alone', () => {
+    const policy = html => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1];
+    const connect = html => /connect-src ([^;]*)/.exec(policy(html))[1];
+    assert.equal(connect(appPage('studio', {})), "'self' https://raw.githubusercontent.com");
+    assert.equal(connect(appPage('gallery', {exhibits: []})), "'self'");
+    assert.equal(connect(notFound()), "'self'");
+    // Nothing else in any policy names a host.
+    for (const html of [appPage('studio', {}), appPage('gallery', {exhibits: []}), notFound()])
+        assert.equal(policy(html).replace('https://raw.githubusercontent.com', '').includes('http'), false);
+});

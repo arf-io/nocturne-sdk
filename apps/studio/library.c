@@ -20,6 +20,7 @@
 #include "studio.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,24 @@ const char *library_path(void)
 {
     if (!library[0]) library_set(NULL);
     return library;
+}
+
+bool library_holds(const char *path)
+{
+#ifdef NK_WEB_PAGE
+    /* The page's files have no links: a path is in the library when it starts with it and has no . or .. part. */
+    const char *where = library_path();
+    const size_t n = strlen(where);
+    if (strncmp(path, where, n) || path[n] != '/') return false;
+    for (const char *p = path + n; *p; ++p)
+        if (p[0] == '/' && p[1] == '.' && (p[2] == '/' || !p[2] || (p[2] == '.' && (p[3] == '/' || !p[3])))) return false;
+    return true;
+#else
+    char where[PATH_MAX], file[PATH_MAX];
+    if (!realpath(library_path(), where) || !realpath(path, file)) return false;
+    const size_t n = strlen(where);
+    return !strncmp(file, where, n) && file[n] == '/';
+#endif
 }
 
 static bool make_directories(const char *path)
@@ -331,6 +350,12 @@ bool library_save(Studio *studio)
     snprintf(file, sizeof file, "%s.nocturne.json", slug);
     if (!make_directories(library_path())) { studio_status(studio, true, "Could not create the library at %s", library_path()); return false; }
     snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    /* A file of that name that is not this screen's own is another screen: this one goes beside it, numbered. */
+    struct stat taken;
+    for (int number = 2; strcmp(file, studio->library_file) && stat(path, &taken) == 0 && number < 10000; ++number) {
+        snprintf(file, sizeof file, "%s-%d.nocturne.json", slug, number);
+        snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    }
     char *text = project_save(&studio->project);
     char *pretty = text ? sj_pretty(text, 1) : NULL;
     const bool ok = pretty && write_whole(path, pretty);
@@ -479,13 +504,18 @@ void library_share(Studio *studio)
     now_text(when, sizeof when, "%Y-%m-%d");
     char *document = project_document(&studio->project), *saved = project_save(&studio->project);
     char *pretty_document = document ? sj_pretty(document, 2) : NULL, *pretty_saved = saved ? sj_pretty(saved, 1) : NULL;
+    /* The name and the author are text: written as Markdown text, one line each, and as code when Markdown would make
+     * a link of them. */
     SjBuffer note = {0};
-    sj_printf(&note, "# %s\n\nA screen made in Nocturne Studio, offered for the public Gallery.\n\n"
-                     "- Author: %s\n- Consent to show it: %s (answered in the Studio)\n- Prepared: %s\n\n"
+    sj_puts(&note, "# ");
+    md_safe(&note, studio->project.name);
+    sj_puts(&note, "\n\nA screen made in Nocturne Studio, offered for the public Gallery.\n\n- Author: ");
+    md_safe(&note, author);
+    sj_printf(&note, "\n- Consent to show it: %s (answered in the Studio)\n- Prepared: %s\n\n"
                      "| File | What |\n|---|---|\n| `scene.json` | The scene document. |\n| `project.json` | The Studio project. |\n"
                      "| `preview.cells` | A frame of it (render with tools/render/cells2png.py). |\n\n"
                      "To send it, open a new issue at https://github.com/arf-io/nocturne-sdk/issues/new and attach this directory as a zip.\n",
-              studio->project.name, author, studio->project.share_date, when);
+              studio->project.share_date, when);
     char *readme = sj_take(&note);
     bool ok = pretty_document && pretty_saved && readme;
     snprintf(path, sizeof path, "%s/scene.json", directory);

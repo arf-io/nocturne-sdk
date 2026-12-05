@@ -6,6 +6,7 @@
 #include <nocturne/scene_spatial.h>
 
 #include "scene_backdrop.h"
+#include "spatial_mesh_internal.h"
 #include "weather_internal.h"
 #include "window_background_internal.h"
 #include "sky_internal.h"
@@ -20,6 +21,7 @@
 #include <nocturne/text.h>
 
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 #define FLD(n, t, fl, lo, hi, ch, fb, help_) {.name = n, .type = t, .flags = fl, .minimum = lo, .maximum = hi, .choices = ch, .fallback = fb, .help = help_, .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0}
@@ -280,7 +282,10 @@ static NtResult op_mesh(NtSceneContext *c, const NtSceneArgs *a, void *user)
     NtSpatialMesh *mesh = NULL;
     const NtSpatialObjOptions obj = {.strict_polygons = nt_scene_bool(nt_scene_get(a, "strictPolygons"))};
     NtResult r;
-    if (nt_scene_present(nt_scene_get(a, "obj"))) r = nt_spatial_mesh_decode_obj_with(NULL, nt_scene_text(nt_scene_get(a, "obj")), &obj, &mesh);
+    size_t line = 0;
+    const char *reason = NULL;
+    const char *field = nt_scene_present(nt_scene_get(a, "obj")) ? "obj" : "objBase64";
+    if (nt_scene_present(nt_scene_get(a, "obj"))) r = spatial_obj_decode(NULL, nt_scene_text(nt_scene_get(a, "obj")), &obj, &mesh, &line, &reason);
     else if (nt_scene_present(nt_scene_get(a, "objBase64"))) {
         const NtByteView text = nt_scene_text(nt_scene_get(a, "objBase64"));
         size_t n = 0;
@@ -288,7 +293,8 @@ static NtResult op_mesh(NtSceneContext *c, const NtSceneArgs *a, void *user)
         r = nt_base64_decode(text, NULL, 0, &n);
         if (!r && !(bytes = malloc(n ? n : 1))) r = NT_RESULT_ALLOCATION_FAILED;
         if (!r) r = nt_base64_decode(text, bytes, n, &n);
-        if (!r) r = nt_spatial_mesh_decode_obj_with(NULL, (NtByteView){bytes, n}, &obj, &mesh);
+        if (r && r != NT_RESULT_ALLOCATION_FAILED) { free(bytes); return nt_scene_context_fail(c, field, "Not base64"); }
+        if (!r) r = spatial_obj_decode(NULL, (NtByteView){bytes, n}, &obj, &mesh, &line, &reason);
         free(bytes);
     } else {
         const NtSceneArg vl = nt_scene_get(a, "vertices"), fl = nt_scene_get(a, "faces");
@@ -313,6 +319,13 @@ static NtResult op_mesh(NtSceneContext *c, const NtSceneArgs *a, void *user)
         const NtSpatialMeshData data = {.vertices = v, .vertex_count = nv, .faces = f, .face_count = nf, .vertex_colors = nvc ? cv : NULL, .face_colors = nfc ? cf : NULL};
         if (!r) r = nt_spatial_mesh_create(NULL, &data, &mesh);
         free(v); free(f); free(cv); free(cf);
+    }
+    if (r && reason) {
+        /* The file's own fault, located: what a person needs to mend it. */
+        char message[200];
+        if (line) snprintf(message, sizeof message, "OBJ line %zu: %s", line, reason);
+        else snprintf(message, sizeof message, "OBJ: %s", reason);
+        return nt_scene_context_fail(c, field, message);
     }
     if (r) return nt_scene_context_fail(c, NULL, "Mesh rejected");
     return nt_scene_context_provide(c, mesh, mesh_destroy);

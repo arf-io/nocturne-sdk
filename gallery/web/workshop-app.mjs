@@ -13,6 +13,7 @@ import {appHeader, fitCellWidth, formatTime, showFatal, tabs} from './chrome.mjs
 import {History, LAYERS, CATALOG_KINDS, ROOT, activationCommand, compileProject, createProject, elementAt, exportProject, exportV1,
         importProject, isCatalog, nextId, catalogOpOf, placeCatalog, rootOf, subtree, validateProject} from './project.mjs';
 import {NEEDS, catalogueStarters, placementPlan, starterFor} from './starters.mjs';
+import {stockEffects} from './effects.mjs';
 import {callbacksUsed, generateFiles} from './codegen.mjs';
 
 const clone = v => structuredClone(v);
@@ -37,6 +38,8 @@ class Workshop {
         this.catalogHelp = catalogScene.help();
         catalogScene.destroy();
         this.elementOps = this.help.operations.filter(o => o.kind === 'element');
+        // Every stock effect the registry offers, by family (effects.mjs).
+        this.effects = stockEffects(this.help);
         this.starters = await catalogueStarters((c, r) => Scene.create(this.module, c, r), this.data.catalogue.entries);
         this.palette = this.probe(helpScene);
         helpScene.destroy();
@@ -158,7 +161,49 @@ class Workshop {
     // Place op: in a catalog project a catalog component kind as the v1 format
     // placed it; otherwise the op's starter, with the resources and parent
     // elements it needs (NEEDS) added alongside.
-    place(op) {
+    // Place one stock effect: the element that shows it, with the resources it needs.
+    placeEffect(effect) {
+        return this.place(effect.op, {fields: structuredClone(effect.fields), width: effect.width, height: effect.height,
+                                      needs: {resources: structuredClone(effect.resources)}});
+    }
+
+    // An effect alone on a fresh screen, played: whether the scene takes it, how many cells it draws, and whether it moves.
+    async tryEffect(family, name) {
+        const effect = this.effects.find(e => e.family === family && e.name === name);
+        if (!effect) return {ok: false, error: 'no such effect'};
+        const p = createProject({name: 'effect', columns: 60, rows: 18, background: '#0b1016'});
+        const plan = placementPlan(effect.op, effect.fields, {resources: effect.resources}, new Set(), 'effect');
+        p.commands.push(...plan.commands);
+        plan.elements.forEach((e, i) => p.elements.push({id: `effect${i}`, op: e.op, name: e.op, x: 1, y: 1,
+            width: Math.min(effect.width, 58), height: Math.min(effect.height, 16), fields: e.fields, activation: []}));
+        // The same screen without it, for what it draws.
+        const empty = await Scene.create(this.module, 60, 18);
+        let blank;
+        try {
+            const bare = compileProject(createProject({name: 'effect', columns: 60, rows: 18, background: '#0b1016'}));
+            new Playback(empty, bare).run(0);
+            empty.advance(1400000);
+            blank = empty.render().tsv('raw').split('\n');
+        } finally { empty.destroy(); }
+        const doc = compileProject(p);
+        const scene = await Scene.create(this.module, doc.size[0], doc.size[1]);
+        try {
+            const playback = new Playback(scene, doc);
+            playback.run(0);
+            const failed = playback.log.find(x => !x.ok);
+            if (failed) return {ok: false, error: failed.error};
+            const frames = [];
+            for (const t of [400000, 1400000]) {
+                const r = scene.advance(t);
+                if (!r.ok) return {ok: false, error: r.error};
+                frames.push(scene.render().tsv('raw'));
+            }
+            const drawn = frames[1].split('\n').filter((line, i) => line !== blank[i]).length;
+            return {ok: true, drawn, moved: frames[0] !== frames[1]};
+        } finally { scene.destroy(); }
+    }
+
+    place(op, given = null) {
         const {columns, rows} = this.project.viewport;
         const n = this.project.elements.length;
         const spot = (width, height) => [Math.max(0, Math.min(columns - width, 2 + (n * 3) % Math.max(1, columns - width - 2))),
@@ -170,7 +215,7 @@ class Workshop {
             this.selected = id;
             return this.edit(p => p.elements.push(e), `Placed ${id} (${op}).`).then(ok => ok ? id : null);
         }
-        const s = this.starter(op);
+        const s = given ?? this.starter(op);
         const width = Math.min(s.width, columns), height = Math.min(s.height, rows);
         const [x, y] = spot(width, height);
         const taken = new Set([...this.project.elements.map(e => e.id), ...this.project.commands.map(c => c.id).filter(Boolean)]);
@@ -379,13 +424,25 @@ class Workshop {
             title: p.ok ? `${p.help}${p.needs?.length ? ` Places ${p.needs.join(', ')} with it.` : p.starter && !inCatalog ? ' Starts from its catalogue look.' : ''}`
                         : `Needs more than fields: ${p.reason}`,
             onclick: () => p.ok ? this.place(p.op) : this.message(`${p.op} cannot be placed: ${p.reason}`, true)}))));
+        // The stock effects, a list per family; none in a catalog project, whose vocabulary is another.
+        const families = [...new Set(this.effects.map(e => e.family))];
+        this.effectsTitle.textContent = inCatalog ? '' : `Effects (${this.effects.length})`;
+        this.effectsList.replaceChildren(...(inCatalog ? [] : families.map(family => {
+            const own = this.effects.filter(e => e.family === family);
+            return h('li', {}, h('details', {}, h('summary', {text: `${family} (${own.length})`}),
+                h('ul', {class: 'palette-list', 'aria-label': family}, ...own.map(e => h('li', {}, h('button', {type: 'button', text: e.name,
+                    'data-family': family, title: `${e.op} with ${e.name}`, onclick: () => this.placeEffect(e)}))))));
+        })));
     }
 
     build() {
         this.paletteList = h('ul', {class: 'palette-list', 'aria-label': 'Components'});
         this.paletteTitle = h('h2', {});
+        this.effectsList = h('ul', {class: 'effect-families', 'aria-label': 'Stock effects'});
+        this.effectsTitle = h('h2', {});
         this.layers = h('ul', {class: 'layers', 'aria-label': 'Layers, bottom to top'});
         const palette = h('nav', {class: 'palette', 'aria-label': 'Components and layers'}, this.paletteTitle, this.paletteList,
+                          this.effectsTitle, this.effectsList,
                           h('h2', {text: 'Layers'}), this.layers);
 
         const stageFrame = h('div', {class: 'stage-frame'});
@@ -690,6 +747,9 @@ async function main() {
         cells: () => workshop.stage.frame.tsv('raw'),
         history: () => ({at: workshop.history.at, length: workshop.history.items.length}),
         palette: () => workshop.palette,
+        effects: () => workshop.effects.map(e => ({family: e.family, name: e.name, op: e.op})),
+        tryEffect: (family, name) => workshop.tryEffect(family, name),
+        placeEffect: (family, name) => workshop.placeEffect(workshop.effects.find(e => e.family === family && e.name === name)),
         settled: () => workshop.queue,
         cellRect: () => {
             const r = workshop.stage.canvas.getBoundingClientRect();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Nocturne VERSION 2.0.0 LANGUAGES C)
+project(Nocturne VERSION 2.0.1 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -17,6 +17,13 @@ if(UNIX AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|WASI)$")
 endif()
 option(NOCTURNE_BUILD_POSIX_HOST "Build the POSIX terminal adapter" ${NOCTURNE_POSIX_AVAILABLE})
 option(NOCTURNE_BUILD_WINDOWS_HOST "Build the Windows console adapter" ${WIN32})
+# The web host's page is generated at build time by a Python script.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+set(NOCTURNE_WEB_HOST_DEFAULT OFF)
+if(NOCTURNE_POSIX_AVAILABLE AND Python3_Interpreter_FOUND)
+    set(NOCTURNE_WEB_HOST_DEFAULT ON)
+endif()
+option(NOCTURNE_BUILD_WEB_HOST "Build the loopback browser host" ${NOCTURNE_WEB_HOST_DEFAULT})
 
 add_library(nocturne STATIC
     src/abi.c
@@ -112,6 +119,9 @@ add_library(nocturne STATIC
     src/scene.c
     src/scene_help_text.c
     src/scene_pack.c
+    src/scene_import.c
+    src/scene_feed.c
+    src/scene_formulas.c
     src/scene_values.c
     src/scene_stock.c
     src/scene_views.c
@@ -157,6 +167,50 @@ if(NOCTURNE_BUILD_POSIX_HOST)
                           POSITION_INDEPENDENT_CODE ON)
     install(TARGETS nocturne_posix_host EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(FILES include/nocturne/posix_host.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
+endif()
+
+if(NOCTURNE_BUILD_WEB_HOST)
+    if(NOT NOCTURNE_POSIX_AVAILABLE)
+        message(FATAL_ERROR "NOCTURNE_BUILD_WEB_HOST requires a POSIX platform")
+    endif()
+    if(NOT Python3_Interpreter_FOUND)
+        message(FATAL_ERROR "NOCTURNE_BUILD_WEB_HOST needs Python 3 to generate its page; "
+                            "install it or configure with -DNOCTURNE_BUILD_WEB_HOST=OFF")
+    endif()
+    set(nocturne_web_host_page "${CMAKE_CURRENT_BINARY_DIR}/web_host_page.c")
+    add_custom_command(OUTPUT "${nocturne_web_host_page}"
+        COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tools/web_host_page.py"
+                --c "${nocturne_web_host_page}"
+        DEPENDS tools/web_host_page.py src/web_host_page.in.html gallery/web/glyphs.mjs gallery/web/canvas.mjs
+        COMMENT "Generating the web host page" VERBATIM)
+    include(CheckSymbolExists)
+    # glibc and macOS declare getentropy in sys/random.h, musl in unistd.h.
+    check_symbol_exists(getentropy "sys/types.h;sys/random.h" NOCTURNE_HAVE_GETENTROPY)
+    if(NOT NOCTURNE_HAVE_GETENTROPY)
+        check_symbol_exists(getentropy "unistd.h" NOCTURNE_HAVE_GETENTROPY_UNISTD)
+        set(NOCTURNE_HAVE_GETENTROPY ${NOCTURNE_HAVE_GETENTROPY_UNISTD})
+    endif()
+    # The installed library, and a test build of the same sources with
+    # hooks for entropy failure, small queue limits and counters.
+    foreach(nocturne_web_target IN ITEMS nocturne_web_host nocturne_web_host_test)
+        # web_host.c includes web_host_crypto.c, so its helpers stay private.
+        add_library(${nocturne_web_target} STATIC src/web_host.c src/web_host_platform.c "${nocturne_web_host_page}")
+        target_link_libraries(${nocturne_web_target} PUBLIC Nocturne::nocturne)
+        target_include_directories(${nocturne_web_target} PRIVATE src)
+        target_compile_options(${nocturne_web_target} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        if(NOCTURNE_HAVE_GETENTROPY)
+            target_compile_definitions(${nocturne_web_target} PRIVATE NT_WEB_HAVE_GETENTROPY)
+        endif()
+        set_target_properties(${nocturne_web_target} PROPERTIES
+                              C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF
+                              POSITION_INDEPENDENT_CODE ON)
+    endforeach()
+    target_compile_definitions(nocturne_web_host_test PUBLIC NT_WEB_HOST_TESTING)
+    set_target_properties(nocturne_web_host_test PROPERTIES EXCLUDE_FROM_ALL ON)
+    add_library(Nocturne::web_host ALIAS nocturne_web_host)
+    set_target_properties(nocturne_web_host PROPERTIES EXPORT_NAME web_host)
+    install(TARGETS nocturne_web_host EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(FILES include/nocturne/web_host.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
 endif()
 
 if(NOCTURNE_BUILD_WINDOWS_HOST)
@@ -599,6 +653,18 @@ if(BUILD_TESTING)
     add_executable(nocturne_scene_pack tests/consumer/scene_pack.c)
     target_link_libraries(nocturne_scene_pack PRIVATE Nocturne::nocturne)
     add_test(NAME scene_pack COMMAND nocturne_scene_pack)
+    add_executable(nocturne_scene_import tests/consumer/scene_import.c)
+    target_link_libraries(nocturne_scene_import PRIVATE Nocturne::nocturne)
+    target_compile_definitions(nocturne_scene_import PRIVATE NOCTURNE_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/import"
+                               NOCTURNE_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME scene_import COMMAND nocturne_scene_import)
+    # Run the wall-clock checks independently of the other CTest cases.
+    set_tests_properties(json scene_import PROPERTIES RUN_SERIAL TRUE)
+    add_test(NAME scene_import_memory COMMAND nocturne_scene_import --memory)
+    add_test(NAME scene_import_fuzz COMMAND nocturne_scene_import --fuzz)
+    add_executable(nocturne_scene_feed tests/consumer/scene_feed.c)
+    target_link_libraries(nocturne_scene_feed PRIVATE Nocturne::nocturne)
+    add_test(NAME scene_feed COMMAND nocturne_scene_feed)
     add_executable(nocturne_scene_motion tests/consumer/scene_motion.c)
     target_link_libraries(nocturne_scene_motion PRIVATE Nocturne::nocturne)
     add_test(NAME scene_motion COMMAND nocturne_scene_motion)
@@ -684,6 +750,20 @@ if(BUILD_TESTING)
             add_test(NAME terminal_profiles COMMAND "${Python3_EXECUTABLE}"
                      "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/terminal_profile.py"
                      $<TARGET_FILE:nocturne_terminal_profile>)
+            if(TARGET nocturne_web_host_test)
+                # The web host's tests: a C probe (unit checks, and a host
+                # the Python driver steps over pipes) and the page generator.
+                # They use loopback TCP only.
+                add_executable(nocturne_web_host_probe tests/consumer/web_host.c)
+                target_link_libraries(nocturne_web_host_probe PRIVATE nocturne_web_host_test Nocturne::posix_host)
+                target_include_directories(nocturne_web_host_probe PRIVATE src)
+                add_test(NAME web_host_unit COMMAND nocturne_web_host_probe unit)
+                add_test(NAME web_host_wire COMMAND "${Python3_EXECUTABLE}" -I
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/web_host.py" $<TARGET_FILE:nocturne_web_host_probe>)
+                set_tests_properties(web_host_wire PROPERTIES TIMEOUT 300)
+                add_test(NAME web_host_page COMMAND "${Python3_EXECUTABLE}" -I
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tools/web_host_page.py" --check)
+            endif()
             find_program(NOCTURNE_TEST_TMUX tmux)
             if(NOCTURNE_TEST_TMUX)
                 add_test(NAME terminal_profiles_tmux COMMAND "${Python3_EXECUTABLE}"
@@ -698,7 +778,7 @@ if(BUILD_TESTING)
     set(nocturne_header_directory "${CMAKE_CURRENT_SOURCE_DIR}/include/nocturne")
     file(GLOB nocturne_vocabulary_headers RELATIVE "${nocturne_header_directory}"
          "${nocturne_header_directory}/*.h")
-    set(nocturne_vocabulary_skip posix_host.h windows_host.h)
+    set(nocturne_vocabulary_skip posix_host.h windows_host.h web_host.h)
     if(NOT TARGET nocturne_graph)
         list(APPEND nocturne_vocabulary_skip graph.h scene_graph.h)
     endif()
@@ -768,6 +848,7 @@ endif()
 install(TARGETS nocturne EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         PATTERN "posix_host.h" EXCLUDE
+        PATTERN "web_host.h" EXCLUDE
         PATTERN "windows_host.h" EXCLUDE
         PATTERN "graph.h" EXCLUDE
         PATTERN "scene_graph.h" EXCLUDE

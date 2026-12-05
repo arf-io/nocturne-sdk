@@ -68,7 +68,7 @@ static NtFrame *frame_at(const char *name, NtTextTransitionOptions options, NtTi
 
 static bool same_cell(NtCellView a, NtCellView b)
 {
-    return a.glyph.count == b.glyph.count && !memcmp(a.glyph.data, b.glyph.data, a.glyph.count) &&
+    return a.glyph.count == b.glyph.count && (!a.glyph.count || !memcmp(a.glyph.data, b.glyph.data, a.glyph.count)) &&
            !memcmp(&a.style.foreground, &b.style.foreground, sizeof(NtRgba)) &&
            !memcmp(&a.style.background, &b.style.background, sizeof(NtRgba));
 }

@@ -17,6 +17,7 @@ OPTIONAL = {
                 "scene_spatial.h", "window_background_warp.h", "weather.h", "sky.h", "stage_background.h"),
     "simulation": ("simulation.h", "simulation_view.h", "scene_simulation.h"),
     "posix_host": ("posix_host.h",),
+    "web_host": ("web_host.h",),
     "windows_host": ("windows_host.h",),
 }
 # Optional modules whose headers include another optional module's headers.

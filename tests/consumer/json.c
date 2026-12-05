@@ -1,8 +1,11 @@
 #include <nocturne/json.h>
 
+#include "colliding_keys.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr,"json consumer line %d: %s\n",__LINE__,#condition); \
@@ -58,8 +61,100 @@ static void format(double v, const char *expected)
 static uint64_t state = 0x9e3779b97f4a7c15ull;
 static uint64_t next(void) { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state; }
 
+#ifndef __has_feature
+#define __has_feature(x) 0
+#endif
+#if defined(__SANITIZE_ADDRESS__) || __has_feature(address_sanitizer)
+enum { SANITIZED = 1 };
+#else
+enum { SANITIZED = 0 };
+#endif
+
+static double seconds_now(void)
+{
+    struct timespec t;
+    timespec_get(&t, TIME_UTC);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+/* Objects of many members are read in time in proportion to them: duplicates are found by their unescaped text
+ * whatever the count, and 500,000 members are read in under 10 s (100 s with the sanitizers). */
+static void many_members(void)
+{
+    enum { MEMBERS = 500000 };
+    const NtJsonLimits limits = {.bytes = 64u << 20, .tokens = 1u << 21, .depth = 24};
+    char *text = malloc((size_t)MEMBERS * 16 + 16);
+    CHECK(text != NULL);
+    for (int duplicate = 0; duplicate < 3; ++duplicate) {
+        /* 0: all different; 1: the last is "k3" written as "\u006b3"; 2: the last is "k500" again. */
+        size_t n = 0;
+        text[n++] = '{';
+        const int members = duplicate ? 1000 : MEMBERS;
+        for (int k = 0; k < members; ++k) {
+            if (k == members - 1 && duplicate == 1) n += (size_t)sprintf(text + n, "\"\\u006b3\":0");
+            else if (k == members - 1 && duplicate == 2) n += (size_t)sprintf(text + n, "\"k500\":0");
+            else n += (size_t)sprintf(text + n, "%s\"k%d\":0", k ? "," : "", k);
+            if (duplicate && k == members - 2) text[n++] = ',';
+        }
+        text[n++] = '}';
+        NtJson *json = NULL;
+        NtJsonError error = {0};
+        const double start = seconds_now();
+        const NtResult result = nt_json_parse(NULL, (NtByteView){text, n}, &limits, &json, &error);
+        const double took = seconds_now() - start;
+        if (!duplicate) {
+            CHECK(result == NT_RESULT_OK && nt_json_token(json, 0)->count == MEMBERS);
+            CHECK(nt_json_field(json, 0, "k499999") != NT_JSON_NONE && nt_json_field(json, 0, "k500000") == NT_JSON_NONE);
+            printf("json: %d members in %.2f s\n", MEMBERS, took);
+            CHECK(took < (SANITIZED ? 100.0 : 10.0));
+        } else {
+            CHECK(result != NT_RESULT_OK && json == NULL && !strcmp(error.message, "Duplicate object key"));
+        }
+        nt_json_destroy(json);
+    }
+    free(text);
+}
+
+/* 100,000 keys chosen to collide in a hash of keys (colliding_keys.h): read in under 5 s (50 s with the sanitizers),
+ * as ordinary keys are; and a repeat among them is still found. */
+static void colliding_members(void)
+{
+    enum { MEMBERS = 100000 };
+    const NtJsonLimits limits = {.bytes = 64u << 20, .tokens = 1u << 21, .depth = 24};
+    char *text = malloc((size_t)MEMBERS * 17 + 64);
+    CHECK(text != NULL);
+    text[0] = '{';
+    const size_t made = colliding_keys(text + 1, MEMBERS);
+    CHECK(made == MEMBERS);
+    size_t n = strlen(text);
+    text[1] = ' ';       /* the first member's comma */
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        size_t length = n;
+        if (repeat) {
+            /* The 50,000th key again, at the end. */
+            const char *key = text + 1 + 17 * 49999 + 1;
+            length += (size_t)sprintf(text + length, ",%.14s:1", key);
+        }
+        text[length] = '}';
+        NtJson *json = NULL;
+        NtJsonError error = {0};
+        const double start = seconds_now();
+        const NtResult result = nt_json_parse(NULL, (NtByteView){text, length + 1}, &limits, &json, &error);
+        const double took = seconds_now() - start;
+        if (!repeat) {
+            CHECK(result == NT_RESULT_OK && nt_json_token(json, 0)->count == MEMBERS);
+            printf("json: %d colliding members in %.2f s\n", MEMBERS, took);
+        } else CHECK(result != NT_RESULT_OK && !strcmp(error.message, "Duplicate object key"));
+        CHECK(took < (SANITIZED ? 50.0 : 5.0));
+        nt_json_destroy(json);
+    }
+    free(text);
+}
+
 int main(void)
 {
+    many_members();
+    colliding_members();
     NtJson *json = NULL;
     NtJsonError error;
     const char *doc = "{\"op\":\"set\",\"path\":\"/a\\u00e9\",\"list\":[1,2.5,{\"k\":null}],\"t\":true}";
@@ -229,6 +324,9 @@ int main(void)
     CHECK(view.count == strlen(expected) && !memcmp(view.data,expected,view.count));
     CHECK(parse(view.data,&json,NULL) == NT_RESULT_OK);
     nt_json_destroy(json);
+    nt_json_writer_reset(w);
+    CHECK(nt_json_write_string(w, (NtByteView){NULL, 0}) == NT_RESULT_OK);
+    CHECK(nt_json_writer_view(w).count == 2 && !memcmp(nt_json_writer_view(w).data, "\"\"", 2));
     nt_json_writer_reset(w);
     CHECK(nt_json_write_text(w,"\xff") == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_json_write_integer(w,1) == NT_RESULT_INVALID_ARGUMENT);

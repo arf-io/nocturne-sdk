@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "packs"
 VERSION = "1.0.0"
-STARTERS = {entry["label"]: entry for entry in json.loads((ROOT / "apps" / "studio" / "starters.json").read_text())}
+STARTERS = {entry["label"]: entry for entry in json.loads((ROOT / "apps" / "studio" / "starters.json").read_text(encoding="utf-8"))}
 CONTROL = {"normal": {"foreground": "$text", "background": "$raised"},
            "focused": {"foreground": "$ink", "background": "$c"},
            "engaged": {"foreground": "$ink", "background": "$b"}}
@@ -795,10 +795,10 @@ def main():
         OUT.mkdir(exist_ok=True)
     for path, text in documents():
         if check:
-            if not path.exists() or path.read_text() != text:
+            if not path.exists() or path.read_text(encoding="utf-8") != text:
                 stale.append(path.name)
         else:
-            path.write_text(text)
+            path.write_text(text, encoding="utf-8")
     if stale:
         print("packs differ from tools/packs/make_packs.py: " + ", ".join(stale))
         return 1

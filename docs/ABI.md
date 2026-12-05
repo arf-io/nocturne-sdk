@@ -20,7 +20,7 @@ serialized state and wire formats.
 `find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne)` loads the
 portable core. `Nocturne_INSTALLED_COMPONENTS` lists the installed CMake
 component names. `Nocturne_<component>_FOUND` is a boolean for each of
-`nocturne`, `posix_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names
+`nocturne`, `posix_host`, `web_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names
 to `COMPONENTS` to require them or `OPTIONAL_COMPONENTS` to probe them. Include
 and link optional code through its `Nocturne::<component>` target. In a fresh
 prefix, an omitted optional component has no installed headers or library.

@@ -160,6 +160,8 @@ body.app .way-out {
     color: var(--faint); background: #0c0d16cc;
 }
 body.app .way-out:hover, body.app .way-out:focus { color: var(--bright); }
+.models { position: fixed; right: 120px; bottom: 8px; z-index: 6; font-size: 12px; color: var(--dim); cursor: pointer; }
+.models:hover, .models:focus-within { color: var(--bright); }
 .tray { position: fixed; right: 14px; bottom: 34px; z-index: 6; display: grid; gap: 6px; justify-items: end; }
 .tray a { background: var(--raised); border: 1px solid var(--line); padding: 6px 1.4ch; font-size: 12px; color: var(--bright); }
 .tray a::before { content: "\2193  "; color: var(--c); white-space: pre; }

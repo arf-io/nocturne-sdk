@@ -121,8 +121,8 @@ pub use raw::{NtAnimationSample as AnimationSample, NtTween as Tween};
 pub use raw::{NtCellPoint as Point, NtCellRect as Rect, NtCellSize as Size};
 pub use scene::{
     Factory, FactoryShape, Instance, MakeFn, RawNodeId, Scene, SceneApplyFn, SceneArg, SceneArgs,
-    SceneCallback, SceneCallbackKind, SceneContext, SceneDispatch, SceneError, SceneField, SceneOp,
-    SceneOptions,
+    SceneCallback, SceneCallbackKind, SceneContext, SceneDispatch, SceneError, SceneFeedOptions,
+    SceneFeeds, SceneField, SceneOp, SceneOptions,
 };
 pub use scene_function::{FunctionKind, SceneFunction};
 pub use shade::{

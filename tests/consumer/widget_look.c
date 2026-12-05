@@ -76,6 +76,13 @@ static void formulas(void)
     CHECK(packed(c) == 0x71c2bc);
     OK(nt_bar_ink_color(&bar, &(NtPlotInkAt){.point = {0, 1}}, &c));
     CHECK(c.red == (uint8_t)(0x71 + (0xe3 - 0x71) * .3 + .5) && c.blue == (uint8_t)(0xbc + (0xcb - 0xbc) * .3 + .5));
+    /* A level far past 1 either way takes each channel to its end, never past it: white above, black below. */
+    OK(nt_bar_ink_color(&bar, &(NtPlotInkAt){.point = {0, 1e6}}, &c));
+    CHECK(packed(c) == 0xffffff);
+    OK(nt_bar_ink_color(&bar, &(NtPlotInkAt){.point = {0, 1e9}}, &c));
+    CHECK(packed(c) == 0xffffff);
+    OK(nt_bar_ink_color(&bar, &(NtPlotInkAt){.point = {0, -1e6}}, &c));
+    CHECK(packed(c) == 0x000000);
     bar.share = 2;
     CHECK(nt_bar_ink_color(&bar, &(NtPlotInkAt){0}, &c) == NT_RESULT_INVALID_ARGUMENT);
 }

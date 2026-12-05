@@ -286,3 +286,88 @@ test("a scene registers a pack, expands a component and places it in two palette
     scene.close();
   }
 });
+
+test("a scene reads a program's commands without running it and refuses other files", async () => {
+  const sdk = await loadNocturne(source);
+  const scene = sdk.createScene();
+  try {
+    const program = '#define TITLE "Harbour"\nint main(void) { printf("{\\"op\\":\\"label\\",\\"id\\":\\"t\\",\\"text\\":\\"%s\\",\\"value\\":%d}", TITLE, n); }\n';
+    const read = scene.importSource("main.c", program);
+    assert.equal(read.language, "c");
+    assert.deepEqual(read.commands, [{ line: 2, command: { op: "label", id: "t", text: "Harbour" }, computed: true }]);
+    assert.match(read.assumed[0].what, /is set once, on line 1/);
+    assert.match(read.unread[0].what, /is computed \(from `n`\)/);
+    assert.throws(() => scene.importSource("notes.txt", program), error => {
+      assert.ok(error instanceof SceneError);
+      assert.match(error.explanation, /not a C, Rust, Go, Python or TypeScript source/);
+      return true;
+    });
+    assert.throws(() => scene.importSource("data.go", new Uint8Array([0x67, 0x0a, 0x00])), /not text: a NUL byte at line 2/);
+    // Templates nested inside each other's ${...}, deeper than any stack: read in bounded depth, and said.
+    const deep = scene.importSource("deep.ts", "const a = `x" + "${`".repeat(200000) + "\n");
+    assert.match(deep.unread[0].what, /nested more than 256 deep/);
+    // A hole on every line of a 1 MiB file, each naming a value to look up: read in one pass, not one per hole.
+    const started = Date.now();
+    const line = `s = '{"op":"label","id":"t","text":"' + a + '"}'\n`;
+    const holes = scene.importSource("holes.py", line.repeat(Math.floor(1048576 / line.length)));
+    assert.ok(Date.now() - started < 10000, `1 MiB of holes took ${Date.now() - started} ms`);
+    assert.equal(holes.commands.length, Math.floor(1048576 / line.length));
+    assert.deepEqual(holes.commands[0].command, { op: "label", id: "t", text: "…" });
+    assert.equal(holes.unread.length, 1001);
+    assert.match(holes.unread[1000].what, /more like these/);
+  } finally {
+    scene.close();
+  }
+});
+
+test("live data runs on a pinned clock, names a refused write and refuses a bad list", async () => {
+  const sdk = await loadNocturne(source);
+  const scene = sdk.createScene();
+  try {
+    scene.command(build);
+    const feeds = scene.createFeeds([
+      { op: "label", id: "title", field: "text", source: "clock", format: "%H:%M:%S" },
+      { op: "progress", id: "bar", field: "value", source: "counter", min: 10, max: 30, step: 10, intervalUs: 100000 },
+    ], { wallSeconds: 3600n });
+    assert.equal(feeds.length, 2);
+    feeds.run(0n);
+    assert.match(rowText(scene.render(size), 0), /01:00:00/);
+    feeds.run(1000000n);
+    assert.match(rowText(scene.render(size), 0), /01:00:01/);
+    assert.match(JSON.stringify(scene.info()), /"value":20/);
+    assert.equal(feeds.error, "");
+    const wrong = scene.createFeeds('[{"op":"label","id":"title","field":"text","source":"counter"}]');
+    assert.throws(() => wrong.run(2000000n), error => error instanceof SceneError && /^title\.text: /.test(error.explanation ?? error.message));
+    wrong.close();
+    assert.throws(() => wrong.length);
+    for (const bad of ["", "{}", '[{"op":"label","id":"title","field":"text","source":"weather"}]', '[{"op":"label","id":"title","source":"walk"}]'])
+      assert.throws(() => scene.createFeeds(bad), error => error.code === 1, bad);
+    feeds.close();
+  } finally {
+    scene.close();
+  }
+});
+
+test("dispatch takes wheel events, and Tab moves focus only with traverseFocus", async () => {
+  const sdk = await loadNocturne(source);
+  const scene = sdk.createScene();
+  try {
+    scene.command([{ op: "box", id: "col", kind: "column" },
+      { op: "button", id: "one", parent: "col", label: "One" }, { op: "button", id: "two", parent: "col", label: "Two" }]);
+    scene.render(size);
+    const focus = () => { const snap = JSON.parse(scene.snapshot()); return snap.live?.focus ?? snap.focus ?? null; };
+    const tab = { kind: "key", code: 0x110002 };
+    scene.dispatch(1n, tab);
+    const before = focus();
+    scene.dispatch(2n, tab, { traverseFocus: true });
+    const after = focus();
+    assert.notEqual(after, before);
+    scene.dispatch(3n, tab, { traverseFocus: true });
+    assert.notEqual(focus(), after);
+    const wheel = scene.dispatch(4n, { kind: "wheel", at: { x: 1, y: 1 }, dx: 0, dy: -2 });
+    assert.equal(typeof wheel.consumed, "boolean");
+    assert.throws(() => scene.dispatch(5n, { kind: "drag", at: { x: 1, y: 1 } }));
+  } finally {
+    scene.close();
+  }
+});

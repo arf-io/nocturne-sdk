@@ -1,0 +1,68 @@
+name: release
+
+on:
+  workflow_run:
+    workflows: [checks]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          pattern: sdk-*
+          merge-multiple: true
+          path: release
+      - name: Publish the checked source and native archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 tools/release.py check
+          python3 tools/release.py increased
+          version=$(python3 tools/release.py version)
+          commit=$(git rev-parse HEAD)
+          release="Nocturne-v$version"
+          module="bindings/go/v$version"
+          files=(release/nocturne-sdk-"$version"-*.tar.gz)
+          test "${#files[@]}" -eq 6
+          for archive in "${files[@]}"; do
+            name=$(basename "$archive" .tar.gz)
+            test "$(tar -xOf "$archive" "$name/SOURCE-COMMIT.txt")" = "$commit"
+          done
+          git archive --format=tar.gz --prefix="nocturne-sdk-$version/" -o "release/nocturne-sdk-$version-source.tar.gz" HEAD
+          (cd release && sha256sum *.tar.gz > SHA256SUMS)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for tag in "$release" "$module"; do
+            if git show-ref --verify --quiet "refs/tags/$tag"; then
+              test "$(git rev-parse "$tag^{commit}")" = "$commit"
+            else
+              git tag -a "$tag" -m "Nocturne $version"
+            fi
+          done
+          git push --atomic origin "refs/tags/$release" "refs/tags/$module"
+          if ! gh release view "$release" >/dev/null 2>&1; then
+            gh release create "$release" --draft --verify-tag --title "Nocturne $version" --generate-notes
+          fi
+          if [[ "$(gh release view "$release" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release upload "$release" release/*.tar.gz release/SHA256SUMS --clobber
+            gh release edit "$release" --draft=false
+          fi

@@ -390,6 +390,31 @@ func (scene *Scene) Expand(request string) (string, error) {
 	return text, err
 }
 
+// Import reads the scene commands in the source of a program in C, Rust,
+// Go, Python or TypeScript (chosen by the extension of name) without
+// running it, as JSON: the commands with their lines, live data, packs, a
+// Studio project carried in comments, and each part the import could not
+// read or took a value for, by line. A refusal says why in LastError.
+func (scene *Scene) Import(name, source string) (string, error) {
+	var text string
+	err := scene.call(func(native *C.NtScene) C.NtResult {
+		var writer *C.NtJsonWriter
+		if status := C.nt_json_writer_create(nil, 0, &writer); status != C.NT_RESULT_OK {
+			return status
+		}
+		defer C.nt_json_writer_destroy(writer)
+		file := C.CString(name)
+		defer C.free(unsafe.Pointer(file))
+		status := C.nt_scene_import(native, file, nativeBytes(source), writer)
+		runtime.KeepAlive(source)
+		if status == C.NT_RESULT_OK {
+			text, _ = copyBytes(C.nt_json_writer_view(writer))
+		}
+		return status
+	})
+	return text, err
+}
+
 // LastError is the "where: why" of the last failure, or "" after success.
 func (scene *Scene) LastError() string {
 	if scene.acquire() != nil {

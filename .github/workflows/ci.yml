@@ -38,6 +38,20 @@ jobs:
       - name: Test the applications
         run: ctest --test-dir build-apps -j 2 --output-on-failure
 
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every place that holds the version agrees
+        run: python3 tools/release.py check
+      # What reaches main is a release: its version is above the last one.
+      - name: The version is above the newest release
+        if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+        run: python3 tools/release.py increased
+
   coverage:
     name: coverage of changed sources
     runs-on: ubuntu-latest
@@ -55,3 +69,42 @@ jobs:
       - name: The library as a whole is covered by at least 70%
         if: github.event_name != 'pull_request'
         run: python3 tools/coverage.py --min 70
+
+  archives:
+    name: SDK archive (${{ matrix.os }}, ${{ matrix.profile }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        profile: [complete, minimal]
+    env:
+      PROFILE: ${{ matrix.profile }}
+      PYTHONUTF8: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build a native archive and test its relocated consumers
+        shell: bash
+        run: |
+          python tools/package_release.py --profile "$PROFILE" --output-directory release
+          archives=(release/*.tar.gz)
+          test "${#archives[@]}" -eq 1
+          name=$(basename "${archives[0]}" .tar.gz)
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            [[ "$name" == *-windows-x86_64-msvc-"$PROFILE" ]]
+          fi
+          tar -xzf "${archives[0]}"
+          mv "$name" "relocated SDK"
+          prefix=$(cmake -E pwd)/"relocated SDK"
+          cmake -S "relocated SDK/share/nocturne/tests/consumer" -B consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
+          cmake --build consumer --config Release
+          ctest --test-dir consumer -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-${{ matrix.os }}-${{ matrix.profile }}
+          path: release/*.tar.gz
+          if-no-files-found: error

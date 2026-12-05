@@ -5,6 +5,9 @@ edges. It describes ownership and dependency direction across milestones.
 Several modules can share one library or install component. The currently
 installed CMake target for the portable core is `Nocturne::nocturne`.
 `Nocturne::posix_host` is a separate target on POSIX terminal platforms.
+`Nocturne::web_host` is a separate POSIX target that serves a tree to browsers on a
+loopback address. It links the core. Set `NOCTURNE_BUILD_WEB_HOST=OFF` to omit its
+library, header and CMake component.
 `Nocturne::windows_host` is a separate target for the [Windows console](WINDOWS-HOST.md).
 Set `NOCTURNE_BUILD_WINDOWS_HOST=OFF` to omit its library, header and CMake component.
 `Nocturne::graph` is a separate portable target for graph layout and

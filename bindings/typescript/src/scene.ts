@@ -143,8 +143,9 @@ export interface Scene {
   readonly time: bigint;
   /** Publish the scene's tree. The frame expires at the next scene call that changes it. */
   render(size: Size): Frame;
-  /** Route a key, text, paste or pointer event, turn the intents it raised into scene events and run one value tick. */
-  dispatch(at: bigint, input: SceneInput): { readonly consumed: boolean; readonly textDelivered: boolean };
+  /** Route a key, text, paste, pointer or wheel event, turn the intents it raised into scene events and run one value
+   * tick. traverseFocus lets Tab and Shift+Tab move focus when nothing consumes them. */
+  dispatch(at: bigint, input: SceneInput, policy?: SceneDispatchPolicy): { readonly consumed: boolean; readonly textDelivered: boolean };
   info(): unknown;
   help(): unknown;
   snapshot(): string;
@@ -155,14 +156,43 @@ export interface Scene {
   unregisterPack(name: string): void;
   /** What a place request would run, without running it: commands, hidden parts, rules and target fields. */
   expand(request: string | object): unknown;
+  /** The scene commands in the source of a program in C, Rust, Go, Python or TypeScript (chosen by the extension of
+   * name), read without running it: the commands with their lines, live data, packs, a Studio project carried in
+   * comments, and each part not read or given a value, by line. A refusal throws a SceneError saying why. */
+  importSource(name: string, source: string | Uint8Array): unknown;
   registerOp(op: SceneOp): void;
   unregisterOp(name: string): void;
   registerCallback(callback: SceneCallback): void;
   unregisterCallback(name: string): void;
+  /** Live data for this scene, described as data (<nocturne/scene_feed.h>): a JSON array whose entries name an
+   * element, the option it writes and where the value comes from. Refuses an invalid list with INVALID_ARGUMENT. */
+  createFeeds(list: string | object, options?: SceneFeedOptions): SceneFeeds;
+  close(): void;
+}
+
+/** What the clock source shows at scene time zero: wallSeconds (Unix time) shifted by utcOffsetSeconds. Omitted,
+ * midnight, 1 January 1970, plus the scene's time, the same on every machine. */
+export interface SceneFeedOptions {
+  readonly wallSeconds?: bigint | number;
+  readonly utcOffsetSeconds?: number;
+}
+
+export interface SceneFeeds {
+  /** The number of entries. */
+  readonly length: number;
+  /** Send what is due at nowUs, the scene's time. Every due source runs; the first refused write throws a
+   * SceneError whose explanation names the element and field. */
+  run(nowUs: bigint): void;
+  /** "<id>.<field>: <the scene's reason>" for the last refused run, or "". */
+  readonly error: string;
   close(): void;
 }
 
 export type SceneInput = HostEvent;
+
+export interface SceneDispatchPolicy {
+  readonly traverseFocus?: boolean;
+}
 
 export interface SceneRuntime {
   readonly raw: RawAPI;
@@ -579,6 +609,54 @@ export function createScene(runtime: SceneRuntime, options: SceneOptions = {}): 
     command(value) {
       use((arena, scene) => arena.result("nt_scene_command", scene, arena.byteView(json(value))), true, true);
     },
+    createFeeds(list, feedOptions = {}) {
+      if (!handle) throw runtime.failure(5);
+      let feeds = raw.withArena(arena => {
+        const type = "NtSceneFeedOptions", native = arena.value(type);
+        setNativeField(arena, native, type, "wall_seconds", BigInt.asUintN(64, BigInt(feedOptions.wallSeconds ?? 0)));
+        setNativeField(arena, native, type, "utc_offset_seconds", (feedOptions.utcOffsetSeconds ?? 0) >>> 0);
+        const out = arena.value("pointer");
+        arena.result("nt_scene_feeds_create", pointerSlot(arena, 0), arena.byteView(json(list)), pointerSlot(arena, native),
+          pointerSlot(arena, out));
+        return arena.pointer(out);
+      });
+      const live = () => {
+        if (!feeds) throw runtime.failure(5);
+        return feeds;
+      };
+      const errorText = () => raw.withArena(arena => cText(arena, arena.pointer(arena.call("nt_scene_feeds_error",
+        pointerSlot(arena, live())))));
+      return {
+        get length() {
+          return raw.withArena(arena => Number(arena.unsigned(arena.call("nt_scene_feeds_count", pointerSlot(arena, live())),
+            arena.api.size("size_t"))));
+        },
+        run(nowUs) {
+          const at = live();
+          try {
+            use((arena, scene) => {
+              const now = arena.value("NtTimeUs");
+              arena.setUnsigned(now, 8, toU64(nowUs));
+              arena.result("nt_scene_feeds_run", pointerSlot(arena, at), scene, now);
+            });
+          } catch (cause) {
+            const code = (cause as { code?: number }).code;
+            if (typeof code === "number" && code !== 0) throw runtime.sceneError(code, errorText());
+            throw cause;
+          }
+        },
+        get error() {
+          return errorText();
+        },
+        close() {
+          if (feeds) {
+            const at = feeds;
+            feeds = 0;
+            raw.withArena(arena => arena.call("nt_scene_feeds_destroy", pointerSlot(arena, at)));
+          }
+        },
+      };
+    },
     get error() {
       if (!handle) throw runtime.failure(5);
       return raw.withArena(arena => decoder.decode(readError(arena)));
@@ -615,12 +693,17 @@ export function createScene(runtime: SceneRuntime, options: SceneOptions = {}): 
         });
       });
     },
-    dispatch(at, input) {
+    dispatch(at, input, policy) {
       return use((arena, scene) => {
         const event = arena.value("NtEvent");
         const text = writeEvent(arena, event, at, input);
         const out = arena.value("NtDispatchResult");
-        arena.result("nt_scene_dispatch", scene, pointerSlot(arena, event), arena.byteView(text), pointerSlot(arena, 0),
+        let native = 0;
+        if (policy?.traverseFocus) {
+          native = arena.value("NtDispatchPolicy");
+          setNativeField(arena, native, "NtDispatchPolicy", "traverse_focus", 1);
+        }
+        arena.result("nt_scene_dispatch", scene, pointerSlot(arena, event), arena.byteView(text), pointerSlot(arena, native),
           pointerSlot(arena, out));
         return { consumed: nativeField(arena, out, "NtDispatchResult", "consumed") !== 0,
           textDelivered: nativeField(arena, out, "NtDispatchResult", "text_delivered") !== 0 };
@@ -645,6 +728,19 @@ export function createScene(runtime: SceneRuntime, options: SceneOptions = {}): 
         const writer = pointerSlot(arena, arena.pointer(out));
         try {
           arena.result("nt_scene_expand", scene, arena.byteView(json(request)), writer);
+          return JSON.parse(readByteView(arena, arena.call("nt_json_writer_view", writer)));
+        } finally {
+          arena.call("nt_json_writer_destroy", writer);
+        }
+      }, false, true);
+    },
+    importSource(name, source) {
+      return use((arena, scene) => {
+        const out = arena.value("pointer");
+        arena.result("nt_json_writer_create", pointerSlot(arena, 0), arena.value("size_t"), pointerSlot(arena, out));
+        const writer = pointerSlot(arena, arena.pointer(out));
+        try {
+          arena.result("nt_scene_import", scene, cString(arena, name), arena.byteView(source), writer);
           return JSON.parse(readByteView(arena, arena.call("nt_json_writer_view", writer)));
         } finally {
           arena.call("nt_json_writer_destroy", writer);

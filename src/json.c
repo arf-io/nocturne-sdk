@@ -17,7 +17,7 @@ typedef struct Parser {
     size_t pos, token_limit;
     uint32_t depth, depth_limit;
     NtJsonError *error;
-    bool failed;
+    bool failed, memory;
 } Parser;
 
 enum { STOCK_BYTES = 16u << 20, STOCK_TOKENS = 16384, STOCK_DEPTH = 24 };
@@ -117,6 +117,67 @@ static bool keys_equal(const NtJson *j, uint32_t a, uint32_t b)
     return x == l->end - 1 && y == r->end - 1;
 }
 
+/* Repeated keys. An object of up to KEYS_SCANNED members compares each key with those before it as it is read. A
+ * larger one sorts its keys by their unescaped text when it closes (a heapsort: n log n comparisons at worst, whatever
+ * the keys are) and compares neighbours. No input can make it slower: there is no hash to collide. */
+enum { KEYS_SCANNED = 16 };
+
+/* The order of two keys by their unescaped code points: below 0, 0 or above 0. */
+static int key_order(const NtJson *j, uint32_t a, uint32_t b)
+{
+    const NtJsonToken *l = &j->tokens[a], *r = &j->tokens[b];
+    size_t x = l->start + 1, y = r->start + 1;
+    /* Valid UTF-8 sorts in scalar order. Most keys can be compared directly. */
+    const size_t nx = l->end - 1 - x, ny = r->end - 1 - y;
+    if (!memchr(j->text + x, '\\', nx) && !memchr(j->text + y, '\\', ny)) {
+        const int cmp = memcmp(j->text + x, j->text + y, nx < ny ? nx : ny);
+        return cmp ? cmp : (nx > ny) - (nx < ny);
+    }
+    for (;;) {
+        const bool left = x < l->end - 1, right = y < r->end - 1;
+        if (!left || !right) return left - right;
+        uint32_t p, q;
+        if (!scalar(j->text, l->end - 1, &x, &p) || !scalar(j->text, r->end - 1, &y, &q)) return 0;
+        if (p != q) return p < q ? -1 : 1;
+    }
+}
+
+static void sift(const NtJson *j, uint32_t *keys, size_t at, size_t count)
+{
+    for (;;) {
+        size_t child = 2 * at + 1;
+        if (child >= count) return;
+        if (child + 1 < count && key_order(j, keys[child], keys[child + 1]) < 0) ++child;
+        if (key_order(j, keys[at], keys[child]) >= 0) return;
+        const uint32_t swap = keys[at];
+        keys[at] = keys[child];
+        keys[child] = swap;
+        at = child;
+    }
+}
+
+/* The later of two equal keys of the object at index object, or 0 when its keys differ; -2 without memory. */
+static int64_t repeated_key(NtJson *j, uint32_t object)
+{
+    const size_t count = j->tokens[object].count;
+    uint32_t *keys = (uint32_t *)nt_heap_alloc(&j->allocator, count * sizeof *keys);
+    if (!keys) return -2;
+    size_t n = 0;
+    for (uint32_t k = object + 1; n < count; k = j->tokens[k + 1].next) keys[n++] = k;
+    for (size_t at = n / 2; at-- > 0;) sift(j, keys, at, n);
+    for (size_t end = n; end > 1; --end) {
+        const uint32_t swap = keys[0];
+        keys[0] = keys[end - 1];
+        keys[end - 1] = swap;
+        sift(j, keys, 0, end - 1);
+    }
+    int64_t later = 0;
+    for (size_t at = 1; at < n && !later; ++at)
+        if (!key_order(j, keys[at - 1], keys[at])) later = keys[at - 1] > keys[at] ? keys[at - 1] : keys[at];
+    nt_heap_free(&j->allocator, keys);
+    return later;
+}
+
 static int push(Parser *p)
 {
     NtJson *j = p->json;
@@ -132,6 +193,43 @@ static int push(Parser *p)
     return (int)j->count++;
 }
 
+static int parse_value(Parser *p);
+
+/* The members of an object or the items of an array, after its opening bracket. */
+static int parse_items(Parser *p, int i, char c)
+{
+    NtJson *j = p->json;
+    ws(p);
+    const char close = c == '{' ? '}' : ']';
+    if (p->pos < j->length && j->text[p->pos] == close) { p->pos++; return i; }
+    for (uint32_t members = 0;; ++members) {
+        if (c == '{') {
+            const int key = parse_value(p);
+            if (key < 0) return -1;
+            if (j->tokens[key].type != NT_JSON_STRING) return fail(p, "Object key must be string");
+            if (members < KEYS_SCANNED)
+                for (uint32_t k = (uint32_t)i + 1; k < (uint32_t)key; k = j->tokens[k + 1].next)
+                    if (keys_equal(j, k, (uint32_t)key)) return fail(p, "Duplicate object key");
+            ws(p);
+            if (p->pos >= j->length || j->text[p->pos++] != ':') return fail(p, "Missing colon");
+        }
+        if (parse_value(p) < 0) return -1;
+        j->tokens[i].count++;
+        ws(p);
+        if (p->pos >= j->length) return fail(p, "Unclosed container");
+        const char sep = j->text[p->pos++];
+        if (sep == close) {
+            if (c == '{' && j->tokens[i].count > KEYS_SCANNED) {
+                const int64_t later = repeated_key(j, (uint32_t)i);
+                if (later == -2) { p->memory = true; return fail(p, "JSON allocation failed"); }
+                if (later) { p->pos = j->tokens[later].start; return fail(p, "Duplicate object key"); }
+            }
+            return i;
+        }
+        if (sep != ',') return fail(p, "Missing comma");
+    }
+}
+
 static int parse_value(Parser *p)
 {
     NtJson *j = p->json;
@@ -139,32 +237,12 @@ static int parse_value(Parser *p)
     if (p->depth++ >= p->depth_limit || j->count >= p->token_limit) return fail(p, "JSON depth/token capacity");
     if (p->pos >= j->length) return fail(p, "Missing JSON value");
     const int i = push(p);
-    if (i == -2) return fail(p, "JSON allocation failed");
+    if (i == -2) { p->memory = true; return fail(p, "JSON allocation failed"); }
     j->tokens[i].start = (uint32_t)p->pos;
     const char c = j->text[p->pos++];
     if (c == '{' || c == '[') {
         j->tokens[i].type = c == '{' ? NT_JSON_OBJECT : NT_JSON_ARRAY;
-        ws(p);
-        const char close = c == '{' ? '}' : ']';
-        if (p->pos < j->length && j->text[p->pos] == close) p->pos++;
-        else for (;;) {
-            if (c == '{') {
-                const int key = parse_value(p);
-                if (key < 0) return -1;
-                if (j->tokens[key].type != NT_JSON_STRING) return fail(p, "Object key must be string");
-                for (uint32_t k = (uint32_t)i + 1; k < (uint32_t)key; k = j->tokens[k + 1].next)
-                    if (keys_equal(j, k, (uint32_t)key)) return fail(p, "Duplicate object key");
-                ws(p);
-                if (p->pos >= j->length || j->text[p->pos++] != ':') return fail(p, "Missing colon");
-            }
-            if (parse_value(p) < 0) return -1;
-            j->tokens[i].count++;
-            ws(p);
-            if (p->pos >= j->length) return fail(p, "Unclosed container");
-            const char sep = j->text[p->pos++];
-            if (sep == close) break;
-            if (sep != ',') return fail(p, "Missing comma");
-        }
+        if (parse_items(p, i, c) < 0) return -1;
     } else if (c == '"') {
         size_t at = p->pos;
         for (;;) {
@@ -245,13 +323,13 @@ NtResult nt_json_parse(const NtAllocator *allocator, NtByteView text, const NtJs
     j->text = nt_heap_strndup(&a, text.data, text.count);
     if (!j->text) { nt_heap_free(&a, j); return NT_RESULT_ALLOCATION_FAILED; }
     j->length = text.count;
-    Parser p = {j, 0, l.tokens, 0, l.depth, error, false};
+    Parser p = {j, 0, l.tokens, 0, l.depth, error, false, false};
     if (parse_value(&p) >= 0) {
         ws(&p);
         if (p.pos != j->length) fail(&p, "Unexpected text after JSON value");
     }
     if (p.failed) {
-        const bool memory = error && !strcmp(error->message, "JSON allocation failed");
+        const bool memory = p.memory;
         nt_json_destroy(j);
         return memory ? NT_RESULT_ALLOCATION_FAILED : NT_RESULT_INVALID_ARGUMENT;
     }
@@ -568,7 +646,7 @@ NtResult nt_json_write_string(NtJsonWriter *writer, NtByteView utf8)
         if (put(writer, named, strlen(named))) return writer->status;
         run = i + 1;
     }
-    if (put(writer, utf8.data + run, utf8.count - run)) return writer->status;
+    if (run < utf8.count && put(writer, utf8.data + run, utf8.count - run)) return writer->status;
     return put(writer, "\"", 1);
 }
 

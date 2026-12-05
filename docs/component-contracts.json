@@ -1153,6 +1153,26 @@
       ]
     },
     {
+      "id": "web-host",
+      "module": "terminal-host",
+      "status": "implemented",
+      "capability_ids": [],
+      "partial_capability_ids": [],
+      "contract": "docs/CONTRACTS.md",
+      "public_headers": ["nocturne/web_host.h"],
+      "ownership": "Lend the tree to the host until close. The caller owns time and serializes access; any number of hosts may be open, at most one in DRIVE mode per tree and none in DRIVE beside another host that ticks it.",
+      "operations": [
+        {"id": "open", "phase": "any", "symbol": "nt_web_host_open", "behavior": "Validate and copy options, draw key material and listen on a literal loopback address.", "errors": ["invalid-argument", "allocation-failed", "transport-failed"]},
+        {"id": "port", "phase": "any", "symbol": "nt_web_host_port", "behavior": "Read the bound port.", "errors": []},
+        {"id": "url", "phase": "any", "symbol": "nt_web_host_url", "behavior": "Make a new single-use address under token access, or the plain address under open access.", "errors": []},
+        {"id": "step", "phase": "any", "symbol": "nt_web_host_step", "behavior": "Accept, check requests, read and deliver browser input, and send frames without waiting for a browser. Drive mode also ticks, sizes and publishes the tree. Browser faults drop that browser or event.", "errors": ["invalid-argument", "out-of-range", "allocation-failed", "wrong-phase"]},
+        {"id": "poll-fds", "phase": "any", "symbol": "nt_web_host_poll_fds", "behavior": "List the descriptors to wait on and whether each wants reading or writing.", "errors": []},
+        {"id": "deadline", "phase": "any", "symbol": "nt_web_host_deadline", "behavior": "Read the time the next step is due.", "errors": []},
+        {"id": "close", "phase": "any", "symbol": "nt_web_host_close", "behavior": "Cancel browser pointers, close every connection and stop listening; drive mode also dispatches a host cancel.", "errors": ["invalid-argument", "wrong-phase"]},
+        {"id": "destroy", "phase": "any", "symbol": "nt_web_host_destroy", "behavior": "Close and release the host.", "errors": []}
+      ]
+    },
+    {
       "id": "editor-buffer",
       "module": "controls",
       "status": "implemented",

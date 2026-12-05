@@ -28,6 +28,24 @@ loop, and `site/src/js/host.mjs` is the page's half: a small WASI host, the
 frame loop, and the browser's input turned into SDK events. A program that
 writes a file (the Studio saving or exporting) hands the page a download.
 
+The Studio keeps its library in the browser's IndexedDB (a library an
+earlier page kept in localStorage is moved there). On `/studio/`, a
+Wavefront OBJ file chosen with "open a model" or dropped on the stage is
+written into the program's files as `/models/<name>` and its path pasted
+into the Studio, as a terminal pastes the path of a dragged file; the file
+is kept in IndexedDB and handed to the Studio again after a reload. Nothing
+is sent anywhere with it.
+
+TheDraw fonts of the [tdfiglet](https://github.com/arf-io/tdfiglet)
+collection are not part of the site. When a visitor picks one in the Studio
+(for example `fonts/fraktur.tdf`), the page fetches that one file from
+GitHub's raw file host and keeps it in IndexedDB beside the library. For
+that, and only that, the Studio page's Content-Security-Policy is
+`connect-src 'self' https://raw.githubusercontent.com`: no other host can be
+reached, and every other page keeps `connect-src 'self'`. `node site/test/studio-files.mjs dist-site` serves the built site itself,
+with a local stand-in for the raw file host, and checks the export, the model
+harness, the reload, the font fetch and the policy.
+
 ## Parts
 
 - `build.mjs`: the build. `pages.mjs`: what each page says and the shell

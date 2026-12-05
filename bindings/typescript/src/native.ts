@@ -167,12 +167,13 @@ export type HostEvent =
   | { readonly kind: "key"; readonly code: number; readonly modifiers?: number; readonly state?: number; readonly text?: Utf8 }
   | { readonly kind: "text" | "paste"; readonly text: Utf8 }
   | { readonly kind: "pointerDown" | "pointerMove" | "pointerUp"; readonly pointer: bigint; readonly at?: Point;
-      readonly button?: number; readonly pressed?: number; readonly modifiers?: number };
+      readonly button?: number; readonly pressed?: number; readonly modifiers?: number }
+  | { readonly kind: "wheel"; readonly at: Point; readonly dx: number; readonly dy: number; readonly modifiers?: number };
 
 /** Write an NtEvent at address; returns the key's associated text. */
 export function writeEvent(arena: RawArena, event: number, at: bigint, input: HostEvent): Utf8 {
   const type = "NtEvent";
-  const kinds = { key: 0, text: 1, paste: 2, pointerDown: 3, pointerMove: 4, pointerUp: 5 } as const;
+  const kinds = { key: 0, text: 1, paste: 2, pointerDown: 3, pointerMove: 4, pointerUp: 5, wheel: 6 } as const;
   if (!Object.hasOwn(kinds, input.kind)) throw arena.error(1);
   setNativeField(arena, event, type, "kind", kinds[input.kind]);
   setNativeField(arena, event, type, "at", toU64(at));
@@ -182,6 +183,14 @@ export function writeEvent(arena: RawArena, event: number, at: bigint, input: Ho
     setNativeField(arena, key, "NtKeyInput", "modifiers", toU32(input.modifiers ?? 0));
     setNativeField(arena, key, "NtKeyInput", "state", toU32(input.state ?? 0));
     return input.text ?? "";
+  }
+  if (input.kind === "wheel") {
+    const wheel = event + arena.api.field(type, "data.wheel").offset, wheelType = "NtWheelInput";
+    writeCellPoint(arena, wheel + arena.api.field(wheelType, "position").offset, input.at);
+    setNativeField(arena, wheel, wheelType, "dx", toI32(input.dx) >>> 0);
+    setNativeField(arena, wheel, wheelType, "dy", toI32(input.dy) >>> 0);
+    setNativeField(arena, wheel, wheelType, "modifiers", toU32(input.modifiers ?? 0));
+    return "";
   }
   if ("pointer" in input) {
     const pointer = event + arena.api.field(type, "data.pointer").offset, pointerType = "NtPointerInput";

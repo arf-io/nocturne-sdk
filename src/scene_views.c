@@ -380,7 +380,7 @@ static NtResult op_text_effect(NtSceneContext *c, const NtSceneArgs *a, void *us
     const NtNodeId node = nt_scene_context_node(c);
     NtNodeId out = node;
     if (!r) r = node.tree ? nt_text_effect_view_set(nt_scene_context_tree(c), node, &o) :
-                place(c, nt_text_effect_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+                place(c, nt_text_effect_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
     free(span);
     free(letters);
     return r;
@@ -407,7 +407,7 @@ static NtResult op_mix_text(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_mix_text_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_mix_text_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_mix_text_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 static const NtSceneField mix_frame_fields[] = {
@@ -429,7 +429,7 @@ static NtResult op_mix_frame(NtSceneContext *c, const NtSceneArgs *a, void *user
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_mix_frame_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_mix_frame_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_mix_frame_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 /* ---- shade ---- */
@@ -605,7 +605,7 @@ static NtResult op_shade(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_shade_view_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_shade_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_shade_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 /* ---- keys ---- */
@@ -788,7 +788,7 @@ static NtResult op_status_area(NtSceneContext *c, const NtSceneArgs *a, void *us
     NtTree *tree = nt_scene_context_tree(c);
     NtNodeId node = nt_scene_context_node(c);
     r = node.tree ? nt_status_area_set(tree, node, &o) :
-                 place(c, nt_status_area_mount(tree, nt_scene_context_parent(c), mount_of(c, a, true), &o, &node), node);
+                 place(c, nt_status_area_mount(tree, nt_scene_context_parent(c), mount_of(c, a, true), &o, &node), &node);
     Posted *posted;
     if (!r) r = nt_scene_context_memory(c, sizeof *posted, posted_release, (void **)&posted);
     if (r) return r;
@@ -1373,9 +1373,9 @@ static NtResult op_prompt(NtSceneContext *c, const NtSceneArgs *a, void *user)
     if (look) {
         const LookRow row = {&o, nt_scene_present(nt_scene_get(a, "caret")), nt_scene_present(nt_scene_get(a, "effects"))};
         const NtPromptSurfaceOptions so = {.material = material, .editor = p->editor, .keys = o.keys, .row = look_row, .row_user = (void *)&row};
-        r = node.tree ? nt_prompt_surface_set(tree, node, &so) : place(c, nt_prompt_surface_mount(tree, nt_scene_context_parent(c), mount_of(c, a, false), &so, &node), node);
+        r = node.tree ? nt_prompt_surface_set(tree, node, &so) : place(c, nt_prompt_surface_mount(tree, nt_scene_context_parent(c), mount_of(c, a, false), &so, &node), &node);
     } else
-        r = node.tree ? nt_prompt_set(tree, node, &o) : place(c, nt_prompt_mount(tree, nt_scene_context_parent(c), mount_of(c, a, true), &o, &node), node);
+        r = node.tree ? nt_prompt_set(tree, node, &o) : place(c, nt_prompt_mount(tree, nt_scene_context_parent(c), mount_of(c, a, true), &o, &node), &node);
     if (!r) p->look = look;
     char *draft_json = r ? NULL : json_text(nt_scene_get(a, "draft"));
     if (!r && draft_json && !same_text(draft_json, p->draft_json)) {
@@ -1480,7 +1480,7 @@ static NtResult op_modal_stack(NtSceneContext *c, const NtSceneArgs *a, void *us
     (void)user;
     NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_scene_bool(nt_scene_get(a, "settle")) ? nt_modal_settle(nt_scene_context_tree(c), node) : NT_RESULT_OK;
-    return place(c, nt_modal_stack_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &node), node);
+    return place(c, nt_modal_stack_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &node), &node);
 }
 
 static const NtSceneField modal_layer_fields[] = {
@@ -1539,7 +1539,7 @@ static NtResult op_window_chrome(NtSceneContext *c, const NtSceneArgs *a, void *
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_window_chrome_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_window_chrome_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), out);
+    return place(c, nt_window_chrome_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, true), &o, &out), &out);
 }
 
 /* ---- particles ---- */
@@ -1645,7 +1645,7 @@ static NtResult op_particle_view(NtSceneContext *c, const NtSceneArgs *a, void *
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_particle_view_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_particle_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_particle_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 static NtResult op_particle_effect(NtSceneContext *c, const NtSceneArgs *a, void *user)
@@ -1665,7 +1665,7 @@ static NtResult op_particle_effect(NtSceneContext *c, const NtSceneArgs *a, void
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_particle_effect_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_particle_effect_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_particle_effect_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 /* ---- panel meshes ---- */
@@ -1832,7 +1832,7 @@ static NtResult op_panel_mesh(NtSceneContext *c, const NtSceneArgs *a, void *use
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_mesh_view_set(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_mesh_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_mesh_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 #define EL(name_, help_, fields_, apply_, realizes_) \

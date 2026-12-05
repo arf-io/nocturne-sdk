@@ -7,6 +7,7 @@
 #include "studio.h"
 
 #include <errno.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -230,6 +231,7 @@ static void rewrite(char **json, const char *op, bool element, const char *from,
 
 void resource_rename_in(Project *project, const char *from, const char *to)
 {
+    project_source_rename(project, from, to);
     for (int i = 0; i < project->count; ++i) {
         Piece *piece = &project->pieces[i];
         rewrite(&piece->fields, piece->op, true, from, to);
@@ -258,29 +260,50 @@ void resource_rename_in(Project *project, const char *from, const char *to)
  * still saves and loads in well under a second. */
 enum { FILE_LIMIT = 6 << 20 };
 
-char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes)
+/* A path as typed, or as a terminal pastes a dragged file: ~ expanded,
+ * surrounding quotes and escaped spaces undone, trailing blanks dropped. */
+void file_path_clean(const char *path, char *full, size_t capacity)
 {
-    char full[1024];
     const char *home = getenv("HOME");
-    if (path[0] == '~' && path[1] == '/' && home) snprintf(full, sizeof full, "%s%s", home, path + 1);
-    else snprintf(full, sizeof full, "%s", path);
-    /* A path dragged into a terminal may arrive quoted, or with escaped spaces. */
+    while (*path == ' ' || *path == '\t') ++path;
+    if (path[0] == '~' && path[1] == '/' && home) snprintf(full, capacity, "%s%s", home, path + 1);
+    else snprintf(full, capacity, "%s", path);
     size_t n = strlen(full);
-    while (n && (full[n - 1] == ' ' || full[n - 1] == '\n')) full[--n] = 0;
+    while (n && (full[n - 1] == ' ' || full[n - 1] == '\n' || full[n - 1] == '\r' || full[n - 1] == '\t')) full[--n] = 0;
     if (n >= 2 && (full[0] == '\'' || full[0] == '"') && full[n - 1] == full[0]) { memmove(full, full + 1, n - 2); full[n - 2] = 0; }
     for (char *p = full; *p; ++p) if (p[0] == '\\' && p[1] == ' ') memmove(p, p + 1, strlen(p));
+}
+
+unsigned char *file_bytes(const char *path, char *why, size_t capacity, size_t *count, char *full, size_t full_capacity)
+{
+    file_path_clean(path, full, full_capacity);
+    struct stat info;
+    if (stat(full, &info)) { snprintf(why, capacity, "Cannot read %s: %s.", full, strerror(errno)); return NULL; }
+    if (S_ISDIR(info.st_mode)) { snprintf(why, capacity, "%s is a folder, not a file.", full); return NULL; }
+    if (!S_ISREG(info.st_mode)) { snprintf(why, capacity, "%s is not a regular file.", full); return NULL; }
+    if (info.st_size > FILE_LIMIT) {
+        snprintf(why, capacity, "%s is %.1f MiB; files up to %d MiB are taken, because the screen keeps the file in its scene document.",
+                 full, (double)info.st_size / (1 << 20), FILE_LIMIT >> 20);
+        return NULL;
+    }
     FILE *file = fopen(full, "rb");
     if (!file) { snprintf(why, capacity, "Cannot read %s: %s.", full, strerror(errno)); return NULL; }
     unsigned char *data = malloc(FILE_LIMIT + 1);
-    const size_t count = data ? fread(data, 1, FILE_LIMIT + 1, file) : 0;
+    const size_t n = data ? fread(data, 1, FILE_LIMIT + 1, file) : 0;
     const bool failed = data && ferror(file);
     fclose(file);
     if (!data || failed) { free(data); snprintf(why, capacity, "Cannot read %s.", full); return NULL; }
-    if (count > FILE_LIMIT) { free(data); snprintf(why, capacity, "%s is larger than %d MiB.", full, FILE_LIMIT >> 20); return NULL; }
-    if (!count) { free(data); snprintf(why, capacity, "%s is empty.", full); return NULL; }
+    if (n > FILE_LIMIT) { free(data); snprintf(why, capacity, "%s is larger than %d MiB.", full, FILE_LIMIT >> 20); return NULL; }
+    if (!n) { free(data); snprintf(why, capacity, "%s is empty.", full); return NULL; }
+    *count = n;
+    return data;
+}
+
+char *base64_of(const unsigned char *data, size_t count)
+{
     static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     char *out = malloc((count + 2) / 3 * 4 + 1);
-    if (!out) { free(data); snprintf(why, capacity, "Out of memory."); return NULL; }
+    if (!out) return NULL;
     size_t o = 0;
     for (size_t i = 0; i < count; i += 3) {
         const uint32_t v = (uint32_t)data[i] << 16 | (i + 1 < count ? (uint32_t)data[i + 1] << 8 : 0) | (i + 2 < count ? data[i + 2] : 0);
@@ -290,7 +313,18 @@ char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes)
         out[o++] = i + 2 < count ? alphabet[v & 63] : '=';
     }
     out[o] = 0;
+    return out;
+}
+
+char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes)
+{
+    char full[1024];
+    size_t count = 0;
+    unsigned char *data = file_bytes(path, why, capacity, &count, full, sizeof full);
+    if (!data) return NULL;
+    char *out = base64_of(data, count);
     free(data);
+    if (!out) { snprintf(why, capacity, "Out of memory."); return NULL; }
     if (bytes) *bytes = count;
     return out;
 }

@@ -329,6 +329,47 @@ NtResult nt_scene_register_pack(NtScene *scene, NtByteView json);
 NtResult nt_scene_unregister_pack(NtScene *scene, const char *name);
 NtResult nt_scene_expand(NtScene *scene, NtByteView request, NtJsonWriter *out);
 
+/* ---- reading a program (docs/SCENE.md, "Importing a program") ----
+ *
+ * import reads the source of a program in C, Rust, Go, Python or
+ * TypeScript, chosen by the extension of name (.c .h .rs .go .py .ts .mts
+ * .tsx), and writes the scene commands in its string literals, in the order
+ * they are written. It never compiles, runs or evaluates the source: the
+ * literals are decoded and joined as the language would join them, and a
+ * part put together at run time (a format placeholder, a variable spliced
+ * in, ${...}) is set aside. Where the file gives that part one literal
+ * value, it is used and listed under "assumed"; otherwise a computed text
+ * is shown as "…" and a computed value is left out, each listed under
+ * "unread" with its line:
+ *   {"language", "commands": [{"line", "command", "computed" (true when parts were set aside)}],
+ *    "feeds": [{"line", "entries"}], "packs": [{"line", "pack"}],
+ *    "size": [columns, rows] (from a scene document, when there is one),
+ *    "project": {"line", "text"} (a Studio project carried in comments),
+ *    "unread": [{"line", "what"}], "assumed": [{"line", "what"}],
+ *    "calls": how many nt_ calls it makes,
+ *    "typed": [{"line", "call", "op"}] (each call an op of this scene
+ *    realizes, nt_label_mount: label; its arguments are not read)}
+ * The commands are not run: check them with nt_scene_command on a scene.
+ * INVALID_ARGUMENT, with nt_scene_error saying why ("line N: ..." where a
+ * line is to blame), for another extension, a file over
+ * NT_SCENE_IMPORT_BYTES, a NUL byte or invalid UTF-8, a scene command that
+ * is not valid JSON, a file with no scene commands and no Nocturne calls,
+ * and a file past what the reader holds: more than 1,048,576 names,
+ * literals and marks, more than 524,288 parts of strings (a format
+ * placeholder is one), or strings over more than 1,048,576 lines, an
+ * object of more than 4,096 members, and a literal holding private-use
+ * characters of U+E000, U+F0000 and U+100000 on beside a computed part.
+ * Out of memory is ALLOCATION_FAILED. Measured in a Debug build, a file of
+ * up to 16 MiB takes at most 0.6 s, whatever keys it chooses, and holds at
+ * most about 150 MiB, whatever it holds; "unread", "assumed" and
+ * "typed" list at most 1,000 entries each ("calls" counts them all), the
+ * last note saying how many more there were. Strings and templates nested
+ * more than 256 deep make the rest of the file one computed part, with a
+ * note. The text may be any bytes: nothing past source.count is read.
+ * WRONG_PHASE inside a transaction. */
+enum { NT_SCENE_IMPORT_BYTES = 16 * 1024 * 1024 };
+NtResult nt_scene_import(NtScene *scene, const char *name, NtByteView source, NtJsonWriter *out);
+
 #ifdef __cplusplus
 }
 #endif

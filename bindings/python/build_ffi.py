@@ -11,6 +11,7 @@ from cffi import FFI
 COMPONENTS = ("posix_host", "graph", "spatial", "simulation")
 OPTIONAL_HEADERS = {
     "posix_host.h": "posix_host",
+    "web_host.h": "web_host",
     "windows_host.h": "windows_host",
     "graph.h": "graph",
     "scene_graph.h": "graph",

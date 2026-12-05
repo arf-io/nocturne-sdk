@@ -21,8 +21,9 @@ static bool same_pose(NtCameraPose a, NtCameraPose b, double t)
 }
 
 static int calls;
-static double counted_sine(void *user, double degrees) { (void)user; ++calls; return sin(degrees * M_PI / 180); }
-static double counted_cosine(void *user, double degrees) { (void)user; ++calls; return cos(degrees * M_PI / 180); }
+static const double radians_per_degree = 0.01745329251994329577;
+static double counted_sine(void *user, double degrees) { (void)user; ++calls; return sin(degrees * radians_per_degree); }
+static double counted_cosine(void *user, double degrees) { (void)user; ++calls; return cos(degrees * radians_per_degree); }
 
 static int basis_and_orientation(void)
 {

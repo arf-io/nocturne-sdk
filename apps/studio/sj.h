@@ -9,6 +9,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* What one read of anything the Studio edits may hold: the limits of a project file, the largest of them (a project
+ * the import accepts is a few MiB; the stock limits hold 16384 tokens, far fewer). */
+extern const NtJsonLimits sj_limits;
+
 typedef struct SjBuffer { char *text; size_t count, capacity; bool failed; } SjBuffer;
 void sj_put(SjBuffer *buffer, const char *text, size_t count);
 void sj_puts(SjBuffer *buffer, const char *text);

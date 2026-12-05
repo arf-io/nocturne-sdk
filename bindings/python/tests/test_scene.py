@@ -382,3 +382,55 @@ class ScenePackTests(unittest.TestCase):
             with self.assertRaises(NativeError):
                 scene.unregister_pack("binding-test")
             refused(self, scene, {"op": "place", "pack": "binding-test", "component": "word", "id": "v"}, "$.pack")
+
+
+class SceneImportTests(unittest.TestCase):
+    """Reading a program's scene commands without running it (nt_scene_import)."""
+
+    def test_reads_a_program_and_refuses_other_files(self):
+        source = ('const TITLE = "Harbour";\n'
+                  'scene.command(`{"op":"label","id":"t","text":"${TITLE}","value":${n}}`);\n')
+        with Scene() as scene:
+            read = scene.import_source("main.ts", source)
+            self.assertEqual(read["language"], "typescript")
+            self.assertEqual(read["commands"], [{"line": 2, "command": {"op": "label", "id": "t", "text": "Harbour"}, "computed": True}])
+            self.assertIn("is set once, on line 1", read["assumed"][0]["what"])
+            self.assertIn("is computed (from `n`)", read["unread"][0]["what"])
+            with self.assertRaises(SceneError) as caught:
+                scene.import_source("notes.txt", source)
+            self.assertIn("not a C, Rust, Go, Python or TypeScript source", caught.exception.explanation)
+            with self.assertRaises(SceneError) as caught:
+                scene.import_source("latin.c", b"// caf\xe9\n")
+            self.assertIn("not text: a byte that is not UTF-8 at line 1", caught.exception.explanation)
+
+
+class SceneFeedTests(unittest.TestCase):
+    def test_live_data_on_a_pinned_clock_and_refusals(self):
+        from nocturne.scene import SceneFeeds
+        with Scene() as scene:
+            scene.command(BUILD)
+            feeds = SceneFeeds([{"op": "label", "id": "title", "field": "text", "source": "clock", "format": "%H:%M:%S"},
+                                {"op": "progress", "id": "bar", "field": "value", "source": "counter", "min": 10,
+                                 "max": 30, "step": 10, "intervalUs": 100000}], wall_seconds=3600)
+            self.assertEqual(len(feeds), 2)
+            feeds.run(scene, 0)
+            def info():
+                return json.dumps(scene.info(), separators=(",", ":"), ensure_ascii=False)
+            self.assertIn('"text":"01:00:00"', info())
+            feeds.run(scene, 1000000)
+            info = info()
+            self.assertIn('"text":"01:00:01"', info)
+            self.assertIn('"value":20', info)
+            self.assertEqual(feeds.error, "")
+            wrong = SceneFeeds('[{"op":"label","id":"title","field":"text","source":"counter"}]')
+            with self.assertRaises(SceneError) as raised:
+                wrong.run(scene, 2000000)
+            self.assertTrue(raised.exception.explanation.startswith("title.text: "))
+            for bad in ("", "{}", '[{"op":"label","id":"title","field":"text","source":"weather"}]',
+                        '[{"op":"label","id":"title","source":"walk"}]'):
+                with self.assertRaises(NativeError) as refused:
+                    SceneFeeds(bad)
+                self.assertEqual(refused.exception.code, lib.NT_RESULT_INVALID_ARGUMENT)
+            wrong.close()
+            with self.assertRaises(ReferenceError):
+                len(wrong)

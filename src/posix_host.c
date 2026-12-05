@@ -441,8 +441,11 @@ static NtResult read_terminal(NtPosixHost *host, const NtDispatchPolicy *policy,
         if (readout.status != NT_INPUT_READY) continue;
         const NtEvent *event = &readout.event;
         const NtEventKind kind = event->kind;
+        /* Input of a mode this host did not ask the terminal for is ignored,
+         * including a focus-out report when focus reports are off. */
         if (kind == NT_EVENT_RESIZE || (kind == NT_EVENT_PASTE && !host->options.capabilities.bracketed_paste) ||
-            (!host->options.capabilities.pointer && kind >= NT_EVENT_POINTER_DOWN && kind <= NT_EVENT_WHEEL))
+            (!host->options.capabilities.pointer && kind >= NT_EVENT_POINTER_DOWN && kind <= NT_EVENT_WHEEL) ||
+            (kind == NT_EVENT_HOST_CANCEL && event->data.reason == NT_CANCEL_FOCUS_LOSS && !host->options.report_focus))
             continue;
         NtDispatchResult dispatch;
         result = nt_tree_dispatch(host->tree, event, readout.key_text, policy, &dispatch);

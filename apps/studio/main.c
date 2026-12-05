@@ -9,13 +9,14 @@
  *   nocturne-studio --sample NAME          open a sample screen (operations, form, logs, playing, viewer, agent)
  *   nocturne-studio --library DIR          keep saved screens in DIR (also NOCTURNE_STUDIO_LIBRARY; the default
  *                                          is ${XDG_DATA_HOME:-$HOME/.local/share}/nocturne/studio/screens)
- *   nocturne-studio FILE --export DIR      write the applications and leave */
+ *   nocturne-studio FILE --export DIR      write the applications and leave
+ *   nocturne-studio --import SOURCE        open a program in C, Rust, Go, Python or TypeScript as a project
+ *                                          (with --export DIR: convert it without opening) */
 #include "studio.h"
 
 #include <nocturne/scene_graph.h>
 #include <nocturne/scene_simulation.h>
 #include <nocturne/scene_spatial.h>
-#include "nocturne_stock.h"
 
 #include <nocturne/page_palette.h>
 
@@ -95,7 +96,6 @@ static int check_starters(Studio *studio)
             nt_scene_register_graph(fresh);
             nt_scene_register_spatial(fresh);
             nt_scene_register_simulation(fresh);
-            nocturne_stock_register(fresh);
             loads = nt_scene_command(fresh, (NtByteView){steps, strlen(steps)}) == NT_RESULT_OK;
         }
         /* The project file, read back. */
@@ -145,7 +145,6 @@ static NtScene *full_scene(void)
     nt_scene_register_graph(scene);
     nt_scene_register_spatial(scene);
     nt_scene_register_simulation(scene);
-    nocturne_stock_register(scene);
     return scene;
 }
 
@@ -813,13 +812,48 @@ static int check_choices(Studio *studio, const char *tdf, const char *otf)
     return tally.refused ? 1 : 0;
 }
 
+/* The project as the stage plays it, without a terminal: frame k at
+ * round(k * 1e6 / fps) microseconds, up to seconds, its live data run
+ * before each advance with its clock at midnight, 1 January 1970, plus the
+ * scene's time, and the last frame of the scene,
+ * at the screen's size, written to path. An exported program given the
+ * same --seconds, --fps and --dump writes the same cells.
+ *   nocturne-studio (FILE | --sample NAME) --scene-dump PATH [--scene-seconds S] [--scene-fps N] */
+static int play_dump(Studio *studio, double seconds, double fps, const char *path)
+{
+    if (!(seconds >= 0.0 && seconds <= 3600.0) || !(fps >= 1.0 && fps <= 1000.0)) {
+        fprintf(stderr, "nocturne-studio: --scene-seconds is 0 to 3600 and --scene-fps 1 to 1000\n");
+        return 2;
+    }
+    stage_pin_clock(true);
+    studio->playhead = 0.0;
+    studio->scene_error[0] = 0;
+    stage_rebuild(studio);
+    if (studio->scene_error[0]) { fprintf(stderr, "%s: refused: %s\n", studio->project.name, studio->scene_error); return 1; }
+    const NtTimeUs end = (NtTimeUs)(seconds * 1e6 + 0.5);
+    for (unsigned k = 0;; ++k) {
+        const NtTimeUs now = (NtTimeUs)((double)k * 1e6 / fps + 0.5);
+        if (now > end) break;
+        studio->playhead = (double)now / 1e6;
+        stage_update(studio, 0);
+        if (studio->scene_error[0] || studio->feeds_failed || !studio->frame) {
+            fprintf(stderr, "%s: at %.3f s: %s\n", studio->project.name, (double)now / 1e6,
+                    studio->scene_error[0] ? studio->scene_error : studio->feeds_failed ? studio->status : "no frame");
+            return 1;
+        }
+    }
+    if (!nk_dump_frame(studio->frame, (NtRgba){0, 0, 0, 255}, path)) { fprintf(stderr, "cannot write %s\n", path); return 1; }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static Studio studio;
-    const char *file = NULL, *export_to = NULL, *sample = NULL, *library = NULL;
-    bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false;
+    const char *file = NULL, *export_to = NULL, *sample = NULL, *library = NULL, *import = NULL;
+    bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false, ops = false;
     const char *examples_export = NULL;
-    const char *tdf = NULL, *otf = NULL, *check_open = NULL;
+    const char *tdf = NULL, *otf = NULL, *check_open = NULL, *play_to = NULL;
+    double play_seconds = 4.0, play_fps = 30.0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--starters")) starters = true;
         else if (!strcmp(argv[i], "--check-packs")) packs = true;
@@ -828,6 +862,7 @@ int main(int argc, char **argv)
             if (i + 1 < argc && argv[i + 1][0] != '-') examples_export = argv[++i];
         }
         else if (!strcmp(argv[i], "--check-fields")) fields = true;
+        else if (!strcmp(argv[i], "--check-ops")) ops = true;
         else if (!strcmp(argv[i], "--check-layout")) layout = true;
         else if (!strcmp(argv[i], "--check-open") && i + 1 < argc) check_open = argv[++i];
         else if (!strcmp(argv[i], "--check-choices")) {
@@ -836,7 +871,11 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--export") && i + 1 < argc) export_to = argv[++i];
         else if (!strcmp(argv[i], "--sample") && i + 1 < argc) sample = argv[++i];
+        else if (!strcmp(argv[i], "--import") && i + 1 < argc) import = argv[++i];
         else if (!strcmp(argv[i], "--library") && i + 1 < argc) library = argv[++i];
+        else if (!strcmp(argv[i], "--scene-dump") && i + 1 < argc) play_to = argv[++i];
+        else if (!strcmp(argv[i], "--scene-seconds") && i + 1 < argc) play_seconds = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--scene-fps") && i + 1 < argc) play_fps = atof(argv[++i]);
         else if (argv[i][0] != '-' && !file && strstr(argv[i], ".json")) file = argv[i];
     }
 
@@ -870,6 +909,15 @@ int main(int argc, char **argv)
         studio.options.index = 1;
         return check_choices(&studio, tdf, otf);
     }
+    if (ops) {
+        /* Every op of the scene's vocabulary, its kind and where a project may hold it, one per line. */
+        for (int i = 0; i < vocab_count(); ++i) {
+            const Op *op = vocab_at(i);
+            const char *places = project_op_places(op);
+            printf("%s %s %s\n", op->name, op->element ? "element" : op->resource ? "resource" : "command", places[0] ? places : "none");
+        }
+        return 0;
+    }
     if (layout) {
         studio.desk.index = 0;
         studio.options.index = 1;
@@ -885,14 +933,21 @@ int main(int argc, char **argv)
     snprintf(studio.file, sizeof studio.file, "untitled.nocturne.json");
     studio.file_given = file != NULL;
     if (file && !studio_open(&studio, file)) {
-        /* A new project under that name. */
+        /* A file that is there and does not load is refused: it is not replaced by a new screen of its name. */
+        FILE *there = fopen(file, "rb");
+        if (there) {
+            fclose(there);
+            fprintf(stderr, "nocturne-studio: %s\n", studio.status);
+            return 1;
+        }
+        /* A new project under that name, kept to what a name may hold. */
         snprintf(studio.file, sizeof studio.file, "%s", file);
         char name[64];
         const char *slash = strrchr(file, '/');
         snprintf(name, sizeof name, "%s", slash ? slash + 1 : file);
         char *dot = strchr(name, '.');
         if (dot) *dot = 0;
-        snprintf(studio.project.name, sizeof studio.project.name, "%s", name);
+        project_name_from(name, studio.project.name, sizeof studio.project.name);
     }
     if (sample) {
         const int index = sample_find(sample);
@@ -906,12 +961,18 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    if (import) {
+        if (!studio_import(&studio, import)) { fprintf(stderr, "nocturne-studio: %s\n", studio.status); return 1; }
+        /* Converting or playing without a window: what was read goes to the output. */
+        if (export_to || play_to) fputs(studio.import_report ? studio.import_report : "", stdout);
+    }
     if (export_to) {
         char message[900];
         const bool ok = codegen_export(&studio.project, export_to, message, sizeof message);
         fprintf(ok ? stdout : stderr, "%s\n", message);
         return ok ? 0 : 1;
     }
+    if (play_to) return play_dump(&studio, play_seconds, play_fps, play_to);
     history_push(&studio.history, &studio.project);
     nk_story_set(studio.project.story, 0);
 

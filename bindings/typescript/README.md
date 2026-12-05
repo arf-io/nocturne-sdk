@@ -14,6 +14,11 @@ npm test
 npm pack
 ```
 
+The built package, `dist/` (the JavaScript, the declarations and
+`nocturne.wasm`), is committed, so the package and the Studio's TypeScript
+exports run without a WebAssembly toolchain. Rebuild it with the commands
+above after changing the SDK or this binding, and commit the result.
+
 `tools/wasi/toolchain.cmake` in the SDK repository builds both the WASI
 SDK install and this bridge with zig. When several zig builds share a
 machine, point `ZIG_GLOBAL_CACHE_DIR` at a private directory so a

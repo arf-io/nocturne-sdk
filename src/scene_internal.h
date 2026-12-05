@@ -86,6 +86,7 @@ typedef struct Element {
     NtNodeId node;
     uint64_t order;
     bool dynamic, dirty, fresh;    /* fresh: its node must be mounted anew. */
+    bool bound_before;             /* Survives a remount, which clears node before the op runs. */
     bool attempted;                /* Trial only: realization was attempted. */
     Memory *memory;
     Instances instances;           /* Callback instances the node uses. */
@@ -117,6 +118,8 @@ typedef struct CallbackEntry { NtSceneCallback callback; char *name; bool stock;
 /* Register a callback of the stock vocabulary: help marks it "stock" until
  * an application registers the name again. */
 NtResult scene_register_stock_callback(NtScene *scene, const NtSceneCallback *callback);
+/* nocturne-weave, nocturne-sway and nocturne-tide (scene_formulas.c). */
+NtResult scene_register_formulas(NtScene *scene);
 
 /* Input and time commands wait here until their transaction commits, then
  * run in order: they route through the tree as host input does. */

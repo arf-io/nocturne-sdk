@@ -129,7 +129,7 @@ static NtResult op_cell_art(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const NtNodeId node = nt_scene_context_node(c);
     if (node.tree) return nt_cell_art_update(nt_scene_context_tree(c), node, &o);
     NtNodeId out;
-    return place(c, nt_cell_art_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), out);
+    return place(c, nt_cell_art_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount_of(c, a, false), &o, &out), &out);
 }
 
 /* ---- TheDraw and outline fonts ---- */

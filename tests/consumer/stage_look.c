@@ -253,7 +253,7 @@ static size_t frames_differ(NtScene *a, NtScene *b, NtTimeUs time)
             NtCellView p, o;
             nt_frame_cell(x, (NtCellPoint){q, r}, &p);
             nt_frame_cell(y, (NtCellPoint){q, r}, &o);
-            if (p.glyph.count != o.glyph.count || memcmp(p.glyph.data, o.glyph.data, p.glyph.count) ||
+            if (p.glyph.count != o.glyph.count || (p.glyph.count && memcmp(p.glyph.data, o.glyph.data, p.glyph.count)) ||
                 packed(p.style.foreground) != packed(o.style.foreground) || packed(p.style.background) != packed(o.style.background))
                 ++n;
         }
@@ -326,7 +326,7 @@ static void scene_fields(void)
             nt_frame_cell(view, (NtCellPoint){q, r}, &p);
             nt_frame_cell(nt_tree_frame(tree), (NtCellPoint){q, r}, &k);
             glyphs += p.glyph.count && p.glyph.data[0] != ' ';
-            if (p.glyph.count != k.glyph.count || memcmp(p.glyph.data, k.glyph.data, p.glyph.count) ||
+            if (p.glyph.count != k.glyph.count || (p.glyph.count && memcmp(p.glyph.data, k.glyph.data, p.glyph.count)) ||
                 packed(p.style.foreground) != packed(k.style.foreground))
                 ++differ;
         }

@@ -180,6 +180,9 @@ pre.code { background: #070a12; border: 1px solid var(--line); border-radius: 8p
 .palette-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .palette-list button { width: 100%; text-align: left; padding: 6px 8px; font: 12px var(--mono); }
 .palette-list button[aria-disabled=true] { opacity: .45; cursor: help; }
+.effect-families { list-style: none; margin: 0 0 16px; padding: 0; }
+.effect-families summary { cursor: pointer; padding: 4px 2px; font: 12px var(--mono); color: var(--text, inherit); }
+.effect-families .palette-list { margin: 4px 0 10px; }
 .layers { list-style: none; margin: 0; padding: 0; }
 .layers li { display: flex; align-items: center; gap: 6px; }
 .layers li button.layer { flex: 1; text-align: left; background: transparent; border-color: transparent; padding: 4px 8px;

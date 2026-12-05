@@ -676,6 +676,16 @@ class Scene(CallbackOwner):
             self._raise(lib.nt_scene_expand(self._handle(), view, writer._handle()))
             return json.loads(writer.bytes())
 
+    def import_source(self, name, source):
+        """The scene commands in the source of a program in C, Rust, Go, Python or TypeScript (chosen by the
+        extension of name), read without running it, as a dict: the commands with their lines, live data, packs,
+        a Studio project carried in comments, and each part not read or given a value, by line. source is text
+        or bytes. A refusal raises SceneError saying why."""
+        owner, view = counted(source)
+        with self._lock, JsonWriter() as writer:
+            self._raise(lib.nt_scene_import(self._handle(), name.encode("utf-8"), view, writer._handle()))
+            return json.loads(writer.bytes())
+
     def name_node(self, node, name):
         """Name a node the host mounted itself so its intents become events "/host/<name>/<what>"."""
         with self._lock:
@@ -760,3 +770,48 @@ class Scene(CallbackOwner):
     def has_callback(self, name):
         with self._lock:
             return lib.nt_scene_find_callback(self._handle(), name.encode("utf-8")) != ffi.NULL
+
+
+class SceneFeeds:
+    """Live data for a scene, described as data (`<nocturne/scene_feed.h>`): a JSON array (text or a list) whose
+    entries name an element, the option it writes and where the value comes from. `run` sends what is due before each
+    advance. The clock source shows `wall_seconds` (Unix time) shifted by `utc_offset_seconds` at scene time zero;
+    by default midnight, 1 January 1970, plus the scene's time, the same on every machine."""
+
+    def __init__(self, feeds, *, wall_seconds=0, utc_offset_seconds=0):
+        ensure_abi()
+        options = ffi.new("NtSceneFeedOptions *")
+        options.wall_seconds = int(wall_seconds)
+        options.utc_offset_seconds = int(utc_offset_seconds)
+        owner, view = counted(feeds if isinstance(feeds, (str, bytes)) else json.dumps(feeds))
+        out = ffi.new("NtSceneFeeds **")
+        check(lib.nt_scene_feeds_create(ffi.NULL, view, options, out))
+        del owner
+        self._native = ffi.gc(out[0], lib.nt_scene_feeds_destroy)
+
+    def _handle(self):
+        if self._native == ffi.NULL:
+            raise ReferenceError("the live data is closed")
+        return self._native
+
+    def __len__(self):
+        return int(lib.nt_scene_feeds_count(self._handle()))
+
+    def run(self, scene, now):
+        """Send what is due at `now` (the scene's time in microseconds). Every due source runs; the first refused
+        write raises SceneError naming the element and field."""
+        with scene._lock:
+            result = lib.nt_scene_feeds_run(self._handle(), scene._handle(), now)
+            scene._after()
+            if result != lib.NT_RESULT_OK:
+                raise SceneError(result, self.error)
+
+    @property
+    def error(self):
+        """"<id>.<field>: <the scene's reason>" for the last refused run, or ""."""
+        return ffi.string(lib.nt_scene_feeds_error(self._handle())).decode("utf-8")
+
+    def close(self):
+        handle, self._native = self._native, ffi.NULL
+        if handle != ffi.NULL:
+            ffi.release(handle)
