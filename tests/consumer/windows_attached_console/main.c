@@ -57,6 +57,14 @@ static NtResult measure(const void *state, NtMeasureContext *context,
     return NT_RESULT_OK;
 }
 
+static NtResult layout(const void *state, NtLayoutContext *context, NtCellSize size)
+{
+    (void)state;
+    (void)context;
+    (void)size;
+    return NT_RESULT_OK;
+}
+
 static NtResult paint(const void *state, NtPaintContext *context, NtCellSize size)
 {
     (void)state;
@@ -117,6 +125,15 @@ static enum StopReason parse_reason(const char *name)
     return STOP_NONE;
 }
 
+static NtResult mount_fixture(ConsoleState *fixture)
+{
+    const NtComponentOps ops = {.measure = measure, .layout = layout, .paint = paint, .event = event};
+    NtResult result = nt_tree_create(NULL, &fixture->tree);
+    if (result != NT_RESULT_OK) return result;
+    return nt_tree_mount(fixture->tree, (NtNodeId){0}, &ops, fixture,
+                         (NtMountOptions){true, true, true}, &fixture->node);
+}
+
 static void write_version(FILE *stream, uint32_t runtime_abi)
 {
     fprintf(stream, "source_commit=%s header_abi=%" PRIu32 " runtime_abi=%" PRIu32 "\n",
@@ -134,6 +151,14 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         write_version(stdout, runtime_abi);
         return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--check-component") == 0) {
+        ConsoleState fixture = {0};
+        NtResult result = mount_fixture(&fixture);
+        if (result == NT_RESULT_OK) result = nt_tree_publish(fixture.tree, (NtCellSize){80, 24});
+        if (fixture.tree) nt_tree_destroy(fixture.tree);
+        if (result != NT_RESULT_OK) fprintf(stderr, "Console fixture setup failed (%d)\n", result);
+        return result == NT_RESULT_OK ? 0 : 1;
     }
     const enum StopReason expected = argc == 4 ? parse_reason(argv[3]) : STOP_NONE;
     if (expected == STOP_NONE ||
@@ -181,11 +206,7 @@ int main(int argc, char **argv)
 
     result = nt_windows_terminal_probe(in, out, &probe);
     if (result != NT_RESULT_OK || !probe.host_available) goto finish;
-    result = nt_tree_create(NULL, &fixture.tree);
-    if (result != NT_RESULT_OK) goto finish;
-    const NtComponentOps ops = {.measure = measure, .paint = paint, .event = event};
-    result = nt_tree_mount(fixture.tree, (NtNodeId){0}, &ops, &fixture,
-                           (NtMountOptions){true, true, true}, &fixture.node);
+    result = mount_fixture(&fixture);
     if (result != NT_RESULT_OK) goto finish;
     const NtWindowsHostOptions options = {
         .input_handle = in, .output_handle = out, .capabilities = probe.capabilities,

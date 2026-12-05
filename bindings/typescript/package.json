@@ -1,6 +1,6 @@
 {
   "name": "@arf-io/nocturne-sdk",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "type": "module",
   "description": "TypeScript interface to the Nocturne WebAssembly SDK",
   "license": "MIT AND Unicode-3.0",
