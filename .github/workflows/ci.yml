@@ -87,6 +87,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Test the Windows checkout with MSVC
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          options=()
+          if [[ "$PROFILE" == minimal ]]; then
+            for component in GRAPH SPATIAL SIMULATION WINDOWS_HOST; do
+              options+=("-DNOCTURNE_BUILD_${component}=OFF")
+            done
+          fi
+          cmake -S . -B build-msvc -A x64 "${options[@]}"
+          cmake --build build-msvc --config Release
+          ctest --test-dir build-msvc -C Release --no-tests=error --output-on-failure
       - name: Build a native archive and test its relocated consumers
         shell: bash
         run: |

@@ -196,10 +196,11 @@ static void exports(void)
     /* A damaged carried project is said, and the commands are still read. */
     size_t length;
     char *c = read_file(NOCTURNE_IMPORT_FIXTURES "/export/main.c", &length);
-    char *mark = strstr(c, "nocturne-project-base64 begin\n// ");
-    CHECK(mark != NULL);
-    if (mark) {
-        mark[strlen("nocturne-project-base64 begin\n// ")] = '*';
+    const char *mark = strstr(c, "nocturne-project-base64 begin");
+    char *payload = mark ? strstr(mark, "\n// ") : NULL;
+    CHECK(payload != NULL);
+    if (payload) {
+        payload[strlen("\n// ")] = '*';
         CHECK(import("main.c", c, length) == NT_RESULT_OK);
         CHECK(list("project") == NT_JSON_NONE && count("commands") == nt_json_token(document, steps)->count);
         CHECK(any_note("unread", -1, "the Studio project in the comments does not decode"));
