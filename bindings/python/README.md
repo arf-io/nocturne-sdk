@@ -1,6 +1,6 @@
 # Nocturne for Python
 
-Build the 2.0.1 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
+Build the 2.0.2 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
 Set `NOCTURNE_SDK_PREFIX` to the SDK prefix. The wheel embeds selected
 native archives and generates its CFFI declarations from their installed
 public headers (ABI version 2). An empty `NOCTURNE_PYTHON_COMPONENTS`

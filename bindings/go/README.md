@@ -21,9 +21,9 @@ go run -tags "$NOCTURNE_GO_TAGS" ./examples/signal
 
 Enter `+` or `-` to change the Signal meter level and `q` to quit.
 The example accepts line-oriented input and leaves terminal control with
-its host. Go 2.0.1 uses the module path
+its host. Go 2.0.2 uses the module path
 `github.com/arf-io/nocturne-sdk/bindings/go/v2`. Use that path in imports and
-when running `go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.1`
+when running `go run github.com/arf-io/nocturne-sdk/bindings/go/v2/cmd/nocturne-config@v2.0.2`
 from a consumer.
 
 The configuration command selects the core by default. Use

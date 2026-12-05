@@ -215,6 +215,29 @@ static int exercise(HANDLE input, HANDLE output)
     CHECK(report.input_events == 5 && fixture.presses == 3 && fixture.releases == 2 && fixture.text == 143);
     CHECK(fixture.reserved == 3 && fixture.reserved_releases == 1);
 
+    /* With CP 437, conhost pastes each UTF-16 unit on Alt release after
+       typing its fallback digits. Keep the pair across steps and digits. */
+    const INPUT_RECORD alt_high = key(FALSE, VK_MENU, 0xd83d, 1, 0);
+    const INPUT_RECORD alt_low = key(FALSE, VK_MENU, 0xdcbb, 1, 0);
+    const INPUT_RECORD digits[] = {
+        key(TRUE, VK_MENU, 0, 1, LEFT_ALT_PRESSED),
+        key(TRUE, VK_NUMPAD6, 0, 1, LEFT_ALT_PRESSED), key(FALSE, VK_NUMPAD6, 0, 1, LEFT_ALT_PRESSED),
+        key(TRUE, VK_NUMPAD3, 0, 1, LEFT_ALT_PRESSED), key(FALSE, VK_NUMPAD3, 0, 1, LEFT_ALT_PRESSED),
+    };
+    CHECK(enqueue(input, &alt_high, 1));
+    CHECK(enqueue(input, digits, sizeof(digits) / sizeof(*digits)));
+    OK(nt_windows_host_step(host, 104, &policy, &report));
+    CHECK(fixture.text == 143);
+    CHECK(enqueue(input, &alt_low, 1));
+    OK(nt_windows_host_step(host, 104, &policy, &report));
+    CHECK(fixture.text == 144);
+
+    /* An unrelated keypad release still interrupts the pair. */
+    const INPUT_RECORD unrelated = key(FALSE, VK_NUMPAD6, 0, 1, 0);
+    CHECK(enqueue(input, &alt_high, 1) && enqueue(input, &unrelated, 1) && enqueue(input, &alt_low, 1));
+    OK(nt_windows_host_step(host, 104, &policy, &report));
+    CHECK(fixture.text == 144);
+
     const COORD position = {(SHORT)(screen.srWindow.Left + 1), screen.srWindow.Top};
     const INPUT_RECORD mouse[] = {
         {.EventType = MOUSE_EVENT, .Event.MouseEvent = {position, FROM_LEFT_1ST_BUTTON_PRESSED, 0, 0}},

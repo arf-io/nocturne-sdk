@@ -722,7 +722,7 @@ def build_c(root, target, env):
 def build_rust(root, target, env):
     cargo = tool('cargo')
     crate = os.path.join(target, 'rust')
-    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.0.1'))
+    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.0.2'))
     # The binding's own lock, so an offline build finds every dependency already fetched.
     shutil.copy(os.path.join(root, 'bindings', 'rust', 'Cargo.lock'), os.path.join(crate, 'Cargo.lock'))
     cache = os.environ.get('NOCTURNE_STUDIO_TEST_CARGO_TARGET') or os.path.join(os.path.dirname(STUDIO), 'export-cargo')

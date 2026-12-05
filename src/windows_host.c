@@ -307,6 +307,15 @@ static unsigned key_utf16(NtWindowsHost *host, const KEY_EVENT_RECORD *record, W
     /* Console text injection can interleave a key release after each UTF-16 unit. */
     KEY_EVENT_RECORD *pending = &host->high_surrogate[record->bKeyDown != FALSE];
     const KEY_EVENT_RECORD high = *pending;
+    /* Conhost can type Alt+numpad digits between the two Alt releases of
+       a pasted surrogate pair. Those digits carry no UTF-16 unit. */
+    if (high.wVirtualKeyCode == VK_MENU && !record->bKeyDown &&
+        record->wVirtualKeyCode >= VK_NUMPAD0 && record->wVirtualKeyCode <= VK_NUMPAD9 &&
+        (record->dwControlKeyState & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED)) &&
+        !record->uChar.UnicodeChar) {
+        text[0] = 0;
+        return 1;
+    }
     *pending = (KEY_EVENT_RECORD){0};
     const WCHAR code = record->uChar.UnicodeChar;
     if (code >= 0xd800 && code <= 0xdbff) {

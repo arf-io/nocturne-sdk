@@ -90,7 +90,7 @@ and language package versions are separate from the native ABI number.
 | --- | --- |
 | macOS arm64 | Build both native profiles and run the relocated C/C++ consumers. The complete profile includes the POSIX tty tests. |
 | Linux arm64 and x86_64 | Qualify GNU libc and musl separately. Match the architecture, libc and profile of the archive to the runtime. |
-| Windows x86_64 | The MinGW build produces PE/COFF binaries. Native MSVC installation, conhost and Windows Terminal require a Windows runner and remain pending. |
+| Windows x86_64 | Native MSVC builds and installed consumers run on Windows 11. The complete profile supports Windows Terminal and the inbox Console Host. The [foreground checks](../tests/consumer/windows_attached_console/README.md) cover Unicode paste, pointer input, scrollback and console shutdown. MinGW produces PE/COFF binaries. |
 | wasm32-wasi | The TypeScript reactor runs in a WebAssembly host with caller-supplied I/O. The Gallery also compares browser renders with native output. |
 
 On Linux, use a wheel built for the environment's architecture, Python

@@ -34,6 +34,8 @@ if(NOT build_frontend STREQUAL CMAKE_C_COMPILER_FRONTEND_VARIANT)
 endif()
 
 add_executable(attached_console main.c)
+enable_testing()
+add_test(NAME attached_console_component COMMAND attached_console --check-component)
 target_link_libraries(attached_console PRIVATE Nocturne::windows_host)
 target_compile_definitions(attached_console PRIVATE "NOCTURNE_FIXTURE_SOURCE_COMMIT=\"${source_commit}\"")
 set_target_properties(attached_console PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Nocturne VERSION 2.0.1 LANGUAGES C)
+project(Nocturne VERSION 2.0.2 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)

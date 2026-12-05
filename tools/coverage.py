@@ -8,6 +8,8 @@
     python3 tools/coverage.py --since origin/main --min 70
                                                    fail if, in any src/ file, the lines changed since that
                                                    commit are covered by less than 70%
+    python tools/coverage.py --windows-host --min 70 --files src/windows_host.c
+                                                   measure the Windows adapter in an x64 developer shell
 
 It configures a separate build directory (build-coverage) with clang's
 source-based coverage, runs ctest there, merges the profiles and reads the
@@ -54,24 +56,38 @@ def main():
     parser.add_argument("--min", type=float, default=None, help="lowest line coverage accepted, in percent")
     parser.add_argument("--files", nargs="*", default=None, help="check these src/ files instead of the total")
     parser.add_argument("--since", default=None, help="check every src/ file changed since this commit")
+    parser.add_argument("--windows-host", action="store_true",
+                        help="measure the Windows adapter with the native windows_console test and clang-cl")
     parser.add_argument("--jobs", default=str(os.cpu_count() or 4))
     parser.add_argument("--keep", action="store_true", help="reuse the build directory's profiles instead of running the tests")
     args = parser.parse_args()
 
     profdata, cov = tool("llvm-profdata"), tool("llvm-cov")
     build, raw = args.build, os.path.join(args.build, "profiles")
+    windows_source = "src/windows_host.c"
+    targets, test_filter = [], []
+    if args.windows_host:
+        if os.name != "nt":
+            sys.exit("coverage: --windows-host requires Windows and an x64 developer shell")
+        targets = ["--target", "nocturne_windows_console"]
+        test_filter = ["-R", "^windows_console$", "--no-tests=error"]
     if not args.keep:
         flags = "-fprofile-instr-generate -fcoverage-mapping"
         # The linker flags reach every language the project enables, so the
         # C++ compiler (used by one header test) must be clang's too.
         compilers = ["-DCMAKE_C_COMPILER=clang"] + (["-DCMAKE_CXX_COMPILER=clang++"] if shutil.which("clang++") else [])
-        run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_BUILD_TYPE=Debug",
-             f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_EXE_LINKER_FLAGS={flags}"] + compilers, stdout=subprocess.DEVNULL)
-        run(["cmake", "--build", build, "-j", args.jobs], stdout=subprocess.DEVNULL)
+        config = [f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_EXE_LINKER_FLAGS={flags}"] + compilers
+        if args.windows_host:
+            runtime = run(["clang", "-print-runtime-dir"], capture_output=True, text=True).stdout.strip()
+            config = ["-G", "Ninja", "-DCMAKE_C_COMPILER=clang-cl", "-DCMAKE_CXX_COMPILER=clang-cl",
+                      "-DCMAKE_C_FLAGS=/clang:-fprofile-instr-generate /clang:-fcoverage-mapping",
+                      f'-DCMAKE_EXE_LINKER_FLAGS=/LIBPATH:"{runtime}"']
+        run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_BUILD_TYPE=Debug"] + config, stdout=subprocess.DEVNULL)
+        run(["cmake", "--build", build, "-j", args.jobs] + targets, stdout=subprocess.DEVNULL)
         shutil.rmtree(raw, ignore_errors=True)
         os.makedirs(raw)
         env = dict(os.environ, LLVM_PROFILE_FILE=os.path.join(raw, "%p-%m.profraw"))
-        tests = subprocess.run(["ctest", "--test-dir", build, "-j", args.jobs, "--output-on-failure"], env=env,
+        tests = subprocess.run(["ctest", "--test-dir", build, "-j", args.jobs, "--output-on-failure"] + test_filter, env=env,
                                capture_output=True, text=True)
         if tests.returncode:
             sys.stdout.write(tests.stdout)
@@ -87,7 +103,7 @@ def main():
         out.write("\n".join(profiles) + "\n")
     run(profdata + ["merge", "-sparse", "-f", listing, "-o", merged])
 
-    listed = json.loads(run(["ctest", "--test-dir", build, "--show-only=json-v1"], capture_output=True, text=True).stdout)
+    listed = json.loads(run(["ctest", "--test-dir", build, "--show-only=json-v1"] + test_filter, capture_output=True, text=True).stdout)
     programs = sorted({test["command"][0] for test in listed.get("tests", [])
                        if test.get("command") and os.path.isfile(test["command"][0])
                        and os.path.realpath(test["command"][0]).startswith(os.path.realpath(build))})
@@ -97,12 +113,12 @@ def main():
     exported = run(cov + ["export", "-format=lcov", f"-instr-profile={merged}"] + objects, capture_output=True, text=True)
 
     # lcov: SF:<file>, then DA:<line>,<count> for every line that holds code.
-    source = os.path.join(os.path.realpath(ROOT), "src") + os.sep
+    source = os.path.normcase(os.path.join(os.path.realpath(ROOT), "src")) + os.sep
     lines, name = {}, None
     for record in exported.stdout.splitlines():
         if record.startswith("SF:"):
-            path = os.path.realpath(record[3:])
-            name = "src/" + path[len(source):] if path.startswith(source) else None
+            path = os.path.normcase(os.path.realpath(record[3:]))
+            name = "src/" + path[len(source):].replace(os.sep, "/") if path.startswith(source) else None
             if name:
                 lines.setdefault(name, {})
         elif name and record.startswith("DA:"):
@@ -111,6 +127,8 @@ def main():
     lines = {name: hits for name, hits in lines.items() if hits}
     if not lines:
         sys.exit("coverage: no file under src/ was measured")
+    if args.windows_host and windows_source not in lines:
+        sys.exit("coverage: the native console test did not measure the Windows adapter")
 
     def share(hits, only=None):
         chosen = [count for number, count in hits.items() if only is None or number in only]
@@ -145,6 +163,11 @@ def main():
         for name in sorted(changed):
             if not name.endswith((".c", ".h")):
                 continue
+            if args.windows_host and name != windows_source:
+                continue
+            if name == windows_source and os.name != "nt":
+                print(f"  {name}: measured by the native Windows coverage job")
+                continue
             pair = share(lines.get(name, {}), changed[name])
             if not pair[1]:
                 if name.endswith(".c") and name not in lines:
@@ -160,7 +183,7 @@ def main():
         else:
             print("  none that hold code under src/")
     for given in args.files or []:
-        name = os.path.relpath(os.path.realpath(given), os.path.realpath(ROOT))
+        name = os.path.relpath(os.path.realpath(given), os.path.realpath(ROOT)).replace(os.sep, "/")
         if name not in totals:
             failed.append(f"{name}: no test reaches this file")
         elif percent(totals[name]) < args.min:
