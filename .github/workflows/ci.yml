@@ -99,7 +99,7 @@ jobs:
           fi
           tar -xzf "${archives[0]}"
           mv "$name" "relocated SDK"
-          prefix=$(cmake -E pwd)/"relocated SDK"
+          prefix=$(python -c "from pathlib import Path; print(Path('relocated SDK').resolve().as_posix())")
           cmake -S "relocated SDK/share/nocturne/tests/consumer" -B consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
           cmake --build consumer --config Release
           ctest --test-dir consumer -C Release --output-on-failure

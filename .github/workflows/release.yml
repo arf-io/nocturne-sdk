@@ -48,7 +48,7 @@ jobs:
             test "$(tar -xOf "$archive" "$name/SOURCE-COMMIT.txt")" = "$commit"
           done
           git archive --format=tar.gz --prefix="nocturne-sdk-$version/" -o "release/nocturne-sdk-$version-source.tar.gz" HEAD
-          (cd release && sha256sum *.tar.gz > SHA256SUMS)
+          (cd release && sha256sum -- *.tar.gz > SHA256SUMS)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           for tag in "$release" "$module"; do

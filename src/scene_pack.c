@@ -132,7 +132,10 @@ typedef struct Check {
 static NtResult check_fail(Check *k, const char *where, const char *message)
 {
     char at[SCENE_ERROR_BYTES];
-    snprintf(at, sizeof at, "%s%s", k->at, where ? where : "");
+    const size_t prefix = strlen(k->at);
+    memcpy(at, k->at, prefix);
+    const size_t room = sizeof at - prefix - 1;
+    snprintf(at + prefix, room + 1, "%.*s", (int)room, where ? where : "");
     return scene_fail(k->s, at, message);
 }
 
@@ -591,7 +594,7 @@ static NtResult write_string(Expansion *x, NtJsonWriter *w, const NtJson *j, uin
     case TOKEN_ROLE: {
         const NtRgba c = x->roles[t.role];
         char hex[12];
-        if (t.alpha >= 0) snprintf(hex, sizeof hex, "#%02x%02x%02x%02x", c.red, c.green, c.blue, (unsigned)t.alpha);
+        if (t.alpha >= 0) snprintf(hex, sizeof hex, "#%02x%02x%02x%02x", c.red, c.green, c.blue, (unsigned)(uint8_t)t.alpha);
         else snprintf(hex, sizeof hex, "#%02x%02x%02x", c.red, c.green, c.blue);
         nt_json_write_text(w, hex);
         break;
