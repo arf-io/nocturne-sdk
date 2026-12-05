@@ -106,6 +106,7 @@ jobs:
           python tools/package_release.py --profile "$PROFILE" --output-directory release
           archives=(release/*.tar.gz)
           test "${#archives[@]}" -eq 1
+          python tools/check_archive_source.py "$(git rev-parse HEAD)" "${archives[@]}"
           name=$(basename "${archives[0]}" .tar.gz)
           if [[ "$RUNNER_OS" == Windows ]]; then
             [[ "$name" == *-windows-x86_64-msvc-"$PROFILE" ]]
