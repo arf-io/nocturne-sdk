@@ -43,10 +43,7 @@ jobs:
           module="bindings/go/v$version"
           files=(release/nocturne-sdk-"$version"-*.tar.gz)
           test "${#files[@]}" -eq 6
-          for archive in "${files[@]}"; do
-            name=$(basename "$archive" .tar.gz)
-            test "$(tar -xOf "$archive" "$name/SOURCE-COMMIT.txt")" = "$commit"
-          done
+          python3 tools/check_archive_source.py "$commit" "${files[@]}"
           git archive --format=tar.gz --prefix="nocturne-sdk-$version/" -o "release/nocturne-sdk-$version-source.tar.gz" HEAD
           (cd release && sha256sum -- *.tar.gz > SHA256SUMS)
           git config user.name 'github-actions[bot]'
