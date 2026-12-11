@@ -468,15 +468,26 @@ BANKED = {'kind': 'steps', 'origin': {'position': [0, 0, 0], 'yaw': -18, 'pitch'
           'lookPitchMin': -90, 'lookPitchMax': 90,
           'steps': [{'kind': 'turn', 'durationUs': 18000000, 'speed': 9, 'degrees': -90, 'bank': 32, 'coordinated': True}]}
 
-def sky_stock(name, field, stars=None, sampling=None, flight=False):
-    """camera_sky sky NAME [--sampling S] [--flight banked]: the SDK's stock sky (<nocturne/sky.h>) as the
-    backdrop layers' own `sky` fields: a field, and the study or source starfield."""
+# camera_sky's aerobatic recipe: combined manoeuvres on a repeating plan. A pass turns 120 - 30 + 47 = 137
+# degrees and ends level, so every pass heads somewhere new (a pass of 180 would fly back over the last).
+AEROBATIC = {'kind': 'steps', 'repeat': True, 'origin': {'position': [0, 0, 0], 'yaw': 0, 'pitch': 0, 'roll': 0},
+             'steps': [{'kind': 'turn', 'durationUs': 8000000, 'speed': 10, 'degrees': 120, 'pitch': 20, 'roll': 720,
+                        'bank': 30, 'coordinated': True},
+                       {'kind': 'roll', 'durationUs': 4000000, 'speed': 12, 'degrees': 360, 'yaw': -30},
+                       {'kind': 'cruise', 'durationUs': 6000000, 'speed': 10, 'pitch': 360},
+                       {'kind': 'dive', 'durationUs': 6000000, 'speed': 10, 'degrees': 20, 'yaw': 47, 'bank': 30,
+                        'coordinated': True}]}
+
+def sky_stock(name, field, stars=None, sampling=None, flight=None):
+    """camera_sky sky NAME [--sampling S] [--flight banked|aerobatic]: the SDK's stock sky (<nocturne/sky.h>) as
+    the backdrop layers' own `sky` fields: a field, and the study or source starfield, under a fixed camera or
+    flying the plan given."""
     f = {'sky': field}
     if sampling: f['skyOptions'] = {'sampling': sampling}
     layers = [{'kind': 'field', 'field': f}]
     if stars: layers.append({'kind': 'stars', 'stars': {'sky': stars, **({'skyOptions': {'viewport': {'columns': 160, 'rows': 48}}}
                                                                          if stars == 'study' else {})}})
-    camera = {'flight': BANKED, 'exposureUs': 100000} if flight else {'pose': {'position': [0, 10, 48], 'pitch': -8}}
+    camera = {'flight': flight, 'exposureUs': 100000} if flight else {'pose': {'position': [0, 10, 48], 'pitch': -8}}
     view = sky_view(camera, fov=70, near=.1, far=1000) if flight else sky_view(camera)
     if stars != 'study': del view['raster']
     element = {'op': 'backdrop', 'id': 'sky', 'layers': layers, 'view': view}
@@ -673,7 +684,8 @@ if __name__ == '__main__':
     sky_flight()
     sky_stock('sky-stars-stock.json', 'solid', stars='study')
     sky_stock('sky-caustic-braille-stock.json', 'caustic', sampling='braille')
-    sky_stock('sky-source-flight-stock.json', 'solid', stars='source', flight=True)
+    sky_stock('sky-source-flight-stock.json', 'solid', stars='source', flight=BANKED)
+    sky_stock('sky-source-aerobatic-stock.json', 'solid', stars='source', flight=AEROBATIC)
     sky_application('warp', 'cell', 'observatory')
     sky_application('aurora', 'braille', 'windows')
     weather('weather-rain-threads.json', 'weather/rain-threads', ANCHOR, STUDY_CAMERA)

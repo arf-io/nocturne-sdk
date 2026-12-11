@@ -250,6 +250,37 @@ class SkyTests(unittest.TestCase):
         half = orbit.pose(2000000).position
         self.assertTrue(abs(half[0]) < 1e-6 and abs(half[2] + 10) < 1e-6, half)
 
+    def test_combined_steps_and_a_repeating_plan(self):
+        c = self.c
+        # Yaw at a fixed pitch is a helix: two turns come back above the start, rolling as they go.
+        spiral = c.FlightPlan(kind=c.FlightPlanKind.STEPS, origin=c.CameraPose((3, -1, 2), 25, 20, 0),
+                              steps=(c.FlightStep(c.FlightStepKind.CRUISE, duration_us=8000000, speed=10, yaw=720, roll=720),))
+        end = spiral.pose(8000000)
+        rise = 80 * math.sin(math.radians(20))
+        self.assertTrue(near(end.position[0], 3) and near(end.position[1], -1 + rise) and near(end.position[2], 2), end)
+        quarter = spiral.pose(1000000)
+        self.assertTrue(near(quarter.yaw, 115) and near(quarter.pitch, 20) and near(quarter.roll, 90), quarter)
+        # A repeating there-and-back: one pass lasts 2 s, and a thousand passes go a thousand times as far.
+        origin = c.CameraPose((2, 3, -4), 15, 5, -10)
+        weave = c.FlightPlan(kind=c.FlightPlanKind.STEPS, origin=origin, repeat=True, steps=(
+            c.FlightStep(c.FlightStepKind.CRUISE, duration_us=1000000, speed=3, yaw=40),
+            c.FlightStep(c.FlightStepKind.CRUISE, duration_us=1000000, speed=3, yaw=-40)))
+        self.assertEqual(weave.duration(), 2000000)
+        one, many = weave.pose(2000000).position, weave.pose(2000000000).position
+        self.assertTrue(all(abs((m - o) - 1000 * (a - o)) < 1e-9 for m, a, o in zip(many, one, origin.position)))
+        # A pass that keeps climbing repeats too: climbing 10 degrees a second at speed 3 is a vertical circle.
+        climbing = c.FlightPlan(kind=c.FlightPlanKind.STEPS, origin=origin, repeat=True,
+                                steps=(c.FlightStep(c.FlightStepKind.CRUISE, duration_us=1000000, speed=3, pitch=10),))
+        radius, turned, yaw = 3 / math.radians(10), math.radians(5 + 10 * 100), math.radians(15)
+        along, up = radius * (math.sin(turned) - math.sin(math.radians(5))), radius * (math.cos(math.radians(5)) - math.cos(turned))
+        there = climbing.pose(100000000).position
+        self.assertTrue(near(there[0], 2 + along * math.sin(yaw)) and near(there[1], 3 + up) and
+                        near(there[2], -4 - along * math.cos(yaw)), there)
+        # An orbit step takes combined angles, and an orbit plan may repeat.
+        orbiting = c.FlightPlan(kind=c.FlightPlanKind.STEPS, profile=c.FlightProfile.EASED, origin=c.CameraPose((0, 0, 9)), repeat=True,
+                                steps=(c.FlightStep(c.FlightStepKind.ORBIT, duration_us=1000000, radius=4, degrees=90, yaw=5, roll=30),))
+        self.assertTrue(near(orbiting.pose(500000).roll, 15))
+
     def test_graded_glyphs_and_trails_by_light(self):
         b = self.b
         view = self.view()

@@ -12,7 +12,7 @@ the workspace and observatory variants. This example composes them:
   its raster for the study stars, the previous camera for trails, or a
   window background (a blank cell matching its background under cell
   sampling) with the warp's starfield.
-- `main.c` holds the five flight recipes and the command line.
+- `main.c` holds the six flight recipes and the command line.
 - `poses.c` interprets pose scripts: lines that place a camera, drive a rig
   or a flight plan and print the composed pose.
 - `source/look_math.c` is the example's camera math for eased flights and
@@ -25,6 +25,7 @@ cmake --build build-camera
 ./build-camera/camera_sky sky plasma --time 1200                 # an environment style
 ./build-camera/camera_sky sky stars --stars 450 --star-far 155 --flight eased --time 12000
 ./build-camera/camera_sky sky source --flight banked --time 4000 # the source stars in flight
+./build-camera/camera_sky sky source --flight aerobatic --time 15000 # in the loop of a repeating plan
 ./build-camera/camera_sky sky app-tunnel --size 136x44 --app-sampling braille
 ./build-camera/camera_sky sky app-warp --size 136x44 --dump warp.tsv
 ./build-camera/camera_sky sky app-warp --size 136x44 --app-scene observatory --time 7000
@@ -37,7 +38,9 @@ fields), `stars` (solid under the study starfield), `source` (solid under
 the source starfield), `app-STYLE` for the window backgrounds `linear
 double-axis wave plasma caustics vortex contours aurora woven moire tunnel
 diamond bilinear checker warp`. Flights: `cruise banked flat
-climb-roll-dive eased`. `--app-scene observatory` selects the window
+climb-roll-dive eased aerobatic`; `aerobatic` repeats a pass of combined
+manoeuvres (a climbing coordinated turn rolling twice, a barrel roll, a
+loop and a descending turn) indefinitely. `--app-scene observatory` selects the window
 backgrounds' observatory variant (bundled sine, stars peaking at 0.65, the
 observatory starfield). `scripts/` holds 25 pose scripts covering
 the rigs, actions, flights, path travel and pointer grabs. `--dump` writes

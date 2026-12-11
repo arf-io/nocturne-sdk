@@ -19,7 +19,8 @@ export function writeFlightPlan(arena, plan, failure) {
         setNativeField(arena, record, stepType, "kind", choiceOf(stepKinds, step.kind, failure));
         setNativeField(arena, record, stepType, "duration_us", step.durationUs);
         for (const [key, name] of [["speed", "speed"], ["degrees", "degrees"], ["bank", "bank"], ["radius", "radius"],
-            ["approachRate", "approach_rate"], ["aimRate", "aim_rate"], ["growth", "growth"], ["bob", "bob"]]) {
+            ["approachRate", "approach_rate"], ["aimRate", "aim_rate"], ["growth", "growth"], ["bob", "bob"], ["yaw", "yaw"],
+            ["pitch", "pitch"], ["roll", "roll"]]) {
             arena.setFloat64(field(arena, record, stepType, name), step[key] ?? 0);
         }
         setNativeField(arena, record, stepType, "coordinated", step.coordinated ? 1 : 0);
@@ -59,6 +60,7 @@ export function writeFlightPlan(arena, plan, failure) {
         writeVector(arena, field(arena, out, type, "look"), plan.look);
     real("look_pitch_min", plan.lookPitchMin);
     real("look_pitch_max", plan.lookPitchMax);
+    setNativeField(arena, out, type, "repeat", plan.repeat ? 1 : 0);
     return out;
 }
 export function readPose(arena, pose) {

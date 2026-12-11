@@ -1,6 +1,6 @@
 # Nocturne for Python
 
-Build the 2.0.2 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
+Build the 2.1.0 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
 Set `NOCTURNE_SDK_PREFIX` to the SDK prefix. The wheel embeds selected
 native archives and generates its CFFI declarations from their installed
 public headers (ABI version 2). An empty `NOCTURNE_PYTHON_COMPONENTS`
@@ -20,8 +20,8 @@ python -m pip install ./wheels/nocturne_sdk-*.whl
 ```
 
 Install the generated platform wheel into your Python environment.
-The wheel includes the SDK's MIT license and the Unicode license for the
-tables embedded in its native extension.
+The wheel includes the SDK's Apache License 2.0 and NOTICE files and the Unicode
+license for the tables embedded in its native extension.
 
 Run the tests against the installed wheel. Set `NOCTURNE_SDK_PREFIX` too
 and the raw inventory test checks that every function, type, enumerator and

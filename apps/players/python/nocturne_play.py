@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # feeds import `kit` from here
 
 from nocturne import Component, NativeError, Tree  # noqa: E402
+from nocturne.blend import composite_rgba  # noqa: E402
 from nocturne.raw import ffi, lib  # noqa: E402
 from nocturne.scene import Scene, SceneError  # noqa: E402
 
@@ -302,14 +303,8 @@ class Player:
 # ---- frame dumps -------------------------------------------------------------------------
 
 def _over(below: tuple, above: tuple) -> tuple:
-    """nk_over: `above` composited over `below`, integer arithmetic."""
-    a = above[3]
-    if a == 255:
-        return above
-    if a == 0:
-        return below
-    return tuple((below[i] * (255 - a) + above[i] * a + 127) // 255 for i in range(3)) + (
-        below[3] + (255 - below[3]) * a // 255,)
+    """`above` composited over `below` in linear light, as the terminal presenter flattens a cell."""
+    return tuple(composite_rgba(below, above))
 
 
 def _rgba(native) -> tuple:

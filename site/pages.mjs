@@ -72,7 +72,7 @@ export const DOCS = [
         {slug: 'llms', source: 'LLMs.md', title: 'For language models', line: 'How to make screens, components and effects, and how to check them.'},
         {slug: 'agents', source: 'AGENTS.md', title: 'For agents', line: 'Working instructions for an agent in this repository.'},
         {slug: 'claude', source: 'CLAUDE.md', title: 'For Claude', line: 'Instructions specific to Claude.'},
-        {slug: 'license', source: 'LICENSE.md', title: 'Licence', line: 'MIT.'},
+        {slug: 'license', source: 'LICENSE.md', title: 'Licence', line: 'Apache License 2.0.'},
     ]},
     {name: 'Underneath', pages: [
         {slug: 'contracts', source: 'docs/CONTRACTS.md', title: 'Public contracts', line: 'What every API promises: ownership, time, failure.'},
@@ -136,7 +136,7 @@ function topbar(root, where, current) {
 
 function footer(root) {
     return `<footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="${root}gallery/">Gallery</a><a href="${root}studio/">Studio</a><a href="${root}docs/">Docs</a><a href="${root}catalogue/">Catalogue</a><a href="${root}workshop/">Workshop</a><a href="${SOURCE}">Source</a></nav>
 </footer>`;
 }
@@ -240,7 +240,6 @@ ${stage('play', `data-args='["radio"]' data-keys="focus" data-wheel="never" data
 <figcaption><strong>Night Radio.</strong> Eight pieces from a sequencer, with a spectrum and a track list. <kbd>space</kbd> plays and pauses, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> change the track, <kbd>+</kbd> <kbd>&minus;</kbd> the volume.</figcaption>
 </figure>
 </div>
-<p class="lede">Outside this page, <a href="https://github.com/arf-io/switchyard">Switchyard</a> uses a single Nocturne component tree for its terminal and its GTK window.</p>
 <a class="more" href="gallery/">Every exhibit, in the Gallery</a>
 </section>
 
@@ -278,7 +277,7 @@ ctest --test-dir build --output-on-failure
 <a href="docs/"><b>Docs</b><span>Guides, the component catalog, contracts and the ABI.</span></a>
 <a href="catalogue/"><b>Catalogue</b><span>Every catalogue entry, live, with its parameters.</span></a>
 <a href="workshop/"><b>Workshop</b><span>Compose a scene from the catalogue and export a program.</span></a>
-<a href="${SOURCE}"><b>Source</b><span>The repository on GitHub. MIT licensed.</span></a>
+<a href="${SOURCE}"><b>Source</b><span>The repository on GitHub. Apache 2.0 licensed.</span></a>
 </nav>
 </section>
 </main>

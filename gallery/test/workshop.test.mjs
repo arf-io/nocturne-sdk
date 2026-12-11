@@ -231,7 +231,7 @@ test('every stock effect of the SDK is on the Workshop shelf, as the SDK enumera
     mkdirSync(dir, {recursive: true});
     writeFileSync(join(dir, 'main.c'), ENUMERATE);
     writeFileSync(join(dir, 'CMakeLists.txt'), 'cmake_minimum_required(VERSION 3.20)\nproject(enumerate C)\n' +
-        'find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)\nadd_executable(enumerate main.c)\n' +
+        'find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial)\nadd_executable(enumerate main.c)\n' +
         'target_link_libraries(enumerate PRIVATE Nocturne::nocturne Nocturne::spatial)\n');
     execFileSync('cmake', ['-S', dir, '-B', join(dir, 'build'), `-DCMAKE_PREFIX_PATH=${install}`], {stdio: 'pipe'});
     execFileSync('cmake', ['--build', join(dir, 'build')], {stdio: 'pipe'});

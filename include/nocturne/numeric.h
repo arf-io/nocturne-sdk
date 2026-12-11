@@ -100,8 +100,9 @@ typedef struct NtMath {
 } NtMath;
 /* False for an unknown source or unit. */
 bool nt_math_valid(const NtMath *math);
-/* Sine and cosine of degrees through the record, with the C library as
- * stock (sin(x * (pi / 180))). NaN for an invalid record. */
+/* Sine and cosine of degrees through the record. With no record, or a stock
+ * one, the SDK's bundled fdlibm: nt_sin(x * (pi / 180)), not the C library
+ * (src/numeric.c). NaN for an invalid record. */
 double nt_math_sin(const NtMath *math, double degrees);
 double nt_math_cos(const NtMath *math, double degrees);
 

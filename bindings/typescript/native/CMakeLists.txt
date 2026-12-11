@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneWasmBinding LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne OPTIONAL_COMPONENTS graph spatial simulation
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne OPTIONAL_COMPONENTS graph spatial simulation
              PATHS "${NOCTURNE_SDK_PREFIX}" NO_DEFAULT_PATH)
 
 add_executable(nocturne_wasm bridge.c raw.c)

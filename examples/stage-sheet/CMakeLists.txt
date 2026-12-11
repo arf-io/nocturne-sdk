@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneStageSheet LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial)
 
 # Shared from camera sky: the environment skies as it composes them from <nocturne/sky.h>.
 add_executable(stage_sheet main.c stage_scene.c ../camera-sky/sky.c)

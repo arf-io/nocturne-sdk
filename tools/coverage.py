@@ -50,6 +50,21 @@ def run(argv, **more):
     return done
 
 
+def skipped_tests(output):
+    """The message to stop with when the tests ctest ran include skipped ones whose code the gate has to measure, else None.
+    Every skipped test is named (it measures nothing); the GTK host's say why they skip, as they are the ones that skip
+    for what a machine lacks."""
+    skipped = [line.split(":")[1].split()[0] for line in output.splitlines() if "***Skipped" in line and ":" in line]
+    gtk = [name for name in skipped if name.startswith("gtk_host_")]
+    if not gtk:
+        return None
+    others = [name for name in skipped if name not in gtk]
+    return ("coverage: tests were skipped, so what they run is not measured: " + ", ".join(skipped) +
+            "\n  the GTK host's (" + ", ".join(gtk) + ") skip when Xvfb or the X libraries (libx11, libxtst) are missing, so"
+            " src/gtk_host*.c is not measured: install xvfb libx11-6 libxtst6" +
+            ("\n  the others (" + ", ".join(others) + ") skip for a tool or library of their own: see their output" if others else ""))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--build", default=os.path.join(ROOT, "build-coverage"), help="build directory (build-coverage)")
@@ -93,6 +108,10 @@ def main():
             sys.stdout.write(tests.stdout)
             sys.exit("coverage: the tests failed, so there is nothing to measure")
         print("\n".join(line for line in tests.stdout.splitlines() if "tests passed" in line))
+        # A skipped test measures nothing, and a gate that passes over it says the code is covered when it is not.
+        refusal = skipped_tests(tests.stdout)
+        if refusal:
+            sys.exit(refusal)
 
     profiles = glob.glob(os.path.join(raw, "*.profraw"))
     if not profiles:
@@ -104,9 +123,11 @@ def main():
     run(profdata + ["merge", "-sparse", "-f", listing, "-o", merged])
 
     listed = json.loads(run(["ctest", "--test-dir", build, "--show-only=json-v1"] + test_filter, capture_output=True, text=True).stdout)
-    programs = sorted({test["command"][0] for test in listed.get("tests", [])
-                       if test.get("command") and os.path.isfile(test["command"][0])
-                       and os.path.realpath(test["command"][0]).startswith(os.path.realpath(build))})
+    # A test is a program built here, or a script that is handed one (the GTK host's tests run a
+    # probe through a Python driver): both are measured.
+    programs = sorted({part for test in listed.get("tests", []) for part in test.get("command", [])
+                       if os.path.isfile(part) and os.access(part, os.X_OK)
+                       and os.path.realpath(part).startswith(os.path.realpath(build))})
     if not programs:
         sys.exit("coverage: ctest lists no test programs in the build directory")
     objects = [programs[0]] + [part for program in programs[1:] for part in ("-object", program)]
@@ -171,7 +192,8 @@ def main():
             pair = share(lines.get(name, {}), changed[name])
             if not pair[1]:
                 if name.endswith(".c") and name not in lines:
-                    failed.append(f"{name}: no test reaches this file")
+                    why = " (the GTK host is built only where GTK 4 is installed: libgtk-4-dev, pkg-config)" if "gtk_host" in name else ""
+                    failed.append(f"{name}: no test reaches this file{why}")
                 continue
             print(f"{percent(pair):6.1f}%  {pair[0]:6d} / {pair[1]:<6d}  {name}")
             all_covered += pair[0]

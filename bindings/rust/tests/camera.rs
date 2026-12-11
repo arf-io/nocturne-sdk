@@ -187,6 +187,76 @@ fn flight_plans_cruise_and_report_their_duration() {
     ));
 }
 
+#[test]
+fn flight_steps_combine_angles_and_plans_repeat() {
+    // Yaw at a fixed pitch is a helix: two turns come back above the start.
+    let spiral = [FlightStep {
+        kind: raw::NT_FLIGHT_CRUISE,
+        duration_us: 8_000_000,
+        speed: 10.,
+        yaw: 720.,
+        roll: 720.,
+        ..Default::default()
+    }];
+    let mut plan = FlightPlan::new(raw::NT_FLIGHT_PLAN_STEPS, pose(vec3(3., -1., 2.), 25., 20., 0.));
+    plan.steps = &spiral;
+    let rise = 80. * 20f64.to_radians().sin();
+    let end = plan.pose(8_000_000, None).unwrap();
+    assert!(near_vec(end.position, vec3(3., -1. + rise, 2.), 1e-12));
+    let quarter = plan.pose(1_000_000, None).unwrap();
+    assert!(near(quarter.yaw, 115., 1e-9) && near(quarter.pitch, 20., 1e-9) && near(quarter.roll, 90., 1e-9));
+
+    // A repeating there-and-back: a thousand passes go a thousand times as far.
+    let origin = pose(vec3(2., 3., -4.), 15., 5., -10.);
+    let weave = [
+        FlightStep {
+            kind: raw::NT_FLIGHT_CRUISE,
+            duration_us: 1_000_000,
+            speed: 3.,
+            yaw: 40.,
+            ..Default::default()
+        },
+        FlightStep {
+            kind: raw::NT_FLIGHT_CRUISE,
+            duration_us: 1_000_000,
+            speed: 3.,
+            yaw: -40.,
+            ..Default::default()
+        },
+    ];
+    let mut repeating = FlightPlan::new(raw::NT_FLIGHT_PLAN_STEPS, origin);
+    repeating.steps = &weave;
+    repeating.plan.repeat = true;
+    assert_eq!(repeating.duration().unwrap(), 2_000_000);
+    let one = repeating.pose(2_000_000, None).unwrap().position;
+    let many = repeating.pose(2_000_000_000, None).unwrap().position;
+    let o = origin.position;
+    assert!(near_vec(
+        vec3(many.x - o.x, many.y - o.y, many.z - o.z),
+        vec3((one.x - o.x) * 1000., (one.y - o.y) * 1000., (one.z - o.z) * 1000.),
+        1e-9
+    ));
+
+    // A pass that keeps climbing repeats too: 10 degrees a second at speed 3 is a vertical circle.
+    let climbing = [FlightStep {
+        kind: raw::NT_FLIGHT_CRUISE,
+        duration_us: 1_000_000,
+        speed: 3.,
+        pitch: 10.,
+        ..Default::default()
+    }];
+    repeating.steps = &climbing;
+    let there = repeating.pose(100_000_000, None).unwrap().position;
+    let (radius, turned, yaw) = (3. / 10f64.to_radians(), (5. + 10. * 100f64).to_radians(), 15f64.to_radians());
+    let along = radius * (turned.sin() - 5f64.to_radians().sin());
+    let up = radius * (5f64.to_radians().cos() - turned.cos());
+    assert!(near_vec(
+        there,
+        vec3(2. + along * yaw.sin(), 3. + up, -4. - along * yaw.cos()),
+        1e-7
+    ));
+}
+
 fn backdrop_view(size: Size) -> BackdropView {
     BackdropView {
         size,

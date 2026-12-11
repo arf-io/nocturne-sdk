@@ -1,4 +1,4 @@
-/* Widget Sheet: 18 widget kinds, mounted from the
+/* Widget Sheet: 19 widget kinds, mounted from the
  * stock SDK components with the atlas geometry and colors.
  *
  *   widget_sheet <kind> <default|active> [--sampling MODE] [--reveal MS]
@@ -6,7 +6,7 @@
  *                [--change MS] [--replay] [--pattern KIND:PALETTE --palettes FILE]
  *                [--plus] [--start DEG] [--sweep DEG] [--border] [--dump PATH]
  *
- * The chart kinds (progress, bars, pie, donut, scatter, line, digits and
+ * The chart kinds (meter, bars, pie, donut, scatter, line, digits and
  * edge) take the plot options: --sampling cell, half, braille, hybrid
  * or inherit (the solid scene's hybrid); --reveal draws them in over that
  * many milliseconds from time zero, eased by smoothstep; --disabled draws
@@ -196,8 +196,17 @@ static NtPlotOptions plot_options(Sheet *s, NtPlotKind kind, const NtPlotDatum *
     return options;
 }
 
-/* The progress is a chart too: one bar across the top row of the box,
- * extending from the left, one sample column per half cell. */
+/* The stock progress bar, a braille ramp growing right, as the document mounts it. */
+static NtProgressOptions progress_options(const Sheet *s)
+{
+    return (NtProgressOptions){.value = s->active ? 80 : 35, .maximum = 100,
+        .filled = {.foreground = RGB(s->active ? 0x8dcbbdu : 0x7dc6bcu), .background = s->fill},
+        .remaining = {.foreground = s->fill, .background = s->fill}, .ramp = nt_glyph_ramp(NT_RAMP_BRAILLE_RIGHT)};
+}
+
+/* The meter is a chart: one bar across the top row of the box, extending
+ * from the left, one sample column per half cell. The `progress` kind is the
+ * stock progress control; this one is the plot that looks like it. */
 static NtPlotOptions meter_options(Sheet *s, const NtPlotDatum *datum)
 {
     NtPlotOptions options = plot_options(s, NT_PLOT_BARS, datum, 1);
@@ -225,7 +234,7 @@ static NtResult dataset(const Sheet *s, const char *kind, Dataset *out)
     const bool a = s->active;
     const double series[] = {.15, .8, .35, .65};
     *out = (Dataset){.count = 4};
-    if (!strcmp(kind, "progress")) {
+    if (!strcmp(kind, "meter")) {
         /* The meter brightens with its value, not with the reveal. */
         const double value = a ? .8 : .35;
         out->data[0] = (NtPlotDatum){.point = {0, value}, .color = mix(s->ink, RGB(0xe4e8bfu), value * .3)};
@@ -265,7 +274,7 @@ static NtResult dataset(const Sheet *s, const char *kind, Dataset *out)
 
 static bool chart_kind(const char *kind)
 {
-    static const char *const charts[] = {"progress", "bars", "pie", "donut", "scatter", "line", "digits", "edge"};
+    static const char *const charts[] = {"progress", "meter", "bars", "pie", "donut", "scatter", "line", "digits", "edge"};
     for (size_t i = 0; i < sizeof(charts) / sizeof(*charts); ++i)
         if (!strcmp(kind, charts[i])) return true;
     return false;
@@ -280,10 +289,11 @@ static NtResult chart_change(Sheet *s, const char *kind, bool replay, NtTimeUs n
         const NtDigitsOptions options = digits_options(s);
         return nt_digits_set(s->tree, s->chart, &options);
     }
+    if (!strcmp(kind, "progress")) return nt_progress_set(s->tree, s->chart, progress_options(s));
     Dataset d;
     const NtResult result = dataset(s, kind, &d);
     if (result != NT_RESULT_OK) return result;
-    NtPlotOptions options = !strcmp(kind, "progress") ? meter_options(s, d.data) :
+    NtPlotOptions options = !strcmp(kind, "meter") ? meter_options(s, d.data) :
                             plot_options(s, d.kind, d.data, d.count);
     options.marker = d.marker;
     return nt_plot_set(s->tree, s->chart, &options);
@@ -369,6 +379,12 @@ static NtResult build(Sheet *s, const char *kind)
         return nt_cursor_mount(s->tree, s->slot, plain, options, &node);
     }
     if (!strcmp(kind, "progress")) {
+        NtNodeId row;
+        const NtResult result = region(s, s->body_columns, 1, &row);
+        const NtProgressOptions options = progress_options(s);
+        return result != NT_RESULT_OK ? result : nt_progress_mount(s->tree, row, plain, options, &s->chart);
+    }
+    if (!strcmp(kind, "meter")) {
         Dataset d;
         NtNodeId row;
         NtResult result = dataset(s, kind, &d);
@@ -404,7 +420,7 @@ static NtResult build(Sheet *s, const char *kind)
 typedef struct Geometry { const char *kind; uint32_t columns, rows; } Geometry;
 static const Geometry geometry[] = {
     {"text", 60, 3}, {"box", 60, 10}, {"rule", 60, 3}, {"button", 60, 3}, {"item", 60, 3},
-    {"cursor", 2, 2}, {"progress", 60, 10}, {"bars", 60, 10}, {"pie", 28, 12}, {"donut", 28, 12},
+    {"cursor", 2, 2}, {"progress", 60, 10}, {"meter", 60, 10}, {"bars", 60, 10}, {"pie", 28, 12}, {"donut", 28, 12},
     {"scatter", 60, 10}, {"line", 60, 10}, {"digits", 30, 10}, {"edge", 60, 10},
     {"checkbox", 60, 3}, {"radio", 60, 3}, {"select", 60, 3}, {"scrollbar", 2, 12},
 };

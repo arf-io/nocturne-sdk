@@ -112,6 +112,14 @@ func configure(prefix, names string) error {
 	if strings.TrimSpace(string(target)) != "Windows" {
 		archives = append(archives, "-lm")
 	}
+	// An instrumented SDK needs its sanitizer runtime at the final link.
+	options, err := os.ReadFile(filepath.Join(released, "link-options.txt"))
+	if err != nil {
+		return err
+	}
+	for _, option := range strings.Fields(string(options)) {
+		archives = append(archives, option)
+	}
 	ldflags, err := joinGoFlags(archives)
 	if err != nil {
 		return err

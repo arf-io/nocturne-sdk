@@ -65,7 +65,9 @@ const (
 
 // FlightStep is one manoeuvre. Degrees is the yaw change of a turn, the pitch
 // change of a climb or dive, the roll of a roll and the sweep of an orbit
-// (zero: a full circle). A Coordinated turn banks by Bank degrees.
+// (zero: a full circle). A Coordinated turn banks by Bank degrees. Yaw, Pitch
+// and Roll are further changes in degrees made at the same time as the
+// kind's own (Pitch positive climbs); on an orbit step they turn the view away from the target.
 type FlightStep struct {
 	Kind                                       FlightStepKind
 	DurationUs                                 uint64
@@ -73,6 +75,7 @@ type FlightStep struct {
 	Coordinated                                bool
 	Target                                     Vec3
 	Radius, ApproachRate, AimRate, Growth, Bob float64
+	Yaw, Pitch, Roll                           float64
 }
 
 func (step FlightStep) native() C.NtFlightStep {
@@ -80,7 +83,7 @@ func (step FlightStep) native() C.NtFlightStep {
 		speed: C.double(step.Speed), degrees: C.double(step.Degrees), bank: C.double(step.Bank),
 		coordinated: C.bool(step.Coordinated), target: step.Target.native(), radius: C.double(step.Radius),
 		approach_rate: C.double(step.ApproachRate), aim_rate: C.double(step.AimRate), growth: C.double(step.Growth),
-		bob: C.double(step.Bob)}
+		bob: C.double(step.Bob), yaw: C.double(step.Yaw), pitch: C.double(step.Pitch), roll: C.double(step.Roll)}
 }
 
 // FlightOrbitPlan circles Target from the origin's position, looking at it.
@@ -92,9 +95,10 @@ type FlightOrbitPlan struct {
 }
 
 // FlightPlan is a camera path as a value: the pose follows from Origin and
-// the elapsed time. Steps run in order and the last pose holds after them; a
-// cruise travels at CruiseSpeed along the heading (the origin's unless
-// Heading); an orbit follows Orbit. Look is a head offset (yaw, pitch, roll).
+// the elapsed time. Steps run in order and the last pose holds after them,
+// or with Repeat play again from the pose reached; a cruise travels at
+// CruiseSpeed along the heading (the origin's unless Heading); an orbit
+// follows Orbit. Look is a head offset (yaw, pitch, roll).
 type FlightPlan struct {
 	Kind                       FlightPlanKind
 	Origin                     CameraPose
@@ -109,6 +113,7 @@ type FlightPlan struct {
 	Orbit                      FlightOrbitPlan
 	TargetOffset, Look         Vec3
 	LookPitchMin, LookPitchMax float64
+	Repeat                     bool
 }
 
 // native builds the plan with its steps in arena, which must outlive every
@@ -135,7 +140,7 @@ func (plan *FlightPlan) native(arena *RawArena) (*C.NtFlightPlan, error) {
 			period_seconds: C.double(orbit.PeriodSeconds), radial_rate: C.double(orbit.RadialRate),
 			min_radius: C.double(orbit.MinRadius), bank: C.double(orbit.Bank), bank_seconds: C.double(orbit.BankSeconds)},
 		target_offset: plan.TargetOffset.native(), look: plan.Look.native(),
-		look_pitch_min: C.double(plan.LookPitchMin), look_pitch_max: C.double(plan.LookPitchMax)}
+		look_pitch_min: C.double(plan.LookPitchMin), look_pitch_max: C.double(plan.LookPitchMax), repeat: C.bool(plan.Repeat)}
 	return &records[0], nil
 }
 

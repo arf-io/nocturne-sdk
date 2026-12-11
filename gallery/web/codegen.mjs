@@ -190,7 +190,7 @@ int main(int argc, char **argv)
 project(${name} LANGUAGES C)
 
 # Against an installed Nocturne SDK: -DCMAKE_PREFIX_PATH=<install prefix>
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial graph simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph simulation)
 add_executable(${name} main.c)
 target_link_libraries(${name} PRIVATE Nocturne::nocturne Nocturne::spatial Nocturne::graph Nocturne::simulation)
 set_target_properties(${name} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

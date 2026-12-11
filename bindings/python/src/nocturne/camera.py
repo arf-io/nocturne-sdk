@@ -205,7 +205,8 @@ class FlightStep:
     """One manoeuvre. `degrees` is the yaw change of a turn, the pitch change of a climb or dive, the roll of a
     roll and the sweep of an orbit (zero: a full circle); a `coordinated` turn banks by `bank`. Orbit steps
     circle `target` at `radius`, approaching at `approach_rate`, aiming at `aim_rate`, growing by `growth` and
-    bobbing by `bob` degrees."""
+    bobbing by `bob` degrees. `yaw`, `pitch` and `roll` are further changes in degrees made at the same time as the
+    kind's own (`pitch` positive climbs); on an orbit step they turn the view away from the target."""
 
     kind: int = FlightStepKind.CRUISE
     duration_us: int = 0
@@ -219,12 +220,15 @@ class FlightStep:
     aim_rate: float = 0.0
     growth: float = 0.0
     bob: float = 0.0
+    yaw: float = 0.0
+    pitch: float = 0.0
+    roll: float = 0.0
 
     def _record(self):
         return {"kind": self.kind, "duration_us": self.duration_us, "speed": self.speed, "degrees": self.degrees,
                 "bank": self.bank, "coordinated": self.coordinated, "target": vec3(self.target),
                 "radius": self.radius, "approach_rate": self.approach_rate, "aim_rate": self.aim_rate,
-                "growth": self.growth, "bob": self.bob}
+                "growth": self.growth, "bob": self.bob, "yaw": self.yaw, "pitch": self.pitch, "roll": self.roll}
 
 
 @dataclass(frozen=True)
@@ -243,8 +247,9 @@ class FlightOrbit:
 @dataclass(frozen=True)
 class FlightPlan:
     """A camera path as a value: the pose follows from `origin` and the elapsed time. STEPS runs `steps` in order
-    and holds the last pose; CRUISE travels at `cruise_speed` along the heading (the origin's unless `heading`);
-    ORBIT follows `orbit`. `look` is a head offset (yaw, pitch, roll) added after the plan."""
+    and holds the last pose, or with `repeat` plays them again from the pose reached; CRUISE travels at
+    `cruise_speed` along the heading (the origin's unless `heading`); ORBIT follows `orbit`. `look` is a head offset
+    (yaw, pitch, roll) added after the plan."""
 
     kind: int = FlightPlanKind.STEPS
     origin: CameraPose = CameraPose()
@@ -263,6 +268,7 @@ class FlightPlan:
     look: tuple = (0.0, 0.0, 0.0)
     look_pitch_min: float = 0.0
     look_pitch_max: float = 0.0
+    repeat: bool = False
 
     def _native(self, keep):
         """The NtFlightPlan; it and its steps array are appended to keep, which must outlive every native read."""
@@ -277,7 +283,7 @@ class FlightPlan:
                       "radial_rate": o.radial_rate, "min_radius": o.min_radius, "bank": o.bank,
                       "bank_seconds": o.bank_seconds},
             "target_offset": vec3(self.target_offset), "look": vec3(self.look),
-            "look_pitch_min": self.look_pitch_min, "look_pitch_max": self.look_pitch_max})
+            "look_pitch_min": self.look_pitch_min, "look_pitch_max": self.look_pitch_max, "repeat": self.repeat})
         keep.extend((steps, native))
         return native
 

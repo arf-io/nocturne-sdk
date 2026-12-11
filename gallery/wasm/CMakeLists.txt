@@ -14,7 +14,7 @@ project(NocturneGalleryWasm LANGUAGES C)
 # include directories, so the lists have one owner. Each family is compiled
 # twice: once to list the external symbols it defines, then with a header
 # renaming them under a family prefix, so all families link into one module.
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial graph simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph simulation)
 find_program(NODE node REQUIRED)
 
 get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)

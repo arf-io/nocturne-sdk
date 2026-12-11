@@ -1,5 +1,5 @@
 /* Mode inventory and formulas are informed by native/src/blend.c and
- * bindings/chromatic/chromatic-color.js, 53191655ec77. MIT, see LICENSE. */
+ * bindings/chromatic/chromatic-color.js, 53191655ec77. Apache-2.0, see LICENSE. */
 #include "blend_internal.h"
 #include "color_internal.h"
 #include "wide_product_internal.h"

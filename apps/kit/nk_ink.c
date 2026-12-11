@@ -485,10 +485,10 @@ void nk_thumb(const NkInk *ink, int x, int y, int w, int h, const NtFrame *sourc
             uint8_t *out = halves + ((size_t)sy * (size_t)sw + (size_t)sx) * 6;
             if (nt_frame_cell(source, (NtCellPoint){sx, sy}, &cell) != NT_RESULT_OK) { memset(out, 0, 6); continue; }
             (void)nt_frame_background(source, (NtCellPoint){sx, sy}, &background);
-            const NtRgba bg = nk_over(fade_to, background.color);
+            const NtRgba bg = nk_flatten(fade_to, background.color);
             double top, bottom;
             glyph_cover(cell.style.foreground.alpha ? cell.glyph : (NtByteView){0}, &top, &bottom);
-            const NtRgba fg = nk_over(bg, cell.style.foreground);
+            const NtRgba fg = nk_flatten(bg, cell.style.foreground);
             out[0] = lerp8(bg.red, fg.red, top); out[1] = lerp8(bg.green, fg.green, top); out[2] = lerp8(bg.blue, fg.blue, top);
             out[3] = lerp8(bg.red, fg.red, bottom); out[4] = lerp8(bg.green, fg.green, bottom); out[5] = lerp8(bg.blue, fg.blue, bottom);
         }

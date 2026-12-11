@@ -18,6 +18,7 @@ OPTIONAL = {
     "simulation": ("simulation.h", "simulation_view.h", "scene_simulation.h"),
     "posix_host": ("posix_host.h",),
     "web_host": ("web_host.h",),
+    "gtk_host": ("gtk_host.h",),
     "windows_host": ("windows_host.h",),
 }
 # Optional modules whose headers include another optional module's headers.

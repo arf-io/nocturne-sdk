@@ -640,6 +640,175 @@ static void documents(void)
     puts("documents: a flight plays and stars twinkle from fields alone");
 }
 
+/* The limits of a flight document are those of 2.0.2.
+ * (256 steps, 24 hours a step.) What a pose would
+ * refuse at every paint is refused when the document is read. */
+static const char *flight_refusal(const char *camera_flight)
+{
+    static char text[262144], error[256];
+    snprintf(text, sizeof text,
+             "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,\"perCell\":2}}],"
+             "\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70,\"camera\":{\"flight\":%s}}}", camera_flight);
+    NtScene *scene;
+    OK(nt_scene_create(NULL, NULL, &scene));
+    OK(nt_scene_register_stock(scene));
+    OK(nt_scene_register_spatial(scene));
+    const NtResult r = nt_scene_command(scene, (NtByteView){text, strlen(text)});
+    snprintf(error, sizeof error, "%s", r == NT_RESULT_OK ? "" : nt_scene_error(scene));
+    nt_scene_destroy(scene);
+    return r == NT_RESULT_OK ? NULL : error;
+}
+
+static void limits(void)
+{
+    static char flight[131072];
+    for (int count = 255; count <= 257; ++count) {
+        size_t n = (size_t)snprintf(flight, sizeof flight, "{\"kind\":\"steps\",\"steps\":[");
+        for (int i = 0; i < count; ++i)
+            n += (size_t)snprintf(flight + n, sizeof flight - n, "%s{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":2}", i ? "," : "");
+        snprintf(flight + n, sizeof flight - n, "]}");
+        const char *refused = flight_refusal(flight);
+        CHECK(count < 257 ? refused == NULL : refused && strstr(refused, "steps"));
+    }
+    const char *day = "{\"kind\":\"steps\",\"steps\":[{\"kind\":\"cruise\",\"durationUs\":86400000000,\"speed\":2}]}";
+    const char *more = "{\"kind\":\"steps\",\"steps\":[{\"kind\":\"cruise\",\"durationUs\":86400000001,\"speed\":2}]}";
+    CHECK(flight_refusal(day) == NULL);
+    const char *error = flight_refusal(more);
+    CHECK(error && strstr(error, "durationUs"));
+    /* A repeating pass that lasts no time has nothing to repeat, and a jump alone is a plan. */
+    error = flight_refusal("{\"kind\":\"steps\",\"repeat\":true,\"steps\":[{\"kind\":\"turn\",\"durationUs\":0,\"degrees\":90}]}");
+    CHECK(error && strstr(error, "repeat"));
+    CHECK(flight_refusal("{\"kind\":\"steps\",\"steps\":[{\"kind\":\"turn\",\"durationUs\":0,\"degrees\":90}]}") == NULL);
+    CHECK(flight_refusal("{\"kind\":\"steps\",\"repeat\":true,\"steps\":[{\"kind\":\"turn\",\"durationUs\":0,\"degrees\":90},"
+                         "{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":3}]}") == NULL);
+    /* A plan the flight's own checks refuse names the field at fault: an odd quadrature, or a minimum pitch
+     * above its maximum (the pitch's or the look's), repeating or not. */
+    error = flight_refusal("{\"kind\":\"steps\",\"quadrature\":3,\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":1}]}");
+    CHECK(error && strstr(error, "quadrature"));
+    error = flight_refusal("{\"kind\":\"steps\",\"repeat\":true,\"quadrature\":3,\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":1}]}");
+    CHECK(error && strstr(error, "quadrature"));
+    error = flight_refusal("{\"kind\":\"steps\",\"pitchMin\":10,\"pitchMax\":-10,\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":1}]}");
+    CHECK(error && strstr(error, "pitchMin"));
+    error = flight_refusal("{\"kind\":\"steps\",\"repeat\":true,\"pitchMin\":10,\"pitchMax\":-10,\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":1}]}");
+    CHECK(error && strstr(error, "pitchMin"));
+    error = flight_refusal("{\"kind\":\"steps\",\"lookPitchMin\":10,\"lookPitchMax\":-10,\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":1}]}");
+    CHECK(error && strstr(error, "lookPitchMin"));
+    /* A cruise and an orbit plan refuse an inverted look pitch range by its field name, as a steps plan does. */
+    error = flight_refusal("{\"kind\":\"cruise\",\"cruiseSpeed\":5,\"lookPitchMin\":10,\"lookPitchMax\":-10}");
+    CHECK(error && strstr(error, "lookPitchMin") && !strstr(error, "no valid pose"));
+    error = flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,10,48]},\"orbit\":{\"target\":[0,0,0],\"periodSeconds\":10},\"lookPitchMin\":10,\"lookPitchMax\":-10}");
+    CHECK(error && strstr(error, "lookPitchMin") && !strstr(error, "no valid pose"));
+    /* A plan whose pose is refused at its start (an orbit beginning on its target) is refused here. */
+    error = flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,0,0]},\"orbit\":{\"target\":[0,0,0],\"periodSeconds\":10}}");
+    CHECK(error && strstr(error, "flight"));
+    /* A falling orbit with a negative rate is fine at the start and grows out of range later: refused when read,
+     * by the probe at the largest time. An escape takes the same rate and stays in range. */
+    error = flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,10,48]},\"orbit\":{\"law\":\"falling\",\"target\":[0,0,0],\"periodSeconds\":24,\"radialRate\":-1000}}");
+    CHECK(error && strstr(error, "flight"));
+    CHECK(flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,10,48]},\"orbit\":{\"law\":\"escape\",\"target\":[0,0,0],\"periodSeconds\":24,\"radialRate\":-1000}}") == NULL);
+    /* The boundary of a negative falling rate in the scene reader: -1e-9 stays in range at the largest time it probes and
+     * is accepted; -0.1 has a valid start and leaves its range by that time, and is refused by the probe. */
+    CHECK(flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,10,48]},\"orbit\":{\"law\":\"falling\",\"target\":[0,0,0],\"periodSeconds\":24,\"radialRate\":-1e-9}}") == NULL);
+    const char *rejected = flight_refusal("{\"kind\":\"orbit\",\"origin\":{\"position\":[0,10,48]},\"orbit\":{\"law\":\"falling\",\"target\":[0,0,0],\"periodSeconds\":24,\"radialRate\":-0.1}}");
+    CHECK(rejected && strstr(rejected, "flight"));
+    /* The most steps, each the longest a step may last, pass the probes plain and repeating: a valid long plan is accepted. */
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        size_t n = (size_t)snprintf(flight, sizeof flight, "{\"kind\":\"steps\",\"repeat\":%s,\"steps\":[", repeat ? "true" : "false");
+        for (int i = 0; i < 256; ++i)
+            n += (size_t)snprintf(flight + n, sizeof flight - n, "%s{\"kind\":\"cruise\",\"durationUs\":86400000000,\"speed\":1}", i ? "," : "");
+        snprintf(flight + n, sizeof flight - n, "]}");
+        CHECK(flight_refusal(flight) == NULL);
+    }
+    puts("limits: 256 steps, 24 hours a step, and a flight no pose could fly is refused when read");
+}
+
+/* A backdrop whose flight turns, climbs and rolls in the same steps and
+ * repeats: the document draws the frames of the C plan, across the seam
+ * between passes and with a trail that crosses it. */
+static void manoeuvres(void)
+{
+    static const char *const steps =
+        "[{\"kind\":\"turn\",\"durationUs\":2000000,\"speed\":12,\"degrees\":70,\"pitch\":25,\"roll\":360,\"bank\":20,\"coordinated\":true},"
+        "{\"kind\":\"cruise\",\"durationUs\":1500000,\"speed\":10,\"yaw\":-30,\"pitch\":-25,\"roll\":360}]";
+    char document[1024];
+    snprintf(document, sizeof document,
+             "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,"
+             "\"perCell\":2,\"style\":{\"trailAlpha\":0.6}}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70,"
+             "\"camera\":{\"flight\":{\"kind\":\"steps\",\"repeat\":true,\"steps\":%s},\"exposureUs\":300000}}}", steps);
+    const NtFlightStep plan_steps[] = {
+        {.kind = NT_FLIGHT_TURN, .duration_us = 2000000, .speed = 12, .degrees = 70, .pitch = 25, .roll = 360, .bank = 20, .coordinated = true},
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 1500000, .speed = 10, .yaw = -30, .pitch = -25, .roll = 360}};
+    const NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = plan_steps, .step_count = 2, .repeat = true};
+    NtBackdropLayer layer = {.kind = NT_BACKDROP_LAYER_STARS};
+    layer.stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 12, .radius = 80, .per_cell = 2, .style = {.trail_alpha = .6}};
+    NtScene *scene = scene_of(document);
+    /* 3.5 s a pass: inside the first, just after the first and the fifth
+     * seams (the 300 ms trail reaches back across them), and far on. */
+    static const NtTimeUs times[] = {0, 1000000, 3600000, 17600000, 350100000};
+    NtFrame *frames[5];
+    for (size_t i = 0; i < 5; ++i) {
+        frames[i] = scene_frame(scene, times[i]);
+        const NtBackdropView view = {.size = SIZE, .background = SKY, .fov_degrees = 70, .flight = &plan, .exposure_us = 300000, .time = times[i]};
+        NtFrame *direct = render(&layer, 1, &view);
+        CHECK(same_frames(frames[i], direct) && count_drawn(frames[i]) > 10);
+        nt_frame_destroy(direct);
+    }
+    CHECK(!same_frames(frames[1], frames[2]) && !same_frames(frames[2], frames[3]));
+    /* Past the seam the flight goes on: the same as the steps written out
+     * six times over, trail included. */
+    char unrolled[4096], list[2048] = "[";
+    for (int k = 0; k < 6; ++k) {
+        strcat(list, steps + 1);
+        list[strlen(list) - 1] = k < 5 ? ',' : ']';
+    }
+    snprintf(unrolled, sizeof unrolled,
+             "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,"
+             "\"perCell\":2,\"style\":{\"trailAlpha\":0.6}}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70,"
+             "\"camera\":{\"flight\":{\"kind\":\"steps\",\"steps\":%s},\"exposureUs\":300000}}}", list);
+    NtScene *written = scene_of(unrolled);
+    for (size_t i = 0; i < 4; ++i) {
+        NtFrame *frame = scene_frame(written, times[i]);
+        CHECK(same_frames(frame, frames[i]));
+        nt_frame_destroy(frame);
+    }
+    nt_scene_destroy(written);
+    for (size_t i = 0; i < 5; ++i) nt_frame_destroy(frames[i]);
+    nt_scene_destroy(scene);
+
+    /* An orbit step takes combined angles: the document draws the C plan's frames. */
+    static const char *const turned =
+        "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[{\"kind\":\"stars\",\"stars\":{\"source\":\"lattice\",\"cellSize\":12,\"radius\":80,"
+        "\"perCell\":2}}],\"view\":{\"background\":\"#04060e\",\"fovDegrees\":70,\"camera\":{\"flight\":{\"kind\":\"steps\","
+        "\"profile\":\"eased\",\"origin\":{\"position\":[0,0,20]},\"steps\":[{\"kind\":\"orbit\",\"durationUs\":4000000,\"radius\":10,"
+        "\"degrees\":120,\"yaw\":20,\"pitch\":-15,\"roll\":50}]}}}}";
+    const NtFlightStep orbit_step[] = {{.kind = NT_FLIGHT_ORBIT, .duration_us = 4000000, .radius = 10, .degrees = 120, .yaw = 20, .pitch = -15, .roll = 50}};
+    const NtFlightPlan orbiting = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 20}}, .steps = orbit_step, .step_count = 1,
+                                   .profile = NT_FLIGHT_EASED};
+    scene = scene_of(turned);
+    NtFrame *orbit_frame = scene_frame(scene, 3000000);
+    const NtBackdropView orbit_view = {.size = SIZE, .background = SKY, .fov_degrees = 70, .flight = &orbiting, .time = 3000000};
+    NtFrame *orbit_direct = render(&layer, 1, &orbit_view);
+    CHECK(same_frames(orbit_frame, orbit_direct) && count_drawn(orbit_frame) > 10);
+    nt_frame_destroy(orbit_frame);
+    nt_frame_destroy(orbit_direct);
+    nt_scene_destroy(scene);
+
+    /* Any pass repeats: one that ends nose up and rolled, and repeat on a cruise, which does nothing. */
+    static const char *const accepted[] = {
+        "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[],\"view\":{\"camera\":{\"flight\":{\"kind\":\"steps\",\"repeat\":true,"
+        "\"steps\":[{\"kind\":\"cruise\",\"durationUs\":1000000,\"speed\":3,\"pitch\":10,\"roll\":90}]}}}}",
+        "{\"op\":\"backdrop\",\"id\":\"sky\",\"layers\":[],\"view\":{\"camera\":{\"flight\":{\"kind\":\"cruise\",\"cruiseSpeed\":4,"
+        "\"repeat\":true}}}}"};
+    for (size_t i = 0; i < 2; ++i) {
+        OK(nt_scene_create(NULL, NULL, &scene));
+        OK(nt_scene_register_stock(scene));
+        OK(nt_scene_register_spatial(scene));
+        OK(nt_scene_command(scene, (NtByteView){accepted[i], strlen(accepted[i])}));
+        nt_scene_destroy(scene);
+    }
+    puts("manoeuvres: a repeating flight of combined steps draws the C plan's frames across its seams");
+}
+
 int main(void)
 {
     twinkle_levels();
@@ -650,5 +819,7 @@ int main(void)
     drift();
     mounted();
     documents();
+    manoeuvres();
+    limits();
     return 0;
 }

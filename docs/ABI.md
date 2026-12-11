@@ -9,7 +9,11 @@ listed in [the ABI 2 renames](ABI-2-RENAMES.md); an adapter built
 for version 1 must be rebuilt against these headers.
 It identifies the native calling contract independently of the CMake package
 version and the Unicode data version. Changes that break the native calling
-contract require a new ABI version. Public C structs follow the target's C
+contract require a new ABI version. A minor release may add functions and
+may add members at the end of a public record without one: rebuild the
+adapter against that release's headers, as `find_package(Nocturne
+MAJOR.MINOR ...)` already requires by accepting one minor version only.
+Public C structs follow the target's C
 ABI for alignment, enum representation, pointers, `size_t` and `bool`. Use
 the target C compiler or declarations generated from those headers for
 structs passed by value. Keep pointers, padding and native enums out of
@@ -17,10 +21,10 @@ serialized state and wire formats.
 
 ## Link the installed components
 
-`find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne)` loads the
+`find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne)` loads the
 portable core. `Nocturne_INSTALLED_COMPONENTS` lists the installed CMake
 component names. `Nocturne_<component>_FOUND` is a boolean for each of
-`nocturne`, `posix_host`, `web_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names
+`nocturne`, `posix_host`, `web_host`, `gtk_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names
 to `COMPONENTS` to require them or `OPTIONAL_COMPONENTS` to probe them. Include
 and link optional code through its `Nocturne::<component>` target. In a fresh
 prefix, an omitted optional component has no installed headers or library.

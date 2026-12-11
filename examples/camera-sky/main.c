@@ -13,7 +13,7 @@
  *     --time MS  --size CxR  --seed N  --stars N  --star-far F
  *     --sampling cell|half-block|braille|hybrid  --viewport CxR
  *     --camera X,Y,Z,YAW,PITCH,ROLL  --fov DEG
- *     --flight cruise|banked|flat|climb-roll-dive|eased   camera from a flight plan
+ *     --flight cruise|banked|flat|climb-roll-dive|eased|aerobatic   camera from a flight plan
  *     --dump PATH     write x, y, scalar, foreground and background per cell
  */
 #include "camera_sky.h"
@@ -29,12 +29,13 @@ static void usage(void)
     fputs("usage: camera_sky poses [SCRIPT]\n"
           "       camera_sky sky NAME [--time MS] [--size CxR] [--seed N] [--stars N] [--star-far F]\n"
           "                [--sampling MODE] [--viewport CxR] [--camera X,Y,Z,YAW,PITCH,ROLL] [--fov DEG]\n"
-          "                [--flight cruise|banked|flat|climb-roll-dive|eased] [--app-sampling MODE]\n"
+          "                [--flight cruise|banked|flat|climb-roll-dive|eased|aerobatic] [--app-sampling MODE]\n"
           "                [--app-scene windows|observatory] [--dump PATH]\n", stderr);
     exit(2);
 }
 
-/* The Oblique Flight recipes: one origin, four plans. */
+/* The Oblique Flight recipes: one origin, four plans; the eased Flight
+ * recipe; and an aerobatic plan that repeats. */
 static int flight_pose(const char *name, NtTimeUs t, NtCameraPose *out)
 {
     static const NtFlightStep banked = {.kind = NT_FLIGHT_TURN, .duration_us = 18000000, .speed = 9, .degrees = -90,
@@ -51,6 +52,17 @@ static int flight_pose(const char *name, NtTimeUs t, NtCameraPose *out)
         {.kind = NT_FLIGHT_TURN, .duration_us = 14000000, .speed = 12, .degrees = 90, .bank = 26, .coordinated = true},
         {.kind = NT_FLIGHT_CLIMB, .duration_us = 12000000, .speed = 8, .degrees = 25},
         {.kind = NT_FLIGHT_TURN, .duration_us = 15000000, .speed = 10, .degrees = -110}};
+    /* Aerobatics, again and again: a climbing coordinated turn that rolls
+     * twice, a barrel roll turning back, a loop, and a descending turn. A
+     * pass turns 120 - 30 + 47 = 137 degrees and ends level, so the next
+     * starts from where it ended on a new heading (a pass of 180 would fly
+     * back over the last). No pitch clamp: the loop goes over the top. */
+    static const NtFlightStep aerobatic[] = {
+        {.kind = NT_FLIGHT_TURN, .duration_us = 8000000, .speed = 10, .degrees = 120, .pitch = 20, .roll = 720, .bank = 30,
+         .coordinated = true},
+        {.kind = NT_FLIGHT_ROLL, .duration_us = 4000000, .speed = 12, .degrees = 360, .yaw = -30},
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 6000000, .speed = 10, .pitch = 360},
+        {.kind = NT_FLIGHT_DIVE, .duration_us = 6000000, .speed = 10, .degrees = 20, .yaw = 47, .bank = 30, .coordinated = true}};
     NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}, .yaw = -18, .pitch = 8, .roll = 12},
                          .look_pitch_min = -90, .look_pitch_max = 90};
     if (!strcmp(name, "eased")) {
@@ -72,7 +84,13 @@ static int flight_pose(const char *name, NtTimeUs t, NtCameraPose *out)
     } else if (!strcmp(name, "banked")) { plan.steps = &banked; plan.step_count = 1; }
     else if (!strcmp(name, "flat")) { plan.steps = &flat; plan.step_count = 1; }
     else if (!strcmp(name, "climb-roll-dive")) { plan.steps = climb_roll_dive; plan.step_count = 3; }
-    else return 0;
+    else if (!strcmp(name, "aerobatic")) {
+        plan.origin = (NtCameraPose){.position = {0, 0, 0}, .yaw = 0, .pitch = 0, .roll = 0};
+        plan.steps = aerobatic;
+        plan.step_count = 4;
+        plan.repeat = true;
+        plan.look_pitch_min = plan.look_pitch_max = 0;
+    } else return 0;
     return nt_flight_pose(&plan, t, NULL, out) == NT_RESULT_OK;
 }
 

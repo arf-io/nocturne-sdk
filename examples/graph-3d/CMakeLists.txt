@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneGraph3d LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne spatial)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne spatial)
 
 add_executable(graph_3d main.c graph3d_art.c)
 target_link_libraries(graph_3d PRIVATE Nocturne::spatial)

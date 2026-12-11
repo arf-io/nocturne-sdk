@@ -1,7 +1,7 @@
 # Nocturne component SDK
 
 Nocturne is a software development kit for composing dynamic terminal interfaces
-from reusable components and documented contracts. Version 2.0.2 uses native ABI 2
+from reusable components and documented contracts. Version 2.1.0 uses native ABI 2
 and includes bindings for Go, Rust, TypeScript and Python.
 
 The SDK provides animation, 2D path movement, Unicode 17 text layout,
@@ -62,11 +62,9 @@ cmake -S . -B build -DNOCTURNE_BUILD_POSIX_HOST=ON && cmake --build build -j
 cmake --install build --prefix "$PWD/install"
 cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install" && cmake --build build-apps -j
 ./build-apps/gallery/nocturne-gallery
+./build-apps/gallery/nocturne-gallery --gui         # in a window, with GTK 4
+./build-apps/gallery/nocturne-gallery --tui --gui   # in both at once
 ```
-
-## Built with Nocturne
-
-[Switchyard](https://github.com/arf-io/switchyard) uses one Nocturne component tree for its terminal and GTK window. Its live desk lets you hold a tool event for inspection while the agent continues in its terminal, and its Fleet Review uses the same renderer to show which agents changed the same file.
 
 ## Runnable examples
 
@@ -90,7 +88,7 @@ plays them.
 
 | Example | What it builds from stock parts |
 |---|---|
-| [widget-sheet](examples/widget-sheet/README.md) | 18 widget kinds, each dressed only by its options and a paint hook |
+| [widget-sheet](examples/widget-sheet/README.md) | 19 widget kinds, each dressed only by its options and a paint hook |
 | [mixed-materials](examples/mixed-materials/README.md) | A 160 × 52 screen of donuts in three samplings, a progress bar, a braille line and text over a wave background |
 | [stage-sheet](examples/stage-sheet/README.md) | 14 stage node kinds, status areas, the SDK's stage backgrounds and 16- or 256-colour reductions |
 | [scenic-art](examples/scenic-art/README.md) | Five landscapes from world-space art, drawn into the depth canvas or the SDK's own 3D raster |
@@ -103,7 +101,7 @@ plays them.
 | [surface-flow-float](examples/surface-flow-float/README.md) | Floating bodies, waves, flow, foam and deposits, each scene one simulation view |
 | [graph-3d](examples/graph-3d/README.md) | A work graph laid out and drawn in 3D with cards, an inspector and stars |
 | [asset-lab](examples/asset-lab/main.c) | TheDraw and TrueType lettering, cell art, palettes and the SDK's 24 stock materials |
-| [scene-json](examples/scene-json/main.c) | 22 of the example screens and 36 widget states as JSON documents |
+| [scene-json](examples/scene-json/main.c) | 22 of the example screens and 38 widget states as JSON documents |
 
 The same donut, with `--sampling cell`, `half` and `braille`:
 
@@ -376,13 +374,14 @@ cmake --install build --prefix "$PWD/install"
 A separate project's `CMakeLists.txt` can use:
 
 ```cmake
-find_package(Nocturne 2.0 CONFIG REQUIRED)
+find_package(Nocturne 2.1 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE Nocturne::nocturne)
 ```
 
 Configure that project with `-DCMAKE_PREFIX_PATH=/absolute/path/to/install`.
 The package contains public headers, a static library, CMake metadata and the
-SDK and Unicode licenses. It builds and installs from this checkout alone.
+SDK and Unicode licenses and the NOTICE file. It builds and installs from
+this checkout alone.
 
 For 3D vectors, affine transforms, paths, camera poses, projection, clipping,
 picking, mesh rendering, surface poses and swept contact queries, request
@@ -390,7 +389,7 @@ the `spatial` component and link
 `Nocturne::spatial`.
 
 ```cmake
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial)
 target_link_libraries(my_app PRIVATE Nocturne::spatial)
 ```
 
@@ -454,6 +453,20 @@ admits a browser that opens the address `nt_web_host_url` returns. It can
 drive the tree alone or mirror a terminal host. [Web host contract](docs/CONTRACTS.md#web-host),
 [web host page](docs/areas/web-host.md)
 
+To show the tree in a window, link `Nocturne::gtk_host` (built where GTK 4
+is found) and include `<nocturne/gtk_host.h>`. The window takes keyboard,
+pointer, wheel, focus, resize and close input back, and can drive the tree
+alone or mirror a terminal or a browser host; you call `nt_gtk_host_step`
+from your own loop. [GTK host contract](docs/CONTRACTS.md#gtk-host),
+[GTK host page](docs/areas/gtk-host.md)
+
+To show it in a native window as well, link the app kit (`NocturneKit::kit`,
+built from `apps/kit` with GTK 4 when `pkg-config` finds it). The same
+executable then runs in a terminal (`--tui`), a window (`--gui`), both at
+once, browsers (`--serve`, `--web-only`) or headless, and the window shows
+the cells the terminal shows. The kit links GTK itself and does not use
+`Nocturne::gtk_host`. [Window harness page](docs/areas/window-harness.md)
+
 `nt_posix_terminal_probe` suggests color, glyph and input settings for the
 available descriptors. When output is redirected, use the reported capabilities
 with `NtAnsiPresenter` to emit plain text. The installed profile consumer shows
@@ -488,9 +501,10 @@ show it refuses bad input, at least 70% line coverage of what changed, and
 a green run of the checks. [LLMs.md](LLMs.md) is a guide for language
 models making screens, components and effects with the SDK.
 [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) are working instructions
-for agents in this repository. Report bugs at
+for agents in this repository. [skills/](skills/README.md) holds the same
+knowledge as agent skills, split by task and installed with the SDK. Report bugs at
 <https://github.com/arf-io/nocturne-sdk/issues>. The licence is
-[MIT](LICENSE.md).
+[Apache License 2.0](LICENSE.md).
 
 ## SDK documentation
 

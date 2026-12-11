@@ -1,5 +1,5 @@
 /* Dot mapping and coverage/fallback policy are informed by native/src/sampling.c,
- * 53191655ec77. MIT, see LICENSE. */
+ * 53191655ec77. Apache-2.0, see LICENSE. */
 #include "canvas_internal.h"
 #include "color_internal.h"
 

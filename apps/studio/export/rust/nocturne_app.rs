@@ -40,7 +40,7 @@ use nocturne::{
 };
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufWriter, IsTerminal, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::process::ExitCode;
@@ -283,21 +283,16 @@ fn utc_offset() -> i32 {
 
 // ---- the dump -----------------------------------------------------------------
 
-/// `above` composited over `below` in whole bytes.
-fn over(below: Rgba, above: Rgba) -> Rgba {
-    if above.alpha == 255 {
-        return above;
-    }
-    if above.alpha == 0 {
-        return below;
-    }
-    let a = u32::from(above.alpha);
-    let mix = |below: u8, above: u8| ((u32::from(below) * (255 - a) + u32::from(above) * a + 127) / 255) as u8;
-    Rgba {
-        red: mix(below.red, above.red),
-        green: mix(below.green, above.green),
-        blue: mix(below.blue, above.blue),
-        alpha: (u32::from(below.alpha) + (255 - u32::from(below.alpha)) * a / 255) as u8,
+/// `above` composited over `below` in linear light, as the terminal presenter does.
+fn over(below: Rgba, above: Rgba) -> std::io::Result<Rgba> {
+    // Linear-light source-over, as the terminal presenter flattens a cell.
+    let mut color = below;
+    // SAFETY: both colours are plain values and the options pointer may be null.
+    let result = unsafe { raw::nt_rgba_composite(below, above, std::ptr::null(), &mut color) };
+    if result == raw::NT_RESULT_OK {
+        Ok(color)
+    } else {
+        Err(std::io::Error::other(format!("compositing a cell failed ({result})")))
     }
 }
 
@@ -305,11 +300,34 @@ fn packed(color: Rgba) -> u32 {
     u32::from(color.red) << 16 | u32::from(color.green) << 8 | u32::from(color.blue)
 }
 
+/// Has `write` fill `PATH.tmp` and renames it over `path` when that succeeded,
+/// so a failure leaves no partial file and keeps the file that was there.
+fn write_atomically(
+    path: &str,
+    write: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let temporary = format!("{path}.tmp");
+    let result = (|| {
+        let mut out = BufWriter::new(File::create(&temporary)?);
+        write(&mut out)?;
+        // The data reaches the disk before the name does.
+        out.into_inner().map_err(|error| error.into_error())?.sync_all()?;
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
 /// One line per cell, `x y scalar fg bg lead`: colours flattened over black,
 /// scalar 32 for a cell with no visible glyph, lead 0 for the continuation of
 /// a wide glyph.
 fn dump_frame(frame: &Frame<'_>, path: &str) -> std::io::Result<()> {
-    let mut out = BufWriter::new(File::create(path)?);
+    write_atomically(path, |out| write_cells(out, frame))
+}
+
+fn write_cells(out: &mut impl Write, frame: &Frame<'_>) -> std::io::Result<()> {
     let matte = Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
     let size = frame.size();
     for y in 0..size.rows as i32 {
@@ -317,16 +335,17 @@ fn dump_frame(frame: &Frame<'_>, path: &str) -> std::io::Result<()> {
             let at = Point { x, y };
             let Ok(cell) = frame.cell(at) else { continue };
             let background = frame.background(at).map(|(color, _)| color).unwrap_or_default();
-            let bg = over(matte, background);
+            let bg = over(matte, background)?;
+            let fg = over(bg, cell.style.foreground)?;
             let lead = cell.lead == at;
             let mut scalar = 0x20;
             if !cell.glyph.is_empty() && cell.style.foreground.alpha != 0 && lead {
                 scalar = cell.glyph.chars().next().map_or(0x20, u32::from);
             }
-            writeln!(out, "{x} {y} {scalar} {} {} {}", packed(over(bg, cell.style.foreground)), packed(bg), u8::from(lead))?;
+            writeln!(out, "{x} {y} {scalar} {} {} {}", packed(fg), packed(bg), u8::from(lead))?;
         }
     }
-    out.flush()
+    Ok(())
 }
 
 // ---- the stage ------------------------------------------------------------------

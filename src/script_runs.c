@@ -1,5 +1,5 @@
 /* Script-run policy adapted from native/src/script_runs.c at 53191655ec77.
- * Copyright (c) 2025-2026 Damien Heiser. MIT, see LICENSE. */
+ * Copyright (c) 2025-2026 Damien Heiser. Apache-2.0, see LICENSE. */
 #include "text_analysis_internal.h"
 #include "allocator.h"
 

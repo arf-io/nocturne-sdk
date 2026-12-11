@@ -20,6 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
 KINDS = ("text", "box", "rule", "progress", "digits", "donut")
+# The example's "progress" is the one-bar plot, which the sheet calls "meter"; its "progress" is the stock control.
+SHEET_KIND = {"progress": "meter"}
 MODEL_CASES = ([], ["--draw", "wire"], ["--draw", "both", "--time", "700", "--average", "oklch"],
                ["--draw", "points", "--size", "40x16", "--background", "202428"],
                ["--average", "srgb-floor", "--unlit"])
@@ -50,7 +52,7 @@ def main():
                 c_out, py_out = scratch / "c.tsv", scratch / "py.tsv"
                 for path in (c_out, py_out):
                     path.unlink(missing_ok=True)
-                run([args.widget_sheet, kind, state, "--dump", c_out])
+                run([args.widget_sheet, SHEET_KIND.get(kind, kind), state, "--dump", c_out])
                 run([sys.executable, EXAMPLES / "widget_looks.py", kind, state, "--dump", py_out])
                 compare_files(f"widget {kind} {state}", c_out, py_out, failures)
         sys.path.insert(0, str(EXAMPLES))

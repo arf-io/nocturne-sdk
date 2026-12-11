@@ -67,6 +67,9 @@ typedef struct Cell {
     unsigned char fg[3], bg[3];
     unsigned char glyph[GLYPH_LIMIT];
 } Cell;
+/* Cells and styles are compared with memcmp, so neither may have padding. */
+typedef char cell_has_no_padding[sizeof(Cell) == 10 + GLYPH_LIMIT ? 1 : -1];
+typedef char style_has_no_padding[sizeof(NtCellStyle) == 2 * sizeof(NtRgba) && sizeof(NtRgba) == 4 ? 1 : -1];
 
 typedef enum PendingPhase { PENDING_READING, PENDING_RESPONDING, PENDING_DRAINING } PendingPhase;
 

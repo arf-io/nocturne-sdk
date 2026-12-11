@@ -5,6 +5,10 @@ Nocturne: a screen, a component, an effect, or a change to the SDK itself.
 It says what exists, how to find the rest, how to check your work, and what
 tends to go wrong. Everything here was run against this repository.
 
+If your agent loads skills, the same material is under
+[skills/](skills/README.md), split by task; start with the `nocturne`
+skill. This file is the single-page version.
+
 Nocturne is a C99 SDK that draws terminal interfaces as a tree of
 components into a grid of cells. A cell holds a glyph, a foreground and a
 background; half blocks and braille give finer detail than a cell. There

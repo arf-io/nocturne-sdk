@@ -22,6 +22,7 @@ describes what it draws and how it is tested.
 | `vocabulary/glue/<family>.c` | Ops whose art lives in one example family (core, window, weather, sky, float); compiled inside that family. |
 | `vocabulary/all.c`, `catalog.h` | What a host calls: the scene options of the catalog clock, registration, one command, the screen size. |
 | `runner.c` | `catalog_run`, the replay runner. |
+| `tests/flight.c` | `catalog_flight_test`: the flight's translation to an `NtFlightPlan` and the rules its check keeps. |
 | `cmake/` | Family compilation with per-family symbol prefixes, so all families link into one program. |
 
 ## How the vocabulary works

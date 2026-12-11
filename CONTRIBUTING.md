@@ -82,6 +82,24 @@ cmake --build build-apps -j
 ctest --test-dir build-apps --output-on-failure       # the Gallery and the Studio
 ```
 
+Every change under `src/` also needs the committed WebAssembly bundle rebuilt
+and committed with it: `bindings/typescript/dist/` holds the SDK compiled for
+wasm32-wasi, and its producers record the compiler (zig's clang 20.1.2), so a
+bundle built with another compiler differs even from unchanged sources. Use
+zig 0.15.2 exactly. The CI rebuilds it and fails when `dist/` differs.
+
+```sh
+cmake -S . -B build-wasi -DCMAKE_TOOLCHAIN_FILE=tools/wasi/toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF -DCMAKE_C_FLAGS=
+cmake --build build-wasi -j
+cmake --install build-wasi --prefix "$PWD/install-wasi"
+cd bindings/typescript
+npm ci
+NOCTURNE_SDK_PREFIX="$PWD/../../install-wasi" \
+  NOCTURNE_WASI_TOOLCHAIN="$PWD/../../tools/wasi/toolchain.cmake" npm run build
+git status -- dist                                    # clean once the rebuilt files are committed
+```
+
 To look at what you made, dump a frame and render it:
 
 ```sh
@@ -140,7 +158,10 @@ way, or in the repository's Discussions.
 
 Fork, branch, open a pull request against `main`. A maintainer reads it,
 may ask about the idea or for a test, and applies accepted changes to
-`main` with your authorship kept. Contributions are under the
-[MIT licence](LICENSE.md), the same as the rest of the repository.
+`main`. The author of each commit stays you; the committer is the maintainer
+who applied it, and it is the committer a private check on the maintainers'
+repository judges, so a pull request's own commits are not held to it.
+Contributions are under the
+[Apache License 2.0](LICENSE.md), the same as the rest of the repository.
 
 Be kind and be specific. That is the whole code of conduct.

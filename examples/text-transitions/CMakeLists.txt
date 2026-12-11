@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneTextTransitions LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED)
+find_package(Nocturne 2.1 CONFIG REQUIRED)
 
 add_executable(text_transitions main.c transitions.c)
 target_link_libraries(text_transitions PRIVATE Nocturne::nocturne)

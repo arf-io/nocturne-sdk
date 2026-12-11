@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturnePromptCatalog LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED)
+find_package(Nocturne 2.1 CONFIG REQUIRED)
 
 add_executable(prompt_catalog main.c looks.c)
 target_link_libraries(prompt_catalog PRIVATE Nocturne::nocturne)

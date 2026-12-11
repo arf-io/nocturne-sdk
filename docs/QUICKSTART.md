@@ -30,7 +30,7 @@ its installed prefix and bundled example. This example uses the macOS
 arm64 archive name.
 
 ```sh
-archive=nocturne-sdk-2.0.2-darwin-arm64-complete
+archive=nocturne-sdk-2.1.0-darwin-arm64-complete
 tar -xzf "$archive.tar.gz"
 sdk="$PWD/$archive"
 example="$sdk/share/nocturne/examples/field-log"
@@ -67,7 +67,7 @@ python3 ./field-log-app/verify_terminal.py ./field-log-build/field_log
 
 ## Build your own component tree
 
-1. Use `find_package(Nocturne 2.0 CONFIG REQUIRED)` and link
+1. Use `find_package(Nocturne 2.1 CONFIG REQUIRED)` and link
    `Nocturne::posix_host` for the POSIX adapter. Windows applications
    can use [the Windows console host](WINDOWS-HOST.md). Link
    `Nocturne::nocturne` for the portable core with a host of your own.

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneScenicArt LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED)
+find_package(Nocturne 2.1 CONFIG REQUIRED)
 
 add_executable(scenic_art main.c sdk_raster.c source/scenic_art.c source/scenic_source_raster.c)
 target_link_libraries(scenic_art PRIVATE Nocturne::spatial)

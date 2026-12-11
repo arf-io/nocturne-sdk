@@ -54,11 +54,13 @@ PLACES = [
     ('gallery/web/codegen-go.mjs', [r'bindings/go/v\d+ v' + VERSION + r'$', r'nocturne-config@v' + VERSION]),
     ('gallery/web/codegen-python.mjs', [r'Nocturne ' + VERSION + r' Python wheel', r'nocturne_sdk-' + VERSION + r'-']),
     ('gallery/web/codegen-rust.mjs', [r'version = "=' + VERSION + r'"', r'nocturne-' + VERSION + r'[".]']),
+    ('skills/nocturne-hosts/references/bindings.md', [r'Every package is version ' + VERSION + r' and expects']),
     ('tests/consumer/windows_attached_console/README.md', [r'nocturne-sdk-' + VERSION + r'-']),
 ]
 
 # Lines that name a version as history, not as the version of this tree.
-HISTORY = [('docs/BINDINGS.md', '## Moving to 2.0.0')]
+HISTORY = [('docs/BINDINGS.md', '## Moving to 2.0.0'),
+           ('tests/consumer/camera_flight_golden.c', '* Nocturne-v2.0.2 (commit a96e0d8d); rebuilt that way against a later SDK')]
 
 # Files that are built, generated or third-party: the version found in them is not a place to keep.
 SKIPPED = ('bindings/typescript/dist/', 'bindings/go/raw_api.inc', 'bindings/typescript/native/raw_api.inc')
@@ -166,9 +168,11 @@ def bump(kind):
             f.write(text)
     changed = len(PLACES)
     if kind == 'minor':
-        # find_package(Nocturne MAJOR.MINOR ...) accepts that minor version only.
-        package = re.compile(r'(find_package\(Nocturne )' + re.escape(f'{major}.{minor}') + r'(?![\d.])')
-        for path in git('grep', '-l', '-I', f'find_package(Nocturne {major}.{minor}').split('\n'):
+        # find_package(Nocturne MAJOR.MINOR ...) accepts that minor version only, and so does the
+        # find_dependency in a package file that asks for the SDK.
+        package = re.compile(r'(find_(?:package|dependency)\(Nocturne )' + re.escape(f'{major}.{minor}') + r'(?![\d.])')
+        for path in git('grep', '-l', '-I', '-e', f'find_package(Nocturne {major}.{minor}',
+                        '-e', f'find_dependency(Nocturne {major}.{minor}').split('\n'):
             if not path or path.startswith(SKIPPED):
                 continue
             text = read(path)

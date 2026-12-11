@@ -2,6 +2,7 @@
 #include <nocturne/graph_spatial.h>
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,6 +195,53 @@ static void view(void)
     nt_tree_destroy(tree);
 }
 
+/* A zero view means "fit the graph". The record has padding after its last
+ * member, so whether it is zero must be decided by its members: a caller that
+ * set every member to zero over bytes that were not zero asked for the fitted
+ * view all the same. */
+static size_t corners(const NtFrame *frame)
+{
+    size_t count = 0;
+    for (int32_t y = 0; y < 20; ++y)
+        for (int32_t x = 0; x < 40; ++x) {
+            NtCellView cell;
+            OK(nt_frame_cell(frame,(NtCellPoint){x,y},&cell));
+            if (cell.glyph.count == 3 && !memcmp(cell.glyph.data,"\xe2\x95\xad",3)) ++count;  /* A card's corner. */
+        }
+    return count;
+}
+
+static size_t fitted_view(bool dirty_padding)
+{
+    NtGraphSceneNode nodes[3];
+    NtGraphSceneEdge edges[1];
+    NtGraphSceneOptions options = scene(nodes,edges);
+    options.fixed = true;
+    options.transition_us = 0;
+    options.view = (NtLayerCamera){0};
+    if (dirty_padding) {
+        /* Every member is zero; the bytes after the last one are not. */
+        const size_t end = offsetof(NtLayerCamera,orthographic) + sizeof options.view.orthographic;
+        CHECK(end < sizeof options.view);
+        memset((unsigned char *)&options.view + end,0xff,sizeof options.view - end);
+    }
+    NtTree *tree;
+    NtNodeId node;
+    OK(nt_tree_create(NULL,&tree));
+    OK(nt_graph_scene_mount(tree,(NtNodeId){0},(NtMountOptions){.enabled=true,.focusable=false,.hit_testable=true},&options,&node));
+    OK(publish(tree,0));
+    const size_t count = corners(nt_tree_frame(tree));
+    nt_tree_destroy(tree);
+    return count;
+}
+
+static void padding(void)
+{
+    const size_t clean = fitted_view(false);
+    CHECK(clean > 0);
+    CHECK(fitted_view(true) == clean);
+}
+
 /* A selection gathers the graph around the node in the view plane:
  * parents above, children below, over the focus duration; clearing it
  * returns the layout. A primary press on a card selects it. */
@@ -305,6 +353,7 @@ int main(void)
     cards();
     star_fragments();
     view();
+    padding();
     focus();
     overlays();
     puts("graph scene ok");

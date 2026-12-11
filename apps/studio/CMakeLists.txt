@@ -121,9 +121,15 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
                      --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test library_names)
     set_tests_properties(studio_library_names PROPERTIES TIMEOUT 900)
     # The Studio's own reading is about linear, and refuses nesting deeper than the stage draws.
+    # The sanitizers slow every access: an SDK built with them gives the test ten times its limits.
+    get_target_property(studio_sdk_options Nocturne::nocturne INTERFACE_COMPILE_OPTIONS)
+    set(studio_sanitized)
+    if("${studio_sdk_options};${CMAKE_C_FLAGS}" MATCHES "-fsanitize=[a-z,]*address")
+        set(studio_sanitized --sanitized)
+    endif()
     add_test(NAME studio_import_scale
              COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
-                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_scale)
+                     --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_scale ${studio_sanitized})
     # Its per-import wall-clock limits assume an uncontended test process.
     set_tests_properties(studio_import_scale PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
     # The Operations sample and a screen made by a script, exported, built and run headless in

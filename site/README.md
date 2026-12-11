@@ -21,8 +21,7 @@ name only the steps that changed: `sdk`, `apps`, `catalogue`, `pages`.
 | `/docs/…` | The documentation | the repository's Markdown, listed in `DOCS` in `site/pages.mjs` |
 | `/catalogue/`, `/workshop/` | Every catalogue entry live; the scene composer | `tools/gallery/build.mjs pages` |
 
-Nothing on the site is a recording of the SDK except the two Switchyard
-clips. The front, the Gallery and the Studio are the C programs under
+Nothing on the site is a recording of the SDK. The front, the Gallery and the Studio are the C programs under
 `apps/`, compiled for wasm32-wasi with `apps/kit/nk_web.c` as their run
 loop, and `site/src/js/host.mjs` is the page's half: a small WASI host, the
 frame loop, and the browser's input turned into SDK events. A program that

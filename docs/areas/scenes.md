@@ -48,7 +48,7 @@ cmake --build build-scene
 ./build-scene/scene_json_sky examples/scene-json/scenes/sky-flight.json --time 6000
 ```
 
-[`widgets/`](../../examples/scene-json/widgets) holds 36 widget documents,
+[`widgets/`](../../examples/scene-json/widgets) holds 38 widget documents,
 [`scenes/`](../../examples/scene-json/scenes) 51 documents that each
 describe one of the C examples, and [`resume/`](../../examples/scene-json/resume)
 a snapshot and resume across processes:
@@ -71,13 +71,11 @@ cmp resumed.tsv straight.tsv && echo identical
 | `scene_motion`, `scene_mix_choices` | Keyframe tracks and waves moving element fields on the scene clock; every mix and flatten name rendered and checked against the rule it names |
 | `scene_feed` ([`tests/consumer/scene_feed.c`](../../tests/consumer/scene_feed.c)) | Every live-data source, `follow` reading a checkbox, the clock in a given zone, restarting when time goes back, refused lists, and the three stock formulas |
 | `scene_vocabulary` ([`tests/consumer/scene_vocabulary.c`](../../tests/consumer/scene_vocabulary.c)) | Every public mount function has an op, and help lists every op and field |
-| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The 36 widget documents against `widget_sheet` and the 22 scene documents against their C examples, cell by cell |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The 38 widget documents against `widget_sheet` and the 52 scene documents against their C examples, cell by cell |
 
 `check_documents.py --build` configures and builds the examples and
 runners it needs against `install/`; without it they are expected in
-`build-*` directories. Its last run here: 22 of 22 scene documents
-identical, and 34 of 36 widget documents identical. The two progress
-documents still mount the `progress` op while `widget_sheet` draws progress
-as a one-bar plot; the script reports them as known differences.
+`build-*` directories. Its last run here: 52 of 52 scene documents
+identical, and 38 of 38 widget documents identical.
 `write_documents.py` writes the scene documents that carry generated data
 (meshes, fonts, textures) from the examples' own data.

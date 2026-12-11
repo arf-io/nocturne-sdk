@@ -202,7 +202,7 @@ function buildNativeExport(lang, dir) {
             GOSUMDB: 'off', GOTOOLCHAIN: 'local', CGO_ENABLED: '1'};
         const modulePath = 'github.com/arf-io/nocturne-sdk/bindings/go/v2';
         execFileSync('go', ['mod', 'download', modulePath], {...options, env});
-        const config = execFileSync('go', ['run', `${modulePath}/cmd/nocturne-config@v2.0.2`,
+        const config = execFileSync('go', ['run', `${modulePath}/cmd/nocturne-config@v2.1.0`,
             '-prefix', install, '-components', 'graph,spatial,simulation'], {...options, env});
         const configFile = join(dir, 'cgo.env');
         const binary = join(dir, 'exported');
@@ -211,7 +211,7 @@ function buildNativeExport(lang, dir) {
             'build-go-export', configFile, binary], {...options, env});
         return [binary, []];
     }
-    symlinkSync(rustCrate, join(dir, 'nocturne-2.0.2'), 'dir');
+    symlinkSync(rustCrate, join(dir, 'nocturne-2.1.0'), 'dir');
     const env = {...process.env, NOCTURNE_SDK_PREFIX: install};
     const cargo = process.env.NOCTURNE_GALLERY_CARGO ?? 'cargo';
     const name = readFileSync(join(dir, 'Cargo.toml'), 'utf8').match(/^name = "([^"]+)"$/m)[1];

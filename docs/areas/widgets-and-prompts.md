@@ -153,7 +153,7 @@ typing.
 ## The examples
 
 [`examples/widget-sheet`](../../examples/widget-sheet/README.md) mounts each
-of 18 widget kinds from stock components on an 80 × 24 screen, in a default
+of 19 widget kinds from stock components on an 80 × 24 screen, in a default
 and an active state.
 
 ```sh

@@ -1,5 +1,5 @@
 /* Line-breaking rules adapted from native/src/linebreak.c at 53191655ec77.
- * Copyright (c) 2025-2026 Damien Heiser. MIT, see LICENSE. */
+ * Copyright (c) 2025-2026 Damien Heiser. Apache-2.0, see LICENSE. */
 #include "text_analysis_internal.h"
 #include "allocator.h"
 

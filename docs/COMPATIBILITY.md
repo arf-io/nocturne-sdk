@@ -34,6 +34,7 @@ target_link_libraries(my_app PRIVATE Nocturne::nocturne)
 | `nocturne` | `Nocturne::nocturne` | Portable component tree, frames, input decoding, controls, animation, text and presentation. |
 | `posix_host` | `Nocturne::posix_host` | POSIX tty ownership and polling. |
 | `web_host` | `Nocturne::web_host` | A tree served to browsers on a loopback address (POSIX; needs Python 3 to build). |
+| `gtk_host` | `Nocturne::gtk_host` | A tree shown in a GTK 4 window (needs GTK 4 development files at build time, and the consumer's own `find_package` finds `gtk4` through pkg-config to use it). |
 | `windows_host` | `Nocturne::windows_host` | Win32 console ownership and polling. |
 | `graph` | `Nocturne::graph` | Graph layout, views and matching public types. |
 | `spatial` | `Nocturne::spatial` | Geometry, transforms, cameras, clipping, meshes and surface contact. |
@@ -47,9 +48,17 @@ separate build directory and prefix with these options.
 cmake -S . -B build-minimal -DCMAKE_BUILD_TYPE=Release \
   -DNOCTURNE_BUILD_GRAPH=OFF -DNOCTURNE_BUILD_SPATIAL=OFF \
   -DNOCTURNE_BUILD_SIMULATION=OFF -DNOCTURNE_BUILD_POSIX_HOST=OFF \
-  -DNOCTURNE_BUILD_WEB_HOST=OFF \
+  -DNOCTURNE_BUILD_WEB_HOST=OFF -DNOCTURNE_BUILD_GTK_HOST=OFF \
   -DNOCTURNE_BUILD_WINDOWS_HOST=OFF
 ```
+
+The package also sets `Nocturne_C_COMPILER_ID`, CMake's id of the C compiler
+that built the installed libraries (`GNU`, `Clang`, `AppleClang` and so on).
+It is an addition to the variables the package set before; none was removed or
+renamed. A consumer of an SDK built with `-DNOCTURNE_SANITIZE=ON` reads it to
+link the sanitizer runtime that matches the archives: the Rust binding's build
+script does. Only the variable is published. The Rust crate writes its own copy
+into its build directory, which is not part of the install.
 
 `Nocturne_INSTALLED_COMPONENTS` reports the package contents. Use
 `OPTIONAL_COMPONENTS` to probe an optional feature, then test for its
@@ -116,6 +125,6 @@ terminal reports monochrome. Field Log's footer illustrates this approach.
 | TypeScript loads the wrong module | Use the module bytes associated with the installed JavaScript package and load them through its documented host API. |
 | A terminal glyph clips or shows a replacement | Check the negotiated width and glyph capabilities. Use plain, monochrome or indexed presentation for the capabilities the host reports. |
 
-Installed SDK files include the MIT and Unicode licenses. The TypeScript
+Installed SDK files include the Apache 2.0 license, its NOTICE file and the Unicode license. The TypeScript
 package also carries the notices for its linked WASI runtime. Keep the
-notices with redistributed SDK artifacts. [MIT license](../LICENSE) · [Unicode data notice](../unicode/17.0.0/LICENSE.txt)
+notices with redistributed SDK artifacts. [Apache 2.0 license](../LICENSE) · [NOTICE](../NOTICE) · [Unicode data notice](../unicode/17.0.0/LICENSE.txt)

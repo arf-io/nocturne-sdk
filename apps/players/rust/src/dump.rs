@@ -2,31 +2,44 @@
 //! One line per cell, `x y scalar fg bg lead`, in decimal, with the colours
 //! flattened over an opaque matte.
 use nocturne::{raw, Point, Rgba};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 
-/// `nk_over`: `above` composited over `below`.
-fn over(below: Rgba, above: Rgba) -> Rgba {
-    if above.alpha == 255 {
-        return above;
-    }
-    if above.alpha == 0 {
-        return below;
-    }
-    let a = u32::from(above.alpha);
-    let mix = |below: u8, above: u8| {
-        ((u32::from(below) * (255 - a) + u32::from(above) * a + 127) / 255) as u8
-    };
-    Rgba {
-        red: mix(below.red, above.red),
-        green: mix(below.green, above.green),
-        blue: mix(below.blue, above.blue),
-        alpha: (u32::from(below.alpha) + (255 - u32::from(below.alpha)) * a / 255) as u8,
+/// `nk_flatten`: `above` composited over `below` in linear light.
+fn over(below: Rgba, above: Rgba) -> io::Result<Rgba> {
+    // Linear-light source-over, as the terminal presenter flattens a cell.
+    let mut color = below;
+    // SAFETY: both colours are plain values and the options pointer may be null.
+    let result = unsafe { raw::nt_rgba_composite(below, above, std::ptr::null(), &mut color) };
+    if result == raw::NT_RESULT_OK {
+        Ok(color)
+    } else {
+        Err(io::Error::other(format!("compositing a cell failed ({result})")))
     }
 }
 
 fn packed(color: Rgba) -> u32 {
     u32::from(color.red) << 16 | u32::from(color.green) << 8 | u32::from(color.blue)
+}
+
+/// Has `write` fill `PATH.tmp` and renames it over `path` when that succeeded,
+/// so a failure leaves no partial file and keeps the file that was there.
+fn write_atomically(
+    path: &str,
+    write: impl FnOnce(&mut BufWriter<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    let temporary = format!("{path}.tmp");
+    let result = (|| {
+        let mut out = BufWriter::new(File::create(&temporary)?);
+        write(&mut out)?;
+        // The data reaches the disk before the name does.
+        out.into_inner().map_err(|error| error.into_error())?.sync_all()?;
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
 }
 
 /// Write `frame` to `path`.
@@ -37,11 +50,18 @@ pub unsafe fn dump_frame(frame: *const raw::NtFrame, matte: Rgba, path: &str) ->
     if frame.is_null() {
         return Err(io::Error::other("no frame to dump"));
     }
-    let mut out = BufWriter::new(File::create(path)?);
     let matte = Rgba {
         alpha: 255,
         ..matte
     };
+    write_atomically(path, |out| unsafe { write_cells(out, frame, matte) })
+}
+
+/// The cells of `frame`, one line each.
+///
+/// # Safety
+/// `frame` must be a live frame.
+unsafe fn write_cells(out: &mut impl Write, frame: *const raw::NtFrame, matte: Rgba) -> io::Result<()> {
     let size = unsafe { raw::nt_frame_size(frame) };
     for y in 0..size.rows as i32 {
         for x in 0..size.columns as i32 {
@@ -52,7 +72,8 @@ pub unsafe fn dump_frame(frame: *const raw::NtFrame, matte: Rgba, path: &str) ->
             }
             let mut background = raw::NtCellBackground::default();
             let _ = unsafe { raw::nt_frame_background(frame, at, &mut background) };
-            let bg = over(matte, background.color);
+            let bg = over(matte, background.color)?;
+            let fg = over(bg, cell.style.foreground)?;
             let lead = cell.lead == at;
             let mut scalar = 0x20;
             if cell.glyph.count != 0 && cell.style.foreground.alpha != 0 && lead {
@@ -69,11 +90,52 @@ pub unsafe fn dump_frame(frame: *const raw::NtFrame, matte: Rgba, path: &str) ->
             writeln!(
                 out,
                 "{x} {y} {scalar} {} {} {}",
-                packed(over(bg, cell.style.foreground)),
+                packed(fg),
                 packed(bg),
                 u8::from(lead)
             )?;
         }
     }
-    out.flush()
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_atomically;
+    use std::fs;
+    use std::io::{self, Write};
+
+    #[test]
+    fn a_failed_dump_keeps_the_previous_one_and_leaves_no_file_beside_it() {
+        let dir = std::env::temp_dir().join(format!("nocturne-dump-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("frame.cells");
+        let path = path.to_str().unwrap();
+
+        write_atomically(path, |out| out.write_all(b"first\n")).unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), "first\n");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+        let failed = write_atomically(path, |out| {
+            out.write_all(b"second, cut sho")?;
+            Err(io::Error::other("composite failed"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "first\n");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+        let fresh = dir.join("fresh.cells");
+        let failed = write_atomically(fresh.to_str().unwrap(), |out| {
+            out.write_all(b"partial")?;
+            Err(io::Error::other("composite failed"))
+        });
+        assert!(failed.is_err());
+        assert!(!fresh.exists());
+
+        let folder = dir.join("folder");
+        fs::create_dir(&folder).unwrap();
+        assert!(write_atomically(folder.to_str().unwrap(), |out| out.write_all(b"x")).is_err());
+        assert!(!dir.join("folder.tmp").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

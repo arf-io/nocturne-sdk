@@ -93,7 +93,7 @@ void nt_camera_orient(NtCameraPose *c, NtVec3 right, NtVec3 forward, const NtMat
 {
     const double horizontal = nt_hypot(forward.x, forward.z);
     double yaw = c->yaw;
-    if (horizontal > 1e-12) yaw = nt_camera_atan2(m, forward.x, -forward.z);
+    if (horizontal > 1e-12) yaw = nt_camera_atan2(m, forward.x, -forward.z);   /* vertical to 1e-12: yaw is undefined, keep it */
     c->yaw = nt_camera_wrap_degrees(yaw);
     c->pitch = nt_camera_atan2(m, forward.y, horizontal);
     const double sy = nt_camera_sin(m, c->yaw), cy = nt_camera_cos(m, c->yaw);

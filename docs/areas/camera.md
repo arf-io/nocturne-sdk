@@ -31,10 +31,16 @@ these.
   and boom, chase offset and free aim, an anchor, pitch and distance limits,
   and a post-process callback.
 - **Flight plans.** Steps of cruise, turn, climb, dive, roll and orbit,
-  each with approach, aim, growth and bob as data. Constant-rate profiles
-  integrate exactly; eased profiles take any `NtEasing`. A look overlay and
-  pitch clamps apply on top. `nt_flight_path_pose` follows a spatial path
-  with tangent heading and bank.
+  each with approach, aim, growth and bob as data. Any step can also
+  change yaw, pitch and roll together (`yaw`, `pitch`, `roll`): a climbing
+  coordinated turn with a 720 degree roll is one step, and a pitch past
+  the vertical flies a loop. On an orbit step they turn the view away from
+  the target. Constant-rate profiles integrate exactly; eased profiles take
+  any `NtEasing`. With `repeat` the steps play again from the pose they
+  reached, indefinitely, each pass the first moved by the motion it made,
+  the pose at any time composed in closed form from the first pass. A look overlay and pitch clamps apply
+  on top. `nt_flight_path_pose` follows a spatial path with tangent
+  heading and bank. [Scripted flight contract](../CONTRACTS.md#scripted-flight)
 - **Field layers.** Scalar and colour callbacks sampled at cell, half,
   vertical or braille resolution, with an optional dither threshold and a
   contrast callback for the braille classifier.
@@ -82,7 +88,7 @@ these.
 
 `examples/camera-sky` composes the SDK's seven sky fields, the study
 starfield, the source starfield and the fifteen window backgrounds (in both
-variants) into skies on its command line, flies them along its five flight
+variants) into skies on its command line, flies them along its six flight
 recipes, and runs pose scripts through the rigs and flight plans. Its
 camera math (table sine, a polynomial arc tangent and a Newton root) is
 its own.
@@ -92,6 +98,7 @@ cmake -S examples/camera-sky -B build-sky -DCMAKE_PREFIX_PATH="$PWD/install"
 cmake --build build-sky
 ./build-sky/camera_sky sky plasma --time 1200
 ./build-sky/camera_sky sky stars --stars 450 --star-far 155 --flight eased --time 12000
+./build-sky/camera_sky sky source --flight aerobatic --time 15000
 ./build-sky/camera_sky sky app-tunnel --size 136x44 --app-sampling braille
 ./build-sky/camera_sky poses examples/camera-sky/scripts/rig-crane.pose
 printf 'camera 0 0 0 -18 8 12\ncruise 14 28 12\ntime 1200000\nprint\n' | ./build-sky/camera_sky poses
@@ -100,7 +107,11 @@ printf 'camera 0 0 0 -18 8 12\ncruise 14 28 12\ntime 1200000\nprint\n' | ./build
 Sky names are `solid linear plasma wave caustic contours`, `stars`,
 `source` and `app-` followed by one of `linear double-axis wave plasma
 caustics vortex contours aurora woven moire tunnel diamond bilinear
-checker warp`. Flights are `cruise banked flat climb-roll-dive eased`.
+checker warp`. Flights are `cruise banked flat climb-roll-dive eased
+aerobatic`; `aerobatic` repeats combined manoeuvres, a loop among them.
+`examples/scene-json/scenes/sky-source-aerobatic-stock.json` is the same
+flight as a scene document:
+`./build-scene/scene_json examples/scene-json/scenes/sky-source-aerobatic-stock.json --time 15000 --dump out.cells`.
 [`scripts/`](../../examples/camera-sky/scripts) holds 25 pose scripts; the
 script language is described at the top of
 [`poses.c`](../../examples/camera-sky/poses.c).
@@ -109,9 +120,10 @@ script language is described at the top of
 
 | Test | What it checks |
 |---|---|
-| `camera_rig` ([`tests/consumer/camera_rig.c`](../../tests/consumer/camera_rig.c)) | Rigs, actions, damping, inertia, flight plans, path flight and pointer picking |
+| `camera_rig` ([`tests/consumer/camera_rig.c`](../../tests/consumer/camera_rig.c)) | Rigs, actions, damping, inertia, flight plans, path flight and pointer picking; combined steps against a helix, a 720 degree roll in a climbing coordinated turn and a loop; repeating plans against every pass played in turn, over 2,000 passes |
+| `camera_flight_golden` ([`tests/consumer/camera_flight_golden.c`](../../tests/consumer/camera_flight_golden.c)) | 16 flight plans of every kind at 26 times give the poses recorded from the release before combined manoeuvres, bit for bit |
 | `backdrop` ([`tests/consumer/backdrop.c`](../../tests/consumer/backdrop.c)) | Field and starfield layers, drawing over a scene canvas and into a layer raster |
 | `backdrop_view` ([`tests/consumer/backdrop_view.c`](../../tests/consumer/backdrop_view.c)) | The mounted backdrop on the tree clock |
-| `sky_motion` ([`tests/consumer/sky_motion.c`](../../tests/consumer/sky_motion.c)) | Twinkle levels, the stock look as data, twinkling cells, a flight that plays with trails, drift, mounted and from a scene document |
+| `sky_motion` ([`tests/consumer/sky_motion.c`](../../tests/consumer/sky_motion.c)) | Twinkle levels, the stock look as data, twinkling cells, a flight that plays with trails, drift, mounted and from a scene document; a document's repeating flight of combined steps across its seams |
 | `sky` ([`tests/consumer/sky.c`](../../tests/consumer/sky.c)) | Every sky field and starfield by name, motion, options and refusals, replaceable formulas, the window background's observatory variant and cell ink, and a layer's `sky` field drawing the C calls' frames |
-| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `sky-stars.json` and `sky-flight.json` (the example's callbacks), and `sky-stars-stock.json`, `sky-caustic-braille-stock.json`, `sky-source-flight-stock.json`, `sky-app-warp-cell-observatory.json` and `sky-app-aurora-braille-windows.json` (stock fields) render the same cells as the `camera_sky sky` commands they describe |
+| [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `sky-stars.json` and `sky-flight.json` (the example's callbacks), and `sky-stars-stock.json`, `sky-caustic-braille-stock.json`, `sky-source-flight-stock.json`, `sky-source-aerobatic-stock.json`, `sky-app-warp-cell-observatory.json` and `sky-app-aurora-braille-windows.json` (stock fields) render the same cells as the `camera_sky sky` commands they describe |

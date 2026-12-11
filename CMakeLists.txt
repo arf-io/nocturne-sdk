@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Nocturne VERSION 2.0.2 LANGUAGES C)
+project(Nocturne VERSION 2.1.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -24,6 +24,17 @@ if(NOCTURNE_POSIX_AVAILABLE AND Python3_Interpreter_FOUND)
     set(NOCTURNE_WEB_HOST_DEFAULT ON)
 endif()
 option(NOCTURNE_BUILD_WEB_HOST "Build the loopback browser host" ${NOCTURNE_WEB_HOST_DEFAULT})
+# The GTK 4 window host: on by default when GTK 4 is found, an error when
+# asked for and not found. Only this component links GTK.
+find_package(PkgConfig QUIET)
+set(NOCTURNE_GTK_HOST_DEFAULT OFF)
+if(NOCTURNE_POSIX_AVAILABLE AND PKG_CONFIG_FOUND)
+    pkg_check_modules(NocturneGtk4 QUIET IMPORTED_TARGET GLOBAL gtk4)
+    if(NocturneGtk4_FOUND)
+        set(NOCTURNE_GTK_HOST_DEFAULT ON)
+    endif()
+endif()
+option(NOCTURNE_BUILD_GTK_HOST "Build the GTK 4 window host" ${NOCTURNE_GTK_HOST_DEFAULT})
 
 add_library(nocturne STATIC
     src/abi.c
@@ -211,6 +222,29 @@ if(NOCTURNE_BUILD_WEB_HOST)
     set_target_properties(nocturne_web_host PROPERTIES EXPORT_NAME web_host)
     install(TARGETS nocturne_web_host EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(FILES include/nocturne/web_host.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
+endif()
+
+if(NOCTURNE_BUILD_GTK_HOST)
+    if(NOT NOCTURNE_POSIX_AVAILABLE)
+        message(FATAL_ERROR "NOCTURNE_BUILD_GTK_HOST requires a POSIX platform")
+    endif()
+    if(NOT PKG_CONFIG_FOUND)
+        message(FATAL_ERROR "NOCTURNE_BUILD_GTK_HOST needs pkg-config to find GTK 4; "
+                            "install it or configure with -DNOCTURNE_BUILD_GTK_HOST=OFF")
+    endif()
+    if(NOT NocturneGtk4_FOUND)
+        pkg_check_modules(NocturneGtk4 REQUIRED IMPORTED_TARGET GLOBAL gtk4)
+    endif()
+    add_library(nocturne_gtk_host STATIC src/gtk_host.c src/gtk_host_paint.c)
+    add_library(Nocturne::gtk_host ALIAS nocturne_gtk_host)
+    target_link_libraries(nocturne_gtk_host PUBLIC Nocturne::nocturne PkgConfig::NocturneGtk4)
+    target_include_directories(nocturne_gtk_host PRIVATE src)
+    target_compile_options(nocturne_gtk_host PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    set_target_properties(nocturne_gtk_host PROPERTIES EXPORT_NAME gtk_host
+                          C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF
+                          POSITION_INDEPENDENT_CODE ON)
+    install(TARGETS nocturne_gtk_host EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    install(FILES include/nocturne/gtk_host.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/nocturne)
 endif()
 
 if(NOCTURNE_BUILD_WINDOWS_HOST)
@@ -436,6 +470,9 @@ if(BUILD_TESTING)
         add_executable(nocturne_camera_rig_contract tests/consumer/camera_rig.c)
         target_link_libraries(nocturne_camera_rig_contract PRIVATE Nocturne::spatial)
         add_test(NAME camera_rig COMMAND nocturne_camera_rig_contract)
+        add_executable(nocturne_camera_flight_golden tests/consumer/camera_flight_golden.c)
+        target_link_libraries(nocturne_camera_flight_golden PRIVATE Nocturne::spatial)
+        add_test(NAME camera_flight_golden COMMAND nocturne_camera_flight_golden)
         add_executable(nocturne_backdrop_view tests/consumer/backdrop_view.c)
         target_link_libraries(nocturne_backdrop_view PRIVATE Nocturne::spatial)
         add_test(NAME backdrop_view COMMAND nocturne_backdrop_view)
@@ -451,6 +488,9 @@ if(BUILD_TESTING)
         find_package(Python3 QUIET COMPONENTS Interpreter)
         if(Python3_Interpreter_FOUND)
             add_test(NAME packs_current COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/packs/make_packs.py" --check)
+            # The agent skills: frontmatter, links and the index (skills/README.md). Their example
+            # documents are rendered by the same script with --runner, once the scene runner is built.
+            add_test(NAME skills_current COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/skills/check_skills.py")
         endif()
         add_executable(nocturne_scene_pack_shipped tests/consumer/scene_pack_shipped.c)
         target_link_libraries(nocturne_scene_pack_shipped PRIVATE Nocturne::spatial)
@@ -764,6 +804,40 @@ if(BUILD_TESTING)
                 add_test(NAME web_host_page COMMAND "${Python3_EXECUTABLE}" -I
                          "${CMAKE_CURRENT_SOURCE_DIR}/tools/web_host_page.py" --check)
             endif()
+            if(TARGET Nocturne::gtk_host AND TARGET Nocturne::spatial)
+                # The GTK host's tests: a probe the Python driver steers over pipes,
+                # in a private Xvfb, with XTest for input. They skip (status 77)
+                # without Xvfb and the X libraries.
+                add_executable(nocturne_gtk_host_probe tests/consumer/gtk_host.c)
+                target_link_libraries(nocturne_gtk_host_probe PRIVATE Nocturne::gtk_host Nocturne::posix_host Nocturne::spatial)
+                target_include_directories(nocturne_gtk_host_probe PRIVATE src)
+                target_compile_options(nocturne_gtk_host_probe PRIVATE -Wall -Wextra -Werror)
+                set_target_properties(nocturne_gtk_host_probe PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+                foreach(group IN ITEMS unit render input close resize mirror lifetime speed queue idle extra text paint)
+                    add_test(NAME gtk_host_${group} COMMAND "${Python3_EXECUTABLE}" -I
+                             "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/gtk_host.py" $<TARGET_FILE:nocturne_gtk_host_probe> ${group})
+                    set_tests_properties(gtk_host_${group} PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+                endforeach()
+                # The gtk-mirror example, built here against the tree: a pty and a private X server show that its loop wakes
+                # for the tree's own updates.
+                add_executable(nocturne_gtk_mirror_example examples/gtk-mirror/main.c)
+                target_link_libraries(nocturne_gtk_mirror_example PRIVATE Nocturne::gtk_host Nocturne::posix_host)
+                target_compile_options(nocturne_gtk_mirror_example PRIVATE -Wall -Wextra -Wpedantic -Werror)
+                set_target_properties(nocturne_gtk_mirror_example PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+                add_test(NAME gtk_host_example COMMAND "${Python3_EXECUTABLE}" -I
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/gtk_host.py" $<TARGET_FILE:nocturne_gtk_mirror_example> example)
+                set_tests_properties(gtk_host_example PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+                # The same render group with a cache of two shaped glyphs: it must evict and go on drawing.
+                add_test(NAME gtk_host_render_small_cache COMMAND "${Python3_EXECUTABLE}" -I
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/gtk_host.py" $<TARGET_FILE:nocturne_gtk_host_probe> render
+                         -- --layout-cache 2)
+                set_tests_properties(gtk_host_render_small_cache PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+                # And with a cache of one: every glyph evicts the one before it.
+                add_test(NAME gtk_host_render_cache_one COMMAND "${Python3_EXECUTABLE}" -I
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/consumer/gtk_host.py" $<TARGET_FILE:nocturne_gtk_host_probe> render
+                         -- --layout-cache 1)
+                set_tests_properties(gtk_host_render_cache_one PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+            endif()
             find_program(NOCTURNE_TEST_TMUX tmux)
             if(NOCTURNE_TEST_TMUX)
                 add_test(NAME terminal_profiles_tmux COMMAND "${Python3_EXECUTABLE}"
@@ -778,7 +852,7 @@ if(BUILD_TESTING)
     set(nocturne_header_directory "${CMAKE_CURRENT_SOURCE_DIR}/include/nocturne")
     file(GLOB nocturne_vocabulary_headers RELATIVE "${nocturne_header_directory}"
          "${nocturne_header_directory}/*.h")
-    set(nocturne_vocabulary_skip posix_host.h windows_host.h web_host.h)
+    set(nocturne_vocabulary_skip posix_host.h windows_host.h web_host.h gtk_host.h)
     if(NOT TARGET nocturne_graph)
         list(APPEND nocturne_vocabulary_skip graph.h scene_graph.h)
     endif()
@@ -849,6 +923,7 @@ install(TARGETS nocturne EXPORT NocturneTargets ARCHIVE DESTINATION ${CMAKE_INST
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
         PATTERN "posix_host.h" EXCLUDE
         PATTERN "web_host.h" EXCLUDE
+        PATTERN "gtk_host.h" EXCLUDE
         PATTERN "windows_host.h" EXCLUDE
         PATTERN "graph.h" EXCLUDE
         PATTERN "scene_graph.h" EXCLUDE
@@ -879,8 +954,10 @@ write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/NocturneConfigVersi
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/NocturneConfig.cmake
     ${CMAKE_CURRENT_BINARY_DIR}/NocturneConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Nocturne)
-install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne)
+install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne)
 # The component packs (docs/PACKS.md), for any host to register.
 install(DIRECTORY packs/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/packs FILES_MATCHING PATTERN "*.json")
+# The agent skills (skills/README.md), for any agent to load from an installed SDK.
+install(DIRECTORY skills/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/skills USE_SOURCE_PERMISSIONS)
 install(FILES unicode/17.0.0/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne
         RENAME Unicode-License.txt)

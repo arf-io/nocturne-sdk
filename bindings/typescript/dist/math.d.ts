@@ -59,7 +59,9 @@ declare const stepKinds: readonly ["cruise", "turn", "climb", "dive", "roll", "o
 declare const planKinds: readonly ["steps", "cruise", "orbit"];
 declare const orbitLaws: readonly ["stable", "escape", "falling"];
 /** One manoeuvre. degrees is the yaw change of a turn, the pitch change of a climb or dive, the roll of a roll
- * and the sweep of an orbit (zero: a full circle); a coordinated turn banks by bank degrees. */
+ * and the sweep of an orbit (zero: a full circle); a coordinated turn banks by bank degrees. yaw, pitch and roll
+ * are further changes in degrees made at the same time as the kind's own (pitch positive climbs); on an orbit
+ * step they turn the view away from the target. A step of no duration is a jump. */
 export interface FlightStep {
     readonly kind: typeof stepKinds[number];
     readonly durationUs: bigint;
@@ -73,11 +75,14 @@ export interface FlightStep {
     readonly aimRate?: number;
     readonly growth?: number;
     readonly bob?: number;
+    readonly yaw?: number;
+    readonly pitch?: number;
+    readonly roll?: number;
 }
 /** A camera path as a value: the pose follows from origin and the elapsed time. Steps run in order and the
- * last pose holds after them; a cruise travels at cruiseSpeed along the heading (the origin's unless heading
- * is set); an orbit circles orbit.target from the origin's position, looking at it. look is a head offset
- * (yaw, pitch, roll as x, y, z). */
+ * last pose holds after them, or with repeat they play again from the pose reached; a cruise travels at
+ * cruiseSpeed along the heading (the origin's unless heading is set); an orbit circles orbit.target from the
+ * origin's position, looking at it. look is a head offset (yaw, pitch, roll as x, y, z). */
 export interface FlightPlan {
     readonly kind: typeof planKinds[number];
     readonly origin?: CameraPose;
@@ -105,6 +110,7 @@ export interface FlightPlan {
     readonly look?: Vec3;
     readonly lookPitchMin?: number;
     readonly lookPitchMax?: number;
+    readonly repeat?: boolean;
 }
 type Failure = (code: number) => Error;
 /** An NtFlightPlan record with its steps in arena, which must outlive every native read of the plan. */

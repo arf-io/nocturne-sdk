@@ -18,6 +18,11 @@ must contain. This file covers how to work here.
   with scripted tests under `apps/gallery/test/` and `apps/studio/test/`.
 - `examples/` are programs built against an installed SDK. `bindings/` are
   the Rust, Go, Python and TypeScript packages.
+- `skills/` are agent skills, one for each kind of task, with references
+  an agent opens only when it needs them. Start with
+  [skills/nocturne/SKILL.md](skills/nocturne/SKILL.md);
+  [skills/README.md](skills/README.md) says how to install them for your
+  agent.
 
 ## Build, test, look
 

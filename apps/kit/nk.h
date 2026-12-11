@@ -52,8 +52,15 @@ NtRgba nk_oklch(double lightness, double chroma, double hue_degrees);
 NtRgba nk_shift(NtRgba color, double lightness_delta);
 /* The story's five stops as a continuous ramp, t wraps. */
 NtRgba nk_ramp(const NkStory *story, double t);
-/* Source-over in encoded sRGB, for helpers that pre-flatten. */
+/* Source-over in encoded sRGB. Nothing in the kit uses it now: every helper that
+ * pre-flattens a translucent color (nk_thumb included) uses nk_flatten, so a
+ * translucent color shows what the presenter would show. Kept for applications
+ * that blend on purpose in encoded space. */
 NtRgba nk_over(NtRgba below, NtRgba above);
+/* Source-over in linear light, as the terminal presenter flattens a cell
+ * (docs/CONTRACTS.md, presentation). What a frame dump and the web page
+ * show for a translucent color must be this, not nk_over. */
+NtRgba nk_flatten(NtRgba below, NtRgba above);
 
 /* ---- drawing --------------------------------------------------------- */
 
@@ -120,7 +127,15 @@ void nk_clear(const NkInk *ink, int x, int y, int w, int h, NtRgba color);
 void nk_blit(const NkInk *ink, int x, int y, int w, int h, const NtFrame *source, double opacity);
 /* A soft miniature of a whole frame in w by h cells: each half-cell is the
  * area average of the source cells it covers, so text reads as texture the
- * way an out-of-focus screen does. fade pulls the result toward fade_to. */
+ * way an out-of-focus screen does. fade pulls the result toward fade_to.
+ *
+ * Translucent cell colors are flattened in linear light (nk_flatten), as the
+ * presenter does. The rest is an estimate and is done on encoded sRGB values:
+ * a glyph inks a guessed share of each half cell (glyph_cover), the foreground
+ * is mixed with the background by that share, the shares are averaged over the
+ * source cells, and fade is a mix toward fade_to. Those constants were chosen
+ * by eye on encoded values, so the miniature is not a linear-light rendering
+ * of the frame; only a cell with no glyph (a fill or a panel) is exact. */
 void nk_thumb(const NkInk *ink, int x, int y, int w, int h, const NtFrame *source, NtRgba fade_to, double fade);
 
 /* One line of source with enough colour to read at a glance (comments,
@@ -183,20 +198,27 @@ typedef struct NkAppOptions {
     /* Called once per frame before the tree is ticked and published. */
     void (*frame)(void *user, NtTimeUs now, NtCellSize size);
     void *user;
-    NtCellSize size;            /* headless and web-only default; zero: 132x40 */
+    NtCellSize size;            /* headless, web-only and first window size; zero: 132x40 */
 } NkAppOptions;
 
-/* Parses the common flags, then runs until nk_app_quit:
- *   (none)                 the terminal on stdin/stdout
+/* Parses the common flags, then runs until nk_app_quit (nk_run, in
+ * nk_run.h, with the same flags):
+ *   (none), --tui          the terminal on stdin/stdout
+ *   --gui                  a native window (builds with GTK 4); with --tui,
+ *                          the terminal and the window show one tree
  *   --serve [PORT]         also serve the same tree to browsers
  *   --web-only [PORT]      no terminal at all
- *   --size CxR             frame size for headless and web-only runs
+ *   --size CxR             frame size for headless and web-only runs, and
+ *                          the window's first size
  *   --script FILE          headless: run a script of input and dump steps
  *   --dump PATH            headless: write the last frame as cells
  *   --record DIR           headless: write every frame as DIR/frame-NNNN.cells
  *   --fps N --seconds S    headless clock (default 30 fps, 4 s)
  *   --reduced              reduced motion
- * Unknown flags are left in argv (argc is updated) for the application. */
+ *   --color MODE           mono, indexed or truecolor for the terminal
+ * --gui is refused in a build without GTK 4 and together with --serve or
+ * --web-only. Unknown flags are left in argv (argc is updated) for the
+ * application. */
 int nk_app_run(const NkAppOptions *options, int *argc, char **argv);
 void nk_app_quit(void);
 /* Ask the host to open an address: a page opens it; a terminal has nowhere to. */

@@ -34,6 +34,8 @@ pages were made that way.
 | [Assets](assets.md) | TheDraw and TrueType fonts, cell art, palettes, 24 stock materials and the pattern material, and bundled math | `asset-lab` |
 | [Declarative scenes](scenes.md) | JSON commands, values, expressions, resources, snapshots, and the document check | `scene-json` |
 | [Web host](web-host.md) | A tree served to browsers on a loopback address, alone or beside a terminal, with keyboard, text, paste, pointer and wheel input | `web-mirror` |
+| [GTK host](gtk-host.md) | A tree shown in a GTK 4 window, alone or beside a terminal or a browser, with keyboard, pointer, wheel, focus, resize and close input | `gtk-mirror` |
+| [Window harness](window-harness.md) | The app kit's GTK 4 window: one executable in a terminal, a window, both at once, browsers or headless, with the same cells in each | `apps` with `--gui` |
 | [Catalogue screens](catalogue-screens.md) | The catalog command vocabulary and the 160 catalogue documents written in it | `catalog_run` |
 
 The contracts behind these pages are in [Public contracts](../CONTRACTS.md),

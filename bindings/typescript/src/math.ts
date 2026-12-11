@@ -65,7 +65,9 @@ const planKinds = ["steps", "cruise", "orbit"] as const;
 const orbitLaws = ["stable", "escape", "falling"] as const;
 
 /** One manoeuvre. degrees is the yaw change of a turn, the pitch change of a climb or dive, the roll of a roll
- * and the sweep of an orbit (zero: a full circle); a coordinated turn banks by bank degrees. */
+ * and the sweep of an orbit (zero: a full circle); a coordinated turn banks by bank degrees. yaw, pitch and roll
+ * are further changes in degrees made at the same time as the kind's own (pitch positive climbs); on an orbit
+ * step they turn the view away from the target. A step of no duration is a jump. */
 export interface FlightStep {
   readonly kind: typeof stepKinds[number];
   readonly durationUs: bigint;
@@ -79,12 +81,15 @@ export interface FlightStep {
   readonly aimRate?: number;
   readonly growth?: number;
   readonly bob?: number;
+  readonly yaw?: number;
+  readonly pitch?: number;
+  readonly roll?: number;
 }
 
 /** A camera path as a value: the pose follows from origin and the elapsed time. Steps run in order and the
- * last pose holds after them; a cruise travels at cruiseSpeed along the heading (the origin's unless heading
- * is set); an orbit circles orbit.target from the origin's position, looking at it. look is a head offset
- * (yaw, pitch, roll as x, y, z). */
+ * last pose holds after them, or with repeat they play again from the pose reached; a cruise travels at
+ * cruiseSpeed along the heading (the origin's unless heading is set); an orbit circles orbit.target from the
+ * origin's position, looking at it. look is a head offset (yaw, pitch, roll as x, y, z). */
 export interface FlightPlan {
   readonly kind: typeof planKinds[number];
   readonly origin?: CameraPose;
@@ -109,6 +114,7 @@ export interface FlightPlan {
   readonly look?: Vec3;
   readonly lookPitchMin?: number;
   readonly lookPitchMax?: number;
+  readonly repeat?: boolean;
 }
 
 type Failure = (code: number) => Error;
@@ -129,7 +135,8 @@ export function writeFlightPlan(arena: RawArena, plan: FlightPlan, failure: Fail
     setNativeField(arena, record, stepType, "kind", choiceOf(stepKinds, step.kind, failure));
     setNativeField(arena, record, stepType, "duration_us", step.durationUs);
     for (const [key, name] of [["speed", "speed"], ["degrees", "degrees"], ["bank", "bank"], ["radius", "radius"],
-      ["approachRate", "approach_rate"], ["aimRate", "aim_rate"], ["growth", "growth"], ["bob", "bob"]] as const) {
+      ["approachRate", "approach_rate"], ["aimRate", "aim_rate"], ["growth", "growth"], ["bob", "bob"], ["yaw", "yaw"],
+      ["pitch", "pitch"], ["roll", "roll"]] as const) {
       arena.setFloat64(field(arena, record, stepType, name), step[key] ?? 0);
     }
     setNativeField(arena, record, stepType, "coordinated", step.coordinated ? 1 : 0);
@@ -164,6 +171,7 @@ export function writeFlightPlan(arena: RawArena, plan: FlightPlan, failure: Fail
   if (plan.look) writeVector(arena, field(arena, out, type, "look"), plan.look);
   real("look_pitch_min", plan.lookPitchMin);
   real("look_pitch_max", plan.lookPitchMax);
+  setNativeField(arena, out, type, "repeat", plan.repeat ? 1 : 0);
   return out;
 }
 

@@ -94,6 +94,7 @@ def install_consumer_material(source, prefix):
     for name in ("LICENSE.txt", "SOURCES.json"):
         shutil.copyfile(source / "unicode/17.0.0" / name, unicode / name)
     shutil.copyfile(source / "LICENSE", material / "LICENSE")
+    shutil.copyfile(source / "NOTICE", material / "NOTICE")
     (material / "tools").mkdir()
     shutil.copyfile(source / "tools/check_presentation.py", material / "tools/check_presentation.py")
     check_markdown_links(material)

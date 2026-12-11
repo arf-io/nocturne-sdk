@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr, "camera rig line %d: %s\n", __LINE__, #condition); return 1; \
@@ -280,8 +281,21 @@ static int flight(void)
                            .step_count = 1, .profile = NT_FLIGHT_EASED, .easing = NT_SMOOTH};
     OK(nt_flight_pose(&around, 5000000, NULL, &pose));
     CHECK(near(hypot(pose.position.x, pose.position.z), 6, 1e-12));
+    /* In the constant-rate profile an orbit step goes at constant rate: the radius approaches linearly. */
     around.profile = NT_FLIGHT_CONSTANT_RATE;
-    CHECK(nt_flight_pose(&around, 0, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
+    OK(nt_flight_pose(&around, 5000000, NULL, &pose));
+    CHECK(near(hypot(pose.position.x, pose.position.z), 6, 1e-12));
+    OK(nt_flight_pose(&around, 20000000, NULL, &pose));
+    CHECK(near(hypot(pose.position.x, pose.position.z), 6, 1e-12) && pose.yaw >= -180 && pose.yaw < 180);
+    around.profile = NT_FLIGHT_EASED;
+    /* Every easing the library has is a flight easing. */
+    around.easing = NT_BOUNCE_OUT;
+    OK(nt_flight_pose(&around, 5000000, NULL, &pose));
+    around.easing = NT_CUBIC_IN_OUT;
+    OK(nt_flight_pose(&around, 5000000, NULL, &pose));
+    around.easing = (NtEasing)(NT_BOUNCE_OUT + 1);
+    CHECK(nt_flight_pose(&around, 5000000, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
+    around.easing = NT_SMOOTH;
 
     /* Orbit plans: constant radius, looking at the target; falling clamps. */
     NtFlightPlan orbit = {.kind = NT_FLIGHT_PLAN_ORBIT, .origin = {.position = {0, 0, 30}, .yaw = 0, .pitch = 0, .roll = 0},
@@ -306,13 +320,851 @@ static int flight(void)
 
     /* Validation. */
     NtFlightStep bad = cruise;
-    bad.duration_us = 0;
+    bad.speed = NAN;   /* a step of no duration is a jump, not a refusal: see instants() */
     plan.steps = &bad;
     CHECK(nt_flight_pose(&plan, 0, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
     plan.steps = &cruise;
     plan.quadrature = 3;
     plan.profile = NT_FLIGHT_EASED;
     CHECK(nt_flight_pose(&plan, 0, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
+    return 0;
+}
+
+/* ---- Combined manoeuvres and repeating plans, against references built
+ * here: the basis from rotation matrices, the path by fine quadrature. */
+
+static const double pi = 3.14159265358979323846;
+
+/* Ry(-yaw) Rx(pitch) Rz(roll) applied to the stock right, up and forward. */
+static void reference_basis(double yaw, double pitch, double roll, NtVec3 *r, NtVec3 *u, NtVec3 *f)
+{
+    const double y = -yaw * pi / 180, p = pitch * pi / 180, q = roll * pi / 180;
+    const double Y[3][3] = {{cos(y), 0, sin(y)}, {0, 1, 0}, {-sin(y), 0, cos(y)}};
+    const double X[3][3] = {{1, 0, 0}, {0, cos(p), -sin(p)}, {0, sin(p), cos(p)}};
+    const double Z[3][3] = {{cos(q), -sin(q), 0}, {sin(q), cos(q), 0}, {0, 0, 1}};
+    double YX[3][3], M[3][3];
+    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) {
+        YX[i][j] = 0;
+        for (int k = 0; k < 3; ++k) YX[i][j] += Y[i][k] * X[k][j];
+    }
+    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) {
+        M[i][j] = 0;
+        for (int k = 0; k < 3; ++k) M[i][j] += YX[i][k] * Z[k][j];
+    }
+    *r = (NtVec3){M[0][0], M[1][0], M[2][0]};
+    *u = (NtVec3){M[0][1], M[1][1], M[2][1]};
+    *f = (NtVec3){-M[0][2], -M[1][2], -M[2][2]};
+}
+
+static bool basis_matches(const NtCameraPose *pose, double yaw, double pitch, double roll, double tolerance)
+{
+    NtVec3 r, u, f, er, eu, ef;
+    if (nt_camera_pose_basis(pose, NULL, &r, &u, &f) != NT_RESULT_OK) return false;
+    reference_basis(yaw, pitch, roll, &er, &eu, &ef);
+    return near_vec(r, er, tolerance) && near_vec(u, eu, tolerance) && near_vec(f, ef, tolerance);
+}
+
+/* Where speed carries a camera whose yaw and pitch change linearly from
+ * (yaw, pitch) by (dy, dp) degrees over seconds: Simpson's rule, 20000 intervals. */
+static NtVec3 reference_path(NtVec3 from, double yaw, double pitch, double dy, double dp, double speed, double seconds)
+{
+    enum { N = 20000 };
+    NtVec3 sum = {0, 0, 0};
+    for (int i = 0; i <= N; ++i) {
+        const double s = (double)i / N, y = (yaw + dy * s) * pi / 180, p = (pitch + dp * s) * pi / 180;
+        const double w = i == 0 || i == N ? 1 : (i & 1) ? 4 : 2;
+        sum.x += w * sin(y) * cos(p);
+        sum.y += w * sin(p);
+        sum.z -= w * cos(y) * cos(p);
+    }
+    const double k = speed * seconds / (3.0 * N);
+    return (NtVec3){from.x + sum.x * k, from.y + sum.y * k, from.z + sum.z * k};
+}
+
+static int combined(void)
+{
+    NtCameraPose pose;
+    /* A turn at a fixed climb angle is a helix: two turns of yaw at pitch 20,
+     * rolling twice round as it goes. */
+    const NtFlightStep spiral = {.kind = NT_FLIGHT_CRUISE, .duration_us = 8000000, .speed = 10, .yaw = 720, .roll = 720};
+    const NtCameraPose start = {.position = {3, -1, 2}, .yaw = 25, .pitch = 20, .roll = 0};
+    NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = start, .steps = &spiral, .step_count = 1};
+    const double w = 720.0 / 8 * pi / 180, vh = 10 * cos(20 * pi / 180), vy = 10 * sin(20 * pi / 180), y0 = 25 * pi / 180;
+    for (int i = 0; i <= 16; ++i) {
+        const double t = i * .5;
+        OK(nt_flight_pose(&plan, (NtTimeUs)(t * 1e6), NULL, &pose));
+        const NtVec3 helix = {3 + vh / w * (cos(y0) - cos(y0 + w * t)), -1 + vy * t, 2 - vh / w * (sin(y0 + w * t) - sin(y0))};
+        CHECK(near_vec(pose.position, helix, 1e-12));
+        /* On the cylinder about the axis through the turn's centre. */
+        CHECK(near(hypot(pose.position.x - (3 + vh / w * cos(y0)), pose.position.z - (2 + vh / w * sin(y0))), vh / w, 1e-12));
+        CHECK(near(pose.pitch, 20, 1e-12) && basis_matches(&pose, 25 + 90 * t, 20, 90 * t, 1e-12));
+    }
+    CHECK(near(pose.position.x, 3, 1e-12) && near(pose.position.z, 2, 1e-12));   /* two whole turns */
+
+    /* A climbing coordinated turn with a 720 degree roll: yaw, pitch, roll
+     * and the bank at once. At the quarter points the orientation is
+     * Ry Rx Rz of yaw 10 + 90 u, pitch -5 + 30 u and roll 720 u + 25 sin(pi u). */
+    const NtFlightStep acrobatic = {.kind = NT_FLIGHT_TURN, .duration_us = 12000000, .speed = 9, .degrees = 90, .pitch = 30,
+                                    .roll = 720, .bank = 25, .coordinated = true};
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {1, 2, 3}, .yaw = 10, .pitch = -5, .roll = 0},
+                          .steps = &acrobatic, .step_count = 1};
+    NtFlightPlan eased = plan;
+    eased.profile = NT_FLIGHT_EASED;
+    eased.quadrature = 2048;
+    for (int q = 0; q <= 4; ++q) {
+        const double u = q / 4.0, yaw = 10 + 90 * u, pitch = -5 + 30 * u, roll = 720 * u + 25 * sin(pi * u);
+        OK(nt_flight_pose(&plan, (NtTimeUs)(12000000 * u), NULL, &pose));
+        CHECK(basis_matches(&pose, yaw, pitch, roll, 1e-12));
+        CHECK(near_vec(pose.position, reference_path((NtVec3){1, 2, 3}, 10, -5, 90 * u, 30 * u, 9, 12 * u), 1e-11));
+        CHECK(near(nt_camera_wrap_degrees(pose.roll - roll), 0, 1e-9) && near(pose.yaw, nt_camera_wrap_degrees(yaw), 1e-9));
+        /* The eased profile at linear rates is the same flight to quadrature accuracy. */
+        NtCameraPose approx;
+        OK(nt_flight_pose(&eased, (NtTimeUs)(12000000 * u), NULL, &approx));
+        CHECK(basis_matches(&approx, yaw, pitch, roll, 1e-12) && near(approx.roll, roll, 1e-9));
+        CHECK(near_vec(approx.position, pose.position, 1e-9));
+    }
+    /* The whole roll is there: halfway it is 360 plus the bank, upright. */
+    OK(nt_flight_pose(&eased, 6000000, NULL, &pose));
+    CHECK(near(pose.roll, 385, 1e-9));
+    /* An eased flight shapes all three angles with its easing. */
+    eased.easing = NT_SMOOTH;
+    OK(nt_flight_pose(&eased, 3000000, NULL, &pose));
+    const double s = .25 * .25 * (3 - 2 * .25);
+    CHECK(near(pose.yaw, 10 + 90 * s, 1e-9) && near(pose.pitch, -5 + 30 * s, 1e-9) &&
+          near(pose.roll, 720 * s + 25 * sin(pi / 4), 1e-9));
+
+    /* Pitch through the vertical is a loop: 360 degrees of pitch at speed
+     * 2 pi over 4 s is a vertical circle of radius 4, upside down at the top. */
+    const NtFlightStep loop = {.kind = NT_FLIGHT_CRUISE, .duration_us = 4000000, .speed = 2 * pi, .pitch = 360};
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}, .yaw = 0, .pitch = 0, .roll = 0},
+                          .steps = &loop, .step_count = 1};
+    for (int q = 0; q <= 4; ++q) {
+        OK(nt_flight_pose(&plan, (NtTimeUs)(q * 1000000), NULL, &pose));
+        CHECK(near_vec(pose.position, (NtVec3){0, 4 * (1 - cos(q * pi / 2)), -4 * sin(q * pi / 2)}, 1e-12));
+        CHECK(near(pose.pitch, 90 * q, 1e-12) && basis_matches(&pose, 0, 90 * q, 0, 1e-12));
+    }
+    OK(nt_flight_pose(&plan, 2000000, NULL, &pose));
+    NtVec3 r, u, f;
+    OK(nt_camera_pose_basis(&pose, NULL, &r, &u, &f));
+    CHECK(near_vec(u, (NtVec3){0, -1, 0}, 1e-15) && near_vec(f, (NtVec3){0, 0, 1}, 1e-15));
+    /* An eased plan clamps the pitch, so it cannot loop. */
+    plan.profile = NT_FLIGHT_EASED;
+    plan.pitch_min = -60;
+    plan.pitch_max = 60;
+    OK(nt_flight_pose(&plan, 3000000, NULL, &pose));
+    CHECK(pose.pitch == 60);
+
+    /* Steps chain with combined angles: each starts where the last ended. */
+    const NtFlightStep chain[] = {
+        {.kind = NT_FLIGHT_CLIMB, .duration_us = 3000000, .speed = 6, .degrees = 20, .yaw = 45, .roll = 90},
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 4000000, .speed = 8, .yaw = -60, .pitch = -20, .roll = -90, .bank = 30, .coordinated = true},
+        {.kind = NT_FLIGHT_ROLL, .duration_us = 2000000, .speed = 5, .degrees = 360, .yaw = 30, .bank = 15, .coordinated = true}};
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 5, 0}, .yaw = 0, .pitch = 0, .roll = 0},
+                          .steps = chain, .step_count = 3};
+    static const NtTimeUs edges[] = {3000000, 7000000};
+    static const double at_edge[][3] = {{45, 20, 90}, {-15, 0, 0}};
+    for (int profile = 0; profile < 2; ++profile) {
+        plan.profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE;
+        plan.quadrature = 256;
+        for (int e = 0; e < 2; ++e) {
+            NtCameraPose before, edge, after;
+            OK(nt_flight_pose(&plan, edges[e] - 1, NULL, &before));
+            OK(nt_flight_pose(&plan, edges[e], NULL, &edge));
+            OK(nt_flight_pose(&plan, edges[e] + 1, NULL, &after));
+            CHECK(near_vec(before.position, edge.position, 1e-5) && near_vec(after.position, edge.position, 1e-5));
+            CHECK(basis_matches(&edge, at_edge[e][0], at_edge[e][1], at_edge[e][2], 1e-9));
+            CHECK(basis_matches(&before, at_edge[e][0], at_edge[e][1], at_edge[e][2], 1e-4) &&
+                  basis_matches(&after, at_edge[e][0], at_edge[e][1], at_edge[e][2], 1e-4));
+        }
+    }
+    /* The first step's path, then the second's from where it ended. */
+    plan.profile = NT_FLIGHT_CONSTANT_RATE;
+    NtCameraPose first;
+    OK(nt_flight_pose(&plan, 3000000, NULL, &first));
+    CHECK(near_vec(first.position, reference_path((NtVec3){0, 5, 0}, 0, 0, 45, 20, 6, 3), 1e-11));
+    OK(nt_flight_pose(&plan, 5000000, NULL, &pose));
+    CHECK(near_vec(pose.position, reference_path(first.position, 45, 20, -30, -10, 8, 2), 1e-11));
+    /* The cruise turns left by its yaw and banks left: roll -45 halfway, less 30 of bank. */
+    CHECK(basis_matches(&pose, 15, 10, 45 - 30, 1e-9));
+    /* The roll with yaw banks too, on top of its own roll. */
+    OK(nt_flight_pose(&plan, 8000000, NULL, &pose));
+    CHECK(basis_matches(&pose, 0, 0, 180 + 15, 1e-9));
+    /* An eased coordinated step banks by bank as given, whatever way it turns, as in 2.0.2.
+     * The golden test pins the whole table; a left turn that leans left takes a negative bank. */
+    for (int i = 0; i < 3; ++i) {
+        const NtFlightStep left = {.kind = NT_FLIGHT_TURN, .duration_us = 8000000, .speed = 4, .degrees = -90,
+                                   .bank = i == 2 ? -32 : 32, .coordinated = true};
+        NtFlightPlan banking = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = &left, .step_count = 1, .profile = NT_FLIGHT_EASED};
+        OK(nt_flight_pose(&banking, 4000000, NULL, &pose));
+        CHECK(near(pose.roll, i == 2 ? -32 : 32, 1e-9) && near(pose.yaw, -45, 1e-9));
+    }
+
+    /* An orbit step takes yaw, pitch and roll too: they turn the view away from
+     * the target over the step (a roll rolls the view) and move nothing. */
+    NtFlightStep orbit = {.kind = NT_FLIGHT_ORBIT, .duration_us = 1000000, .radius = 4, .degrees = 90, .yaw = 20, .pitch = -10, .roll = 40};
+    NtFlightStep plain = orbit;
+    plain.yaw = plain.pitch = plain.roll = 0;
+    NtFlightPlan around = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 9}}, .steps = &orbit, .step_count = 1,
+                           .profile = NT_FLIGHT_EASED};
+    NtFlightPlan aimed = around;
+    aimed.steps = &plain;
+    for (int q = 0; q <= 4; ++q) {
+        NtCameraPose turned, looking;
+        OK(nt_flight_pose(&around, q * 250000, NULL, &turned));
+        OK(nt_flight_pose(&aimed, q * 250000, NULL, &looking));
+        CHECK(same_pose(turned, looking, 1e300) && memcmp(&turned.position, &looking.position, sizeof turned.position) == 0);
+        CHECK(near(turned.yaw, looking.yaw + 5 * q, 1e-12) && near(turned.pitch, looking.pitch - 2.5 * q, 1e-12) &&
+              near(turned.roll, looking.roll + 10 * q, 1e-12));
+    }
+    /* The pitch clamp holds the view of an orbit too. */
+    around.pitch_min = -5;
+    around.pitch_max = 5;
+    OK(nt_flight_pose(&around, 1000000, NULL, &pose));
+    CHECK(pose.pitch == -5);
+    NtFlightStep bad = chain[0];
+    plan.steps = &bad;
+    plan.step_count = 1;
+    for (int k = 0; k < 3; ++k) {
+        bad = chain[0];
+        *(k == 0 ? &bad.yaw : k == 1 ? &bad.pitch : &bad.roll) = INFINITY;
+        CHECK(nt_flight_pose(&plan, 0, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
+        *(k == 0 ? &bad.yaw : k == 1 ? &bad.pitch : &bad.roll) = NAN;
+        CHECK(nt_flight_pose(&plan, 0, NULL, &pose) == NT_RESULT_INVALID_ARGUMENT);
+    }
+    return 0;
+}
+
+static bool same_flight(NtCameraPose a, NtCameraPose b, double tolerance)
+{
+    NtVec3 ra, ua, fa, rb, ub, fb;
+    nt_camera_pose_basis(&a, NULL, &ra, &ua, &fa);
+    nt_camera_pose_basis(&b, NULL, &rb, &ub, &fb);
+    const double scale = 1 + length(a.position);
+    return near_vec(a.position, b.position, tolerance * scale) && near_vec(ra, rb, tolerance) &&
+           near_vec(ua, ub, tolerance) && near_vec(fa, fb, tolerance);
+}
+
+/* A pass is a rigid motion; the n-th pass is the first moved n times. This
+ * is that, done the slow way: the motion taking the origin's basis to the
+ * end's is built as a matrix and applied by multiplying n times, in plain
+ * C arithmetic. */
+typedef struct Rigid {
+    double r[3][3];
+    NtVec3 t;
+} Rigid;
+
+static NtVec3 matrix_apply(const double m[3][3], NtVec3 v)
+{
+    return (NtVec3){m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z, m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
+                    m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z};
+}
+
+/* The pose of a plan that repeats at elapsed, from the same plan played once
+ * (its last pose holds after the steps) and the rigid motion applied
+ * `passes` times. */
+static int reference_repeat(const NtFlightPlan *plan, NtTimeUs period, NtTimeUs elapsed, NtCameraPose *out, NtVec3 basis[3])
+{
+    NtFlightPlan once = *plan;
+    once.repeat = false;
+    NtCameraPose end, c;
+    OK(nt_flight_pose(&once, period, NULL, &end));
+    OK(nt_flight_pose(&once, elapsed % period, NULL, &c));
+    NtVec3 b0[3], b1[3], bc[3];
+    OK(nt_camera_pose_basis(&once.origin, NULL, &b0[0], &b0[1], &b0[2]));
+    OK(nt_camera_pose_basis(&end, NULL, &b1[0], &b1[1], &b1[2]));
+    OK(nt_camera_pose_basis(&c, NULL, &bc[0], &bc[1], &bc[2]));
+    double q[3][3] = {{0}};
+    for (int k = 0; k < 3; ++k) {
+        const double u[3] = {b0[k].x, b0[k].y, b0[k].z}, v[3] = {b1[k].x, b1[k].y, b1[k].z};
+        for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) q[i][j] += v[i] * u[j];
+    }
+    const NtVec3 d = sub(end.position, once.origin.position);
+    Rigid t = {.r = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, .t = {0, 0, 0}};
+    for (NtTimeUs k = 0; k < elapsed / period; ++k) {
+        const NtVec3 moved = matrix_apply(t.r, d);
+        t.t = (NtVec3){t.t.x + moved.x, t.t.y + moved.y, t.t.z + moved.z};
+        double next[3][3];
+        for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) {
+            next[i][j] = 0;
+            for (int m = 0; m < 3; ++m) next[i][j] += t.r[i][m] * q[m][j];
+        }
+        memcpy(t.r, next, sizeof next);
+    }
+    const NtVec3 off = matrix_apply(t.r, sub(c.position, once.origin.position));
+    *out = c;
+    out->position = (NtVec3){once.origin.position.x + t.t.x + off.x, once.origin.position.y + t.t.y + off.y,
+                             once.origin.position.z + t.t.z + off.z};
+    for (int k = 0; k < 3; ++k) basis[k] = matrix_apply(t.r, bc[k]);
+    return 0;
+}
+
+/* The pose has the position and orientation of the reference. */
+static bool matches_reference(const NtCameraPose *pose, const NtCameraPose *ref, const NtVec3 basis[3], double tolerance)
+{
+    NtVec3 r, u, f;
+    if (nt_camera_pose_basis(pose, NULL, &r, &u, &f) != NT_RESULT_OK) return false;
+    return near_vec(pose->position, ref->position, tolerance * (1 + length(ref->position))) && near_vec(r, basis[0], tolerance) &&
+           near_vec(u, basis[1], tolerance) && near_vec(f, basis[2], tolerance);
+}
+
+static bool canonical(const NtCameraPose *p)
+{
+    return p->yaw >= -180 && p->yaw < 180 && p->roll >= -180 && p->roll < 180 && p->pitch >= -90 && p->pitch <= 90;
+}
+
+/* A deliberately coarse sine (Bhaskara's rational approximation, 2e-3 off). */
+static double coarse_sine(void *user, double degrees)
+{
+    (void)user;
+    double x = fmod(degrees, 360);
+    if (x < 0) x += 360;
+    const double sign = x >= 180 ? -1 : 1;
+    if (x >= 180) x -= 180;
+    return sign * 4 * x * (180 - x) / (40500 - x * (180 - x));
+}
+static double coarse_cosine(void *user, double degrees) { return coarse_sine(user, degrees + 90); }
+
+static int repeating(void)
+{
+    /* One pass: net yaw 75, net pitch 0, two and a half rolls less a half. */
+    const NtFlightStep pass[] = {
+        {.kind = NT_FLIGHT_TURN, .duration_us = 3000000, .speed = 7, .degrees = 50, .pitch = 25, .roll = 360, .bank = 20, .coordinated = true},
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 2500000, .speed = 9, .yaw = 37, .pitch = -25, .roll = 360},
+        {.kind = NT_FLIGHT_CLIMB, .duration_us = 1500000, .speed = 6, .degrees = 10, .yaw = -12},
+        {.kind = NT_FLIGHT_DIVE, .duration_us = 1000000, .speed = 6, .degrees = 10}};
+    enum { PASS = 4, UNROLLED = 2000 };
+    static NtFlightStep unrolled[PASS * UNROLLED];
+    for (size_t i = 0; i < PASS * UNROLLED; ++i) unrolled[i] = pass[i % PASS];
+    const NtTimeUs period = 8000000;
+    const NtCameraPose origin = {.position = {2, 3, -4}, .yaw = 15, .pitch = 5, .roll = -10};
+    for (int profile = 0; profile < 2; ++profile) {
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = pass, .step_count = PASS, .repeat = true,
+                             .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE, .easing = NT_SMOOTH,
+                             .quadrature = 64, .pitch_min = -70, .pitch_max = 70};
+        /* This pass ends level and upright (a whole number of rolls), so playing the
+         * steps again from where they ended is the same flight as moving the pass. */
+        NtFlightPlan brute = plan;
+        brute.repeat = false;
+        brute.steps = unrolled;
+        brute.step_count = PASS * UNROLLED;
+        NtTimeUs d;
+        OK(nt_flight_duration(&plan, &d));
+        CHECK(d == period);
+        for (NtTimeUs k = 0; k < 60; ++k) {
+            static const NtTimeUs within[] = {0, 1, 2777777, 5500000, 7999999};
+            for (size_t i = 0; i < 5; ++i) {
+                NtCameraPose a, b;
+                OK(nt_flight_pose(&plan, k * period + within[i], NULL, &a));
+                OK(nt_flight_pose(&brute, k * period + within[i], NULL, &b));
+                CHECK(same_flight(a, b, 1e-9) && canonical(&a));
+            }
+        }
+        /* Far on: 1999 passes and a bit. */
+        NtCameraPose a, b;
+        OK(nt_flight_pose(&plan, 1999 * period + 1234567, NULL, &a));
+        OK(nt_flight_pose(&brute, 1999 * period + 1234567, NULL, &b));
+        CHECK(same_flight(a, b, 1e-9));
+        /* Continuous across a seam, so a trail an exposure long crosses it smoothly. */
+        NtCameraPose before, after;
+        OK(nt_flight_pose(&plan, 37 * period - 1, NULL, &before));
+        OK(nt_flight_pose(&plan, 37 * period + 1, NULL, &after));
+        CHECK(same_flight(before, after, 1e-5));
+        /* Eleven days on the pose is still a pose of the flight, its angles in range. */
+        OK(nt_flight_pose(&plan, 1000000000000u, NULL, &a));
+        CHECK(isfinite(a.position.x) && isfinite(a.position.y) && isfinite(a.position.z) && canonical(&a));
+        /* Without repeat the last pose holds. */
+        plan.repeat = false;
+        OK(nt_flight_pose(&plan, period, NULL, &a));
+        OK(nt_flight_pose(&plan, 5 * period, NULL, &b));
+        CHECK(same_pose(a, b, 0));
+    }
+
+    /* A loop a pass: the angles the flight reports are the orientation's own,
+     * in range, and the orientation is continuous across every seam. */
+    const NtFlightStep looping[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 2000000, .speed = 5, .pitch = 360, .roll = 90},
+                                    {.kind = NT_FLIGHT_TURN, .duration_us = 2000000, .speed = 5, .degrees = 120}};
+    NtFlightStep looped[2 * 20];
+    for (size_t i = 0; i < 40; ++i) looped[i] = looping[i % 2];
+    for (int profile = 0; profile < 2; ++profile) {
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = looping, .step_count = 2, .repeat = true,
+                             .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+        for (NtTimeUs t = 0; t < 80000000; t += 1300000) {
+            NtCameraPose a, ref;
+            NtVec3 basis[3];
+            OK(nt_flight_pose(&plan, t, NULL, &a));
+            CHECK(reference_repeat(&plan, 4000000, t, &ref, basis) == 0 && matches_reference(&a, &ref, basis, 1e-9));
+            CHECK(canonical(&a));
+            if (t) {   /* no jump in the orientation or the position over a microsecond, anywhere */
+                NtCameraPose before;
+                OK(nt_flight_pose(&plan, t - 1, NULL, &before));
+                CHECK(same_flight(before, a, 1e-4));
+            }
+        }
+    }
+    /* With no net yaw the passes line up along a straight line. */
+    const NtFlightStep straight[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 3, .yaw = 40},
+                                     {.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 3, .yaw = -40}};
+    NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = straight, .step_count = 2, .repeat = true};
+    NtCameraPose one, many;
+    OK(nt_flight_pose(&plan, 2000000, NULL, &one));
+    OK(nt_flight_pose(&plan, 2000000000, NULL, &many));
+    const NtVec3 step = sub(one.position, origin.position);
+    CHECK(near_vec(sub(many.position, origin.position), (NtVec3){step.x * 1000, step.y * 1000, step.z * 1000}, 1e-9));
+
+    /* A pass need not end at the pitch it began with. A pass that climbs 10
+     * degrees at speed 3 for a second, again and again, is a vertical circle of
+     * radius 3 / (10 degrees a second) in the plane of its heading. */
+    const NtFlightStep climbing[] = {{.kind = NT_FLIGHT_CLIMB, .duration_us = 1000000, .speed = 3, .degrees = 10}};
+    NtCameraPose pose;
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = climbing, .step_count = 1, .repeat = true};
+    for (int profile = 0; profile < 2; ++profile) {
+        plan.profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE;
+        plan.quadrature = 256;
+        for (NtTimeUs t = 0; t < 400000000; t += 31700000) {
+            OK(nt_flight_pose(&plan, t, NULL, &pose));
+            const double radius = 3 / (10 * pi / 180), angle = (5 + 10 * (t / 1e6)) * pi / 180;
+            const double along = radius * (sin(angle) - sin(5 * pi / 180)), up = radius * (cos(5 * pi / 180) - cos(angle));
+            const double yaw = 15 * pi / 180;
+            CHECK(near_vec(pose.position, (NtVec3){2 + along * sin(yaw), 3 + up, -4 - along * cos(yaw)}, 1e-7 * (1 + t / 1e6)) &&
+                  canonical(&pose));
+            /* The pitch reported is the angle of the heading over the horizon, whichever way up the camera is. */
+            const double turned = nt_camera_wrap_degrees(5 + 10 * (t / 1e6));
+            CHECK(near(pose.pitch, fabs(turned) > 90 ? (turned > 0 ? 180 - turned : -180 - turned) : turned, 1e-6));
+        }
+    }
+    plan.repeat = false;   /* once, the pitch goes on and the last pose holds */
+    OK(nt_flight_pose(&plan, 5000000, NULL, &pose));
+    CHECK(near(pose.pitch, 15, 1e-9));
+
+    /* Any pass, against the motion applied pass by pass: one that ends rolled and nose
+     * up, one a half turn about an axis (the reference's worst case for an axis taken from the
+     * skew part), one turning about nearly nothing, and a pass of eased orbit steps whose target
+     * the motion carries. Over two thousand passes, which for a pass this short is hours. */
+    const NtFlightStep rolled[] = {
+        {.kind = NT_FLIGHT_TURN, .duration_us = 2000000, .speed = 8, .degrees = 60, .pitch = 14, .roll = 90, .bank = 25, .coordinated = true},
+        {.kind = NT_FLIGHT_CLIMB, .duration_us = 1000000, .speed = 5, .degrees = 8}};
+    const NtFlightStep half_turn[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 3000000, .speed = 4, .yaw = 180}};
+    const NtFlightStep half_loop[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 3000000, .speed = 4, .pitch = 180}};
+    const NtFlightStep nearly[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 3000000, .speed = 4, .yaw = 1e-7, .pitch = 2e-7, .roll = 1e-7}};
+    const NtFlightStep orbiting[] = {
+        {.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 5},
+        {.kind = NT_FLIGHT_ORBIT, .duration_us = 3000000, .target = {0, 3, -20}, .radius = 12, .approach_rate = 1, .aim_rate = 2,
+         .degrees = 100, .yaw = 20, .pitch = -10, .roll = 40}};
+    const NtFlightStep half_roll[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 3000000, .speed = 4, .roll = 180}};
+    /* A pass whose rotation is a half turn about each of the three world axes takes each of the
+     * quaternion's four cases; with the origin turned, about slanted axes. */
+    const struct { const NtFlightStep *steps; size_t count; NtTimeUs period; int eased; int upright; } cases[] = {
+        {rolled, 2, 3000000, 0, 0}, {rolled, 2, 3000000, 1, 0}, {half_turn, 1, 3000000, 0, 0}, {half_loop, 1, 3000000, 0, 0},
+        {half_loop, 1, 3000000, 1, 0}, {nearly, 1, 3000000, 0, 0}, {orbiting, 2, 4000000, 1, 0},
+        {half_turn, 1, 3000000, 0, 1}, {half_loop, 1, 3000000, 0, 1}, {half_roll, 1, 3000000, 0, 1}, {half_roll, 1, 3000000, 1, 0},
+        {nearly, 1, 3000000, 1, 1}};
+    for (size_t c = 0; c < sizeof cases / sizeof *cases; ++c) {
+        plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {1, -2, 3}, .yaw = -40, .pitch = 12, .roll = 30},
+                              .steps = cases[c].steps, .step_count = cases[c].count, .repeat = true,
+                              .profile = cases[c].eased ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE, .easing = NT_SMOOTH, .quadrature = 64};
+        if (cases[c].upright) plan.origin = (NtCameraPose){.position = {1, -2, 3}};
+        for (NtTimeUs k = 0; k < 2000; k += k < 30 ? 1 : 97) {
+            for (NtTimeUs within = 0; within < cases[c].period; within += cases[c].period / 3 + 1) {
+                const NtTimeUs t = k * cases[c].period + within;
+                NtCameraPose a, ref;
+                NtVec3 basis[3];
+                OK(nt_flight_pose(&plan, t, NULL, &a));
+                CHECK(reference_repeat(&plan, cases[c].period, t, &ref, basis) == 0);
+                if (!matches_reference(&a, &ref, basis, 1e-9)) {
+                    fprintf(stderr, "camera rig: case %zu pass %llu +%llu differs from the passes played in turn\n", c,
+                            (unsigned long long)k, (unsigned long long)within);
+                    return 1;
+                }
+                CHECK(canonical(&a));
+            }
+        }
+        /* A pass is one period long, however far on. */
+        NtTimeUs d;
+        OK(nt_flight_duration(&plan, &d));
+        CHECK(d == cases[c].period);
+    }
+
+    /* Hours of an eased pass that turns 360 degrees and rolls twice: the angles stay in
+     * range, where they used to grow without bound, and the pose is the first pass's moved. */
+    const NtFlightStep spin[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 17000000, .speed = 6, .yaw = 360, .roll = 720, .pitch = 0}};
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = spin, .step_count = 1, .repeat = true,
+                          .profile = NT_FLIGHT_EASED, .easing = NT_SMOOTH, .quadrature = 128};
+    for (NtTimeUs hour = 0; hour <= 300; hour += 100) {
+        OK(nt_flight_pose(&plan, hour * 211 * 17000000u + 8500000, NULL, &pose));   /* an hour is 211 passes */
+        CHECK(canonical(&pose));
+        NtCameraPose first;
+        plan.repeat = false;
+        OK(nt_flight_pose(&plan, 8500000, NULL, &first));
+        plan.repeat = true;
+        CHECK(near(nt_camera_wrap_degrees(pose.yaw - first.yaw), 0, 1e-6) && near(nt_camera_wrap_degrees(pose.roll - first.roll), 0, 1e-6));
+    }
+
+    /* A cruise or orbit plan goes on for ever; repeat adds nothing, and is no mistake. */
+    NtFlightPlan cruise = {.kind = NT_FLIGHT_PLAN_CRUISE, .origin = origin, .cruise_speed = 4, .repeat = true};
+    NtCameraPose other;
+    OK(nt_flight_pose(&cruise, 7000000, NULL, &pose));
+    cruise.repeat = false;
+    OK(nt_flight_pose(&cruise, 7000000, NULL, &other));
+    CHECK(same_pose(pose, other, 0));
+    NtFlightPlan orbit = {.kind = NT_FLIGHT_PLAN_ORBIT, .origin = {.position = {0, 0, 30}}, .repeat = true,
+                          .orbit = {.target = {0, 0, 0}, .period_seconds = 10}};
+    OK(nt_flight_pose(&orbit, 3000000, NULL, &pose));
+    orbit.repeat = false;
+    OK(nt_flight_pose(&orbit, 3000000, NULL, &other));
+    CHECK(same_pose(pose, other, 0));
+
+    /* A coarse math, 1.6e-3 off in its sine and cosine, in the pass and the bases the
+     * composition is read from. The seam between two passes has no more of a jump in
+     * position than a microsecond of flight (the composition agrees with itself), and
+     * none in orientation beyond the math's own error. */
+    const NtMath coarse = {.sine = coarse_sine, .cosine = coarse_cosine, .user = NULL};
+    double error = 0;
+    for (int x = 0; x < 720; ++x) error = fmax(error, fabs(coarse_sine(NULL, x) - sin(x * pi / 180)));
+    CHECK(error > 1e-3 && error < 2e-3);
+    const NtFlightStep arc[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 4000000, .speed = 10, .yaw = 100, .pitch = 30, .roll = 90}};
+    plan = (NtFlightPlan){.kind = NT_FLIGHT_PLAN_STEPS, .origin = origin, .steps = arc, .step_count = 1, .repeat = true};
+    for (NtTimeUs k = 1; k < 4000; k += 331) {
+        NtCameraPose before, after;
+        OK(nt_flight_pose(&plan, k * 4000000 - 1, &coarse, &before));
+        OK(nt_flight_pose(&plan, k * 4000000, &coarse, &after));
+        CHECK(length(sub(before.position, after.position)) < 2e-5);
+        NtVec3 r, u, f, r2, u2, f2;
+        OK(nt_camera_pose_basis(&before, &coarse, &r, &u, &f));
+        OK(nt_camera_pose_basis(&after, &coarse, &r2, &u2, &f2));
+        CHECK(length(sub(f, f2)) < error && length(sub(r, r2)) < error && length(sub(u, u2)) < error);
+    }
+    return 0;
+}
+
+/* No size of angle changes the answer: a yaw before an orbit step reduces to the pose of the
+ * same yaw a whole number of turns smaller, in either profile, and a yaw too big to carry a
+ * fraction of a degree is left as it is. */
+static int huge_angles(void)
+{
+    for (int profile = 0; profile < 2; ++profile) {
+        for (int k = 0; k < 4; ++k) {
+            const double turns = k == 0 ? 3 : k == 1 ? 1e5 : k == 2 ? 1e6 + 7 : -2777777;
+            const NtFlightStep orbit[] = {{.kind = NT_FLIGHT_ORBIT, .duration_us = 2000000, .target = {0, 0, 0}, .radius = 6}};
+            NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {7, 3, 20}}, .steps = orbit, .step_count = 1,
+                                 .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+            NtCameraPose reduced, big;
+            OK(nt_flight_pose(&plan, 700000, NULL, &reduced));
+            plan.origin.yaw = 360 * turns;
+            OK(nt_flight_pose(&plan, 700000, NULL, &big));
+            CHECK(near(nt_camera_wrap_degrees(big.yaw - reduced.yaw), 0, 1e-5) && near_vec(big.position, reduced.position, 1e-9) &&
+                  near(big.pitch, reduced.pitch, 0) && near(big.roll, reduced.roll, 0));
+        }
+        /* 1e300 has no fraction of a degree: the turn off the target is lost in it, and the answer is that yaw. */
+        const NtFlightStep orbit[] = {{.kind = NT_FLIGHT_ORBIT, .duration_us = 2000000, .target = {0, 0, 0}, .radius = 6}};
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 20}, .yaw = 1e300}, .steps = orbit, .step_count = 1,
+                             .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+        NtCameraPose pose;
+        OK(nt_flight_pose(&plan, 1000000, NULL, &pose));
+        CHECK(profile ? pose.yaw == 1e300 : fabs(pose.yaw) <= 180);
+        plan.origin.yaw = 1.7e308;
+        const NtResult r = nt_flight_pose(&plan, 1000000, NULL, &pose);
+        CHECK(r == NT_RESULT_OK || r == NT_RESULT_OUT_OF_RANGE);
+    }
+    /* The turn of exactly half a circle is 180, not -180, at a magnitude the loops took one turn at a time. */
+    const NtFlightStep behind[] = {{.kind = NT_FLIGHT_ORBIT, .duration_us = 1000000, .target = {0, 0, 0}, .radius = 6}};
+    for (int profile = 0; profile < 2; ++profile) {
+        const NtFlightPlan opposite = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, -6}, .yaw = 0}, .steps = behind, .step_count = 1,
+                                       .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+        NtCameraPose pose;
+        OK(nt_flight_pose(&opposite, 1000000, NULL, &pose));
+        CHECK(near(fabs(pose.yaw), 180, 1e-6));
+    }
+    return 0;
+}
+
+/* The largest step of the forward vector between samples of a plan, dt microseconds apart. */
+static double forward_jump(const NtFlightPlan *plan, NtTimeUs from, NtTimeUs to, NtTimeUs dt)
+{
+    double worst = 0;
+    NtVec3 last = {0, 0, 0};
+    for (NtTimeUs t = from; t <= to; t += dt) {
+        NtCameraPose pose;
+        NtVec3 r, u, f;
+        if (nt_flight_pose(plan, t, NULL, &pose) != NT_RESULT_OK || nt_camera_pose_basis(&pose, NULL, &r, &u, &f) != NT_RESULT_OK) return 1e9;
+        if (t != from) worst = fmax(worst, length(sub(f, last)));
+        last = f;
+    }
+    return worst;
+}
+
+/* The head offset of a repeating plan turns the composed orientation about the camera's own
+ * axes, so the view is continuous through the pole and across every seam, for a pass that ends
+ * level and one that ends tilted, and for the offset manual control makes. */
+static int looking(void)
+{
+    const NtFlightStep level[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 2000000, .speed = 5, .pitch = 360, .yaw = 50},
+                                  {.kind = NT_FLIGHT_TURN, .duration_us = 2000000, .speed = 5, .degrees = 70}};
+    const NtFlightStep tilted[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 3000000, .speed = 5, .pitch = 40, .yaw = 30, .roll = 20}};
+    const struct { const NtFlightStep *steps; size_t count; NtTimeUs span; } passes[] = {{level, 2, 21000000}, {tilted, 1, 30000000}};
+    for (size_t i = 0; i < 2; ++i) {
+        for (int with = 0; with < 2; ++with) {
+            NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {1, 2, 3}, .yaw = 10, .pitch = 5, .roll = -5},
+                                 .steps = passes[i].steps, .step_count = passes[i].count, .repeat = true,
+                                 .look = with ? (NtVec3){20, 15, 10} : (NtVec3){0, 0, 0}};
+            /* Angular speed is at most 360 degrees in 2 s: 3 mrad a millisecond. */
+            CHECK(forward_jump(&plan, 0, passes[i].span, 1000) < .01);
+            plan.profile = NT_FLIGHT_EASED;
+            plan.easing = NT_SMOOTH;
+            CHECK(forward_jump(&plan, 0, passes[i].span, 2000) < .02);
+        }
+    }
+    /* The offset is a turn about the camera's own axes: a pure yaw look turns the forward vector by that
+     * angle about the camera's up, a pure roll look leaves it alone, and a pitch look tilts it about its right. */
+    NtFlightPlan base = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}, .yaw = 30, .pitch = 70, .roll = 25},
+                         .steps = tilted, .step_count = 1, .repeat = true};
+    NtCameraPose o;
+    NtVec3 r, u, f, r2, u2, f2;
+    OK(nt_flight_pose(&base, 1000000, NULL, &o));
+    OK(nt_camera_pose_basis(&o, NULL, &r, &u, &f));
+    for (int axis = 0; axis < 3; ++axis) {
+        NtFlightPlan looked = base;
+        (axis == 0 ? &looked.look.x : axis == 1 ? &looked.look.y : &looked.look.z)[0] = 30;
+        NtCameraPose p;
+        OK(nt_flight_pose(&looked, 1000000, NULL, &p));
+        OK(nt_camera_pose_basis(&p, NULL, &r2, &u2, &f2));
+        const double c = cos(30 * pi / 180), s = sin(30 * pi / 180);
+        const NtVec3 expected_f = axis == 0 ? (NtVec3){f.x * c + r.x * s, f.y * c + r.y * s, f.z * c + r.z * s}
+                                : axis == 1 ? (NtVec3){f.x * c + u.x * s, f.y * c + u.y * s, f.z * c + u.z * s} : f;
+        CHECK(near_vec(f2, expected_f, 1e-12) && near(length(f2), 1, 1e-12) && near(dot(r2, f2), 0, 1e-12));
+        CHECK(near_vec(p.position, o.position, 0));
+    }
+    /* Manual control writes into look: the offset it makes is continuous too, and is the offset a plan gets
+     * by being given that look directly. */
+    NtFlightPlan manual = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {1, 2, 3}, .yaw = 10, .pitch = 5, .roll = -5},
+                           .steps = level, .step_count = 2, .repeat = true};
+    OK(nt_flight_manual(&manual, &(NtCameraPose){.position = {0, 0, 0}}, &(NtCameraPose){.position = {0, 0, 4}, .yaw = 20, .pitch = 15, .roll = 10}));
+    CHECK(near_vec(manual.look, (NtVec3){20, 15, 10}, 1e-9) && near_vec(manual.origin.position, (NtVec3){1, 2, 7}, 0));
+    CHECK(forward_jump(&manual, 0, 21000000, 1000) < .01);
+
+    /* A look clamp narrower than +-90 limits the pitch of the view, and with it the continuity. */
+    NtFlightPlan clamped = manual;
+    clamped.look_pitch_min = -60;
+    clamped.look_pitch_max = 60;
+    for (NtTimeUs t = 0; t < 8000000; t += 100000) {
+        NtCameraPose p;
+        OK(nt_flight_pose(&clamped, t, NULL, &p));
+        CHECK(p.pitch >= -60 && p.pitch <= 60);
+    }
+
+    /* A pass that ends at exactly +90 or -90 of pitch (straight up, straight down), against the passes
+     * played one after another, and its seams. */
+    for (int sign = -1; sign <= 1; sign += 2) {
+        const NtFlightStep vertical[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 4, .pitch = 90.0 * sign, .yaw = 30}};
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {1, 2, 3}, .yaw = 20}, .steps = vertical, .step_count = 1,
+                             .repeat = true};
+        for (NtTimeUs t = 0; t < 40000000; t += 777777) {
+            NtCameraPose a, ref;
+            NtVec3 basis[3];
+            OK(nt_flight_pose(&plan, t, NULL, &a));
+            CHECK(reference_repeat(&plan, 1000000, t, &ref, basis) == 0 && matches_reference(&a, &ref, basis, 1e-9) && canonical(&a));
+        }
+        CHECK(forward_jump(&plan, 0, 12000000, 1000) < .01);
+    }
+
+    /* A pass that does not fit in the clock has no end to repeat from: the pose and the duration say so alike. */
+    const NtFlightStep forever[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = UINT64_MAX / 2 + 1, .speed = 1},
+                                    {.kind = NT_FLIGHT_CRUISE, .duration_us = UINT64_MAX / 2 + 1, .speed = 1}};
+    NtFlightPlan overflow = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = forever, .step_count = 2, .repeat = true};
+    NtCameraPose pose;
+    NtTimeUs d;
+    CHECK(nt_flight_pose(&overflow, 0, NULL, &pose) == NT_RESULT_OUT_OF_RANGE && nt_flight_duration(&overflow, &d) == NT_RESULT_OUT_OF_RANGE);
+    return 0;
+}
+
+/* A step of no duration is a jump: its whole change at once, no motion, taking effect just after
+ * the instant it is at (the pose at that instant is the one before it). */
+static int instants(void)
+{
+    for (int profile = 0; profile < 2; ++profile) {
+        const NtFlightStep steps[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 4},
+                                      {.kind = NT_FLIGHT_TURN, .degrees = 90, .pitch = 10, .roll = 20},
+                                      {.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 4}};
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}}, .steps = steps, .step_count = 3,
+                             .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+        NtCameraPose a, b, c;
+        OK(nt_flight_pose(&plan, 1000000, NULL, &a));
+        OK(nt_flight_pose(&plan, 1000001, NULL, &b));
+        OK(nt_flight_pose(&plan, 2000000, NULL, &c));
+        CHECK(near_vec(a.position, (NtVec3){0, 0, -4}, 1e-9) && near(a.yaw, 0, 1e-12) && near(a.roll, 0, 1e-12));
+        CHECK(near_vec(b.position, (NtVec3){0, 0, -4}, 1e-4) && near(b.yaw, 90, 1e-6) && near(b.pitch, 10, 1e-6) && near(b.roll, 20, 1e-6));
+        /* Then it flies on at the new heading, pitched 10 degrees up. */
+        CHECK(near_vec(c.position, (NtVec3){4 * cos(10 * pi / 180), 4 * sin(10 * pi / 180), -4}, 1e-9));
+        NtTimeUs d;
+        OK(nt_flight_duration(&plan, &d));
+        CHECK(d == 2000000);
+        /* First, it is not the pose at time zero. */
+        NtFlightPlan first = plan;
+        first.steps = steps + 1;
+        first.step_count = 2;
+        OK(nt_flight_pose(&first, 0, NULL, &a));
+        OK(nt_flight_pose(&first, 1, NULL, &b));
+        CHECK(near(a.yaw, 0, 0) && near(b.yaw, 90, 1e-6));
+        /* A plan of nothing but jumps has a duration of zero, and nothing to repeat in. */
+        first.step_count = 1;
+        OK(nt_flight_duration(&first, &d));
+        CHECK(d == 0);
+        first.repeat = true;
+        CHECK(nt_flight_pose(&first, 5, NULL, &a) == NT_RESULT_OUT_OF_RANGE && nt_flight_duration(&first, &d) == NT_RESULT_OUT_OF_RANGE);
+        /* A jump at the end of a repeating pass turns the next pass: four of them make a square. */
+        const NtFlightStep square[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 4},
+                                       {.kind = NT_FLIGHT_TURN, .degrees = 90}};
+        NtFlightPlan lap = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 0}}, .steps = square, .step_count = 2,
+                            .repeat = true, .profile = plan.profile};
+        OK(nt_flight_pose(&lap, 1500000, NULL, &a));
+        CHECK(near_vec(a.position, (NtVec3){2, 0, -4}, 1e-9) && near(a.yaw, 90, 1e-9));
+        OK(nt_flight_pose(&lap, 4500000, NULL, &a));
+        CHECK(near_vec(a.position, (NtVec3){0, 0, -2}, 1e-9) && near(a.yaw, 0, 1e-9));
+        OK(nt_flight_duration(&lap, &d));
+        CHECK(d == 1000000);
+    }
+    return 0;
+}
+
+/* Where a jump falls is decided in whole microseconds: at the end of the step before it the pose is
+ * still the one before the jump, a microsecond later the jump is made, whatever the durations are. */
+static int boundaries(void)
+{
+    unsigned long long seed = 12345;
+    for (int profile = 0; profile < 2; ++profile) {
+        int wrong = 0;
+        for (int plan_index = 0; plan_index < 400; ++plan_index) {
+            NtFlightStep steps[7];
+            NtTimeUs sum = 0;
+            const unsigned count = 2 + plan_index % 4;
+            for (unsigned i = 0; i < count; ++i) {
+                seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
+                steps[i] = (NtFlightStep){.kind = NT_FLIGHT_CRUISE, .duration_us = 1 + (seed >> 33) % 2000000, .speed = 3};
+                sum += steps[i].duration_us;
+            }
+            steps[count] = (NtFlightStep){.kind = NT_FLIGHT_TURN, .degrees = 90};
+            const NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = steps, .step_count = count + 1,
+                                       .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+            NtCameraPose at, after;
+            OK(nt_flight_pose(&plan, sum, NULL, &at));
+            OK(nt_flight_pose(&plan, sum + 1, NULL, &after));
+            if (at.yaw != 0 || after.yaw != 90) ++wrong;
+            /* The pass ends on the jump: a repeating plan keeps it in the rotation of every pass. */
+            NtFlightPlan lap = plan;
+            lap.repeat = true;
+            NtCameraPose seam, next;
+            OK(nt_flight_pose(&lap, 3 * sum + 1, NULL, &next));
+            OK(nt_flight_pose(&lap, sum, NULL, &seam));
+            CHECK(near(seam.yaw, 0, 1e-9) && near(next.yaw, -90, 1e-3));
+        }
+        CHECK(wrong == 0);
+    }
+    return 0;
+}
+
+/* A repeating plan and a plain plan agree at the instant a pass ends, jump or no jump, in both profiles: at
+ * that instant the jump is not yet made. */
+static int seams(void)
+{
+    for (int profile = 0; profile < 2; ++profile) {
+        const NtFlightStep steps[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 4},
+                                      {.kind = NT_FLIGHT_TURN, .degrees = 90}};
+        NtFlightPlan plain = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = steps, .step_count = 2, .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+        NtFlightPlan lap = plain;
+        lap.repeat = true;
+        NtCameraPose a, b;
+        for (NtTimeUs t = 0; t <= 1000001; t += 250000 + (t == 1000000)) {
+            OK(nt_flight_pose(&plain, t, NULL, &a));
+            OK(nt_flight_pose(&lap, t, NULL, &b));
+            CHECK(near_vec(a.position, b.position, 1e-12) && near(a.yaw, b.yaw, 1e-12) && near(a.pitch, b.pitch, 1e-12) && near(a.roll, b.roll, 1e-12));
+        }
+        OK(nt_flight_pose(&lap, 1000000, NULL, &b));
+        CHECK(near(b.yaw, 0, 1e-12));
+        OK(nt_flight_pose(&lap, 2000000, NULL, &b));
+        CHECK(near(b.yaw, 90, 1e-9) && near_vec(b.position, (NtVec3){4, 0, -4}, 1e-9));
+        /* A microsecond later the second pass's jump is made, and the third flies on from it. */
+        OK(nt_flight_pose(&lap, 2000001, NULL, &b));
+        CHECK(near(fabs(b.yaw), 180, 1e-9));
+        OK(nt_flight_pose(&lap, 3000000, NULL, &b));
+        CHECK(near(fabs(b.yaw), 180, 1e-9) && near_vec(b.position, (NtVec3){4, 0, 0}, 1e-9));
+        /* An eased jump banks nothing, not even the rounding of a sine at pi. */
+        const NtFlightStep banked[] = {{.kind = NT_FLIGHT_TURN, .degrees = 90, .bank = 28, .coordinated = true},
+                                       {.kind = NT_FLIGHT_ORBIT, .target = {0, 0, 0}, .radius = 6, .bank = 20}};
+        for (unsigned k = 0; k < 2; ++k) {
+            NtFlightPlan jump = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = {.position = {0, 0, 20}}, .steps = banked + k, .step_count = 1,
+                                 .profile = NT_FLIGHT_EASED};
+            OK(nt_flight_pose(&jump, 1, NULL, &a));
+            CHECK(a.roll == 0);
+        }
+    }
+    return 0;
+}
+
+static NtVec3 basis_of(const NtCameraPose *pose, int which)
+{
+    NtVec3 r, u, f;
+    nt_camera_pose_basis(pose, NULL, &r, &u, &f);
+    return which == 0 ? r : which == 1 ? u : f;
+}
+
+static bool same_attitude(const NtCameraPose *a, const NtCameraPose *b, double tolerance)
+{
+    for (int k = 0; k < 3; ++k) if (!near_vec(basis_of(a, k), basis_of(b, k), tolerance)) return false;
+    return true;
+}
+
+/* Manual control in a repeating plan: the pose after the call is the pose asked for, at any attitude, and
+ * two calls are one call. */
+static int manual_repeating(void)
+{
+    static const NtCameraPose origins[] = {{.yaw = 10, .pitch = 5, .roll = 45}, {.yaw = 10, .pitch = 5, .roll = 90},
+                                           {.yaw = 10, .pitch = 60, .roll = 0}, {.yaw = 10, .pitch = 80, .roll = 20}};
+    const NtFlightStep pass[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 2000000, .speed = 5, .pitch = 20, .yaw = 30, .roll = 20}};
+    for (size_t i = 0; i < 4; ++i) {
+        NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .origin = origins[i], .steps = pass, .step_count = 1, .repeat = true};
+        for (NtTimeUs t = 500000; t < 9000000; t += 3300000) {
+            NtFlightPlan p = plan, q = plan;
+            NtCameraPose before, middle, after, now, now2;
+            OK(nt_flight_pose(&p, t, NULL, &before));
+            middle = before; middle.yaw += 5; middle.pitch = fmin(before.pitch + 2, 89); middle.roll += 3;
+            after = middle; after.yaw += 4; after.pitch = fmin(middle.pitch + 1, 89); after.roll -= 6;
+            OK(nt_flight_manual(&p, &before, &middle));
+            OK(nt_flight_pose(&p, t, NULL, &now));
+            CHECK(same_attitude(&now, &middle, 1e-9));
+            OK(nt_flight_manual(&p, &middle, &after));
+            OK(nt_flight_pose(&p, t, NULL, &now));
+            CHECK(same_attitude(&now, &after, 1e-9));
+            OK(nt_flight_manual(&q, &before, &after));
+            OK(nt_flight_pose(&q, t, NULL, &now2));
+            CHECK(same_attitude(&now2, &after, 1e-9) && same_attitude(&now, &now2, 1e-9));
+        }
+    }
+    /* The order of a head offset is yaw about the camera's up, then pitch about its turned right, then roll
+     * about its turned forward; with nothing flown it is the pose with those angles, roll sign included. */
+    const NtFlightStep still[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 1000000, .speed = 0}};
+    NtFlightPlan head = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = still, .step_count = 1, .repeat = true, .look = {20, 15, 10}};
+    NtCameraPose pose;
+    OK(nt_flight_pose(&head, 400000, NULL, &pose));
+    CHECK(near(pose.yaw, 20, 1e-9) && near(pose.pitch, 15, 1e-9) && near(pose.roll, 10, 1e-9));
+    head.look = (NtVec3){0, 0, 30};
+    OK(nt_flight_pose(&head, 400000, NULL, &pose));
+    CHECK(near(pose.roll, 30, 1e-9) && near(pose.yaw, 0, 1e-9) && near(pose.pitch, 0, 1e-9));
+    return 0;
+}
+
+/* The look pitch clamp inside +-90 on a looping repeating plan: the view's pitch is held at the clamp and
+ * its yaw turns half a circle where the canonical form crosses the pole (the documented cost). */
+static int clamped_loop(void)
+{
+    const NtFlightStep loop[] = {{.kind = NT_FLIGHT_CLIMB, .duration_us = 4000000, .speed = 5, .degrees = 360}};
+    NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = loop, .step_count = 1, .repeat = true, .look_pitch_min = -60, .look_pitch_max = 60};
+    for (NtTimeUs t = 0; t <= 8000000; t += 20000) {
+        NtCameraPose pose;
+        OK(nt_flight_pose(&plan, t, NULL, &pose));
+        CHECK(pose.pitch >= -60 && pose.pitch <= 60);
+    }
+    CHECK(forward_jump(&plan, 0, 8000000, 20000) > 1);   /* the view turns about a half circle at the pole */
+    plan.look_pitch_min = plan.look_pitch_max = 0;
+    CHECK(forward_jump(&plan, 0, 8000000, 20000) < .1);   /* without the clamp it is continuous */
     return 0;
 }
 
@@ -332,9 +1184,32 @@ static int autopilot(void)
     return 0;
 }
 
+/* The closing jumps of a script are made a microsecond after its duration: the pose at the duration is the one before them,
+ * and the pose a microsecond later has them. Both profiles, plain and repeating (a repeating pass ends the same way). */
+static int closing_jumps(void)
+{
+    for (int repeat = 0; repeat < 2; ++repeat)
+        for (int profile = 0; profile < 2; ++profile) {
+            const NtFlightStep steps[] = {{.kind = NT_FLIGHT_CRUISE, .duration_us = 2000000, .speed = 5},
+                                          {.kind = NT_FLIGHT_TURN, .degrees = 90}};
+            const NtFlightPlan plan = {.kind = NT_FLIGHT_PLAN_STEPS, .steps = steps, .step_count = 2, .repeat = repeat != 0,
+                                       .profile = profile ? NT_FLIGHT_EASED : NT_FLIGHT_CONSTANT_RATE};
+            NtTimeUs duration = 0;
+            OK(nt_flight_duration(&plan, &duration));
+            CHECK(duration == 2000000);
+            NtCameraPose before, at, after;
+            OK(nt_flight_pose(&plan, duration - 1, NULL, &before));
+            OK(nt_flight_pose(&plan, duration, NULL, &at));
+            OK(nt_flight_pose(&plan, duration + 1, NULL, &after));
+            CHECK(near(before.yaw, 0, 1e-12) && near(at.yaw, 0, 1e-12) && near(after.yaw, 90, 1e-9));
+        }
+    return 0;
+}
+
 int main(void)
 {
-    if (basis_and_orientation() || rigs() || actions() || damping() || flight() || autopilot()) return 1;
+    if (basis_and_orientation() || rigs() || actions() || damping() || flight() || combined() || repeating() || looking() || instants() || boundaries() || seams() || manual_repeating() || clamped_loop() || huge_angles() || autopilot() || closing_jumps())
+        return 1;
     puts("camera rig: ok");
     return 0;
 }

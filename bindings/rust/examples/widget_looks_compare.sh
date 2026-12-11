@@ -21,7 +21,10 @@ rust="$here/target/debug/examples/widget_looks"
 status=0
 for kind in rule progress digits donut; do
     for state in default active; do
-        "$work/widget-sheet/widget_sheet" "$kind" "$state" --dump "$work/c.tsv"
+        # The example's progress is the one-bar plot, which the sheet calls meter.
+        sheet_kind=$kind
+        [ "$kind" = progress ] && sheet_kind=meter
+        "$work/widget-sheet/widget_sheet" "$sheet_kind" "$state" --dump "$work/c.tsv"
         "$rust" "$kind" "$state" --dump "$work/rust.tsv"
         if cmp -s "$work/c.tsv" "$work/rust.tsv"; then
             echo "$kind $state: $(wc -l < "$work/c.tsv" | tr -d ' ') cells identical"
