@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneWeatherCatalog LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne spatial)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne spatial)
 
 add_executable(weather_catalog main.c scene.c environment.c chrome.c electrical.c atlas.c source/look_math.c)
 target_link_libraries(weather_catalog PRIVATE Nocturne::spatial)

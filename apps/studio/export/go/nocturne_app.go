@@ -70,6 +70,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strconv"
@@ -209,26 +210,56 @@ func (app *App) headless(seconds, fps float64, dump string) error {
 
 // ---- the dump -------------------------------------------------------------
 
-// over composites above onto below in whole bytes.
+// overChecked composites above onto below in linear light, as nt_rgba_composite and the terminal presenter do.
+func overChecked(below, above nocturne.Color) (nocturne.Color, error) {
+	// Linear-light source-over, as the terminal presenter flattens a cell.
+	return nocturne.CompositeRGBA(below, above, nil)
+}
+
+// over is overChecked for painting, where a cell has nowhere to report an error:
+// it keeps below, and with NOCTURNE_APP_CHECK set (the debug switch) it panics.
 func over(below, above nocturne.Color) nocturne.Color {
-	if above.Alpha == 255 {
-		return above
-	}
-	if above.Alpha == 0 {
+	color, err := overChecked(below, above)
+	if err != nil {
+		if os.Getenv("NOCTURNE_APP_CHECK") != "" {
+			panic("compositing a cell failed: " + err.Error())
+		}
 		return below
 	}
-	a := int(above.Alpha)
-	mix := func(b, f uint8) uint8 { return uint8((int(b)*(255-a) + int(f)*a + 127) / 255) }
-	return nocturne.Color{
-		Red:   mix(below.Red, above.Red),
-		Green: mix(below.Green, above.Green),
-		Blue:  mix(below.Blue, above.Blue),
-		Alpha: uint8(int(below.Alpha) + (255-int(below.Alpha))*a/255),
-	}
+	return color
 }
 
 func packRGB(c nocturne.Color) uint32 {
 	return uint32(c.Red)<<16 | uint32(c.Green)<<8 | uint32(c.Blue)
+}
+
+// writeAtomically has write fill PATH.tmp and renames it over path when that
+// succeeded, so a failure leaves no partial file and keeps the file that was there.
+func writeAtomically(path string, write func(io.Writer) error) error {
+	temporary := path + ".tmp"
+	file, err := os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	if err != nil {
+		return err
+	}
+	out := bufio.NewWriter(file)
+	err = write(out)
+	if err == nil {
+		err = out.Flush()
+	}
+	if err == nil {
+		// The data reaches the disk before the name does.
+		err = file.Sync()
+	}
+	if closed := file.Close(); err == nil {
+		err = closed
+	}
+	if err == nil {
+		err = os.Rename(temporary, path)
+	}
+	if err != nil {
+		os.Remove(temporary)
+	}
+	return err
 }
 
 // dumpFrame writes one line per cell, "x y scalar fg bg lead": colours
@@ -239,12 +270,13 @@ func dumpFrame(frame nocturne.SceneFrame, path string) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	out := bufio.NewWriter(file)
 	matte := nocturne.Color{Alpha: 255}
+	return writeAtomically(path, func(out io.Writer) error {
+		return writeCells(out, frame, size, matte)
+	})
+}
+
+func writeCells(out io.Writer, frame nocturne.SceneFrame, size nocturne.Size, matte nocturne.Color) error {
 	for y := uint32(0); y < size.Rows; y++ {
 		for x := uint32(0); x < size.Columns; x++ {
 			at := nocturne.Point{X: int32(x), Y: int32(y)}
@@ -252,7 +284,14 @@ func dumpFrame(frame nocturne.SceneFrame, path string) error {
 			if err != nil {
 				continue
 			}
-			bg := over(matte, cell.Style.Background)
+			bg, err := overChecked(matte, cell.Style.Background)
+			if err != nil {
+				return err
+			}
+			fg, err := overChecked(bg, cell.Style.Foreground)
+			if err != nil {
+				return err
+			}
 			scalar := rune(0x20)
 			lead := cell.Lead == at
 			if cell.Glyph != "" && cell.Style.Foreground.Alpha != 0 && lead {
@@ -262,14 +301,10 @@ func dumpFrame(frame nocturne.SceneFrame, path string) error {
 			if lead {
 				leadFlag = 1
 			}
-			fmt.Fprintf(out, "%d %d %d %d %d %d\n", x, y, scalar, packRGB(over(bg, cell.Style.Foreground)), packRGB(bg), leadFlag)
+			fmt.Fprintf(out, "%d %d %d %d %d %d\n", x, y, scalar, packRGB(fg), packRGB(bg), leadFlag)
 		}
 	}
-	if err := out.Flush(); err != nil {
-		file.Close()
-		return err
-	}
-	return file.Close()
+	return nil
 }
 
 // ---- the terminal ---------------------------------------------------------

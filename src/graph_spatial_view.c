@@ -308,10 +308,15 @@ static size_t find(const NtGraphSceneOptions *o, uint64_t id)
 
 static bool finite3(NtVec3 v) { return isfinite(v.x) && isfinite(v.y) && isfinite(v.z); }
 
+/* Zero means "fit the graph". Decided by the members: the record has padding
+ * after its last one, and a caller's padding is whatever was on its stack. */
+static bool zero_vec(NtVec3 v) { return v.x == 0 && v.y == 0 && v.z == 0; }
+
 static bool zero_view(const NtLayerCamera *view)
 {
-    static const NtLayerCamera zero;
-    return !memcmp(view,&zero,sizeof(zero));
+    return zero_vec(view->position) && zero_vec(view->right) && zero_vec(view->up) && zero_vec(view->forward) &&
+           view->center.x == 0 && view->center.y == 0 && view->focal == 0 && view->scale == 0 &&
+           view->near_plane == 0 && view->far_plane == 0 && !view->orthographic;
 }
 
 static bool valid_options(const NtGraphSceneOptions *o)

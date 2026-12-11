@@ -18,7 +18,8 @@ typedef struct NtCameraPose {
 } NtCameraPose;
 
 /* Rigs, flight and backdrops take an NtMath (<nocturne/numeric.h>). Their
- * stock is the C library, degrees converting as x * pi / 180.
+ * stock, which a NULL record gives, is the SDK's bundled math (nt_sin and
+ * the rest, from fdlibm), degrees converting as x * pi / 180.
  * Applications that must reproduce another engine's rounding (a sine table,
  * a polynomial arc tangent) supply it there. Angles are degrees. */
 
@@ -195,7 +196,7 @@ NtResult nt_camera_inertia_step(NtCameraInertia *inertia, double seconds, NtVec3
 
 typedef enum NtFlightStepKind {
     NT_FLIGHT_CRUISE, NT_FLIGHT_TURN, NT_FLIGHT_CLIMB, NT_FLIGHT_DIVE, NT_FLIGHT_ROLL,
-    NT_FLIGHT_ORBIT            /* Circle a target (eased profile only). */
+    NT_FLIGHT_ORBIT            /* Circle a target (at constant rate in the constant-rate profile). */
 } NtFlightStepKind;
 
 /* One manoeuvre. degrees is the yaw change of a turn, the pitch change of
@@ -204,14 +205,28 @@ typedef enum NtFlightStepKind {
  * in the turn direction along a half sine. Orbit steps approach radius
  * at approach_rate (progress multiple), turn the view toward the target at
  * aim_rate, grow the radius by growth times progress, and bob vertically
- * by bob degrees of a half sine. */
+ * by bob degrees of a half sine.
+ *
+ * yaw, pitch and roll are further changes in degrees over the step, made
+ * at the same time as the kind's own and added to it: a cruise with all
+ * three turns, climbs and rolls at once, and a climb with yaw is a
+ * climbing turn. pitch is signed (positive climbs); yaw is positive to
+ * the right, as the pose's yaw. A coordinated step with yaw banks as a
+ * turn does, along the same half sine and on top of its roll: the
+ * constant-rate profile leans into the total yaw change, the eased
+ * profile banks by bank as given, as it does every coordinated step but a
+ * roll without yaw (the caller gives the sign). On an orbit step they turn
+ * the view away from the target, by yaw, pitch and roll degrees at the end
+ * of the step (eased like the rest): a roll rolls the view as it orbits.
+ * Zero is the manoeuvre of the kind alone, unchanged. */
 typedef struct NtFlightStep {
     NtFlightStepKind kind;
-    NtTimeUs duration_us;
+    NtTimeUs duration_us;   /* zero: a jump, the whole change at once with no motion; refused as far back as 2.0.2. */
     double speed, degrees, bank;
     bool coordinated;
     NtVec3 target;
     double radius, approach_rate, aim_rate, growth, bob;
+    double yaw, pitch, roll;
 } NtFlightStep;
 
 typedef enum NtFlightProfile {
@@ -229,6 +244,13 @@ typedef enum NtFlightOrbitLaw {
     NT_FLIGHT_ORBIT_FALLING    /* radius * exp(-radial_rate * t / radius), at least min_radius. */
 } NtFlightOrbitLaw;
 
+/* A falling orbit with a negative radial_rate grows its radius without
+ * bound until the pose leaves its range. The catalogue vocabulary refuses
+ * any negative radial_rate on a falling orbit when read. The scene
+ * vocabulary refuses one whose pose leaves its range at the start of the
+ * clock or at the largest time it probes, so a rate small enough to stay in
+ * range there is accepted. nt_flight_pose itself still accepts the rate and
+ * reports OUT_OF_RANGE once the pose is out of range. */
 typedef struct NtFlightOrbit {
     NtFlightOrbitLaw law;
     NtVec3 target;
@@ -241,11 +263,71 @@ typedef struct NtFlightOrbit {
  * travels along the heading (the origin's when heading is false). An
  * orbit circles target from the origin's position, looking at it.
  * Constant-rate steps, cruise and orbit plans wrap yaw and roll to
- * [-180, 180); eased steps do not. A constant-rate coordinated turn banks
- * in the sign of its yaw; an eased one banks by bank as given. Orbit step
+ * [-180, 180); eased steps do not (a repeating plan, below, is reported
+ * as its orientation in both). A constant-rate coordinated turn banks in
+ * the sign of its yaw; an eased one banks by bank as given. Orbit step
  * targets are offset by target_offset. look is a head offset (yaw, pitch,
  * roll) added after the plan; the resulting pitch is clamped to
- * [look_pitch_min, look_pitch_max] when they differ. */
+ * [look_pitch_min, look_pitch_max] when they differ.
+ *
+ * Pitch is never wrapped (but see repeat, below). A pitch past 90 or -90
+ * carries the camera over the top: the view turns upside down and the
+ * flight path loops, with yaw unchanged, and 360 degrees of pitch is a
+ * whole loop. The constant-rate
+ * profile turns yaw and pitch at constant rates and integrates the
+ * position exactly for any combination of them; it does not apply
+ * pitch_min and pitch_max. The eased profile clamps the step's total
+ * pitch to them at every quadrature point when they differ, so a clamped
+ * flight cannot loop; look_pitch_min and look_pitch_max clamp the view of
+ * any flight, a looping one included. On a looping plan a clamp inside
+ * +-90 turns the view half a circle where the pass goes over the top (below).
+ *
+ * With repeat, a steps plan does not hold its last pose: it plays again from
+ * the pose it reached, indefinitely. A pass is a rigid motion from its
+ * starting pose (the rotation that takes the orientation it began with to
+ * the one it ended with, and a translation), and pass n is the first pass
+ * moved by that motion n times. The pose is composed in closed form, at the
+ * cost of one pass whatever n. Any pass may repeat, whatever pitch or roll
+ * it ends at, and so may orbit steps: their target is carried by the motion
+ * with everything else (a target fixed in the world would make every pass a
+ * different motion, with no closed form). Playing the steps again with the
+ * same Euler increments from a pose that ended tilted is a different flight
+ * from moving the first pass; repeat means the second. The composition uses
+ * the bundled sine, cosine and arc tangent and the pass the caller's math,
+ * so the seam between two passes is as continuous as the pass itself.
+ *
+ * What yaw, pitch and roll mean over a long repeating flight: the angles of
+ * the orientation, in both profiles from the first pass on. Yaw and roll lie
+ * in [-180, 180) and pitch in [-90, 90], so none grows without bound. They
+ * are not continuous where the orientation passes over the top or through a
+ * whole turn (a loop reports the yaw turned by 180 and the pitch on the
+ * other side of the vertical), although the orientation is; take the
+ * orientation from the basis of the pose (nt_camera_pose_basis), not from
+ * the angles. A cruise or orbit plan goes on by itself: repeat does
+ * nothing to it.
+ *
+ * look in a repeating plan turns the composed orientation about the
+ * camera's own axes (yaw about its up, then pitch about its right, then
+ * roll about its forward), so the view is continuous through the vertical
+ * and across every seam; in every other plan look is added to the angles,
+ * as before. With a level origin (zero pitch and roll) the two give the same
+ * orientation at the first frame, for any look. With a tilted origin they
+ * differ, so turning repeat on changes the look from the first frame when the
+ * camera is tilted (a pitch of 10 and a roll of 5 with a look yaw of 1 degree
+ * give a roll of 4.8235 where the plain plan gives 5.0000). They cannot be the
+ * same definition everywhere: adding to angles depends on which of the two
+ * triples of angles one orientation has (past the vertical, yaw and roll
+ * are half a turn off and pitch is mirrored), and a pass that ends tilted
+ * has a different tilt to add to at each end, so a sum that equals the
+ * non-repeating one in the first pass steps at the first seam. The pitch
+ * clamp look_pitch_min/max limits the pitch of the resulting view; a clamp
+ * inside +-90 on a plan that loops turns the view half a circle where the
+ * pass goes over the top. In a repeating plan nt_flight_manual composes the
+ * rotation from before to after onto look, so the pose after the call is
+ * after at any attitude. A jump (a step of no duration) is made just after
+ * its instant, and at the instant a pass of a repeating plan ends the pose
+ * is a plain plan's there: its closing jumps are not yet made. A repeating
+ * plan costs one pass a call in its first pass and two after it. */
 typedef struct NtFlightPlan {
     NtFlightPlanKind kind;
     NtCameraPose origin;
@@ -262,14 +344,21 @@ typedef struct NtFlightPlan {
     NtVec3 target_offset;
     NtVec3 look;
     double look_pitch_min, look_pitch_max;
+    bool repeat;               /* Steps play again from the pose reached. */
 } NtFlightPlan;
 
 NtResult nt_flight_pose(const NtFlightPlan *plan, NtTimeUs elapsed_us, const NtMath *math,
                         NtCameraPose *out);
-/* Total scripted duration; zero for cruise and orbit plans. */
+/* Total scripted duration; zero for cruise and orbit plans. A repeating
+ * plan gives the duration of one pass. Jumps at the end of the steps are made
+ * just after this time, not at it, in both profiles: the pose at this time is the
+ * one before them, so a caller that clamps its time to this value never sees them. */
 NtResult nt_flight_duration(const NtFlightPlan *plan, NtTimeUs *out);
 /* Manual control during flight: the translation from before to after moves
- * the plan's origin (and orbit target); the rotation adds to look. */
+ * the plan's origin (and orbit target). In a plan that does not repeat, the
+ * rotation adds to look. In a repeating plan it is composed onto look about the
+ * camera's own axes (see repeat), so with before the pose the plan gives at the
+ * call, the pose after the call is after. */
 NtResult nt_flight_manual(NtFlightPlan *plan, const NtCameraPose *before, const NtCameraPose *after);
 
 /* Autopilot along a path. The position is the path sample at distance.

@@ -1,7 +1,7 @@
 # Nocturne for TypeScript and WebAssembly
 
 Build using Node, CMake, a WASI C toolchain, and an installed
-`wasm32-wasi` build of Nocturne 2.0. Use the same CMake toolchain
+`wasm32-wasi` build of Nocturne 2.1. Use the same CMake toolchain
 for the C installation and this bridge.
 
 ```sh

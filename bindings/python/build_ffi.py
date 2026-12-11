@@ -12,6 +12,7 @@ COMPONENTS = ("posix_host", "graph", "spatial", "simulation")
 OPTIONAL_HEADERS = {
     "posix_host.h": "posix_host",
     "web_host.h": "web_host",
+    "gtk_host.h": "gtk_host",
     "windows_host.h": "windows_host",
     "graph.h": "graph",
     "scene_graph.h": "graph",
@@ -128,9 +129,10 @@ def resolve_sdk(root, selected):
         result = path / "Release"
         include_dirs = (result / "include-dirs").read_text().splitlines()
         archives = (result / "archives").read_text().splitlines()
+        link_options = [line for line in (result / "link-options").read_text().splitlines() if line]
         compiler = (result / "compiler").read_text().strip()
         frontend = (result / "compiler-frontend").read_text().strip()
-    return compiler, frontend, include_dirs, archives
+    return compiler, frontend, include_dirs, archives, link_options
 
 
 def preprocess(compiler, frontend, includes, source):
@@ -188,7 +190,7 @@ def object_macros(includes, names):
 
 def make_builder():
     selected = components()
-    compiler, frontend, includes, archives = resolve_sdk(Path(__file__).resolve().parent, selected)
+    compiler, frontend, includes, archives, link_options = resolve_sdk(Path(__file__).resolve().parent, selected)
     source, declarations = installed_api(compiler, frontend, includes, selected)
     names = re.findall(r"<nocturne/([^>]+)>", source)
     integers, floats = object_macros(includes, names)
@@ -200,7 +202,7 @@ def make_builder():
     constants = "\n" + "".join(f"#define {name} ...\n" for name in integers) + "#define NT_PYTHON_COMPONENTS_MASK ...\n"
     constants += "".join(f"const double nt_const_{name};\n" for name in floats)
     builder.cdef(declarations + constants + bridge(selected))
-    linker = []
+    linker = list(link_options)
     if sys.platform == "darwin":
         linker.append("-Wl,-exported_symbol,_PyInit__native")
     elif sys.platform.startswith("linux"):

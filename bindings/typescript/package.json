@@ -1,9 +1,9 @@
 {
   "name": "@arf-io/nocturne-sdk",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "type": "module",
   "description": "TypeScript interface to the Nocturne WebAssembly SDK",
-  "license": "MIT AND Unicode-3.0",
+  "license": "Apache-2.0 AND Unicode-3.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -11,7 +11,7 @@
     },
     "./nocturne.wasm": "./dist/nocturne.wasm"
   },
-  "files": ["dist", "examples"],
+  "files": ["dist", "examples", "NOTICE"],
   "scripts": {
     "build": "node tools/build.mjs",
     "prepack": "node tools/prepack.mjs",

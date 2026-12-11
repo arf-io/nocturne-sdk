@@ -20,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STUDIO, ENV, PREFIX = None, None, None
+SANITIZED = False       # the Studio under test is built with the sanitizers (--sanitized)
 
 
 class Failure(Exception):
@@ -722,7 +723,7 @@ def build_c(root, target, env):
 def build_rust(root, target, env):
     cargo = tool('cargo')
     crate = os.path.join(target, 'rust')
-    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.0.2'))
+    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.1.0'))
     # The binding's own lock, so an offline build finds every dependency already fetched.
     shutil.copy(os.path.join(root, 'bindings', 'rust', 'Cargo.lock'), os.path.join(crate, 'Cargo.lock'))
     cache = os.environ.get('NOCTURNE_STUDIO_TEST_CARGO_TARGET') or os.path.join(os.path.dirname(STUDIO), 'export-cargo')
@@ -1978,7 +1979,8 @@ def import_scale(work, source):
     """The Studio's own reading is about linear, and keeps every part or refuses: a literal of 1,500 labels in one
     stack imports in under 3 s with all 1,500 as parts, and so do 1,500 buttons with the focus given to one; 2,000, more than the scene takes in one transaction, are
     refused with the scene's reason rather than opened without them. Elements nested deeper than the stage draws
-    are refused at once with the line, and as deep as it draws, imported."""
+    are refused at once with the line, and as deep as it draws, imported. Every limit is ten times as long with the
+    sanitizers, which slow every access, as the SDK's own import limits are."""
     import time
 
     def literal(name, commands):
@@ -2006,6 +2008,8 @@ def import_scale(work, source):
              (literal('chain125.py', chain(125)), 125, 5.0, None),
              (literal('chain126.py', chain(126)), None, 2.0, 'chain126.py: line 1: elements nested more than 125 deep')]
     for path, parts, bound, refusal in cases:
+        if SANITIZED:
+            bound *= 10
         name = os.path.basename(path)
         out = path + '-out'
         started = time.monotonic()
@@ -2157,6 +2161,7 @@ def main():
     parser.add_argument('--work')
     parser.add_argument('--keep', action='store_true')
     parser.add_argument('--prefix', help='the installed SDK, for building exports')
+    parser.add_argument('--sanitized', action='store_true', help='the Studio is built with the sanitizers')
     a = parser.parse_args()
     studio = os.path.abspath(a.studio)
     source = os.path.abspath(a.source)
@@ -2175,8 +2180,8 @@ def main():
             elif line.startswith('# args '):
                 extra += line.split()[2:]
     env = dict(os.environ, HOME=os.path.join(work, 'home'), XDG_DATA_HOME=os.path.join(work, 'data'))
-    global STUDIO, ENV, PREFIX
-    STUDIO, ENV, PREFIX = studio, env, a.prefix
+    global STUDIO, ENV, PREFIX, SANITIZED
+    STUDIO, ENV, PREFIX, SANITIZED = studio, env, a.prefix, a.sanitized
     for d in ('home', 'data'):
         os.makedirs(os.path.join(work, d), exist_ok=True)
     if a.test in PREPARES:

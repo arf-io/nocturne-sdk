@@ -256,6 +256,7 @@ static void put_world_members(NtSceneContext *c, CatalogText *t, int32_t viewpor
             const NtByteView span = nt_json_span(flight, at);
             catalog_put(t, ",\"%s\":%.*s", plans[k], (int)span.count, span.data);
         }
+        if (catalog_bool(flight, "repeat", false)) catalog_put(t, ",\"repeat\":true");
         catalog_put(t, "}},");
     }
     uint32_t background = 0x111018;

@@ -14,6 +14,7 @@ fn header_component(header: &str) -> Option<&'static str> {
     match header {
         "posix_host.h" => Some("posix_host"),
         "web_host.h" => Some("web_host"),
+        "gtk_host.h" => Some("gtk_host"),
         "windows_host.h" => Some("windows_host"),
         "graph.h" | "scene_graph.h" => Some("graph"),
         "spatial.h" | "spatial_mesh.h" | "spatial_surface.h" | "model_view.h" | "camera_rig.h"
@@ -157,7 +158,114 @@ fn main() {
         };
         println!("cargo:rustc-link-lib=static={library}");
     }
+    // An instrumented SDK needs its sanitizer runtime at the final link. The
+    // runtime is named after the archives: rustc passes --as-needed, and GNU ld
+    // drops a shared library that no earlier object has asked for, so a runtime
+    // named first loses every handler the archives then call. Every crate that
+    // depends on this one needs it too, and rustc-link-arg reaches only this
+    // package's own targets, so the runtime is named as a library.
+    // native/CMakeLists.txt writes the package's Nocturne_C_COMPILER_ID into this crate's
+    // own scratch directory; the install holds only the variable, not a file.
+    let compiler_id = read_file(&resolved.join("compiler-id")).trim().to_owned();
+    for option in read_file(&resolved.join("link-options")).lines() {
+        if let Some(kinds) = option.strip_prefix("-fsanitize=") {
+            let kinds: Vec<&str> = kinds.split(',').collect();
+            link_sanitizer_runtime(
+                &compiler_id,
+                kinds.contains(&"address"),
+                kinds.contains(&"undefined"),
+            );
+        }
+    }
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         println!("cargo:rustc-link-lib=m");
+    }
+}
+
+/// Whether `compiler` is a Clang (any vendor) or a GCC, by what it reports.
+fn compiler_family(compiler: &std::ffi::OsStr) -> Option<&'static str> {
+    let output = Command::new(compiler).arg("--version").output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).to_lowercase();
+    if text.contains("clang") {
+        Some("Clang")
+    } else if text.contains("gcc") || text.contains("free software foundation") {
+        Some("GNU")
+    } else {
+        None
+    }
+}
+
+/// The sanitizer runtime of the compiler family that built the archives
+/// (`compiler_id` is CMake's id of the C compiler, the package variable
+/// `Nocturne_C_COMPILER_ID`; an unsanitized SDK never reaches this): Clang's
+/// static runtime, which carries the undefined-behaviour handlers with the
+/// address sanitizer's, or GCC's two shared ones. The compiler is one of that
+/// family, found by asking: CC when it is of the family, else its usual name.
+fn link_sanitizer_runtime(compiler_id: &str, address: bool, undefined: bool) {
+    println!("cargo:rerun-if-env-changed=CC");
+    let family = if compiler_id.contains("Clang") {
+        "Clang"
+    } else if compiler_id == "GNU" {
+        "GNU"
+    } else if compiler_id.is_empty() {
+        panic!(
+            "the installed SDK is built with sanitizers but its package does not set Nocturne_C_COMPILER_ID, \
+             so the sanitizer runtime to link cannot be chosen: it was installed by an older SDK. \
+             Build and install the SDK again with this version and point NOCTURNE_SDK_PREFIX at it"
+        );
+    } else {
+        panic!(
+            "the installed SDK is built with sanitizers by a C compiler whose Nocturne_C_COMPILER_ID is {compiler_id:?}, \
+             and this build script knows the sanitizer runtimes of GNU and Clang only: \
+             build the SDK with gcc or clang, or use an SDK built without -DNOCTURNE_SANITIZE=ON"
+        );
+    };
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "x86_64".to_owned());
+    let mut candidates: Vec<std::ffi::OsString> = Vec::new();
+    if let Some(cc) = env::var_os("CC") {
+        candidates.push(cc);
+    }
+    candidates.push(if family == "Clang" { "clang" } else { "gcc" }.into());
+    candidates.push("cc".into());
+    let compiler = candidates
+        .into_iter()
+        .find(|candidate| compiler_family(candidate) == Some(family))
+        .unwrap_or_else(|| {
+            panic!("the installed SDK was built with {family} and none of CC, its usual name or cc is that compiler")
+        });
+    let ask = |file: &str| -> PathBuf {
+        let output = Command::new(&compiler)
+            .arg(format!("-print-file-name={file}"))
+            .output()
+            .unwrap_or_else(|err| panic!("asking {compiler:?} for {file}: {err}"));
+        let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+        assert!(
+            path.is_absolute() && path.exists(),
+            "{compiler:?} has no {file}: install its sanitizer runtime"
+        );
+        path
+    };
+    let search = |path: &Path| {
+        println!(
+            "cargo:rustc-link-search=native={}",
+            path.parent().unwrap().display()
+        );
+    };
+    if family == "Clang" {
+        let name = if address { "asan" } else { "ubsan_standalone" };
+        let path = ask(&format!("libclang_rt.{name}-{arch}.a"));
+        search(&path);
+        println!("cargo:rustc-link-lib=static:+whole-archive=clang_rt.{name}-{arch}");
+        for system in ["pthread", "dl", "rt", "m"] {
+            println!("cargo:rustc-link-lib={system}");
+        }
+    } else {
+        for (wanted, library) in [(address, "asan"), (undefined, "ubsan")] {
+            if wanted {
+                search(&ask(&format!("lib{library}.so")));
+                println!("cargo:rustc-link-lib=dylib={library}");
+            }
+        }
     }
 }

@@ -182,6 +182,32 @@ test("a view flies its plan and equals a render at the pose the flight function 
   assert.ok(Math.abs(orbit.position.x) < 1e-6 && Math.abs(orbit.position.z + 10) < 1e-6);
 });
 
+test("flight steps combine yaw, pitch and roll, and a plan repeats", spatial, () => {
+  // Yaw at a fixed pitch is a helix: two turns come back above the start.
+  const spiral = { kind: "steps", origin: { position: { x: 3, y: -1, z: 2 }, yaw: 25, pitch: 20, roll: 0 },
+    steps: [{ kind: "cruise", durationUs: 8000000n, speed: 10, yaw: 720, roll: 720 }] };
+  const end = sdk.spatial.flightPose(spiral, 8000000n), rise = 80 * Math.sin(20 * Math.PI / 180);
+  assert.ok(Math.abs(end.position.x - 3) < 1e-12 && Math.abs(end.position.y + 1 - rise) < 1e-12 && Math.abs(end.position.z - 2) < 1e-12);
+  const quarter = sdk.spatial.flightPose(spiral, 1000000n);
+  assert.ok(Math.abs(quarter.yaw - 115) < 1e-9 && Math.abs(quarter.pitch - 20) < 1e-9 && Math.abs(quarter.roll - 90) < 1e-9);
+  // A repeating there-and-back: a thousand passes go a thousand times as far.
+  const origin = { position: { x: 2, y: 3, z: -4 }, yaw: 15, pitch: 5, roll: -10 };
+  const weave = { kind: "steps", origin, repeat: true, steps: [{ kind: "cruise", durationUs: 1000000n, speed: 3, yaw: 40 },
+    { kind: "cruise", durationUs: 1000000n, speed: 3, yaw: -40 }] };
+  assert.equal(sdk.spatial.flightDuration(weave), 2000000n);
+  const one = sdk.spatial.flightPose(weave, 2000000n).position, many = sdk.spatial.flightPose(weave, 2000000000n).position;
+  for (const axis of ["x", "y", "z"]) {
+    assert.ok(Math.abs((many[axis] - origin.position[axis]) - 1000 * (one[axis] - origin.position[axis])) < 1e-9, axis);
+  }
+  // A pass that keeps climbing repeats too: 10 degrees a second at speed 3 is a vertical circle.
+  const there = sdk.spatial.flightPose({ kind: "steps", origin, repeat: true,
+    steps: [{ kind: "cruise", durationUs: 1000000n, speed: 3, pitch: 10 }] }, 100000000n).position;
+  const radius = 3 / (10 * Math.PI / 180), turned = (5 + 10 * 100) * Math.PI / 180, yaw = 15 * Math.PI / 180;
+  const along = radius * (Math.sin(turned) - Math.sin(5 * Math.PI / 180)), up = radius * (Math.cos(5 * Math.PI / 180) - Math.cos(turned));
+  assert.ok(Math.abs(there.x - (2 + along * Math.sin(yaw))) < 1e-7 && Math.abs(there.y - (3 + up)) < 1e-7 &&
+    Math.abs(there.z - (-4 - along * Math.cos(yaw))) < 1e-7);
+});
+
 test("brighter stars take their own glyphs and streak by their light", spatial, () => {
   const plain = render(options(lattice(), 0n));
   const graded = render(options(lattice({ style: { glyphs: ["+", "x", "#"] } }), 0n));

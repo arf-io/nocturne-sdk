@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneSignal LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne OPTIONAL_COMPONENTS posix_host)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne OPTIONAL_COMPONENTS posix_host)
 add_executable(nocturne_signal signal.c)
 if(TARGET Nocturne::posix_host)
     target_link_libraries(nocturne_signal PRIVATE Nocturne::posix_host)

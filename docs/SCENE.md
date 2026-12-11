@@ -634,7 +634,7 @@ What an op can use from its context:
 | Reset equals a new scene; a chunked advance keeps committed chunks | `scene_layer.c` (reset, chunks) |
 | Hover and pressed selectors follow the pointer; editor text survives a snapshot; host intents are delivered | `scene_layer.c` |
 | Every public mount function has an op; help lists every op and field | `tests/consumer/scene_vocabulary.c` |
-| The scene documents in `examples/scene-json/scenes` render the same cells as the C examples they describe | `tools/scenes/check_documents.py` (47 documents) |
+| The scene documents in `examples/scene-json/scenes` render the same cells as the C examples they describe | `tools/scenes/check_documents.py` (52 documents) |
 | A text-effect's `transition` field paints the frames `nt_text_transition_create` does, for every option | `tests/consumer/text_transition.c` |
 | A panel-mesh item's `transition` field draws the frames `nt_window_transition_mesh` does, for every option | `tests/consumer/window_transition.c` |
 | A shade's `background` and `glass` and a backdrop's `windowBackground` draw the frames the C calls do | `tests/consumer/window_background.c` |
@@ -648,4 +648,4 @@ What an op can use from its context:
 | Op override, unregister and op composition | `scene.c` |
 | A snapshot taken mid-run and restored into a fresh scene continues identically; a failed restore changes nothing; restore seeks back | `scene.c` |
 | Element expressions re-evaluate on values, time and element state; bindings write element fields | `scene.c` |
-| The widget documents in `examples/scene-json/widgets` render the same cells as `widget_sheet` (34 of 36; the two progress documents still use the `progress` op) | `tools/scenes/check_documents.py` |
+| The widget documents in `examples/scene-json/widgets` render the same cells as `widget_sheet` (38 of 38) | `tools/scenes/check_documents.py` |

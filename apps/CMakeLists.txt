@@ -9,7 +9,7 @@ project(NocturneApps LANGUAGES C)
 # becomes NAME.wasm with the page as its host (kit/nk_web.c, site/).
 #   cmake -S apps -B build-site/apps -DCMAKE_TOOLCHAIN_FILE=tools/wasi/toolchain.cmake \
 #         -DCMAKE_PREFIX_PATH=build-gallery/install-wasi -DCMAKE_BUILD_TYPE=Release
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS graph spatial simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS graph spatial simulation)
 set(NK_WEB_PAGE OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set(NK_WEB_PAGE ON)
@@ -47,28 +47,8 @@ function(nocturne_app_program name)
     endif()
 endfunction()
 
-if(NK_WEB_PAGE)
-    add_library(nocturne_kit STATIC kit/nk_color.c kit/nk_ink.c kit/nk_web.c kit/nk_sky.c kit/nk_shell.c)
-    target_link_libraries(nocturne_kit PUBLIC Nocturne::nocturne Nocturne::spatial m)
-else()
-    add_library(nocturne_kit STATIC kit/nk_color.c kit/nk_ink.c kit/nk_app.c kit/nk_sky.c kit/nk_shell.c)
-    target_link_libraries(nocturne_kit PUBLIC Nocturne::posix_host Nocturne::spatial m)
-endif()
-target_include_directories(nocturne_kit PUBLIC kit)
-if(TARGET Nocturne::web_host)
-    target_link_libraries(nocturne_kit PUBLIC Nocturne::web_host)
-    target_compile_definitions(nocturne_kit PUBLIC NK_WEB_HOST)
-endif()
-if(NOT NK_WEB_PAGE)
-    include(CheckSymbolExists)
-    set(CMAKE_REQUIRED_LIBRARIES Nocturne::posix_host)
-    check_symbol_exists(nt_posix_host_tune "nocturne/posix_host.h" NK_HAVE_POSIX_TUNE)
-    unset(CMAKE_REQUIRED_LIBRARIES)
-    if(NK_HAVE_POSIX_TUNE)
-        target_compile_definitions(nocturne_kit PUBLIC NK_POSIX_TUNE)
-    endif()
-endif()
-nocturne_app_target(nocturne_kit)
+# The kit: kit/CMakeLists.txt (it also builds and installs on its own).
+add_subdirectory(kit)
 
 # Text a program carries with it: a document or a source file as a C string.
 function(nocturne_embed target symbol file)
@@ -91,19 +71,38 @@ add_subdirectory(gallery)
 add_subdirectory(studio)
 add_subdirectory(front)
 
+# The kit flattens a translucent color as the presenter does, in a frame dump
+# (kit_flatten) and in the page's cells (kit/test/flatten_web.mjs on the wasm).
+add_executable(nk_flatten_test kit/test/flatten_app.c)
+target_link_libraries(nk_flatten_test PRIVATE nocturne_kit)
+nocturne_app_program(nk_flatten_test)
+if(Python3_Interpreter_FOUND AND NOT NK_WEB_PAGE)
+    add_test(NAME kit_flatten COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/flatten.py $<TARGET_FILE:nk_flatten_test>)
+endif()
+
+# The run session's own checks with a probe application: on a
+# pseudoterminal (kit_run), and in a window under a display server the test
+# starts itself (kit_window: builds with the window harness; it reports
+# itself skipped where there is no Xvfb or no XTest library).
+if(NOT NK_WEB_PAGE)
+    add_executable(nk-probe kit/test/nk_probe.c)
+    target_link_libraries(nk-probe PRIVATE nocturne_kit)
+    nocturne_app_target(nk-probe)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME kit_run COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/test_run.py $<TARGET_FILE:nk-probe>)
+        set_tests_properties(kit_run PROPERTIES TIMEOUT 300)
+        if(NK_HAVE_GTK)
+            add_test(NAME kit_window
+                     COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/window.py
+                             $<TARGET_FILE:nk-probe> $<TARGET_FILE:nocturne-gallery>)
+            set_tests_properties(kit_window PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+        endif()
+    endif()
+endif()
+
 # --serve and --web-only with the real applications (loopback TCP only).
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND AND TARGET Nocturne::web_host)
-    # The kit again with test seams (a shorter address renewal interval), for
-    # a test program only; the applications link the kit without them.
-    add_library(nocturne_kit_test STATIC EXCLUDE_FROM_ALL
-                kit/nk_color.c kit/nk_ink.c kit/nk_app.c kit/nk_sky.c kit/nk_shell.c)
-    target_link_libraries(nocturne_kit_test PUBLIC Nocturne::posix_host Nocturne::spatial Nocturne::web_host m)
-    target_include_directories(nocturne_kit_test PUBLIC kit)
-    target_compile_definitions(nocturne_kit_test PUBLIC NK_WEB_HOST NK_TEST_SEAMS)
-    if(NK_HAVE_POSIX_TUNE)
-        target_compile_definitions(nocturne_kit_test PUBLIC NK_POSIX_TUNE)
-    endif()
-    nocturne_app_target(nocturne_kit_test)
+    # nocturne_kit_test is the kit with test seams (kit/CMakeLists.txt).
     add_executable(nk_serve_test kit/test/serve_app.c)
     target_link_libraries(nk_serve_test PRIVATE nocturne_kit_test)
     nocturne_app_target(nk_serve_test)

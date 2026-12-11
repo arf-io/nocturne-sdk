@@ -37,6 +37,7 @@
 #ifndef NOCTURNE_APP_H
 #define NOCTURNE_APP_H
 
+#include <nocturne/blend.h>
 #include <nocturne/scene.h>
 
 /* Called before every frame with the scene's time: send commands to change it. */
@@ -167,21 +168,22 @@ static bool nocturne_app_frame(NocturneApp *app, NtTimeUs now)
            nt_scene_render(app->scene, app->design, &app->frame) == NT_RESULT_OK;
 }
 
-static NtRgba nocturne_app_over(NtRgba below, NtRgba above)
+/* Linear-light source-over, as the terminal presenter flattens a cell. False
+ * when the composite fails, so a dump is never written from a wrong color. */
+static bool nocturne_app_over(NtRgba below, NtRgba above, NtRgba *out)
 {
-    if (above.alpha == 255) return above;
-    if (above.alpha == 0) return below;
-    const int a = above.alpha;
-    return (NtRgba){(uint8_t)((below.red * (255 - a) + above.red * a + 127) / 255),
-                    (uint8_t)((below.green * (255 - a) + above.green * a + 127) / 255),
-                    (uint8_t)((below.blue * (255 - a) + above.blue * a + 127) / 255),
-                    (uint8_t)(below.alpha + (255 - below.alpha) * a / 255)};
+    *out = below;
+    return nt_rgba_composite(below, above, NULL, out) == NT_RESULT_OK;
 }
 
-/* The frame, one line per cell: x y scalar fg bg lead, over black. */
+/* The frame, one line per cell: x y scalar fg bg lead, over black. It is written to
+ * PATH.tmp and renamed over PATH when complete, so a failure leaves no partial
+ * file and keeps the dump that was there. */
 static bool nocturne_app_dump(const NtFrame *frame, const char *path)
 {
-    FILE *file = fopen(path, "w");
+    char temporary[4096];
+    if (snprintf(temporary, sizeof temporary, "%s.tmp", path) >= (int)sizeof temporary) return false;
+    FILE *file = fopen(temporary, "w");
     if (!file) return false;
     const NtCellSize size = nt_frame_size(frame);
     const NtRgba matte = {0, 0, 0, 255};
@@ -192,7 +194,12 @@ static bool nocturne_app_dump(const NtFrame *frame, const char *path)
             if (nt_frame_cell(frame, at, &cell) != NT_RESULT_OK) continue;
             NtCellBackground background = {0};
             (void)nt_frame_background(frame, at, &background);
-            const NtRgba bg = nocturne_app_over(matte, background.color), fg = nocturne_app_over(bg, cell.style.foreground);
+            NtRgba bg, fg;
+            if (!nocturne_app_over(matte, background.color, &bg) || !nocturne_app_over(bg, cell.style.foreground, &fg)) {
+                fclose(file);
+                remove(temporary);
+                return false;
+            }
             uint32_t scalar = 0x20;
             const bool lead = cell.lead.x == at.x && cell.lead.y == at.y;
             if (cell.glyph.count && cell.style.foreground.alpha && lead) {
@@ -202,7 +209,13 @@ static bool nocturne_app_dump(const NtFrame *frame, const char *path)
             fprintf(file, "%u %u %u %u %u %d\n", x, y, scalar, (unsigned)(fg.red << 16 | fg.green << 8 | fg.blue),
                     (unsigned)(bg.red << 16 | bg.green << 8 | bg.blue), lead ? 1 : 0);
         }
-    return fclose(file) == 0;
+    /* The data reaches the disk before the name does. */
+    const bool written = fflush(file) == 0 && !ferror(file) && fsync(fileno(file)) == 0;
+    if (fclose(file) != 0 || !written || rename(temporary, path) != 0) {
+        remove(temporary);
+        return false;
+    }
+    return true;
 }
 
 /* The program without a terminal on an exact clock: frame k at round(k * 1e6 / fps). */

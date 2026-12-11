@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneSurfaceFlowFloat LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne spatial simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne spatial simulation)
 
 add_executable(surface_flow_float main.c surfaces.c weather.c color.c chrome.c)
 target_link_libraries(surface_flow_float PRIVATE Nocturne::simulation Nocturne::spatial Nocturne::nocturne)

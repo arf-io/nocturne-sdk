@@ -99,7 +99,7 @@ NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
             if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) continue;
             NtCellBackground background = {0};
             (void)nt_frame_background(frame, (NtCellPoint){x, y}, &background);
-            const NtRgba bg = nk_over(matte, background.color);
+            const NtRgba bg = nk_flatten(matte, background.color);
             const bool glyph = cell.glyph.count > 0 && cell.style.foreground.alpha > 0;
             uint32_t scalar = 32;
             if (glyph) {
@@ -107,7 +107,7 @@ NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
                 (void)nt_utf8_decode(cell.glyph, &offset, &scalar);
             }
             c[0] = scalar;
-            c[1] = rgb(nk_over(bg, cell.style.foreground));
+            c[1] = rgb(nk_flatten(bg, cell.style.foreground));
             c[2] = rgb(bg);
             c[3] = (glyph ? 1u : 0u) | (cell.lead.x != x ? 2u : 0u) |
                    (glyph && cell.glyph.count > scalar_bytes(*(const unsigned char *)cell.glyph.data) ? 4u : 0u) |

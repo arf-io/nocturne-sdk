@@ -13,8 +13,8 @@ project(NocturneCatalog LANGUAGES C)
 # a generated header renaming the family's external symbols, so every
 # family links into the one runner. gallery/wasm does the same for the
 # module.
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial graph)
-find_package(Nocturne 2.0 CONFIG OPTIONAL_COMPONENTS simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph)
+find_package(Nocturne 2.1 CONFIG OPTIONAL_COMPONENTS simulation)
 
 get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(RUNNER_DIR "${REPO}/examples/scene-json")
@@ -44,3 +44,22 @@ set_target_properties(catalog_run PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED O
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(catalog_run PRIVATE -ffp-contract=off -Wall -Wextra -Wpedantic)
 endif()
+
+# ctest --test-dir <build-catalog>
+enable_testing()
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME catalog_reset COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/reset.py $<TARGET_FILE:catalog_run>)
+endif()
+
+# The flight's translation and rules. Its program is part of the default build, so the
+# test above and this one both run from one build of the catalog.
+add_executable(catalog_flight_test tests/flight.c ${VOCABULARY_SOURCES} "${RUNNER_DIR}/streams/common.c" ${FAMILY_OBJECTS})
+target_compile_definitions(catalog_flight_test PRIVATE ${FAMILY_DEFINES})
+target_include_directories(catalog_flight_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/vocabulary" "${RUNNER_DIR}/streams")
+target_link_libraries(catalog_flight_test PRIVATE ${libraries})
+set_target_properties(catalog_flight_test PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(catalog_flight_test PRIVATE -ffp-contract=off -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME catalog_flight COMMAND catalog_flight_test)

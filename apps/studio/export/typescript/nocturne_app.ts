@@ -39,16 +39,17 @@ export interface AppOptions {
 /** The binding's WebAssembly module, from the installed package. */
 async function load(): Promise<Nocturne> {
   const path = createRequire(import.meta.url).resolve("@arf-io/nocturne-sdk/nocturne.wasm");
-  return loadNocturne(readFileSync(path));
+  loaded = await loadNocturne(readFileSync(path));
+  return loaded;
 }
 
-/** `above` composited over `below` in whole bytes. */
+/** The loaded module, which composites the dump's colours. */
+let loaded: Nocturne | undefined;
+
+/** `above` composited over `below` in linear light, as the terminal presenter flattens a cell. */
 function over(below: Color, above: Color): Color {
-  const a = above[3];
-  if (a === 255) return above;
-  if (a === 0) return below;
-  const mix = (b: number, f: number) => Math.floor((b * (255 - a) + f * a + 127) / 255);
-  return [mix(below[0], above[0]), mix(below[1], above[1]), mix(below[2], above[2]), below[3] + Math.floor((255 - below[3]) * a / 255)];
+  if (!loaded) throw new Error("the SDK is not loaded");
+  return loaded.compositeRGBA(below, above);
 }
 
 const packed = (c: Color): number => (c[0] << 16 | c[1] << 8 | c[2]) >>> 0;

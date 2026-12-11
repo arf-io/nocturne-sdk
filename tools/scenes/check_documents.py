@@ -1,7 +1,7 @@
 """Check that the JSON scene documents of examples/scene-json render the same
 cells as the C examples they describe.
 
-Widgets: each document in examples/scene-json/widgets/ (18 widget kinds, a
+Widgets: each document in examples/scene-json/widgets/ (19 widget kinds, a
 default and an active state) rendered by the scene-json runner against
 widget_sheet KIND STATE.
 
@@ -19,7 +19,10 @@ build-sky, build-weather and build-float, and the runners in build-scene,
 each configured against an installed SDK in install/. --build configures
 and builds all of them (after cmake --install build --prefix install).
 
-usage: check_documents.py [--build] [--streams-only] [NAME...]
+usage: check_documents.py [--build] [--streams-only | --widgets-only] [NAME...]
+
+NOCTURNE_DOCUMENTS_OUT, SCENE_JSON and WIDGET_SHEET name the output folder and the
+two programs when they are not in their usual places.
 """
 import json, os, subprocess, sys
 from pathlib import Path
@@ -27,14 +30,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
 from write_documents import STAGE_BACKGROUNDS
-OUT = REPO / 'build-scenes'
+OUT = Path(os.environ.get('NOCTURNE_DOCUMENTS_OUT', REPO / 'build-scenes'))
 RUNNER = Path(os.environ.get('SCENE_JSON', REPO / 'build-scene' / 'scene_json'))
-KINDS = ['text', 'box', 'rule', 'button', 'item', 'cursor', 'progress', 'bars', 'pie', 'donut',
+KINDS = ['text', 'box', 'rule', 'button', 'item', 'cursor', 'progress', 'meter', 'bars', 'pie', 'donut',
          'scatter', 'line', 'digits', 'edge', 'checkbox', 'radio', 'select', 'scrollbar']
-# The progress documents mount the progress op; widget_sheet draws progress as
-# a one-bar horizontal plot. They are reported, and do not fail the check,
-# until the documents are rewritten.
-KNOWN_DIFFERENT = {'progress-default', 'progress-active'}
 BUILDS = {'widget-sheet': 'build-widgets', 'text-transitions': 'build-text', 'model-view': 'build-model',
           'prompt-catalog': 'build-prompt', 'asset-lab': 'build-asset', 'graph-3d': 'build-graph3d',
           'stage-sheet': 'build-stage', 'window-catalog': 'build-window', 'camera-sky': 'build-sky',
@@ -80,11 +79,11 @@ def run_widgets():
                             '--dump', j_tsv], check=True)
             differ, cells = compare(c_tsv, j_tsv)
             rows.append({'widget': f'{kind}-{state}', 'cells': cells, 'differing': len(differ), 'first': differ[:3],
-                         'identical': not differ, 'known': f'{kind}-{state}' in KNOWN_DIFFERENT})
+                         'identical': not differ, 'known': False})
     print(f"widget documents identical to widget_sheet: {sum(r['identical'] for r in rows)}/{len(rows)}")
     for r in rows:
         if not r['identical']:
-            print(f"  {r['widget']}: {r['differing']} of {r['cells']} cells differ{' (known)' if r['known'] else ''}")
+            print(f"  {r['widget']}: {r['differing']} of {r['cells']} cells differ")
     return rows
 
 
@@ -159,6 +158,8 @@ STREAMS = [
      ['sky', 'caustic', '--sampling', 'braille', '--time', '{t}', '--dump', '{dump}'], [0, 1000, 2500], lambda t: t),
     ('stock source stars in flight', 'CAMERA', 'sky-source-flight-stock.json', B('build-sky', 'camera_sky'),
      ['sky', 'source', '--flight', 'banked', '--time', '{t}', '--dump', '{dump}'], [2000, 6000, 12000], lambda t: t),
+    ('stock source stars, aerobatics on a repeating plan', 'CAMERA', 'sky-source-aerobatic-stock.json', B('build-sky', 'camera_sky'),
+     ['sky', 'source', '--flight', 'aerobatic', '--time', '{t}', '--dump', '{dump}'], [3000, 15000, 24050, 61000], lambda t: t),
     ('application sky, observatory warp', 'CAMERA', 'sky-app-warp-cell-observatory.json', B('build-sky', 'camera_sky'),
      ['sky', 'app-warp', '--app-sampling', 'cell', '--app-scene', 'observatory', '--time', '{t}', '--dump', '{dump}'],
      [0, 1200, 7350], lambda t: t),
@@ -209,6 +210,6 @@ if __name__ == '__main__':
     if '--build' in sys.argv:
         build()
     prepare()
-    report = {'widgets': [] if '--streams-only' in sys.argv else run_widgets(), 'streams': run_streams(names)}
+    report = {'widgets': [] if '--streams-only' in sys.argv else run_widgets(), 'streams': [] if '--widgets-only' in sys.argv else run_streams(names)}
     json.dump(report, open(OUT / 'check-documents.json', 'w'), indent=1)
     sys.exit(not all(r['identical'] or r.get('known') for part in report.values() for r in part))

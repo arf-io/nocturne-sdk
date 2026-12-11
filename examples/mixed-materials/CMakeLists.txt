@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneMixedMaterials LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne spatial)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne spatial)
 
 # The environment is the SDK's wave sky and study starfield, composed as
 # camera-sky composes them.

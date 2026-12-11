@@ -1,9 +1,9 @@
 [package]
 name = "nocturne"
-version = "2.0.2"
+version = "2.1.0"
 edition = "2021"
 rust-version = "1.82"
-license = "MIT"
+license = "Apache-2.0"
 description = "Rust interface to the Nocturne component SDK"
 readme = "README.md"
 links = "nocturne"

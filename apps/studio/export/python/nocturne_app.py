@@ -30,6 +30,7 @@ import sys
 import time
 
 from nocturne import Component, NativeError, Tree
+from nocturne.blend import composite_rgba
 from nocturne.raw import ffi, lib
 from nocturne.scene import Scene, SceneError, SceneFeeds
 
@@ -37,14 +38,8 @@ FRAME_US = 16666
 
 
 def _over(below, above):
-    """`above` composited over `below` in whole bytes."""
-    a = above[3]
-    if a == 255:
-        return above
-    if a == 0:
-        return below
-    return tuple((below[i] * (255 - a) + above[i] * a + 127) // 255 for i in range(3)) + (
-        below[3] + (255 - below[3]) * a // 255,)
+    """`above` composited over `below` in linear light, as the terminal presenter flattens a cell."""
+    return tuple(composite_rgba(below, above))
 
 
 def _rgba(native):

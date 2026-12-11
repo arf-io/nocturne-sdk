@@ -1,5 +1,6 @@
 #include "nk.h"
 
+#include <nocturne/blend.h>
 #include <nocturne/page_palette.h>
 
 #include <math.h>
@@ -173,6 +174,13 @@ NtRgba nk_ramp(const NkStory *story, double t)
     const double scaled = t * 5.0;
     const int i = (int)scaled % 5;
     return nk_mix(stops[i], stops[(i + 1) % 5], scaled - floor(scaled));
+}
+
+NtRgba nk_flatten(NtRgba below, NtRgba above)
+{
+    NtRgba color = below;
+    (void)nt_rgba_composite(below, above, NULL, &color);
+    return color;
 }
 
 NtRgba nk_over(NtRgba below, NtRgba above)

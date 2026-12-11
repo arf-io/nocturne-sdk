@@ -27,7 +27,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
           cmake --build build -j 4
       - name: Test the SDK
-        run: ctest --test-dir build -j 4 --output-on-failure
+        run: ctest --test-dir build -j 4 --output-on-failure --no-tests=error --output-junit "$RUNNER_TEMP/sdk.xml"
       - name: Library code uses the bundled math
         run: python3 tools/use_bundled_math.py --check
       - name: Build the applications
@@ -36,7 +36,228 @@ jobs:
           cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install"
           cmake --build build-apps -j 4
       - name: Test the applications
-        run: ctest --test-dir build-apps -j 2 --output-on-failure
+        run: ctest --test-dir build-apps -j 2 --output-on-failure --no-tests=error --output-junit "$RUNNER_TEMP/apps.xml"
+      # A test skipped because a tool is missing proves nothing. The Studio's export tests for
+      # languages whose toolchain this runner may lack are the only skips allowed.
+      # The Studio's export tests for Go, Rust, Python and TypeScript need those toolchains and
+      # run in the bindings job, which allows no skip. Here they may skip. Everything else must
+      # run and pass, and the web host's tests and the kit's server test must exist.
+      - name: No test skipped, failed or missing
+        run: |
+          allow=
+          for name in studio_python_runtime studio_export_rust studio_export_go studio_export_python studio_export_typescript \
+                      studio_single_rust studio_single_go studio_single_python studio_single_typescript; do
+            allow="$allow --allow $name"
+          done
+          python3 tools/check_junit.py $allow --require studio_export_c \
+            --require web_host_unit --require web_host_wire --require web_host_page --require kit_serve \
+            "$RUNNER_TEMP/sdk.xml" "$RUNNER_TEMP/apps.xml"
+      - name: The widget documents render what the widget sheet draws
+        run: |
+          cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-scene -j 4 --target scene_json
+          cmake -S examples/widget-sheet -B build-widgets -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-widgets -j 4
+          SCENE_JSON="$PWD/build-scene/scene_json" WIDGET_SHEET="$PWD/build-widgets/widget_sheet" \
+            NOCTURNE_DOCUMENTS_OUT="$RUNNER_TEMP/documents" python3 tools/scenes/check_documents.py --widgets-only
+      - name: The catalog vocabulary
+        run: |
+          cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-catalog -j 4
+          ctest --test-dir build-catalog --output-on-failure --no-tests=error
+
+  tools:
+    name: checking tools, link options and the committed bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The repository's own checking tools
+        run: |
+          python3 tools/test_check_commits.py
+          python3 tools/test_check_junit.py
+          python3 tools/test_check_link_options.py
+      - name: A sanitized SDK publishes the options its bindings repeat
+        run: |
+          CC=gcc CXX=g++ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DNOCTURNE_SANITIZE=ON -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF
+          cmake --build build-asan -j 4
+          cmake --install build-asan --prefix "$PWD/install-asan"
+          # The Python build script it reads imports cffi: use an environment that has it.
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install 'cffi>=1.17'
+          "$RUNNER_TEMP/venv/bin/python" tools/check_link_options.py "$PWD/install-asan"
+      - name: Install the WASI build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake
+          curl --fail --show-error --silent --location --retry 3 https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
+          echo "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/zig-x86_64-linux-0.15.2" >> "$GITHUB_PATH"
+      - name: Build the complete site
+        run: node site/build.mjs
+      - name: The page flattens translucent colors as the presenter does
+        run: |
+          cmake -S . -B build-flatten-sdk -DCMAKE_TOOLCHAIN_FILE="$PWD/tools/wasi/toolchain.cmake" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF -DCMAKE_C_FLAGS=
+          cmake --build build-flatten-sdk -j 4
+          cmake --install build-flatten-sdk --prefix "$PWD/install-flatten"
+          cmake -S apps -B build-flatten -DCMAKE_TOOLCHAIN_FILE="$PWD/tools/wasi/toolchain.cmake" -DCMAKE_PREFIX_PATH="$PWD/install-flatten" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-flatten -j 4 --target nk_flatten_test
+          node apps/kit/test/flatten_web.mjs build-flatten/nk_flatten_test.wasm
+      - name: Test the site
+        run: node --test site/test/*.test.mjs
+      - name: The committed TypeScript bundle is what the sources build
+        run: |
+          cd bindings/typescript
+          npm ci
+          NOCTURNE_SDK_PREFIX="$PWD/../../build-gallery/install-wasi" NOCTURNE_WASI_TOOLCHAIN="$PWD/../../tools/wasi/toolchain.cmake" npm run build
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --short -- dist
+            echo "bindings/typescript/dist differs from a rebuild: commit the rebuilt files" >&2
+            exit 1
+          fi
+          npm test
+
+  bindings:
+    name: Python, Rust and Go bindings
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: bindings/go/go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install binding toolchains
+        run: |
+          sudo apt-get update
+          # The repository needs Go 1.23, Rust 1.82 and Node 22.18 or later, and network
+          # access (cargo fetches the crates, npm the packages). The toolchains in use are shown.
+          sudo apt-get install -y --no-install-recommends cmake gcc g++ libclang-dev python3-venv python3-dev libffi-dev
+          rustc --version
+          go version
+          node --version
+      - name: Build the native SDK for the bindings
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF
+          cmake --build build -j 4
+          cmake --install build --prefix "$PWD/install"
+      - name: Test the installed Python package
+        run: |
+          export NOCTURNE_SDK_PREFIX="$PWD/install" NOCTURNE_PYTHON_COMPONENTS=posix_host,graph,spatial,simulation
+          python3 -m venv "$RUNNER_TEMP/venv"
+          . "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install ./bindings/python
+          python -m unittest discover -s bindings/python/tests
+      - name: Test Rust with all features
+        run: NOCTURNE_SDK_PREFIX="$PWD/install" cargo test --manifest-path bindings/rust/Cargo.toml --locked --all-features
+      - name: Test Go with all POSIX components
+        working-directory: bindings/go
+        run: |
+          go run ./cmd/nocturne-config -prefix "$PWD/../../install" -components posix_host,graph,spatial,simulation > "$RUNNER_TEMP/go-env"
+          . "$RUNNER_TEMP/go-env"
+          go test -count=1 -tags "$NOCTURNE_GO_TAGS" ./...
+      - name: Run Studio's language export tests with the installed bindings
+        run: |
+          cmake -S apps -B build-apps -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-apps -j 4 --target nocturne-studio
+          export NOCTURNE_STUDIO_TEST_PYTHON="$RUNNER_TEMP/venv/bin/python"
+          ctest --test-dir build-apps --output-on-failure --no-tests=error \
+            -R '^studio_(python_runtime|(export|single)_(c|rust|go|python|typescript))$' \
+            --output-junit "$RUNNER_TEMP/studio-exports.xml"
+          # No skip is allowed here: a program that did not run proves nothing about its binding.
+          require=--require=studio_python_runtime
+          for form in export single; do
+            for language in c rust go python typescript; do
+              require="$require --require=studio_${form}_${language}"
+            done
+          done
+          python3 tools/check_junit.py $require "$RUNNER_TEMP/studio-exports.xml"
+      - name: Build the SDK with the sanitizers (gcc)
+        run: |
+          CC=gcc CXX=g++ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DNOCTURNE_SANITIZE=ON -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF
+          cmake --build build-asan -j 4
+          cmake --install build-asan --prefix "$PWD/install-asan"
+          # The Python build script it reads imports cffi: use the environment the package was installed into.
+          "$RUNNER_TEMP/venv/bin/python" tools/check_link_options.py "$PWD/install-asan"
+      - name: Test Rust, Go and Python against the sanitized SDK
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          # Links the Rust tests against the instrumented archives and runs them.
+          python3 tools/check_sanitized_rust.py "$PWD/install-asan" "$PWD/target-asan"
+          (cd bindings/go &&
+            go run ./cmd/nocturne-config -prefix "$PWD/../../install-asan" -components posix_host,graph,spatial,simulation > "$RUNNER_TEMP/go-asan-env" &&
+            . "$RUNNER_TEMP/go-asan-env" &&
+            go test -count=1 -tags "$NOCTURNE_GO_TAGS" ./...)
+          # The binding's extension is instrumented and the interpreter is not, so the
+          # interpreter loads the sanitizer runtime first.
+          export NOCTURNE_SDK_PREFIX="$PWD/install-asan" NOCTURNE_PYTHON_COMPONENTS=posix_host,graph,spatial,simulation
+          python3 -m venv "$RUNNER_TEMP/venv-asan"
+          "$RUNNER_TEMP/venv-asan/bin/python" -m pip install ./bindings/python
+          LD_PRELOAD=$(gcc -print-file-name=libasan.so) "$RUNNER_TEMP/venv-asan/bin/python" -m unittest discover -s bindings/python/tests
+      - name: Run Studio's language export tests against the sanitized SDK
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          # The Studio and the programs it exports are built against the instrumented SDK. The
+          # Python program runs under the interpreter of the sanitized environment, with the
+          # runtime loaded first. The TypeScript export runs the committed wasm bundle, which
+          # the sanitizers do not reach: it is required here only so that no export is missing.
+          CC=gcc CXX=g++ cmake -S apps -B build-apps-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="$PWD/install-asan"
+          cmake --build build-apps-asan -j 4 --target nocturne-studio
+          printf '#!/bin/sh\nLD_PRELOAD=%s exec %s "$@"\n' "$(gcc -print-file-name=libasan.so)" "$RUNNER_TEMP/venv-asan/bin/python" > "$RUNNER_TEMP/python-asan"
+          chmod 755 "$RUNNER_TEMP/python-asan"
+          export NOCTURNE_STUDIO_TEST_PYTHON="$RUNNER_TEMP/python-asan"
+          ctest --test-dir build-apps-asan --output-on-failure --no-tests=error \
+            -R '^studio_(python_runtime|(export|single)_(c|rust|go|python|typescript))$' \
+            --output-junit "$RUNNER_TEMP/studio-exports-asan.xml"
+          # No skip is allowed: a program that did not run sanitized proves nothing about it.
+          require=--require=studio_python_runtime
+          for form in export single; do
+            for language in c rust go python typescript; do
+              require="$require --require=studio_${form}_${language}"
+            done
+          done
+          python3 tools/check_junit.py $require "$RUNNER_TEMP/studio-exports-asan.xml"
+
+  gtk-speed:
+    name: GTK host speed (optimised)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK 4 and a private X server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev xvfb libx11-6 libxtst6
+      # The other jobs configure Debug, where the speed group only reports its figures. This one is optimised and
+      # unsanitized, and the group fails when its build is not: the 33 ms assertion bounds the host's own
+      # paint-plus-present processor time per painted frame (see the comment in tests/consumer/gtk_host.py).
+      - name: Build optimised and run the speed group with its budget live
+        env:
+          NOCTURNE_GTK_REQUIRE_OPTIMIZED: "1"
+        run: |
+          cmake -S . -B build-speed -DCMAKE_BUILD_TYPE=Release -DNOCTURNE_SANITIZE=OFF -DNOCTURNE_BUILD_GTK_HOST=ON
+          cmake --build build-speed -j 4 --target nocturne_gtk_host_probe
+          ctest --test-dir build-speed --output-on-failure --no-tests=error -R '^gtk_host_speed$' --output-junit "$RUNNER_TEMP/speed.xml"
+          python3 - "$RUNNER_TEMP/speed.xml" <<'PYTHON'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = [case for case in ET.parse(sys.argv[1]).findall(".//testcase") if case.get("name") == "gtk_host_speed"]
+          if len(cases) != 1 or cases[0].get("status") != "run" or any(cases[0].find(tag) is not None for tag in ("failure", "error", "skipped")):
+              sys.exit("gtk_host_speed did not pass")
+          print("gtk_host_speed ran and passed")
+          PYTHON
 
   version:
     name: version
@@ -63,6 +284,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang llvm
+          # The GTK host is measured by its own tests, which need GTK 4, a private X server and the X libraries.
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev xvfb libx11-6 libxtst6
       - name: Every changed file under src/ is covered by at least 70%
         if: github.event_name == 'pull_request'
         run: python3 tools/coverage.py --since "origin/${{ github.base_ref }}" --min 70

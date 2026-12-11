@@ -44,6 +44,7 @@ cmake --build "$scratch/c" --config Release
     mkdir -p "$scratch/rust/unpacked" "$scratch/rust/consumer/src"
     tar -xzf "$artifacts/nocturne-$sdk_version.crate" -C "$scratch/rust/unpacked"
     cmp "$scratch/rust/unpacked/nocturne-$sdk_version/LICENSE" "$native_prefix/share/licenses/nocturne/LICENSE"
+    cmp "$scratch/rust/unpacked/nocturne-$sdk_version/NOTICE" "$native_prefix/share/licenses/nocturne/NOTICE"
     cd "$scratch/rust/consumer"
     cp "$fixtures/replay.rs" src/main.rs
     cat > Cargo.toml <<TOML

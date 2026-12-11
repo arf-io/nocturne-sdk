@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+include(CMakeFindDependencyMacro)
+find_dependency(Nocturne 2.1 CONFIG COMPONENTS @NK_CONFIG_COMPONENTS@)
+# True when the kit was built with the window harness (--gui, nk_glib.h).
+set(NocturneKit_HAVE_GTK @NK_CONFIG_GTK@)
+if(NocturneKit_HAVE_GTK)
+    find_dependency(PkgConfig)
+    pkg_check_modules(NK_GTK4 REQUIRED IMPORTED_TARGET gtk4)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/NocturneKitTargets.cmake")
+check_required_components(NocturneKit)

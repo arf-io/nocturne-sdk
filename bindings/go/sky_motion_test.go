@@ -279,6 +279,49 @@ func TestBackdropViewFliesItsPlanAndEqualsARenderAtTheComputedPose(t *testing.T)
 	}
 }
 
+func TestFlightStepsCombineAnglesAndPlansRepeat(t *testing.T) {
+	// Yaw at a fixed pitch is a helix: two turns come back above the start.
+	spiral := FlightPlan{Kind: FlightPlanSteps, Origin: CameraPose{Position: Vec3{3, -1, 2}, Yaw: 25, Pitch: 20},
+		Steps: []FlightStep{{Kind: FlightCruise, DurationUs: 8000000, Speed: 10, Yaw: 720, Roll: 720}}}
+	end, err := spiral.Pose(8000000)
+	mustOK(t, err)
+	rise := 80 * math.Sin(20*math.Pi/180)
+	if math.Abs(end.Position.X-3) > 1e-12 || math.Abs(end.Position.Y-(-1+rise)) > 1e-12 || math.Abs(end.Position.Z-2) > 1e-12 {
+		t.Fatalf("helix end %+v", end)
+	}
+	quarter, err := spiral.Pose(1000000)
+	mustOK(t, err)
+	if math.Abs(quarter.Yaw-115) > 1e-9 || math.Abs(quarter.Pitch-20) > 1e-9 || math.Abs(quarter.Roll-90) > 1e-9 {
+		t.Fatalf("helix quarter %+v", quarter)
+	}
+	// A repeating there-and-back: a thousand passes go a thousand times as far.
+	origin := CameraPose{Position: Vec3{2, 3, -4}, Yaw: 15, Pitch: 5, Roll: -10}
+	weave := FlightPlan{Kind: FlightPlanSteps, Origin: origin, Repeat: true, Steps: []FlightStep{
+		{Kind: FlightCruise, DurationUs: 1000000, Speed: 3, Yaw: 40}, {Kind: FlightCruise, DurationUs: 1000000, Speed: 3, Yaw: -40}}}
+	duration, err := weave.Duration()
+	mustOK(t, err)
+	one, err := weave.Pose(2000000)
+	mustOK(t, err)
+	many, err := weave.Pose(2000000000)
+	mustOK(t, err)
+	o := origin.Position
+	if duration != 2000000 || math.Abs((many.Position.X-o.X)-1000*(one.Position.X-o.X)) > 1e-9 ||
+		math.Abs((many.Position.Y-o.Y)-1000*(one.Position.Y-o.Y)) > 1e-9 || math.Abs((many.Position.Z-o.Z)-1000*(one.Position.Z-o.Z)) > 1e-9 {
+		t.Fatalf("repeat: duration %d, one %+v, many %+v", duration, one, many)
+	}
+	// A pass that keeps climbing repeats too: 10 degrees a second at speed 3 is a vertical circle.
+	climbing := FlightPlan{Kind: FlightPlanSteps, Origin: origin, Repeat: true,
+		Steps: []FlightStep{{Kind: FlightCruise, DurationUs: 1000000, Speed: 3, Pitch: 10}}}
+	there, err := climbing.Pose(100000000)
+	mustOK(t, err)
+	radius, turned, yaw := 3/(10*math.Pi/180), (5+10*100)*math.Pi/180, 15*math.Pi/180
+	along, up := radius*(math.Sin(turned)-math.Sin(5*math.Pi/180)), radius*(math.Cos(5*math.Pi/180)-math.Cos(turned))
+	if math.Abs(there.Position.X-(2+along*math.Sin(yaw))) > 1e-7 || math.Abs(there.Position.Y-(3+up)) > 1e-7 ||
+		math.Abs(there.Position.Z-(-4-along*math.Cos(yaw))) > 1e-7 {
+		t.Fatalf("climbing repeat %+v", there.Position)
+	}
+}
+
 func TestBrighterStarsTakeTheirOwnGlyphsAndStreakByTheirLight(t *testing.T) {
 	plain := renderSky(t, starOptions(lattice(StarStyle{}), 0))
 	graded := renderSky(t, starOptions(lattice(StarStyle{Glyphs: [3]rune{'+', 'x', '#'}}), 0))

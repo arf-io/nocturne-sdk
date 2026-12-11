@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneSceneJson LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS spatial graph)
-find_package(Nocturne 2.0 CONFIG OPTIONAL_COMPONENTS simulation)
+find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph)
+find_package(Nocturne 2.1 CONFIG OPTIONAL_COMPONENTS simulation)
 
 # One runner source. Each stream's formulas come from that stream's example
 # sources; examples whose sources define the same helper names cannot link

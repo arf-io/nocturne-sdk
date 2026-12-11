@@ -61,6 +61,9 @@ Workshop the same documents play in the WebAssembly module, and a
 | `terminal.test.mjs` | The terminal Gallery reaches each checked entry and its scene region equals the native runner's |
 | `export.test.mjs`, `workshop.test.mjs` | The three `catalog-*.v1.json` projects open in the catalog vocabulary, compile to the command sequences in `catalog/scenes/projects-*.json`, export back to the same v1 bytes and export as TypeScript |
 | `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | `authored()`: reads of authored fields merge across transactions, and a failing transaction that read the trial model leaves the snapshot unchanged |
+| `catalog_flight` ([`catalog/tests/flight.c`](../../catalog/tests/flight.c)) | The flight's translation: one step of each kind with the extra yaw, pitch and roll, loops and `repeat` give the poses of the hand-written `NtFlightPlan`, bit for bit; and the rules the check keeps (step ranges, one plan, no second flight, no default-profile flight) |
 
 Run them with `node tools/gallery/build.mjs native wasm pages` and then
-`node --test gallery/test/`.
+`node --test gallery/test/`. `catalog_flight` builds from the catalog's own
+CMake project against an installed SDK:
+`cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH=<install> && cmake --build build-catalog --target catalog_flight_test && ctest --test-dir build-catalog`.

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneAssetLab LANGUAGES C)
 
-find_package(Nocturne 2.0 CONFIG REQUIRED)
+find_package(Nocturne 2.1 CONFIG REQUIRED)
 
 add_executable(asset_lab main.c fonts.c)
 target_link_libraries(asset_lab PRIVATE Nocturne::nocturne)

@@ -670,10 +670,19 @@ static NtCameraPose pose_of(NtSceneArg o)
 {
     return (NtCameraPose){.position = vec3_of(nt_scene_member(o, "position")), .yaw = num(o, "yaw"), .pitch = num(o, "pitch"), .roll = num(o, "roll")};
 }
+/* The limits are those of 2.0.2. 256 steps and 24 hours a step. Every pose walks the steps before
+ * it, so the step count bounds what a pose costs, and a paint takes two poses (the camera and the one
+ * an exposure earlier). An eased step that is not an orbit step also evaluates the basis at each of the
+ * quadrature intervals (the document's quadrature, 0 to 65536, zero is 32), so the eased cost grows
+ * with the quadrature as well: an eased pose costs in proportion to its steps times its quadrature.
+ * The constant-rate profile does not use quadrature. The quadrature bound is unchanged from 2.0.2.
+ * Twenty-four hours a step times 256 steps cannot overflow the clock, so a pass always has an end to
+ * repeat from. */
 static const NtSceneField step_fields[] = {
     CHOICE("kind", "cruise turn climb dive roll orbit", NULL), INT("durationUs", 0, US, NULL), NUM("speed", NULL),
     NUM("degrees", NULL), NUM("bank", NULL), BOOL("coordinated", NULL), VEC3("target", NULL), NUM("radius", NULL),
-    NUM("approachRate", NULL), NUM("aimRate", NULL), NUM("growth", NULL), NUM("bob", NULL),
+    NUM("approachRate", NULL), NUM("aimRate", NULL), NUM("growth", NULL), NUM("bob", NULL), NUM("yaw", NULL), NUM("pitch", NULL),
+    NUM("roll", NULL),
 };
 static const NtSceneField orbit_fields[] = {
     CHOICE("law", "stable escape falling", NULL), VEC3("target", NULL), NUM("periodSeconds", NULL), NUM("radialRate", NULL),
@@ -684,7 +693,7 @@ static const NtSceneField flight_fields[] = {
     CHOICE("profile", "constant-rate eased", NULL), CHOICE("easing", EASINGS, NULL), INT("quadrature", 0, 65536, NULL),
     NUM("pitchMin", NULL), NUM("pitchMax", NULL), NUM("cruiseSpeed", NULL), BOOL("heading", NULL), NUM("headingYaw", NULL),
     NUM("headingPitch", NULL), OBJ("orbit", orbit_fields, NULL), VEC3("targetOffset", NULL), VEC3("look", NULL),
-    NUM("lookPitchMin", NULL), NUM("lookPitchMax", NULL),
+    NUM("lookPitchMin", NULL), NUM("lookPitchMax", NULL), BOOL("repeat", NULL),
 };
 static const NtSceneField rig_fields[] = {
     CHOICE("kind", "orbit head dolly crane chase spacecraft", NULL), OBJ("body", pose_fields, NULL), VEC3("target", NULL),
@@ -730,6 +739,39 @@ static NtResult camera_at(void *user, NtTimeUs now, NtCameraPose *camera, NtCame
     return r;
 }
 
+/* The field a refused plan's own checks name, whatever its kind: the look pitch range on every kind, and the
+ * quadrature and pitch range only on a steps plan, the only kind whose checks read them. Reports the field the
+ * refused plan breaks, in the order the checks run; false when none of them is broken, so the caller names the
+ * refusal it has. */
+static bool flight_named(const NtFlightPlan *p, const char **field, const char **text)
+{
+    if (p->kind == NT_FLIGHT_PLAN_STEPS && (p->quadrature & 1)) {
+        *field = "quadrature";
+        *text = "Quadrature must be an even number of intervals";
+        return true;
+    }
+    if (p->kind == NT_FLIGHT_PLAN_STEPS && p->pitch_min > p->pitch_max) {
+        *field = "pitchMin";
+        *text = "pitchMin is above pitchMax";
+        return true;
+    }
+    if (p->look_pitch_min > p->look_pitch_max) {
+        *field = "lookPitchMin";
+        *text = "lookPitchMin is above lookPitchMax";
+        return true;
+    }
+    return false;
+}
+
+/* A plan that nt_flight_duration or nt_flight_pose refuses: named by its broken field when there is one, else by
+ * the caller's field and text. */
+static NtResult flight_refused(NtSceneContext *c, const NtFlightPlan *p, const char *field, const char *text)
+{
+    const char *named, *message;
+    if (flight_named(p, &named, &message)) return nt_scene_context_fail(c, named, message);
+    return nt_scene_context_fail(c, field, text);
+}
+
 static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
 {
     CameraPlan *p;
@@ -751,7 +793,8 @@ static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
             const NtSceneArg s = nt_scene_item(steps, i);
             p->steps[i] = (NtFlightStep){.kind = (NtFlightStepKind)choice(s, "kind"), .duration_us = (NtTimeUs)integer(s, "durationUs"), .speed = num(s, "speed"),
                                          .degrees = num(s, "degrees"), .bank = num(s, "bank"), .coordinated = flag(s, "coordinated"), .target = vec3_of(nt_scene_member(s, "target")),
-                                         .radius = num(s, "radius"), .approach_rate = num(s, "approachRate"), .aim_rate = num(s, "aimRate"), .growth = num(s, "growth"), .bob = num(s, "bob")};
+                                         .radius = num(s, "radius"), .approach_rate = num(s, "approachRate"), .aim_rate = num(s, "aimRate"), .growth = num(s, "growth"), .bob = num(s, "bob"),
+                                         .yaw = num(s, "yaw"), .pitch = num(s, "pitch"), .roll = num(s, "roll")};
         }
         p->flight = (NtFlightPlan){.kind = (NtFlightPlanKind)choice(fl, "kind"), .origin = pose_of(nt_scene_member(fl, "origin")), .steps = p->steps, .step_count = n,
                                    .profile = (NtFlightProfile)choice(fl, "profile"), .easing = (NtEasing)choice(fl, "easing"),
@@ -761,7 +804,24 @@ static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
                                     .period_seconds = num(orbit, "periodSeconds"), .radial_rate = num(orbit, "radialRate"), .min_radius = num(orbit, "minRadius"),
                                     .bank = num(orbit, "bank"), .bank_seconds = num(orbit, "bankSeconds")},
                                    .target_offset = vec3_of(nt_scene_member(fl, "targetOffset")), .look = vec3_of(nt_scene_member(fl, "look")),
-                                   .look_pitch_min = num(fl, "lookPitchMin"), .look_pitch_max = num(fl, "lookPitchMax")};
+                                   .look_pitch_min = num(fl, "lookPitchMin"), .look_pitch_max = num(fl, "lookPitchMax"), .repeat = flag(fl, "repeat")};
+        /* Refuse here what a pose would refuse at every paint: a repeating pass that lasts no time
+         * (or does not fit the clock), and a plan whose start or end the pose calls invalid. The duration
+         * itself is not used: nt_flight_duration is called only for those refusals. */
+        NtTimeUs duration = 0;
+        if (p->flight.kind == NT_FLIGHT_PLAN_STEPS) {
+            const NtResult d = nt_flight_duration(&p->flight, &duration);
+            if (d == NT_RESULT_INVALID_ARGUMENT) return flight_refused(c, &p->flight, "steps", "Invalid steps");
+            if (d != NT_RESULT_OK)
+                return nt_scene_context_fail(c, p->flight.repeat ? "repeat" : "steps", p->flight.repeat ? "A repeating flight needs steps that last some time" : "Invalid steps");
+        }
+        /* The probes are the start of the clock and its largest time. At the largest time a plain plan is at its held
+         * pose, after its closing jumps, and a repeating plan is many passes on, so a flight whose poses leave their
+         * range as it goes on (a pass that moves the camera too far each time) is refused here too. */
+        NtCameraPose probe;
+        const NtMath *probe_math = p->has_math ? &p->math : NULL;
+        if (nt_flight_pose(&p->flight, 0, probe_math, &probe) != NT_RESULT_OK || nt_flight_pose(&p->flight, UINT64_MAX, probe_math, &probe) != NT_RESULT_OK)
+            return flight_refused(c, &p->flight, "flight", "The flight has no valid pose at the start of the clock or at its largest time");
     } else if (nt_scene_present(rig)) {
         p->kind = 2;
         p->pose = pose_of(nt_scene_member(rig, "body"));

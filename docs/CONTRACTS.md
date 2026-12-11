@@ -2838,6 +2838,173 @@ sockets, including a mirror beside a POSIX host on a pseudoterminal;
 `apps/kit/test/serve.py` runs the Gallery and the Studio with `--serve`
 and `--web-only`.
 
+## GTK host
+
+Link `Nocturne::gtk_host` and include `<nocturne/gtk_host.h>` to show a
+tree in a GTK 4 window and take the window's keyboard, pointer, wheel,
+focus, resize and close input back. The library is built when the
+configure step finds GTK 4 (`NOCTURNE_BUILD_GTK_HOST`: on when GTK 4 is
+found, a configuration error when forced on without it). Nothing opens
+until an application calls `nt_gtk_host_open`. No other Nocturne library
+links GTK or GLib, and the header includes no GTK or GLib header. No
+language binding builds it: the raw inventories list its header, as for
+the web host.
+
+**Open.** `nt_gtk_host_open` initialises GTK in the calling thread, which
+must be the thread that calls `nt_gtk_host_step`, and returns
+`UNSUPPORTED_CAPABILITY` when GTK cannot open a display. It refuses with
+`INVALID_ARGUMENT` a missing argument, an allocator with only one of its
+two functions, an enumerator it does not know, a negative or non-finite
+`font_size` or `scale`, a non-finite `wheel_scale` (a negative one inverts
+the wheel), and a title or font family that is not UTF-8. It refuses with
+`OUT_OF_RANGE`, by name and without clamping, a window whose pixels cannot
+be counted in an `int` (columns or rows times the cell, times `scale`), a
+cell, after the scale, of less than one pixel in either direction, a size of
+more than 16777216 cells, a `wheel_scale` above 1000000 in magnitude, a
+font whose pixel size cannot be given to Pango, and an interval too long
+to add to a time. A refused open leaves nothing allocated. Memory the host
+owns (cells, queue, dirty flags, the rows' pixels, layout-cache keys, the
+descriptors it reports) comes from the caller's allocator; GTK, GLib and
+Pango allocate their own objects with GLib's. A frame that cannot get
+memory is not drawn: the step returns `ALLOCATION_FAILED`, `paint_failures`
+counts it, and the next paint tries again. The allocator's context must
+outlive the host: a row's pixels are held by a GDK texture, which GTK can
+release after `nt_gtk_host_destroy` returns, through the copy of the
+allocator the texture keeps. Run the default main context once more after
+destroy before freeing the context, or use the default allocator. Destroy
+does not wait for GTK to let go. The caller lends the
+tree until `nt_gtk_host_close` and serializes every call on the host and
+the tree.
+
+**Modes.** In DRIVE (zero) the host ticks and publishes the tree and the
+window's size, in whole cells and at least 1x1, is the size published.
+In MIRROR another host (a POSIX terminal host, or a web host in DRIVE)
+ticks and publishes, and the window shows that frame, scaled to fit and
+centred on the matte. Terminal, window and web host may all show one tree
+at once. The terminal host is then opened with `report_focus = false`, so
+a window gaining or losing focus does not fight the terminal's own focus
+reports: the window's focus loss cancels only the pointer the window
+holds.
+
+**Step.** `nt_gtk_host_step` never waits. It lets the thread's default
+GLib main context run what is ready (at most `pump_limit` sources, unless
+the caller is already inside that context's loop, when it does not run
+the context itself), delivers the input the window queued, then, when a
+frame is due, ticks and publishes (DRIVE) and gives the window the new
+frame. A step is due when input or a close request was queued, or when
+the window's frame clock has ticked and a frame is wanted. The host
+asks for a frame clock tick only when a frame is pending or the tree's
+next update is due within one `idle_interval_us`; a later update wakes the
+caller's loop through `nt_gtk_host_deadline` and an idle window does not
+wake at the display's rate. It presents at most one frame per tick; `frame_interval_us` adds a minimum
+time between presents, and `idle_interval_us` paces the presents while
+the window is not shown. An application that runs a `GMainLoop` gives its
+step source a priority lower than `G_PRIORITY_HIGH_IDLE + 20`
+(`G_PRIORITY_DEFAULT_IDLE` is good); at a higher one a source that is
+always ready keeps GTK from painting. `nt_gtk_host_poll_fds` and
+`nt_gtk_host_deadline` give a caller with its own loop what to wait on
+and until when; both only query the context, so they may be called from
+inside a dispatch of it, and what they return is a snapshot. The caller's
+time must not decrease (`OUT_OF_RANGE`), and
+a step called while one runs is `WRONG_PHASE`.
+
+**Input.** GTK's handlers only queue events; the tree is touched inside
+`nt_gtk_host_step`. Keys are normalised as the terminal decoder does:
+letters are lower case with Shift, other keys carry no Shift, and a
+control chord carries no text, and with a modifier held a key of another
+script is the Latin key on the same physical key (Ctrl and the key that
+types "с" is Ctrl+c). A key with text passes that text to
+`nt_tree_dispatch` with the key, as the terminal host does. Keys pass
+through the window's input method: what it commits that is not the key's
+own character (a dead key, a compose sequence, another script's input
+method) arrives as a TEXT event, and the key it keeps is not delivered.
+Preedit text is neither shown nor delivered (the tree has no event for it;
+the input method's popup shows it). Paste arrives as a PASTE event from
+Ctrl+Shift+V and Shift+Insert (the clipboard) and Shift+middle button (the
+primary selection), or from `nt_gtk_host_paste` for a chord of the
+application's own (`no_paste_chords` leaves the three to the application).
+Text over `paste_limit` bytes (zero: 1 MiB, the decoder's) is discarded
+and counted in `dropped_events`, as the decoder discards it; the host
+reads the clipboard a chunk at a time and stops one byte past the limit, so
+a clipboard of any size costs no more than the limit. The text is delivered
+as it is, a NUL in it included, and text that is not UTF-8 is refused by the
+tree and counted, as the decoder discards it. The record of a read that has
+not finished is the allocator's memory, held until GTK reports the read's
+end (a close cancels it): the allocator's context outlives the host for
+that reason too. While a read is pending `nt_gtk_host_deadline` asks the
+loop to come back within 10 ms, because GDK finishes the read on another
+thread and a loop waiting on descriptors is not woken for that. Key repeats
+arrive as presses, and key releases are delivered when `key_release` is
+set; a key held when the window loses focus is released then. Mouse
+buttons are those the tree names (1 to 3 and 8 to 11) and keys those it
+names (F1 to F12); others are not delivered. The
+pointer is `pointer_id` (zero: 2^62, clear of the web host's ids and the
+terminal's), with the buttons it holds. A wheel step is a whole notch
+(or a whole unit of smooth scroll) multiplied by `wheel_scale`, and it
+lands where the pointer is when the wheel turns: GDK gives a scroll event
+no position, so the host asks the seat's pointer for its position in the
+window, and uses the last position seen only if that fails. A second button
+pressed while one is held is its own press, with both buttons held. The release of a press the tree cancelled (or that
+lost its capture) is dropped, so the tree never sees an up without its
+down. An event the tree fails on is dropped and counted in
+`NtGtkStep.dropped_events`, and the step goes on. The queue holds
+`queue_limit` events (zero: 1024); beyond it the oldest pointer motion is
+merged with the newest and any other event is dropped and counted, except
+an event that ends something: a pointer release or cancel, a key release
+and a focus loss are always kept (the queue grows by them), so a button or
+key is never left held by a dropped release. If memory for one of them
+cannot be had, the next step cancels the held pointer and releases the
+held keys.
+`view_only` discards all input but a close request.
+
+**Close.** A close request from the window manager is reported in the
+step (`close_requested`) and, with `NT_GTK_CLOSE_WINDOW`, closes the
+window at the end of that step. `nt_gtk_host_close` and
+`nt_gtk_host_destroy` called while a step runs, from a handler for the
+window's own input for one, wait for the end of that step: the window is
+never destroyed under the code that is delivering its event. Close
+cancels the held pointer, dispatches a host cancel in DRIVE, and is
+idempotent. The statistics stay readable after close. A destroy asked
+for while close runs the application's handlers is done when close ends.
+If something other than the host destroys the window, the next step
+reports it closed. If the display connection is lost GDK ends the process
+(`exit`); the host cannot prevent it, and a POSIX terminal host in the
+same process is not restored unless the application restores it itself,
+for example from an `atexit` handler.
+
+**What the window shows.** Colours follow "Frame sinks and ANSI
+presentation": a cell's background is composited over the matte as an
+opaque colour, then its foreground over that background, in linear light
+with `nt_rgba_composite`; the second cell of a wide glyph takes its lead's
+flattened colours. Braille, block elements, sextants and box drawing are
+drawn as cell geometry, by the rules of the web host's page, so they join
+across cells whatever the font; other glyphs are drawn by Pango in
+`font_family` at `font_size`, centred in the cells they cover and clipped
+to them. A cell is `cell_width` by `cell_height` logical pixels (zero:
+9 by 19) times `scale`.
+
+**Presenting.** The window's picture is one texture for each row of cells.
+A present compares each cell with the one the window showed (colours,
+glyph, width) and marks the rows that differ; only those rows are drawn
+again, and GTK is handed the same texture for every other row, so it
+composites and uploads only what changed. `nt_gtk_host_present_stats`
+reports presents, cells changed, rows drawn again, frame clock ticks,
+paints and the time they took (and the processor time of copying and of
+painting, the host's own cost without the machine's), so an application can
+show its own frame rate. The host does not limit the rate: it is whatever the application
+and the window system sustain.
+
+**Fixed values and refusals.** Every other member of `NtGtkHostOptions` is
+a choice with a default of zero. The fixed values are the defaults named
+above (80x24 cells, 9x19 pixels (a common terminal cell), 14 pixel
+"Monospace", scale 1, 16666 us idle pacing, 1 MiB paste, 1024 queued events,
+64 sources a step, 4096 shaped glyphs
+(`layout_cache`; when full it drops them and fills again, and never
+refuses or stops drawing), pointer id 2^62), a DRIVE size of at least
+1x1 (a tree has no zero size), the matte drawn at full alpha (the window
+is opaque), glyphs sized to 1/1024 pixel, and the refusals listed under
+Open and Step.
+
 ## Graph layout and mounted graph view
 
 Include `<nocturne/graph.h>` and link `Nocturne::graph`. Installed CMake
@@ -3721,6 +3888,133 @@ Invalid arguments, including nonfinite inputs, report
 allocator declines storage. Failed operations preserve outputs. Math uses
 the standard nearest-even floating-point environment and restores the
 caller's environment before returning.
+
+### Scripted flight
+
+`nt_flight_pose` is a pure function of the plan, the elapsed time and the
+math record (and, for a repeating plan, of the bundled math, which does not
+change). A steps plan runs its steps in order from `origin`, each
+starting from the pose the previous one reached. A step changes yaw by a
+turn's `degrees` plus `yaw`, pitch by a climb's `|degrees|` (a dive's
+`-|degrees|`) plus `pitch`, and roll by a roll's `degrees` plus `roll`,
+all three over the same duration. Yaw is positive to the right and pitch
+positive upward. A step whose `yaw`, `pitch` and `roll` are zero gives the
+same binary64 pose as Nocturne SDK 2.0.2.
+
+In the constant-rate profile yaw and pitch change at constant rates. The
+position integrates the forward vector exactly: the product of the yaw
+and pitch terms is a sum of sines and cosines of linear angles, so a turn
+at a fixed pitch is a helix and any combination is a closed form. Roll
+changes linearly and does not move the camera. A coordinated turn, or a
+coordinated step of any kind with `yaw`, adds `bank * sin(pi u)` at
+progress `u` in the sign of the step's total yaw change. Yaw and roll are
+wrapped to [-180, 180) after the plan. In the eased profile every angle
+follows `easing` and the position is Simpson quadrature with `quadrature`
+intervals. A coordinated step banks by `bank` as given, whatever the
+direction of its turn (the caller gives the sign: a left turn that leans
+left takes a negative `bank`), a roll step only when it has `yaw`. Yaw
+and roll are not wrapped, except in a repeating plan. This is the behaviour of 2.0.2.
+A plan that uses none of the new members is bit for bit what it was there.
+
+Pitch is never wrapped. A pitch beyond ±90 carries the camera over the
+top, upside down, with the flight path continuing in the vertical plane
+of its heading. 360 degrees of pitch is a loop. The constant-rate profile
+ignores `pitch_min` and `pitch_max`. The eased profile clamps the
+accumulated pitch at every quadrature point when they differ, so a
+clamped eased flight cannot loop. `look_pitch_min` and `look_pitch_max`
+clamp the reported pitch of every plan after the head offset `look`,
+which would freeze the view of a loop while its path continues.
+
+With `repeat`, a steps plan plays again from the pose it reached,
+indefinitely. A pass is a rigid motion from its starting pose: the
+rotation `Q` that takes the orientation the pass began with to the one it
+ended with, and the displacement `d` of the camera. Pass `n` is the first
+pass moved by that motion `n` times, so any pass may repeat, whatever
+pitch or roll it ends at. `Q` is a turn of `theta` about an axis `a`
+(found by a quaternion, which is well conditioned for a half turn and for
+no turn at all); `Q^n` is a turn of `n theta`; and the displacements sum
+in closed form to `n` times the part of `d` along `a`, plus the rest of
+`d` turned by `(n - 1) theta / 2` and scaled by `sin(n theta / 2) /
+sin(theta / 2)` (`n` when `theta` is zero). The pose at time `t` is the
+first pass's pose at `t mod T` (integer microseconds) moved by `n = t / T`
+passes, at the cost of one pass whatever `n`. Orbit steps repeat with the
+rest: the motion carries their target. A target fixed in the world would
+make every pass a different motion and has no closed form, so there is no
+such option. Playing the steps again from a pose that ended tilted, with
+the same yaw, pitch and roll increments, is another flight, because
+Euler increments do not commute with a tilt; for a pass that ends at the
+pitch it began with and at a whole number of rolls the two are the same.
+The pass and the bases it is read from use the caller's math; the
+composition uses the bundled sine, cosine and arc tangent, so that the
+turn by `n theta` is the turn by `(n - 1) theta` and then `theta`, which
+the caller's coarse trigonometry would not guarantee: with a sine 1.6e-3
+off, a composition in it steps at a seam by about that error times the
+distance from the axis (0.13 units in the test's geometry), the bundled
+one by a microsecond of flight. The pose is continuous across a seam, so a
+trail sampled an exposure earlier crosses it. Its poses agree with playing
+every pass in turn to rounding: the tests require 1e-9 relative over 2,000
+passes, for several passes that end tilted. `nt_flight_duration` reports
+one pass.
+
+What the angles of a repeating plan mean: the orientation's own, in both
+profiles and from the first pass. Yaw and roll lie in [-180, 180) and pitch
+in [-90, 90], so nothing grows with the hours (an eased 360-degree pass
+used to report a yaw of 7.6e4 degrees after an hour). They are not
+continuous where the orientation passes over the top, or through a whole
+turn: a loop reports the yaw turned by 180 and the pitch on the other
+side of the vertical. The orientation is continuous; take it from the
+basis of the pose. `repeat` on a cruise or orbit plan does nothing, as
+they go on by themselves.
+
+In a repeating plan `look` turns the composed orientation about the
+camera's own axes: yaw about its up, then pitch about its (turned) right,
+then roll about its (turned) forward, each by the angle in degrees. The view
+is then continuous through the vertical and across every seam, for a pass
+that ends level and for one that ends tilted, and for the offset
+`nt_flight_manual` makes: in a repeating plan it composes the rotation from
+`before` to `after` onto `look` (not the difference of their angles), so the
+pose after the call is `after` at any attitude and calls add up. In any
+other plan `look` is added to the angles after the plan, bit for bit as in
+2.0.2. With a level origin (zero pitch and roll) the two give the same
+orientation at the first frame, for any look. With a tilted origin they
+differ, so turning `repeat` on changes the look from the first frame when the
+camera is tilted (a pitch of 10 and a roll of 5 with a look yaw of 1 degree
+give a roll of 4.8235 where the plain plan gives 5.0000).
+No one definition is both: a sum of angles depends on which of the two
+triples an orientation has (past the vertical yaw and roll are half a turn
+off and pitch is mirrored, which is the step a canonical pitch makes at the
+pole), and a pass that ends tilted has a different tilt to add to at each
+end, so a sum that equals the non-repeating one during the first pass
+steps at the first seam. `look_pitch_min` and `look_pitch_max` clamp the
+pitch of the resulting view as before. A clamp inside ±90 on a plan that
+loops turns the view half a circle where the pass goes over the top,
+because the view is held at the clamp and its yaw turns with the
+orientation that went over. A repeating
+plan costs one pass a call in its first pass and two after it (the pass
+and its end). A repeating plan whose one pass does not fit in the clock
+has no end to repeat from: `nt_flight_pose` and `nt_flight_duration` both
+report `OUT_OF_RANGE`.
+
+`nt_flight_pose` reports `INVALID_ARGUMENT` for a nonfinite angle, an odd `quadrature`, an easing the library does not have,
+an orbit plan that begins at its target, and so on. A pose that is not finite
+reports `OUT_OF_RANGE`. A falling orbit with a negative `radialRate` is refused when read by the catalogue vocabulary, which refuses any negative rate, and by the scene vocabulary only where its pose leaves its range at the start of the clock or at the largest time it probes, so a small enough negative rate is accepted there. The C function `nt_flight_pose` accepts the rate and reports `OUT_OF_RANGE` once the pose leaves its range.
+
+A step of no duration is a jump: its whole change
+happens at once with no motion and no bank, just after the instant it is
+at, so the pose at that instant is the one before it, and `nt_flight_pose`
+at the end of a script does not yet include the jumps that end it: they are
+made a microsecond after the script's duration. A repeating plan
+whose pass lasts no time has nothing to repeat in and is `OUT_OF_RANGE`.
+Such a step was refused as far back as 2.0.2.
+Which step an instant falls in is decided in whole microseconds. At the
+instant a pass of a repeating plan ends the pose is the one a plain plan
+has there: the jumps that end the pass are not yet made, and the instant
+belongs to the end of that pass, not the start of the next. A microsecond
+later they are, and the next pass is flying from them.
+
+An orbit step takes `yaw`, `pitch` and `roll` too: they turn the view away
+from the target, easing from none to the full angles over the step, and
+move nothing. A roll rolls the view as it orbits.
 
 ### Projection and clipping
 

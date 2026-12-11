@@ -338,7 +338,15 @@ static NtResult arc_remove(NtSceneContext *c, const NtSceneArgs *a, void *user)
 
 /* The flight of camera profile "original": one of steps, cruise or
  * orbit, from the camera's pose at the command; kept as old.flight with its
- * start and origin. The default-profile flight is not translated yet. */
+ * start and origin. A step's yaw, pitch and roll change together: the
+ * kind's own angle (a turn's yaw, a climb or dive's pitch, a roll's roll)
+ * and the others with it, each within the ranges below and the pitch
+ * unbounded in total: a pitch past the vertical flies a loop. repeat plays
+ * the steps again from the pose they reached. A falling orbit takes a
+ * radialRate of zero or more; a negative one is for escape. The default-profile flight is
+ * not translated: nothing here says what it does (only that its steps are
+ * MotionStep, which may carry a target and radius the original profile
+ * refuses). */
 static NtResult flight_check(NtSceneContext *c, const NtSceneArgs *a, void *user)
 {
     (void)user;
@@ -355,16 +363,19 @@ static NtResult flight_check(NtSceneContext *c, const NtSceneArgs *a, void *user
         if (nt_json_token(j, token)->type != NT_JSON_ARRAY || nt_json_token(j, token)->count < 1 || nt_json_token(j, token)->count > 64)
             return nt_scene_context_fail(c, "steps", "Flight supports 1..64 steps");
         static const char *const kinds[] = {"cruise", "turn", "climb", "dive", "roll"};
-        double total = 0, pitch = catalog_number(catalog_record(c, "old.camera"), "pitch", -8);
+        /* Limit kept: 64 steps, the stack array catalog_camera_pose fills at every frame. The numbers
+         * below are bounded by +-1e9 only so that sums over 64 steps stay finite and 64 durations of
+         * 1e9 ms (1e12 microseconds each) fit the clock; a step of 0 ms is a jump. */
+        double total = 0;
         for (uint32_t t = nt_json_first(j, token); t != NT_JSON_NONE; t = nt_json_after(j, token, t)) {
             if (nt_json_token(j, t)->type != NT_JSON_OBJECT) return nt_scene_context_fail(c, "steps", "Invalid manoeuvre");
             int kind = -1;
             bool bad = false;
-            double ms = 1000, degrees[3] = {0, 0, 0};
+            double ms = 1000;
             for (uint32_t k = nt_json_first(j, t); k != NT_JSON_NONE && !bad; k = nt_json_after(j, t, k)) {
                 const NtJsonToken *v = nt_json_token(j, k + 1);
                 static const struct { const char *name; double low, high; } ranges[] = {
-                    {"durationMs", 10, 600000}, {"speed", -100, 100}, {"yaw", -720, 720}, {"pitch", -720, 720}, {"roll", -720, 720}, {"bank", 0, 70}};
+                    {"durationMs", 0, 1e9}, {"speed", -1e9, 1e9}, {"yaw", -1e9, 1e9}, {"pitch", -1e9, 1e9}, {"roll", -1e9, 1e9}, {"bank", -1e9, 1e9}};
                 if (nt_json_string_equal(j, k, "kind")) {
                     kind = -2;
                     for (int q = 0; q < 5; q++)
@@ -377,16 +388,15 @@ static NtResult flight_check(NtSceneContext *c, const NtSceneArgs *a, void *user
                 while (q < 6 && !nt_json_string_equal(j, k, ranges[q].name)) q++;
                 if (q == 6 || v->type != NT_JSON_NUMBER || !(v->number >= ranges[q].low && v->number <= ranges[q].high)) { bad = true; continue; }
                 if (q == 0) ms = v->number;
-                if (q >= 2 && q <= 4) degrees[q - 2] = v->number;
             }
             if (bad || kind < 0) return nt_scene_context_fail(c, "steps", "Invalid manoeuvre");
             total += (double)(uint64_t)(ms * 1000 + .5);
-            if (total > 3600000000.0) return nt_scene_context_fail(c, "steps", "Flight script exceeds one hour");
-            pitch += kind == 2 ? fabs(degrees[1]) : kind == 3 ? -fabs(degrees[1]) : 0;
-            if (fabs(pitch) > 85) return nt_scene_context_fail(c, "steps", "Flight pitch outside -85..85");
         }
+        /* A repeating pass of no time has nothing to repeat: refused here, not at every frame. */
+        if (total == 0 && nt_scene_bool(nt_scene_get(a, "repeat")))
+            return nt_scene_context_fail(c, "repeat", "A repeating flight needs a step that lasts some time");
     } else if (nt_scene_present(cruise)) {
-        if ((r_unused_members(c, cruise, "cruise", "speed heading")) || number_member(cruise, "speed", -100, 100))
+        if ((r_unused_members(c, cruise, "cruise", "speed heading")) || number_member(cruise, "speed", -1e9, 1e9))
             return nt_scene_context_fail(c, "cruise", "Invalid cruise");
         const NtJson *j = nt_scene_json(cruise, &token);
         const uint32_t heading = nt_json_field(j, token, "heading");
@@ -395,14 +405,14 @@ static NtResult flight_check(NtSceneContext *c, const NtSceneArgs *a, void *user
             bool bad = nt_json_token(j, heading)->type != NT_JSON_OBJECT || yaw == NT_JSON_NONE || pitch == NT_JSON_NONE;
             for (uint32_t k = bad ? NT_JSON_NONE : nt_json_first(j, heading); k != NT_JSON_NONE; k = nt_json_after(j, heading, k))
                 bad |= !nt_json_string_equal(j, k, "yaw") && !nt_json_string_equal(j, k, "pitch");
-            bad = bad || nt_json_token(j, yaw)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, yaw)->number) <= 720) ||
-                  nt_json_token(j, pitch)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, pitch)->number) <= 89);
+            bad = bad || nt_json_token(j, yaw)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, yaw)->number) <= 1e9) ||
+                  nt_json_token(j, pitch)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, pitch)->number) <= 1e9);
             if (bad) return nt_scene_context_fail(c, "cruise", "Invalid cruise heading");
         }
     } else {
         const NtJson *j = nt_scene_json(orbit, &token);
         bool bad = nt_json_token(j, token)->type != NT_JSON_OBJECT || r_unused_members(c, orbit, "orbit", "mode target periodSeconds radialRate bank") ||
-                   number_member(orbit, "periodSeconds", 2, 600) || number_member(orbit, "radialRate", 0, 30) || number_member(orbit, "bank", -70, 70);
+                   number_member(orbit, "periodSeconds", 1e-9, 1e9) || number_member(orbit, "radialRate", -1e9, 1e9) || number_member(orbit, "bank", -1e9, 1e9);
         const uint32_t mode = bad ? NT_JSON_NONE : nt_json_field(j, token, "mode"), target = bad ? NT_JSON_NONE : nt_json_field(j, token, "target");
         if (mode != NT_JSON_NONE && !nt_json_string_equal(j, mode, "stable") && !nt_json_string_equal(j, mode, "escape") && !nt_json_string_equal(j, mode, "falling")) bad = true;
         double at[3] = {0, 0, 0};
@@ -410,17 +420,22 @@ static NtResult flight_check(NtSceneContext *c, const NtSceneArgs *a, void *user
             if (nt_json_token(j, target)->type != NT_JSON_ARRAY || nt_json_token(j, target)->count != 3) bad = true;
             uint32_t v = bad ? NT_JSON_NONE : nt_json_first(j, target);
             for (int k = 0; v != NT_JSON_NONE; k++, v = nt_json_after(j, target, v)) {
-                if (nt_json_token(j, v)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, v)->number) <= 100000)) bad = true;
+                if (nt_json_token(j, v)->type != NT_JSON_NUMBER || !(fabs(nt_json_token(j, v)->number) <= 1e9)) bad = true;
                 else at[k] = nt_json_token(j, v)->number;
             }
         }
         if (bad) return nt_scene_context_fail(c, "orbit", "Invalid orbit");
+        /* A falling radius is radius * exp(-radialRate t / radius): a negative rate makes it grow without bound, and the
+         * poses then run out of range (at -1000 after 35 seconds, at -0.1 after 96 hours). Only escape takes one. */
+        const uint32_t rate = nt_json_field(j, token, "radialRate");
+        if (mode != NT_JSON_NONE && nt_json_string_equal(j, mode, "falling") && rate != NT_JSON_NONE && nt_json_token(j, rate)->number < 0)
+            return nt_scene_context_fail(c, "orbit", "A falling orbit needs radialRate zero or more: a negative rate is for escape");
         const NtJson *cam = catalog_record(c, "old.camera");
         double p[3] = {0, 10, 48};
         const uint32_t pos = cam ? nt_json_field(cam, 0, "position") : NT_JSON_NONE;
         if (pos != NT_JSON_NONE) for (uint32_t v = nt_json_first(cam, pos), k = 0; v != NT_JSON_NONE && k < 3; v = nt_json_after(cam, pos, v), k++) p[k] = nt_json_token(cam, v)->number;
         const double dx = p[0] - at[0], dy = p[1] - at[1], dz = p[2] - at[2];
-        if (sqrt(dx * dx + dy * dy + dz * dz) < .1) return nt_scene_context_fail(c, "orbit", "Orbit target equals camera");
+        if (!(sqrt(dx * dx + dy * dy + dz * dz) > 0)) return nt_scene_context_fail(c, "orbit", "Orbit target equals camera");
     }
     if (catalog_record(c, "old.flight")) return nt_scene_context_fail(c, NULL, "a second flight is not drawn by the catalog vocabulary so far");
     return NT_RESULT_OK;
@@ -794,9 +809,45 @@ static NtResult style_apply(NtSceneContext *c, const NtSceneArgs *a, void *user)
     return match_study(c, effect, op, catalog_record(c, id));
 }
 
+/* reset: every catalog object is removed and the world is the default
+ * again, under the seed given (or the current one). The prompt's own record
+ * stays when preservePrompt is set. The scene's clock and its value layer
+ * (defined values, rules, schedules) are not catalog objects and are kept. */
+static NtResult reset_check(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    return integer_in(c, a, "seed", 0, 4294967295.0);
+}
+
+static NtResult reset_apply(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    const bool keep_prompt = nt_scene_bool(nt_scene_get(a, "preservePrompt"));
+    const NtSceneArg seed = nt_scene_get(a, "seed");
+    CatalogText t = {0};
+    catalog_put(&t, "[");
+    bool first = true;
+    /* Newest first, so a record goes before anything it was made under. */
+    for (size_t i = nt_scene_context_element_count(c); i-- > 0;) {
+        const char *op = NULL, *id = nt_scene_context_element_at(c, i, &op);
+        if (!id || !op || strncmp(op, "catalog.", 8) || !strcmp(op, "catalog.shell")) continue;
+        if (keep_prompt && (!strcmp(op, "catalog.prompt") || !strcmp(op, "catalog.prompt-state"))) continue;
+        catalog_put(&t, "%s{\"op\":\"remove\",\"id\":\"%s\"}", first ? "" : ",", id);
+        first = false;
+    }
+    if (nt_scene_present(seed))
+        catalog_put(&t, "%s{\"op\":\"catalog.shell\",\"id\":\"old.shell\",\"seed\":%.0f}", first ? "" : ",", nt_scene_number(seed));
+    catalog_put(&t, "]");
+    NtResult r = first && !nt_scene_present(seed) ? NT_RESULT_OK : catalog_run(c, &t);
+    catalog_text_free(&t);
+    return r ? r : catalog_shell(c);
+}
+
 NtResult catalog_register_world(NtScene *scene)
 {
     const CatalogOp ops[] = {
+        {.name = "reset", .supported = "preservePrompt seed", .drives = "remove of every catalog record; the shell's seed; the shell again",
+         .check = reset_check, .apply = reset_apply, .flags = CATALOG_NO_RECORD},
         {.name = "resize", .supported = "width height", .drives = "shell layout: box, layer-view, prompt, header sizes",
          .check = resize_check, .apply = resync, .flags = CATALOG_SINGLETON},
         {.name = "environment", .supported = "background stars sampling style presentation starFar starProfile worldSeed skyDensity "
@@ -817,7 +868,7 @@ NtResult catalog_register_world(NtScene *scene)
         {.name = "electrical-arc", .supported = "id points points[].* seed material speed jitter alpha flicker delayMs holdMs fadeMs repeatMs",
          .drives = "layer-view draw catalog-electrical (nt_weather_arc_draw)", .check = arc_check, .apply = arc_apply,
          .fixed = "material"},
-        {.name = "flight", .supported = "profile steps steps[].* cruise cruise.* orbit orbit.*",
+        {.name = "flight", .supported = "profile repeat steps steps[].* cruise cruise.* orbit orbit.*",
          .drives = "the world's camera as an NtFlightPlan (nt_flight_pose) sampled at the frame time; the source sky's trail",
          .check = flight_check, .apply = flight_apply, .flags = CATALOG_SINGLETON},
         {.name = "remove-electrical-arc", .supported = "id", .drives = "remove of the arc's record", .check = arc_remove_check,
@@ -867,6 +918,12 @@ static double member_number(const NtJson *j, uint32_t at, const char *name, doub
     return f != NT_JSON_NONE && nt_json_token(j, f)->type == NT_JSON_NUMBER ? nt_json_token(j, f)->number : fallback;
 }
 
+static bool member_true(const NtJson *j, uint32_t at, const char *name)
+{
+    const uint32_t f = at == NT_JSON_NONE ? NT_JSON_NONE : nt_json_field(j, at, name);
+    return f != NT_JSON_NONE && nt_json_token(j, f)->type == NT_JSON_TRUE;
+}
+
 static NtVec3 member_vector(const NtJson *j, uint32_t at, const char *name, NtVec3 fallback)
 {
     const uint32_t f = at == NT_JSON_NONE ? NT_JSON_NONE : nt_json_field(j, at, name);
@@ -882,12 +939,14 @@ bool catalog_camera_pose(const NtJson *j, uint32_t camera, NtTimeUs now, NtCamer
     const uint32_t flight = camera == NT_JSON_NONE ? NT_JSON_NONE : nt_json_field(j, camera, "flight");
     if (flight == NT_JSON_NONE) return true;
     NtFlightStep steps[64];
-    NtFlightPlan plan = {.origin = *out, .look_pitch_min = -90, .look_pitch_max = 90};
+    /* No clamp on the view: a pitch past the vertical is a loop, and a clamped view would freeze while the path goes on. */
+    NtFlightPlan plan = {.origin = *out};
     const uint32_t list = nt_json_field(j, flight, "steps"), cruise = nt_json_field(j, flight, "cruise"), orbit = nt_json_field(j, flight, "orbit");
     static const char *const kinds[] = {"cruise", "turn", "climb", "dive", "roll"};
     if (list != NT_JSON_NONE) {
         plan.kind = NT_FLIGHT_PLAN_STEPS;
         plan.profile = NT_FLIGHT_CONSTANT_RATE;
+        plan.repeat = member_true(j, flight, "repeat");
         plan.steps = steps;
         for (uint32_t t = nt_json_first(j, list); t != NT_JSON_NONE && plan.step_count < 64; t = nt_json_after(j, list, t)) {
             NtFlightStep *m = &steps[plan.step_count++];
@@ -896,11 +955,15 @@ bool catalog_camera_pose(const NtJson *j, uint32_t camera, NtTimeUs now, NtCamer
             for (int q = 0; q < 5; q++)
                 if (k != NT_JSON_NONE && nt_json_string_equal(j, k, kinds[q])) kind = q;
             const uint32_t coordinated = nt_json_field(j, t, "coordinated");
+            /* The kind's own angle is its degrees; the other two are combined with it. */
             *m = (NtFlightStep){.kind = (NtFlightStepKind)kind, .duration_us = (NtTimeUs)(member_number(j, t, "durationMs", 1000) * 1000 + .5),
                                 .speed = member_number(j, t, "speed", 0),
                                 .degrees = member_number(j, t, kind == 1 ? "yaw" : kind == 4 ? "roll" : "pitch", 0),
                                 .bank = member_number(j, t, "bank", 28),
-                                .coordinated = coordinated == NT_JSON_NONE || nt_json_token(j, coordinated)->type == NT_JSON_TRUE};
+                                .coordinated = coordinated == NT_JSON_NONE || nt_json_token(j, coordinated)->type == NT_JSON_TRUE,
+                                .yaw = kind == 1 ? 0 : member_number(j, t, "yaw", 0),
+                                .pitch = kind == 2 || kind == 3 ? 0 : member_number(j, t, "pitch", 0),
+                                .roll = kind == 4 ? 0 : member_number(j, t, "roll", 0)};
         }
     } else if (cruise != NT_JSON_NONE) {
         plan.kind = NT_FLIGHT_PLAN_CRUISE;
