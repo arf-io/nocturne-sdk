@@ -1,10 +1,11 @@
 // What the pages do: start the Nocturne applications on their stages,
 // switch code tabs, and hand a full-window application its files.
 import {App, Stage, Files} from './host.mjs?v=0a258b9b2929';
+import {tray} from './downloads.mjs?v=da0d529235c0';
 
 const here = new URL('.', import.meta.url);          // .../js/
 const root = new URL('..', here);                    // the site's root
-const VERSIONS = {"front":"bf9a623dbbf4","gallery":"707f807dabf2","studio":"c6ccc4c8e14e","play":"35dbfda1952c"};                     // filled by the build: a hash of each program's content
+const VERSIONS = {"front":"68c0ea0f1003","gallery":"ba694660cd47","studio":"018e4b1c51ad","play":"d9b3576317b9"};                     // filled by the build: a hash of each program's content
 const wasm = name => new URL(`wasm/${name}.wasm${VERSIONS[name] ? `?v=${VERSIONS[name]}` : ''}`, root).href;
 
 const number = (el, name, fallback) => (el.dataset[name] === undefined ? fallback : Number(el.dataset[name]));
@@ -15,6 +16,9 @@ const number = (el, name, fallback) => (el.dataset[name] === undefined ? fallbac
 //        data-cell="9" data-columns="170" data-rows="50" data-min-columns="132"
 //        data-demo="studio"><canvas></canvas><p class="poster">…</p></div>
 // It starts when it nears the viewport and runs while it is on screen.
+// A stage that only demonstrates (the Studio on the front page) takes no keys
+// and no wheel, and the page lays a link over it that opens the application
+// in the whole window, so no click reaches the application either.
 async function start(el) {
     if (el.dataset.state) return;
     el.dataset.state = 'starting';
@@ -52,7 +56,7 @@ async function start(el) {
         el.stage = stage;
         if (el.dataset.app === 'studio') fonts = tdfiglet(app, files);
         el.dataset.state = 'running';
-        if (el.dataset.tray) tray(document.getElementById(el.dataset.tray), files);
+        if (el.dataset.tray) tray(document.getElementById(el.dataset.tray), files, {back: () => canvas.focus({preventScroll: true})});
         if (el.dataset.models) models(el, app, files, document.getElementById(el.dataset.models));
         if (el.dataset.demo) demo(stage, el);
     } catch (error) {
@@ -71,24 +75,6 @@ function stages() {
         if (el.dataset.columns && el.dataset.rows) el.style.aspectRatio = `${el.dataset.columns} / ${el.dataset.rows * 2}`;
         observer.observe(el);
     }
-}
-
-// Files an application writes (a saved project, an exported program)
-// become downloads.
-function tray(el, files) {
-    const links = new Map();
-    files.onwrite = (path, data) => {
-        const name = path.replace(/^\/+/, '');
-        let a = links.get(path);
-        if (!a) {
-            a = document.createElement('a');
-            links.set(path, a);
-            el.append(a);
-        } else URL.revokeObjectURL(a.href);
-        a.href = URL.createObjectURL(new Blob([data], {type: 'application/octet-stream'}));
-        a.download = name.replaceAll('/', '-');
-        a.textContent = name;
-    };
 }
 
 // TheDraw fonts of the tdfiglet collection, by their path in its repository:
@@ -117,6 +103,19 @@ function tdfiglet(app, files) {
         } catch (error) { console.warn(`tdfiglet: ${path}: ${error.message}`); }
         app.text(at, true);
     };
+}
+
+// Resolves when the stage has drawn this many more frames.
+export function drawn(stage, frames) {
+    return new Promise(resolve => {
+        const before = stage.options.onframe;
+        stage.options.onframe = frame => {
+            before?.(frame);
+            if (--frames > 0) return;
+            stage.options.onframe = before;
+            resolve();
+        };
+    });
 }
 
 // Files of one's own: a file picked, or dropped on the stage, is written into
@@ -149,7 +148,9 @@ function models(el, app, files, input) {
     };
     let last = null;
     try { last = localStorage.getItem(LAST); } catch { /* no storage: nothing to show again */ }
-    if (last && files.get(last)) setTimeout(() => app.text(last, true), 600);
+    // Once the Studio has drawn itself: a path it is given before that goes nowhere, and on a busy machine the first
+    // frames come later than any fixed pause.
+    if (last && files.get(last)) drawn(el.stage, 3).then(() => app.text(last, true));
     el.addEventListener('dragover', event => {
         if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault();
     });

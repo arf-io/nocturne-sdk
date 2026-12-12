@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=29b19de59cc6">
+<link rel="stylesheet" href="site.css?v=c62a5bdea195">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -54,7 +54,7 @@
 <p class="lede">The Gallery is a terminal application: a room with exhibits on the wall. The one in front of you is drawn cell for cell and takes your keys; its neighbours are soft miniatures of their own live frames. Click the stage, then walk.</p>
 <div class="live">
 <div class="stage interactive" data-app="gallery" data-keys="focus" data-wheel="focus" data-min-columns="132" data-min-rows="40"><canvas tabindex="0" role="img" aria-label="The Nocturne Gallery: a hall with running exhibits. Arrow keys walk, Enter steps into a piece."></canvas><p class="poster">Opening the Gallery</p></div>
-<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> palette &nbsp; <kbd>0</kbd> own colours &nbsp; <kbd>esc</kbd> back</span><span>10 pieces hang today</span></p>
+<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> palette &nbsp; <kbd>0</kbd> own colours &nbsp; <kbd>esc</kbd> back</span><span>11 pieces hang today</span></p>
 </div>
 <div class="media">
 <figure><img src="assets/docs/gallery/prompts.png" alt="Prompt Materials: a list of sixteen prompt materials beside a live prompt drawn in the chosen one" loading="lazy"><figcaption><strong>Prompt Materials.</strong> The sixteen stock prompt materials, each live and typeable, with the record and the scene command that give it.</figcaption></figure>
@@ -71,10 +71,13 @@
 <p class="eyebrow"><b>03</b> The Studio</p>
 <h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
 <p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
-<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it and it is yours.</p>
+<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it to open the Studio in the whole window.</p>
 <div class="live wide">
-<div class="stage interactive" data-app="studio" data-keys="focus" data-wheel="focus" data-tab data-columns="170" data-rows="50" data-demo="studio"><canvas tabindex="0" role="img" aria-label="The Nocturne Studio: a shelf of materials, a stage, a desk of values and a timeline."></canvas><p class="poster">Opening the Studio</p></div>
-<p class="caption"><span>click a material to place it &nbsp; <kbd>o</kbd> all options &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
+<div class="opens">
+<div class="stage " data-app="studio" data-keys="none" data-wheel="never" data-columns="170" data-rows="50" data-demo="studio"><canvas tabindex="-1" role="img" aria-label="The Nocturne Studio demonstrating itself: a shelf of materials, a stage, a desk of values and a timeline."></canvas><p class="poster">The Studio, demonstrating itself</p></div>
+<a class="open" href="studio/" aria-label="Open the Studio in the whole window"><span>Open the Studio</span></a>
+</div>
+<p class="caption"><span>a demonstration, playing by itself: click it to open the Studio in the whole window</span><span>170 &times; 50 cells</span></p>
 </div>
 <a class="more" href="studio/">Open the Studio in the whole window</a>
 </section>
@@ -413,6 +416,6 @@ ctest --test-dir build --output-on-failure
 <p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="gallery/">Gallery</a><a href="studio/">Studio</a><a href="docs/">Docs</a><a href="catalogue/">Catalogue</a><a href="workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
-<script type="module" src="js/site.mjs?v=5cb0af1cd8cd"></script>
+<script type="module" src="js/site.mjs?v=314000449784"></script>
 </body>
 </html>
