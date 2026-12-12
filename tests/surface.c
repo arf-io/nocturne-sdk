@@ -247,6 +247,9 @@ static void release(void *opaque, void *address, size_t bytes, size_t alignment)
     free(address);
 }
 
+/* A letter with four combining accents: one cluster of nine bytes, longer than a cell holds itself. */
+#define LONG(letter) letter "\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
+
 static void rollback_and_zero_alpha(void)
 {
     AllocationProbe probe = {0};
@@ -255,9 +258,9 @@ static void rollback_and_zero_alpha(void)
     NtFrame *source = make_frame(NULL, 2, 1);
     NtSurfaceView root;
     CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK);
-    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("D"), 1, ink, 1) == NT_RESULT_OK);
-    CHECK(nt_frame_set_glyph(source, POINT(0, 0), BYTES("A"), 1, tile, 7) == NT_RESULT_OK);
-    CHECK(nt_frame_set_glyph(source, POINT(1, 0), BYTES("B"), 1, tile, 8) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES(LONG("D")), 1, ink, 1) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(source, POINT(0, 0), BYTES(LONG("A")), 1, tile, 7) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(source, POINT(1, 0), BYTES(LONG("B")), 1, tile, 8) == NT_RESULT_OK);
     const NtCellView old = cell(frame, 0, 0);
     const size_t live = probe.live;
     NtSurfaceLayer paint = layer(source, RECT(0, 0, 2, 1), POINT(0, 0));
@@ -277,7 +280,7 @@ static void rollback_and_zero_alpha(void)
         CHECK(background(frame, 0, 0).color.alpha == 0 && cell(frame, 1, 0).glyph.count == 0);
     }
     probe.fail_at = probe.calls + 1;
-    CHECK(nt_surface_glyph(&root, POINT(0, 0), BYTES("T"), 1, tile, 3) ==
+    CHECK(nt_surface_glyph(&root, POINT(0, 0), BYTES(LONG("T")), 1, tile, 3) ==
           NT_RESULT_ALLOCATION_FAILED);
     CHECK(background(frame, 0, 0).color.alpha == 0 && cell(frame, 0, 0).glyph.data == old.glyph.data);
     const size_t calls = probe.calls;
@@ -287,8 +290,61 @@ static void rollback_and_zero_alpha(void)
     probe.fail_at = 0;
     paint.opacity = 1;
     CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
-    CHECK(matches(cell(frame, 0, 0), BYTES("A"), 1, 7));
-    CHECK(matches(cell(frame, 1, 0), BYTES("B"), 1, 8));
+    CHECK(matches(cell(frame, 0, 0), BYTES(LONG("A")), 1, 7));
+    CHECK(matches(cell(frame, 1, 0), BYTES(LONG("B")), 1, 8));
+    nt_frame_destroy(source);
+    nt_frame_destroy(frame);
+    CHECK(probe.live == 0);
+}
+
+/* A glyph of up to eight bytes is held in its cell: writing, rewriting, staging and resizing allocate nothing for
+ * it, and a longer one is allocated and released as before. */
+static void glyphs_held_in_their_cells(void)
+{
+    AllocationProbe probe = {0};
+    NtAllocator allocator = {.context = &probe, .allocate = allocate, .release = release};
+    NtFrame *frame = make_frame(&allocator, 6, 2);
+    NtSurfaceView root;
+    CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK);
+    static const char eight[] = "\xc3\xa9\xcc\x81\xcc\x81\xcc\x81", nine[] = LONG("e");
+    CHECK(sizeof eight - 1 == 8 && sizeof nine - 1 == 9);
+    size_t calls = probe.calls;
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("a"), 1, ink, 1) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(frame, POINT(1, 0), BYTES(eight), 1, ink, 2) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(frame, POINT(2, 0), BYTES("\xe7\x95\x8c"), 2, ink, 3) == NT_RESULT_OK);
+    CHECK(probe.calls == calls);
+    CHECK(nt_frame_set_glyph(frame, POINT(4, 0), BYTES(nine), 1, ink, 4) == NT_RESULT_OK);
+    CHECK(probe.calls == calls + 1);
+    CHECK(matches(cell(frame, 1, 0), BYTES(eight), 1, 2) && matches(cell(frame, 4, 0), BYTES(nine), 1, 4));
+
+    /* The same glyph again: new colours and owner, nothing allocated, a wide glyph's footprint kept. */
+    calls = probe.calls;
+    CHECK(nt_surface_glyph(&root, POINT(1, 0), BYTES(eight), 1, tile, 5) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(2, 0), BYTES("\xe7\x95\x8c"), 2, tile, 6) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(4, 0), BYTES(nine), 1, tile, 7) == NT_RESULT_OK);
+    CHECK(probe.calls == calls);
+    CHECK(matches(cell(frame, 1, 0), BYTES(eight), 1, 5) && background(frame, 1, 0).color.red == 255);
+    CHECK(matches(cell(frame, 2, 0), BYTES("\xe7\x95\x8c"), 2, 6) && cell(frame, 3, 0).lead.x == 2);
+    CHECK(matches(cell(frame, 4, 0), BYTES(nine), 1, 7));
+    /* Another glyph in a held one's place, and a short one in a long one's. */
+    CHECK(nt_surface_glyph(&root, POINT(1, 0), BYTES("b"), 1, ink, 8) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(4, 0), BYTES("c"), 1, ink, 9) == NT_RESULT_OK);
+    CHECK(matches(cell(frame, 1, 0), BYTES("b"), 1, 8) && matches(cell(frame, 4, 0), BYTES("c"), 1, 9));
+    CHECK(probe.calls == calls);
+
+    /* A composition stages the frame and paints a long and a held glyph into it. */
+    NtFrame *source = make_frame(NULL, 2, 1);
+    CHECK(nt_frame_set_glyph(source, POINT(0, 0), BYTES(nine), 1, tile, 10) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(source, POINT(1, 0), BYTES(eight), 1, tile, 11) == NT_RESULT_OK);
+    NtSurfaceLayer paint = layer(source, RECT(0, 0, 2, 1), POINT(0, 1));
+    CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
+    CHECK(matches(cell(frame, 0, 1), BYTES(nine), 1, 10) && matches(cell(frame, 1, 1), BYTES(eight), 1, 11));
+    CHECK(matches(cell(frame, 0, 0), BYTES("a"), 1, 1) && matches(cell(frame, 1, 0), BYTES("b"), 1, 8));
+
+    /* Resizing moves held and long glyphs alike. */
+    CHECK(nt_frame_resize(frame, (NtCellSize){3, 2}) == NT_RESULT_OK);
+    CHECK(matches(cell(frame, 0, 0), BYTES("a"), 1, 1) && matches(cell(frame, 0, 1), BYTES(nine), 1, 10));
+    CHECK(matches(cell(frame, 1, 1), BYTES(eight), 1, 11) && cell(frame, 2, 0).glyph.count == 0);
     nt_frame_destroy(source);
     nt_frame_destroy(frame);
     CHECK(probe.live == 0);
@@ -400,6 +456,7 @@ int main(void)
     shape_masks_and_resize();
     ordered_layers_and_alias();
     rollback_and_zero_alpha();
+    glyphs_held_in_their_cells();
     exact_alpha_boundaries();
     positive_mask_underflow();
     linear_color_boundaries();

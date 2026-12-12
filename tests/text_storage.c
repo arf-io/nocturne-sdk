@@ -125,6 +125,8 @@ static bool resegmentation(void)
 #define TONE "\xf0\x9f\x8f\xbb"
 #define POINT_UP "\xe2\x98\x9d"
 #define CJK "\xe7\x95\x8c"
+/* A wide glyph too long to be held in its cell: 9 bytes, so the frame copies it to the heap. */
+#define WIDE CJK "\xcc\x81\xcc\x81\xcc\x81"
 
 static bool width_policy(void)
 {
@@ -303,14 +305,14 @@ static bool cell_storage(void)
     CHECK(nt_frame_create(&allocator, SIZE(5, 2), &frame) == NT_RESULT_OK);
     const NtByteView empty = {0};
     CHECK(verify_cell(frame, CELL(1, 0), 1, 0, empty, 0));
-    char glyph[] = CJK;
+    char glyph[] = WIDE;
     CHECK(nt_frame_set_glyph(frame, CELL(1, 0), BYTES(glyph), 2, style, 12) == NT_RESULT_OK);
     glyph[0] = 'X';
-    CHECK(verify_cell(frame, CELL(2, 0), 1, 2, BYTES(CJK), 12));
+    CHECK(verify_cell(frame, CELL(2, 0), 1, 2, BYTES(WIDE), 12));
     NtCellView original;
     CHECK(nt_frame_cell(frame, CELL(2, 0), &original) == NT_RESULT_OK);
     CHECK(nt_frame_set_glyph(frame, CELL(2, 0), BYTES("X"), 1, style, 7) == NT_RESULT_INVALID_ARGUMENT);
-    CHECK(nt_frame_set_glyph(frame, CELL(4, 0), BYTES(CJK), 2, style, 6) == NT_RESULT_OUT_OF_RANGE);
+    CHECK(nt_frame_set_glyph(frame, CELL(4, 0), BYTES(WIDE), 2, style, 6) == NT_RESULT_OUT_OF_RANGE);
     CHECK(nt_frame_set_glyph(frame, CELL(-1, 0), BYTES("X"), 1, style, 6) == NT_RESULT_OUT_OF_RANGE);
     const NtByteView bad[] = { BYTES(""), BYTES("\xff"), BYTES("ab"), BYTES("\x1b"),
                                BYTES("\t"), BYTES("\r\n"), BYTES(VS16) };
@@ -323,20 +325,29 @@ static bool cell_storage(void)
     CHECK(verify_cell(frame, CELL(0, 1), 0, 1, BYTES(ACCENT), 8));
     CHECK(nt_frame_clear_glyph(frame, CELL(0, 1)) == NT_RESULT_OK);
     heap.fail_at = heap.calls + 1;
-    CHECK(nt_frame_set_glyph(frame, CELL(0, 0), BYTES(CJK), 2, style, 8) ==
+    CHECK(nt_frame_set_glyph(frame, CELL(0, 0), BYTES(WIDE), 2, style, 8) ==
           NT_RESULT_ALLOCATION_FAILED);
-    CHECK(heap.count == 3 && verify_cell(frame, CELL(2, 0), 1, 2, BYTES(CJK), 12));
+    CHECK(heap.count == 3 && verify_cell(frame, CELL(2, 0), 1, 2, BYTES(WIDE), 12));
     heap.fail_at = heap.calls + 1;
     CHECK(nt_frame_resize(frame, SIZE(2, 1)) == NT_RESULT_ALLOCATION_FAILED);
     CHECK(nt_frame_size(frame).columns == 5 && nt_frame_size(frame).rows == 2);
     NtCellView still_live;
     CHECK(nt_frame_cell(frame, CELL(2, 0), &still_live) == NT_RESULT_OK);
-    CHECK(still_live.glyph.data == original.glyph.data && equal_bytes(original.glyph, BYTES(CJK)));
+    CHECK(still_live.glyph.data == original.glyph.data && equal_bytes(original.glyph, BYTES(WIDE)));
     heap.fail_at = 0;
     /* Installing from an overlapping borrowed glyph copies before eviction. */
     CHECK(nt_frame_set_glyph(frame, CELL(0, 0), original.glyph, 2, style, 8) == NT_RESULT_OK);
-    CHECK(verify_cell(frame, CELL(1, 0), 0, 2, BYTES(CJK), 8));
+    CHECK(verify_cell(frame, CELL(1, 0), 0, 2, BYTES(WIDE), 8));
     CHECK(verify_cell(frame, CELL(2, 0), 2, 0, empty, 0));
+    /* The same from a glyph held in its cell: the borrow points into the cell that is overwritten. */
+    CHECK(nt_frame_set_glyph(frame, CELL(2, 1), BYTES(CJK), 2, style, 5) == NT_RESULT_OK);
+    NtCellView held;
+    CHECK(nt_frame_cell(frame, CELL(2, 1), &held) == NT_RESULT_OK);
+    const size_t before_held = heap.calls;
+    CHECK(nt_frame_set_glyph(frame, CELL(1, 1), held.glyph, 2, style, 6) == NT_RESULT_OK);
+    CHECK(heap.calls == before_held && verify_cell(frame, CELL(2, 1), 1, 2, BYTES(CJK), 6));
+    CHECK(verify_cell(frame, CELL(3, 1), 3, 0, empty, 0));
+    CHECK(nt_frame_clear_glyph(frame, CELL(1, 1)) == NT_RESULT_OK);
     CHECK(nt_frame_set_glyph(frame, CELL(0, 0), BYTES("X"), 1, style, 9) == NT_RESULT_OK);
     CHECK(verify_cell(frame, CELL(1, 0), 1, 0, empty, 0));
     CHECK(nt_frame_set_glyph(frame, CELL(1, 0), BYTES(CJK), 2, style, 4) == NT_RESULT_OK);

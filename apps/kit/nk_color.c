@@ -178,6 +178,11 @@ NtRgba nk_ramp(const NkStory *story, double t)
 
 NtRgba nk_flatten(NtRgba below, NtRgba above)
 {
+    /* An opaque color covers what is below it and a transparent one leaves it as it is: the compositor's own
+     * answer in both cases, given without its linear-light arithmetic. The page flattens two colors of every
+     * cell in every frame, nearly all of them opaque. The GTK host's flatten takes the same two shortcuts. */
+    if (above.alpha == 255) return above;
+    if (above.alpha == 0) return below;
     NtRgba color = below;
     (void)nt_rgba_composite(below, above, NULL, &color);
     return color;

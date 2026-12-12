@@ -380,7 +380,7 @@ static NtResult present_rows(NtAnsiDiff *diff, const NtAnsiPresenter *presenter,
         for (uint32_t x = 0; x < columns;) {
             const FrameCell *cell = &frame_row[x];
             const FrameCell *lead = cell - cell->continuation;
-            const NtByteView glyph = {lead->glyph, lead->bytes};
+            const NtByteView glyph = nt_frame_glyph_view(lead);
             const uint8_t width = lead->columns ? lead->columns : 1;
             DiffCell *n = &row[x];
             const DiffCell *o = old_row ? &old_row[x] : NULL;

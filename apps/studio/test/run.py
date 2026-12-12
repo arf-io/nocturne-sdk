@@ -27,6 +27,17 @@ class Failure(Exception):
     pass
 
 
+def patient(seconds):
+    """A time limit chosen for a free machine, stretched by how overcommitted this one is now: load over
+    processors, at least 1 and at most 10 (the same rule as tools/gallery/chrome.mjs). On a runner with 142
+    ready to run on 32 processors, the Studio's check of every choice ran past its 600 seconds with nothing
+    wrong in it. Limits only, never a measurement. Where the load cannot be read, the limit is as written."""
+    try:
+        return seconds * min(max(os.getloadavg()[0] / (os.cpu_count() or 1), 1), 10)
+    except (AttributeError, OSError):
+        return seconds
+
+
 def expect(condition, message):
     if not condition:
         raise Failure(message)
@@ -263,7 +274,7 @@ def check_samples(work, out):
             expect('warning' not in run.stdout + run.stderr or step[1] == '-S', f'{name}: the build warns:\n{run.stdout[-2000:]}{run.stderr[-2000:]}')
         exe = [os.path.join(build, f) for f in os.listdir(build) if os.access(os.path.join(build, f), os.X_OK) and os.path.isfile(os.path.join(build, f))]
         expect(len(exe) == 1, f'{name}: no single program in {build}: {exe}')
-        run = subprocess.run(exe, capture_output=True, text=True, env=dict(ENV, NOCTURNE_APP_CHECK='4'), timeout=300)
+        run = subprocess.run(exe, capture_output=True, text=True, env=dict(ENV, NOCTURNE_APP_CHECK='4'), timeout=patient(300))
         expect(run.returncode == 0 and 'no command or frame refused' in run.stdout, f'{name}: the program failed:\n{run.stdout}{run.stderr}')
         print(f'  {name}: {run.stdout.strip()}')
 
@@ -621,7 +632,7 @@ def session(work, name, lines, env):
     path = os.path.join(work, name + '.script')
     with open(path, 'w') as f:
         f.write('\n'.join(lines) + '\n')
-    run = subprocess.run([STUDIO, '--size', '170x50', '--script', path], cwd=work, env=env, capture_output=True, text=True, timeout=300)
+    run = subprocess.run([STUDIO, '--size', '170x50', '--script', path], cwd=work, env=env, capture_output=True, text=True, timeout=patient(300))
     expect(run.returncode == 0, f'{name}: the Studio exited with {run.returncode}: {run.stderr[-800:]}')
     grid = cells(os.path.join(work, name + '.cells'))
     return text(grid, size(grid)[1] - 1)
@@ -700,7 +711,7 @@ def tool(name):
 
 
 def step(command, cwd, env, what, timeout=1800):
-    run = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    run = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, timeout=patient(timeout))
     expect(run.returncode == 0, f'{what} failed ({run.returncode}):\n{run.stdout[-3000:]}{run.stderr[-3000:]}')
     return run
 
@@ -723,7 +734,7 @@ def build_c(root, target, env):
 def build_rust(root, target, env):
     cargo = tool('cargo')
     crate = os.path.join(target, 'rust')
-    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.1.0'))
+    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.1.1'))
     # The binding's own lock, so an offline build finds every dependency already fetched.
     shutil.copy(os.path.join(root, 'bindings', 'rust', 'Cargo.lock'), os.path.join(crate, 'Cargo.lock'))
     cache = os.environ.get('NOCTURNE_STUDIO_TEST_CARGO_TARGET') or os.path.join(os.path.dirname(STUDIO), 'export-cargo')
@@ -733,7 +744,7 @@ def build_rust(root, target, env):
                CARGO_HOME=os.environ.get('CARGO_HOME', os.path.join(home, '.cargo')),
                RUSTUP_HOME=os.environ.get('RUSTUP_HOME', os.path.join(home, '.rustup')))
     built = subprocess.run([cargo, 'build', '--offline', '--manifest-path', os.path.join(crate, 'Cargo.toml')], env=env,
-                           capture_output=True, text=True, timeout=1800)
+                           capture_output=True, text=True, timeout=patient(1800))
     if built.returncode and 'offline' in built.stderr and ('no matching package' in built.stderr or 'failed to download' in built.stderr):
         raise Skipped('the binding\'s crates are not in the offline cargo cache (build bindings/rust once with the network)')
     expect(built.returncode == 0, f'cargo build failed ({built.returncode}):\n{built.stdout[-3000:]}{built.stderr[-3000:]}')
@@ -814,7 +825,7 @@ def export_language(work, source, language):
     expect(PREFIX, 'run.py needs --prefix (the installed SDK) for the export tests')
     # The screen made by hand: placed with the shelf and saved by a scripted session.
     session = subprocess.run([STUDIO, '--size', '170x50', '--script', os.path.join(source, 'export.script')],
-                             cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+                             cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     expect(session.returncode == 0, f'the scripted session failed:\n{session.stdout}{session.stderr}')
     made = os.path.join(library(work), 'untitled.nocturne.json')
     if not os.path.exists(made):
@@ -847,9 +858,9 @@ def export_language(work, source, language):
             raise Failure(f'{name}: the {language} frame differs from the Studio in {len(diff) + abs(len(want_lines) - len(got_lines))} '
                           f'cells; first: Studio {diff[0][0] if diff else "-"} / {language} {diff[0][1] if diff else "-"}')
         # Bad input is refused, not guessed at.
-        bad = subprocess.run(command + ['--fps', '0', '--dump', got + '.bad'], cwd=target, env=env, capture_output=True, text=True, timeout=300)
+        bad = subprocess.run(command + ['--fps', '0', '--dump', got + '.bad'], cwd=target, env=env, capture_output=True, text=True, timeout=patient(300))
         expect(bad.returncode == 2 and not os.path.exists(got + '.bad'), f'{name}: the {language} program took --fps 0 ({bad.returncode})')
-        bad = subprocess.run(command + ['--frobnicate'], cwd=target, env=env, capture_output=True, text=True, timeout=300)
+        bad = subprocess.run(command + ['--frobnicate'], cwd=target, env=env, capture_output=True, text=True, timeout=patient(300))
         expect(bad.returncode == 2, f'{name}: the {language} program took an unknown option ({bad.returncode})')
         print(f'  {name}: {language} frame at {EXPORT_SECONDS} s identical to the Studio\'s ({len(got_lines)} cells, {drawn} with a glyph)')
 
@@ -864,7 +875,7 @@ IMPORT_EXAMPLES = ['signal', 'radio']
 
 
 def studio(work, args, what, expect_ok=True):
-    run = subprocess.run([STUDIO] + args, cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+    run = subprocess.run([STUDIO] + args, cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     if expect_ok:
         expect(run.returncode == 0, f'{what}: the Studio exited with {run.returncode}:\n{run.stdout}{run.stderr}')
     return run
@@ -892,7 +903,7 @@ def tree_differences(a, b):
 def made_screen(work, source):
     """The screen made by hand in a scripted session (export.script), saved; its path."""
     session = subprocess.run([STUDIO, '--size', '170x50', '--script', os.path.join(source, 'export.script')],
-                             cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+                             cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     expect(session.returncode == 0, f'the scripted session failed:\n{session.stdout}{session.stderr}')
     made = os.path.join(library(work), 'untitled.nocturne.json')
     expect(os.path.exists(made), 'the scripted session saved nothing')
@@ -1144,7 +1155,7 @@ def import_sources(work, source):
     script = os.path.join(work, 'paste.script')
     with open(script, 'w') as f:
         f.write('\n'.join(lines) + '\n')
-    run = subprocess.run([STUDIO, project_file, '--size', '170x50', '--script', script], cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+    run = subprocess.run([STUDIO, project_file, '--size', '170x50', '--script', script], cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     expect(run.returncode == 0, f'the pasting session failed: {run.stderr[-800:]}')
     for k, (name, _, says) in enumerate(REFUSALS):
         if name == 'notes.txt':
@@ -1172,7 +1183,7 @@ def import_terminal(work, source):
     with open(script, 'w') as f:
         f.write('\n'.join(lines) + '\n')
     run = subprocess.run([STUDIO, '--import', os.path.join(here, 'hello.py'), '--size', '170x50', '--script', script],
-                         cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+                         cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     expect(run.returncode == 0, f'the session failed: {run.stderr[-800:]}')
     def frame(name):
         grid = cells(os.path.join(work, name))
@@ -1238,7 +1249,7 @@ def import_sharing(work, source):
     with open(script, 'w') as f:
         f.write('\n'.join(lines) + '\n')
     run = subprocess.run([STUDIO, '--import', os.path.join(here, 'hello.py'), '--size', '170x50', '--script', script],
-                         cwd=work, env=ENV, capture_output=True, text=True, timeout=600)
+                         cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(600))
     expect(run.returncode == 0, f'the session failed: {run.stderr[-800:]}')
     expect('May this screen be shown in the public Gallery?' in screen(cells(os.path.join(work, 'shared-question.cells'))),
            'saving the imported screen did not ask about the Gallery')
@@ -1269,7 +1280,7 @@ def import_sharing(work, source):
             with open(script, 'w') as f:
                 f.write('\n'.join(lines) + '\n')
             fresh = dict(ENV, XDG_DATA_HOME=os.path.join(work, 'data-forged'))
-            run = subprocess.run([STUDIO, '--import', path, '--size', '170x50', '--script', script], cwd=work, env=fresh, capture_output=True, text=True, timeout=600)
+            run = subprocess.run([STUDIO, '--import', path, '--size', '170x50', '--script', script], cwd=work, env=fresh, capture_output=True, text=True, timeout=patient(600))
             expect(run.returncode == 0, f'the forged session failed: {run.stderr[-500:]}')
             expect('May this screen be shown in the public Gallery?' in screen(cells(os.path.join(work, 'forged-share.cells'))),
                    'a program carrying a Gallery answer saved without asking')
@@ -1454,7 +1465,7 @@ def project_checks(work, source):
     inside = os.path.join(library_dir, 'kept.nocturne.json')
     shutil.copy(path, inside)
     target = os.path.join(work, 'library-out')
-    subprocess.run([STUDIO, '--library', library_dir, inside, '--export', target], cwd=work, env=ENV, capture_output=True, text=True, timeout=300)
+    subprocess.run([STUDIO, '--library', library_dir, inside, '--export', target], cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(300))
     with open(os.path.join(target, 'project.json')) as f:
         expect(json.load(f).get('gallery', {}).get('share') == 'yes', 'the Gallery answer of a screen in the library was not kept')
     print('  kept: a Gallery feed of this Studio; dropped: a source label on two lines; the Gallery answer only in the library')
@@ -1652,7 +1663,7 @@ def project_members(work, source):
 
 def scene_ops(work):
     """Every op the scene registers, from `nocturne-studio --check-ops`: {op: (kind, places)}."""
-    run = subprocess.run([STUDIO, '--check-ops'], cwd=work, env=ENV, capture_output=True, text=True, timeout=60)
+    run = subprocess.run([STUDIO, '--check-ops'], cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(60))
     expect(run.returncode == 0, f'--check-ops: {run.stderr[-300:]}')
     listed = {}
     for line in run.stdout.split('\n'):
@@ -1883,7 +1894,7 @@ def import_saves(work, source):
     with open(script, 'w') as f:
         f.write('\n'.join(['wait 300', 'key s ctrl', 'wait 500', 'dump save.cells', 'key z ctrl', 'wait 300', 'dump undo.cells']) + '\n')
     run = subprocess.run([STUDIO, '--library', shelf, '--import', program, '--size', '170x50', '--script', script], cwd=work, env=ENV,
-                         capture_output=True, text=True, timeout=600)
+                         capture_output=True, text=True, timeout=patient(600))
     expect(run.returncode == 0, f'the session failed: {run.stderr[-500:]}')
     saved_status = screen(cells(os.path.join(work, 'save.cells'))).split('\n')[-1].strip()
     undo_status = screen(cells(os.path.join(work, 'undo.cells'))).split('\n')[-1].strip()
@@ -1959,7 +1970,7 @@ def library_names(work, source):
         with open(script, 'w') as f:
             f.write('\n'.join(lines) + '\n')
         run = subprocess.run([STUDIO, '--library', shelf] + args + ['--size', '170x50', '--script', script], cwd=work, env=ENV,
-                             capture_output=True, text=True, timeout=600)
+                             capture_output=True, text=True, timeout=patient(600))
         expect(run.returncode == 0, f'{name}: {run.stderr[-500:]}')
 
     session('first', [], ['wait 200', 'key /', 'text Label', 'key enter', 'wait 200', 'key s ctrl', 'wait 300', 'key n', 'wait 200'])
@@ -2112,7 +2123,7 @@ def python_runtime(work, source):
     code = ('import sys; sys.path.insert(0, sys.argv[1]); import nocturne_app; '
             'sys.exit(nocturne_app.App(sys.argv[2], "[]", "[]", 10, 4).main(["--help"]))')
     title = '%(prog)d at 100%'
-    run = subprocess.run([command[0], '-c', code, runtime, title], cwd=work, env=ENV, capture_output=True, text=True, timeout=120)
+    run = subprocess.run([command[0], '-c', code, runtime, title], cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(120))
     expect(run.returncode == 0 and f'{title}, a Nocturne screen.' in run.stdout, f'--help with the title {title!r}: {run.returncode} {run.stderr[-300:]}')
     print(f'  --help with the title {title!r}: shown as it is')
 
@@ -2234,7 +2245,7 @@ def main():
         command = [studio, '--sample', 'operations', '--export', os.path.join(work, 'warmup')]
     # Instrumented Studio builds take longer to draw the complete scripted sessions.
     timeout = int(os.environ.get('NOCTURNE_STUDIO_TEST_SCRIPT_TIMEOUT', '600'))
-    run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=timeout)
+    run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=patient(timeout))
     out = run.stdout + run.stderr
     try:
         expect(run.returncode == 0, f'the Studio exited with {run.returncode}:\n{out}')

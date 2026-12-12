@@ -9,8 +9,8 @@ with the application.
 ## Moving to 2.0.0
 
 The CMake package, Rust crate `nocturne`, Python distribution `nocturne-sdk`
-and npm package `@arf-io/nocturne-sdk` use version `2.1.0`. Go applications
-require `github.com/arf-io/nocturne-sdk/bindings/go/v2` at `v2.1.0`.
+and npm package `@arf-io/nocturne-sdk` use version `2.1.1`. Go applications
+require `github.com/arf-io/nocturne-sdk/bindings/go/v2` at `v2.1.1`.
 Append `/v2` to the module portion of import paths, including the
 `cmd/nocturne-config` tool. Rebuild native consumers against an ABI 2 SDK
 prefix. Select matching complete or minimal profiles for the native SDK

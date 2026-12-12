@@ -30,7 +30,7 @@ its installed prefix and bundled example. This example uses the macOS
 arm64 archive name.
 
 ```sh
-archive=nocturne-sdk-2.1.0-darwin-arm64-complete
+archive=nocturne-sdk-2.1.1-darwin-arm64-complete
 tar -xzf "$archive.tar.gz"
 sdk="$PWD/$archive"
 example="$sdk/share/nocturne/examples/field-log"

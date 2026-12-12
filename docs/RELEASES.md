@@ -40,8 +40,8 @@ This example uses the complete macOS arm64 archive name. Repeat the check
 with a fresh build directory for the minimal archive.
 
 ```sh
-tar -xzf release/nocturne-sdk-2.1.0-darwin-arm64-complete.tar.gz
-mv nocturne-sdk-2.1.0-darwin-arm64-complete "relocated SDK"
+tar -xzf release/nocturne-sdk-2.1.1-darwin-arm64-complete.tar.gz
+mv nocturne-sdk-2.1.1-darwin-arm64-complete "relocated SDK"
 sdk="$PWD/relocated SDK"
 cmake -S "$sdk/share/nocturne/tests/consumer" -B release-consumer \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$sdk"

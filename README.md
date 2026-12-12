@@ -1,7 +1,7 @@
 # Nocturne component SDK
 
 Nocturne is a software development kit for composing dynamic terminal interfaces
-from reusable components and documented contracts. Version 2.1.0 uses native ABI 2
+from reusable components and documented contracts. Version 2.1.1 uses native ABI 2
 and includes bindings for Go, Rust, TypeScript and Python.
 
 The SDK provides animation, 2D path movement, Unicode 17 text layout,

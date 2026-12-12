@@ -7,7 +7,7 @@ NtShadeCell nt_shade_cell_at(const NtFrame *frame, size_t index)
     const FrameCell *cell = &frame->cells[index];
     NtShadeCell out = {.style={.background=cell->background.color}};
     if (cell->continuation || !cell->columns) return out;
-    out.glyph = (NtByteView){cell->glyph,cell->bytes};
+    out.glyph = nt_frame_glyph_view(cell);
     out.columns = cell->columns;
     out.style.foreground = cell->foreground;
     return out;

@@ -8,6 +8,7 @@ sockets. It uses loopback TCP only (127.0.0.1 and ::1, system-chosen
 ports) and never reaches another host.
 """
 
+import glob
 import json
 import os
 import pty
@@ -1313,21 +1314,46 @@ def pongs_do_not_keep_a_slot():
         c.shut()
 
 
+def kept_waiting(pid=None):
+    """Seconds the threads of a process (this thread, with no pid) have been ready to run and kept waiting for a
+    processor. None where the system does not tell (it is Linux's /proc that does)."""
+    names = glob.glob(f"/proc/{pid}/task/*/schedstat") if pid else ["/proc/thread-self/schedstat"]
+    total, read = 0, 0
+    for name in names:
+        try:
+            with open(name) as stat:
+                total += int(stat.read().split()[1])
+            read += 1
+        except (OSError, ValueError, IndexError):
+            pass                                        # a thread that ended since the list was made
+    return total / 1e9 if read else None
+
+
 @check
 def step_never_blocks():
     with Host("size=400x120", "content=2") as host:
         c = connected(host, rcvbuf=2048)
         started = time.monotonic()
-        slowest = 0
+        slowest = longest = 0
         # 60 batches of 10 steps is the design's 600; the default 12 keeps a Debug or sanitizer run short.
         for _ in range(int(os.environ.get("NT_WEB_STEP_BATCHES", "12"))):
             t = time.monotonic()
+            before = kept_waiting(host.process.pid), kept_waiting()
             host.step(10, 1000)
-            slowest = max(slowest, time.monotonic() - t)
+            wall = time.monotonic() - t
+            after = kept_waiting(host.process.pid), kept_waiting()
+            slowest = max(slowest, wall)
+            # The limit is on what the ten steps take of the host's own doing: the time it ran (a host that spins
+            # on a full connection in place of leaving it) and the time it was blocked (one that waits for the
+            # non-reader). The time the host and this test were ready to run but had no processor is not theirs:
+            # on a runner shared by seven jobs these ten steps took 12.7 s of wall time with nothing blocked. So
+            # that time is taken off. Where the system does not tell, the wall time counts, as it did.
+            own = wall if None in before + after else max(wall - (after[0] - before[0]) - (after[1] - before[1]), 0)
+            longest = max(longest, own)
         elapsed = time.monotonic() - started
-        assert slowest < 10, slowest
+        assert longest < 10, (longest, slowest)
         print(f"  {int(os.environ.get('NT_WEB_STEP_BATCHES', '12')) * 10} steps of a full 400x120 change with a non-reader: "
-              f"{elapsed:.2f} s, slowest 10 in {slowest:.3f} s")
+              f"{elapsed:.2f} s, slowest 10 in {slowest:.3f} s, {longest:.3f} s of it not kept waiting for a processor")
         c.shut()
 
 

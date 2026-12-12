@@ -25,6 +25,17 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def patient(seconds):
+    """A time limit chosen for a free machine, stretched by how overcommitted this one is now: load over
+    processors, at least 1 and at most 10 (the same rule as tools/gallery/chrome.mjs). On a runner with 142
+    ready to run on 32 processors, the Studio's check of every choice ran past its 600 seconds with nothing
+    wrong in it. Limits only, never a measurement. Where the load cannot be read, the limit is as written."""
+    try:
+        return seconds * min(max(os.getloadavg()[0] / (os.cpu_count() or 1), 1), 10)
+    except (AttributeError, OSError):
+        return seconds
+
+
 class Failure(Exception):
     pass
 
@@ -276,7 +287,7 @@ def main():
     try:
         out = ''
         for command in runs:
-            run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=600)
+            run = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True, timeout=patient(600))
             out += run.stdout + run.stderr
             expect(run.returncode == 0, f'the Gallery exited with {run.returncode}:\n{out}')
             refused = [line for line in (run.stdout + run.stderr).splitlines() if line.startswith('exhibit ')]

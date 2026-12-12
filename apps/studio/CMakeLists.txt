@@ -29,6 +29,9 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
         add_test(NAME studio_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                          --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
+        # The limit that counts is run.py's, which knows how busy the machine is. This one only stops a run.py
+        # that itself hangs, so it is above anything run.py allows on a machine that is not overcommitted.
+        set_tests_properties(studio_${test} PROPERTIES TIMEOUT 3600)
     endforeach()
     # The six samples, exported, built against the installed SDK and run without a terminal.
     add_test(NAME studio_samples

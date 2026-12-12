@@ -3,7 +3,7 @@
 import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {availableParallelism, loadavg, tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 const CANDIDATES = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome',
@@ -15,7 +15,29 @@ export function chromePath() {
     return found;
 }
 
-export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
+// How much longer than usual a wait may take on this machine now. A machine with more work ready to run than
+// it has processors gives each process that fraction of the time, so a wait that is long enough on a free
+// machine is stretched by it: with 142 ready on 32 processors a browser's start ran past the minute it is
+// given. This lengthens waits only, never a measurement, and is 1 on a machine that is not overcommitted (and
+// on Windows, where the load reads as 0).
+export function patience() {
+    return Math.min(Math.max(loadavg()[0] / availableParallelism(), 1), 10);
+}
+
+// A browser that does not come up is started again, twice: a start can be lost to the machine and not to the
+// browser, and the second finds the browser's files already read.
+export async function launch(options = {}) {
+    for (let attempt = 1; ; ++attempt) {
+        try {
+            return await launchOnce(options);
+        } catch (error) {
+            if (attempt === 3 || !error.startup) throw error;
+            console.error(`chrome: start ${attempt} failed (${error.message.split('\n')[0].slice(0, 200)}); starting again`);
+        }
+    }
+}
+
+async function launchOnce({width = 1600, height = 1000, scale = 2} = {}) {
     const executable = chromePath();
     const profile = mkdtempSync(join(tmpdir(), 'nocturne-chrome-'));
     const child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
@@ -42,7 +64,8 @@ export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
         await rm(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
     }
     const portFile = join(profile, 'DevToolsActivePort');
-    const deadline = performance.now() + 60000;
+    const allowed = 60000 * patience();
+    const deadline = performance.now() + allowed;
     let ws;
     try {
         while (!ws) {
@@ -50,7 +73,7 @@ export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
             if (child.exitCode !== null || child.signalCode) {
                 throw new Error(`Chrome exited during startup (${child.signalCode ?? child.exitCode}): ${stderr}`);
             }
-            if (performance.now() >= deadline) throw new Error(`Chrome startup timed out after 60 seconds: ${stderr}`);
+            if (performance.now() >= deadline) throw new Error(`Chrome startup timed out after ${Math.round(allowed / 1000)} seconds: ${stderr}`);
             if (existsSync(portFile)) {
                 const [port, path] = readFileSync(portFile, 'utf8').split('\n');
                 if (port && path) ws = new WebSocket(`ws://127.0.0.1:${port}${path}`);
@@ -65,6 +88,7 @@ export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
     } catch (error) {
         child.kill('SIGKILL');
         await cleanUp();
+        error.startup = true;
         throw error;
     }
     let next = 0;
@@ -110,8 +134,9 @@ export async function launch({width = 1600, height = 1000, scale = 2} = {}) {
                     if (r.exceptionDetails) throw new Error(`page: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
                     return r.result.value;
                 },
+                // The time allowed is for a free machine; see patience().
                 async waitFor(expression, timeout = 20000) {
-                    const end = Date.now() + timeout;
+                    const end = Date.now() + timeout * patience();
                     for (;;) {
                         const v = await page.evaluate(expression).catch(() => undefined);
                         if (v) return v;

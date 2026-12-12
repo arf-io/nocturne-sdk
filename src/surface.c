@@ -397,7 +397,7 @@ static NtResult blend_cell(const NtSurfaceView *view, NtCellPoint position, bool
     NtFrame *frame = view->frame;
     const size_t index = nt_frame_index(frame, position), lead = nt_frame_lead(frame, index);
     const FrameCell *under = &frame->cells[lead];
-    const NtByteView beneath = {under->glyph, under->bytes};
+    const NtByteView beneath = nt_frame_glyph_view(under);
     const bool keep_wide = fill && under->columns == 2;
     NtSurfaceBlend cell = {.position = position, .fill = fill, .beneath_glyph = beneath, .beneath = {.foreground = under->foreground, .background = frame->cells[index].background.color},
                            .glyph = fill ? beneath : glyph, .style = fill ? (NtCellStyle){.foreground = under->foreground, .background = style.background} : style,
@@ -408,14 +408,15 @@ static NtResult blend_cell(const NtSurfaceView *view, NtCellPoint position, bool
     NtResult result = tap->blend(tap->user, &cell);
     if (result != NT_RESULT_OK) return result;
     if (!keep_wide && fill) columns = 1;
-    char *copy = NULL;
-    if (!keep_wide && cell.glyph.count) {
+    FrameGlyph copy = {0};
+    const bool store = !keep_wide && cell.glyph.count;
+    if (store) {
         result = nt_frame_validate_glyph(cell.glyph);
         if (result == NT_RESULT_OK) result = nt_frame_copy_glyph(frame, cell.glyph, &copy);
         if (result != NT_RESULT_OK) return result;
     }
     if (!keep_wide) {
-        if (copy) nt_frame_store_glyph(frame, index, copy, cell.glyph.count, columns, cell.style.foreground,
+        if (store) nt_frame_store_glyph(frame, index, copy, cell.glyph.count, columns, cell.style.foreground,
                                        cell.owner, true);
         else if (under->columns) nt_frame_remove_glyph(frame, index, true);
     }
@@ -496,7 +497,7 @@ static double glyph_coverage(const NtSurfaceView *view, NtCellRect clip, const N
     return weight;
 }
 
-static void paint_glyph(NtFrame *frame, size_t index, NtByteView glyph, char *copy,
+static void paint_glyph(NtFrame *frame, size_t index, NtByteView glyph, FrameGlyph copy,
                         uint8_t columns, NtRgba foreground, PaintSpan paint, NtOwnerToken owner)
 {
     const NtRgba backdrop = frame->cells[nt_frame_lead(frame, index)].foreground;
@@ -527,9 +528,15 @@ NtResult nt_surface_write_glyph(const NtSurfaceView *view, NtCellPoint local, Nt
         style = cell.style;
         owner = cell.owner;
     }
-    result = nt_frame_validate_glyph(glyph);
-    if (result != NT_RESULT_OK) return result;
     NtFrame *frame = view->frame;
+    /* A glyph the cell already holds was measured when it was stored. */
+    const bool held = position.x >= 0 && position.y >= 0 && (uint32_t)position.x < frame->size.columns &&
+                      (uint32_t)position.y < frame->size.rows &&
+                      nt_frame_holds_glyph(frame, nt_frame_index(frame, position), glyph, columns);
+    if (!held) {
+        result = nt_frame_validate_glyph(glyph);
+        if (result != NT_RESULT_OK) return result;
+    }
     const NtCellRect clip = effective_clip(view);
     if (view->tap && view->tap->blend) {
         if (!glyph_coverage(view, clip, frame, position, columns)) return NT_RESULT_OK;
@@ -560,8 +567,8 @@ NtResult nt_surface_write_glyph(const NtSurfaceView *view, NtCellPoint local, Nt
         }
     }
     if (isolate_math && !nt_finish_standard_fp(&saved)) return NT_RESULT_OUT_OF_RANGE;
-    char *copy = NULL;
-    if (write_ink) {
+    FrameGlyph copy = {0};
+    if (write_ink && !held) {
         result = nt_frame_copy_glyph(frame, glyph, &copy);
         if (result != NT_RESULT_OK) return result;
     }
@@ -569,7 +576,14 @@ NtResult nt_surface_write_glyph(const NtSurfaceView *view, NtCellPoint local, Nt
         if (backgrounds[offset].alpha)
             store_background(&frame->cells[indices[offset]], backgrounds[offset], owner);
     }
-    if (copy) nt_frame_store_glyph(frame, lead, copy, glyph.count, columns, ink, owner, true);
+    if (write_ink && held) {
+        /* What storing the same glyph again leaves: its cells' backgrounds no longer attached to it. */
+        frame->cells[lead].foreground = ink;
+        frame->cells[lead].glyph_owner = owner;
+        for (unsigned offset = 0; offset < columns; ++offset) frame->cells[lead + offset].attached_background = false;
+    } else if (write_ink) {
+        nt_frame_store_glyph(frame, lead, copy, glyph.count, columns, ink, owner, true);
+    }
     return NT_RESULT_OK;
 }
 
@@ -655,18 +669,18 @@ static NtResult stage_background(SurfaceComposition *composition, SurfaceOwners 
 }
 
 static NtResult mapped_glyph(SurfaceComposition *composition, SurfaceOwners owners,
-                             const FrameCell *source, NtOwnerToken *owner, char **copy)
+                             const FrameCell *source, NtOwnerToken *owner, FrameGlyph *copy)
 {
     const NtResult result = stage_owner(composition,owners,source->glyph_owner,owner);
     if (result != NT_RESULT_OK) return result;
-    return nt_frame_copy_glyph(&composition->stage,(NtByteView){source->glyph,source->bytes},copy);
+    return nt_frame_copy_glyph(&composition->stage,nt_frame_glyph_view(source),copy);
 }
 
 static NtResult stage_glyph(SurfaceComposition *composition, SurfaceOwners owners, size_t index,
                             const FrameCell *source, NtRgba color)
 {
     NtOwnerToken owner;
-    char *copy;
+    FrameGlyph copy = {0};
     const NtResult result = mapped_glyph(composition,owners,source,&owner,&copy);
     if (result != NT_RESULT_OK) return result;
     nt_frame_store_glyph(&composition->stage,index,copy,source->bytes,source->columns,color,owner,true);
@@ -705,10 +719,10 @@ static NtResult compose_cell(SurfaceComposition *composition, const NtSurfaceLay
                                   glyph_coverage(view, clip, current, position, source->columns)};
     if (!contributes(source->foreground, foreground)) return NT_RESULT_OK;
     NtOwnerToken owner;
-    char *copy;
+    FrameGlyph copy = {0};
     const NtResult mapped = mapped_glyph(composition,owners,source,&owner,&copy);
     if (mapped != NT_RESULT_OK) return mapped;
-    paint_glyph(&composition->stage,index,(NtByteView){source->glyph,source->bytes},copy,
+    paint_glyph(&composition->stage,index,nt_frame_glyph_view(source),copy,
                 source->columns,source->foreground,foreground,owner);
     return NT_RESULT_OK;
 }

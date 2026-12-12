@@ -111,6 +111,13 @@ jobs:
           node apps/kit/test/flatten_web.mjs build-flatten/nk_flatten_test.wasm
       - name: Test the site
         run: node --test site/test/*.test.mjs
+      - name: Keep the site, for the release to publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist-site
+          include-hidden-files: true
+          if-no-files-found: error
       - name: The committed TypeScript bundle is what the sources build
         run: |
           cd bindings/typescript

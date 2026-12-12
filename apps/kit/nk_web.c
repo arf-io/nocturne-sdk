@@ -23,7 +23,7 @@ NW_IMPORT(open) void nw_host_open(const char *url, size_t length);
 
 static struct {
     NkAppOptions options;
-    bool running, quit, reduced;
+    bool running, quit, reduced, published, published_reduced, every;
     NtTimeUs now;
     uint32_t *cells;
     size_t capacity;
@@ -56,6 +56,8 @@ NW_EXPORT(nw_alloc) void *nw_alloc(size_t size) { return malloc(size ? size : 1)
 NW_EXPORT(nw_free) void nw_free(void *pointer) { free(pointer); }
 NW_EXPORT(nw_running) int nw_running(void) { return web.running && !web.quit; }
 NW_EXPORT(nw_reduced) void nw_reduced(int reduced) { web.reduced = reduced != 0; }
+/* Publish every frame, changed or not: for tests that the unchanged-frame skip shows the same frames. */
+NW_EXPORT(nw_every_frame) void nw_every_frame(int every) { web.every = every != 0; }
 
 static uint32_t rgb(NtRgba c) { return (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue; }
 
@@ -65,22 +67,33 @@ static size_t scalar_bytes(unsigned char lead)
 }
 
 /* One frame at now (microseconds, as a double so the page needs no 64-bit
- * integers) and size. The cells are four words each: the first scalar, the
+ * integers) and size. When nothing has asked to be drawn again since the last
+ * frame, at the same size and motion, it returns NW_UNCHANGED (-1): the cells
+ * are those of that frame and the page keeps what it showed. Otherwise the
+ * cells are four words each: the first scalar, the
  * foreground and the background as 0xRRGGBB flattened over the matte, and
  * flags: bit 0 the cell holds a glyph, bit 1 it is not the glyph's lead
  * column, bit 2 the glyph is more than one scalar (nw_glyph has its text),
  * bits 8..15 the glyph's columns. */
+#define NW_UNCHANGED (-1)
+
 NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
 {
     if (!web.running) return NT_RESULT_WRONG_PHASE;
     if (columns < 8) columns = 8;
     if (rows < 4) rows = 4;
     web.now = (NtTimeUs)(now_us < 0 ? 0 : now_us);
+    const bool same = web.published && web.size.columns == columns && web.size.rows == rows &&
+                      web.published_reduced == web.reduced;
     web.size = (NtCellSize){columns, rows};
     if (web.options.frame) web.options.frame(web.options.user, web.now, web.size);
     NtResult r = nt_tree_tick(web.options.tree, web.now, web.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL);
     if (r != NT_RESULT_OK) return (int)r;
+    /* Nothing changed: no component asked to be laid out or painted again. */
+    if (same && !web.every && nt_tree_pending(web.options.tree) == NT_INVALIDATE_NONE) return NW_UNCHANGED;
     if ((r = nt_tree_publish(web.options.tree, web.size)) != NT_RESULT_OK) return (int)r;
+    web.published = true;
+    web.published_reduced = web.reduced;
     const NtFrame *frame = nt_tree_frame(web.options.tree);
     const size_t need = (size_t)columns * rows * 4;
     if (need > web.capacity) {

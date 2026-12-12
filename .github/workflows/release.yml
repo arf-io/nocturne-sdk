@@ -18,6 +18,8 @@ jobs:
   publish:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +33,7 @@ jobs:
           merge-multiple: true
           path: release
       - name: Publish the checked source and native archives
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,6 +41,7 @@ jobs:
           python3 tools/release.py check
           python3 tools/release.py increased
           version=$(python3 tools/release.py version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           commit=$(git rev-parse HEAD)
           release="Nocturne-v$version"
           module="bindings/go/v$version"
@@ -63,3 +67,33 @@ jobs:
             gh release upload "$release" release/*.tar.gz release/SHA256SUMS --clobber
             gh release edit "$release" --draft=false
           fi
+
+  # The website of the release just published: the site the checks built and tested from the same commit, as a new
+  # commit on the gh-pages branch that GitHub Pages serves.
+  site:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: site
+          path: site
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+      - name: Publish the site to GitHub Pages
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          test -f site/index.html && test -f site/.nojekyll
+          git -C pages rm -rq --ignore-unmatch .
+          cp -a site/. pages/
+          git -C pages add -A
+          if git -C pages diff --cached --quiet; then echo "the site is unchanged"; exit 0; fi
+          git -C pages -c user.name='Damien Heiser' -c user.email='dc@arf.io' commit -q -m "Nocturne site for $VERSION" -m "Built and tested by the checks of $COMMIT."
+          git -C pages push origin HEAD:gh-pages

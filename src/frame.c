@@ -30,7 +30,7 @@ static NtResult allocate_cells(const NtAllocator *allocator, NtCellSize size, Fr
 
 static void release_glyph(const NtAllocator *allocator, const FrameCell *cell)
 {
-    nt_release(allocator, cell->glyph, cell->bytes, 1);
+    if (!nt_frame_glyph_small(cell->bytes)) nt_release(allocator, cell->glyph.heap, cell->bytes, 1);
 }
 
 static void release_cells(const NtFrame *frame)
@@ -97,7 +97,7 @@ NtResult nt_frame_resize(NtFrame *frame, NtCellSize size)
                     continue;
                 }
                 new_row[x] = *old;
-                old->glyph = NULL;
+                old->bytes = 0;
             }
         }
     }
@@ -124,7 +124,7 @@ NtResult nt_frame_cell(const NtFrame *frame, NtCellPoint position, NtCellView *o
     const NtOwnerToken owner = lead->columns &&
         (lead->foreground.alpha || !cell->background.color.alpha) ?
         lead->glyph_owner : cell->background.owner;
-    *out = (NtCellView){ .glyph = {lead->glyph, lead->bytes}, .lead = position, .glyph_columns = lead->columns,
+    *out = (NtCellView){ .glyph = nt_frame_glyph_view(lead), .lead = position, .glyph_columns = lead->columns,
                          .style = {.foreground = lead->foreground, .background = cell->background.color}, .owner = owner };
     return NT_RESULT_OK;
 }
@@ -159,16 +159,36 @@ NtResult nt_frame_validate_glyph(NtByteView glyph)
            metrics.presentation == NT_GLYPH_PRESENTATION_ISOLATED_MARK ? NT_RESULT_OK : NT_RESULT_INVALID_ARGUMENT;
 }
 
-NtResult nt_frame_copy_glyph(const NtFrame *frame, NtByteView glyph, char **out)
+NtResult nt_frame_copy_glyph(const NtFrame *frame, NtByteView glyph, FrameGlyph *out)
 {
-    char *copy = nt_allocate(&frame->allocator, glyph.count, 1);
-    if (!copy) return NT_RESULT_ALLOCATION_FAILED;
-    memcpy(copy, glyph.data, glyph.count);
+    FrameGlyph copy = {0};
+    if (nt_frame_glyph_small(glyph.count)) {
+        if (glyph.count) memcpy(copy.small, glyph.data, glyph.count);
+    } else {
+        copy.heap = nt_allocate(&frame->allocator, glyph.count, 1);
+        if (!copy.heap) return NT_RESULT_ALLOCATION_FAILED;
+        memcpy(copy.heap, glyph.data, glyph.count);
+    }
     *out = copy;
     return NT_RESULT_OK;
 }
 
-void nt_frame_store_glyph(NtFrame *frame, size_t index, char *glyph, size_t bytes,
+/* A copy that was made and then not stored. */
+void nt_frame_release_glyph(const NtFrame *frame, FrameGlyph glyph, size_t bytes)
+{
+    if (!nt_frame_glyph_small(bytes)) nt_release(&frame->allocator, glyph.heap, bytes, 1);
+}
+
+/* Whether the cell at index already leads with exactly this glyph and footprint: writing it again then changes only
+ * its colours and owner, and the glyph needs neither measuring nor copying. */
+bool nt_frame_holds_glyph(const NtFrame *frame, size_t index, NtByteView glyph, uint8_t columns)
+{
+    const FrameCell *cell = &frame->cells[index];
+    return !cell->continuation && cell->columns == columns && cell->bytes == glyph.count && glyph.count &&
+           !memcmp(nt_frame_glyph_data(cell), glyph.data, glyph.count);
+}
+
+void nt_frame_store_glyph(NtFrame *frame, size_t index, FrameGlyph glyph, size_t bytes,
                           uint8_t columns, NtRgba foreground, NtOwnerToken owner,
                           bool preserve_background)
 {
@@ -196,7 +216,7 @@ NtResult nt_frame_set_glyph(NtFrame *frame, NtCellPoint lead, NtByteView glyph,
     NtResult result = nt_frame_validate_glyph(glyph);
     if (result != NT_RESULT_OK) return result;
 
-    char *copy;
+    FrameGlyph copy = {0};
     result = nt_frame_copy_glyph(frame, glyph, &copy);
     if (result != NT_RESULT_OK) return result;
     nt_frame_store_glyph(frame, index, copy, glyph.count, columns, style.foreground, owner, false);
@@ -224,8 +244,8 @@ NtResult nt_frame_stage(const NtFrame *frame, NtFrame *out)
     const size_t count = (size_t)stage.size.columns * stage.size.rows;
     for (size_t i = 0; i < count; ++i) {
         FrameCell cell = frame->cells[i];
-        if (cell.glyph) {
-            result = nt_frame_copy_glyph(&stage, (NtByteView){cell.glyph, cell.bytes}, &cell.glyph);
+        if (cell.bytes && !nt_frame_glyph_small(cell.bytes)) {
+            result = nt_frame_copy_glyph(&stage, nt_frame_glyph_view(&frame->cells[i]), &cell.glyph);
             if (result != NT_RESULT_OK) {
                 release_cells(&stage);
                 return result;
@@ -259,7 +279,7 @@ NtResult nt_frame_map_colors(NtFrame *frame, NtFrameColorMap map, void *user)
         for (size_t i = 0; i < count; ++i) {
             FrameCell *cell = &frame->cells[i];
             const NtCellPoint at = {(int32_t)(i % frame->size.columns), (int32_t)(i / frame->size.columns)};
-            if (cell->glyph && !cell->continuation) {
+            if (cell->bytes && !cell->continuation) {
                 NtRgba mapped = cell->foreground;
                 const NtFrameColor ink = {.cell = at, .foreground = true, .color = cell->foreground};
                 const NtResult result = map(user, &ink, &mapped);

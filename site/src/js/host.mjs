@@ -338,8 +338,10 @@ export class App {
     // Advance to timeUs and return the frame: {columns, rows, cells, clusters}.
     frame(timeUs, columns, rows) {
         const result = this.x.nw_frame(timeUs, columns, rows);
-        if (result) throw new Error(`nocturne: frame failed (${result})`);
         columns = Math.max(8, columns); rows = Math.max(4, rows);
+        // -1: nothing was asked to be drawn again, so the last frame stands (the presenter sees the same cells).
+        if (result === -1 && this.shown && this.shown.columns === columns && this.shown.rows === rows) return this.shown;
+        if (result) throw new Error(`nocturne: frame failed (${result})`);
         const cells = new Uint32Array(this.x.memory.buffer, this.x.nw_cells(), columns * rows * 4).slice();
         const clusters = new Map();
         for (let i = 0, n = columns * rows; i < n; i++)
@@ -348,7 +350,8 @@ export class App {
                 clusters.set(i, this.decoder.decode(new Uint8Array(this.x.memory.buffer, at, this.x.nw_length()).slice()));
             }
         this.columns = columns; this.rows = rows;
-        return {columns, rows, cells, clusters};
+        this.shown = {columns, rows, cells, clusters};
+        return this.shown;
     }
     key(key, modifiers = 0, text = '') { return this.withText(text, (at, n) => this.x.nw_key(key, modifiers, 0, at, n)); }
     text(text, paste = false) { return this.withText(text, (at, n) => this.x.nw_text(at, n, paste ? 1 : 0)); }
@@ -366,9 +369,10 @@ const button = index => (index === 0 ? 1 : index === 1 ? 2 : index === 2 ? 4 : 0
 //         page's keys go to it) or 'none'
 //   wheel: 'always', or 'focus' so a page still scrolls past an unfocused stage
 //   tab: whether Tab goes to the application (else it moves focus as usual)
+//   fps: 0 (the default) draws every frame the display shows; a number caps it
 export class Stage {
     constructor(canvas, app, {cell = 9, minColumns = 40, minRows = 12, maxColumns = 400, maxRows = 160, columns = 0, rows = 0,
-                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 60} = {}) {
+                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 0} = {}) {
         this.canvas = canvas; this.app = app; this.cells = new CellCanvas(canvas, {cellWidth: cell});
         this.options = {cell, minColumns, minRows, maxColumns, maxRows, columns, rows, keys, wheel, tab, onquit, onframe, fps};
         this.epoch = null; this.visible = true; this.raf = 0; this.last = -1e9; this.wheelRest = 0; this.cost = [0, 0];
@@ -415,7 +419,8 @@ export class Stage {
     }
     tick(at) {
         this.raf = 0;
-        if (at - this.last >= 1000 / this.options.fps - 2) {
+        // Every frame the display shows (60, 120, 240 a second, as it refreshes), unless fps asks for fewer.
+        if (!this.options.fps || at - this.last >= 1000 / this.options.fps - 2) {
             this.last = at;
             // The application's clock only runs while it is being shown.
             if (this.epoch === null) this.epoch = at; else if (at - this.shown > 400) this.epoch += at - this.shown - 16;

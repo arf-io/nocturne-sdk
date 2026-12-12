@@ -197,7 +197,14 @@ static void rollback(void)
     CHECK(!pixel(canvas,0,0).covered && pixel(canvas,1,0).owner == 23);
 
     CHECK(nt_canvas_fill(canvas,RECT(0,0,4,4),ink) == NT_RESULT_OK);
-    for (unsigned fail = 1; fail <= 4; ++fail) {
+    /* A render allocates the frame and its cells and nothing for each glyph: a braille glyph is held in its
+     * cell. Each of those allocations failing leaves nothing behind. */
+    probe = (FailureProbe){0};
+    NtFrame *rendered = NULL;
+    CHECK(nt_canvas_render(canvas,NT_SAMPLE_BRAILLE,&allocator,&rendered) == NT_RESULT_OK && probe.seen == 2);
+    nt_frame_destroy(rendered);
+    CHECK(!probe.live);
+    for (unsigned fail = 1; fail <= 2; ++fail) {
         probe = (FailureProbe){.fail=fail};
         NtFrame *frame = NULL;
         CHECK(nt_canvas_render(canvas,NT_SAMPLE_BRAILLE,&allocator,&frame) ==

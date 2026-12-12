@@ -838,14 +838,18 @@ static void release(void *context, void *memory, size_t bytes, size_t alignment)
     free(memory);
 }
 
+/* Glyphs too long to be held in a cell (9 bytes each), so every copy of one is an allocation that can fail. */
+#define LONG_A "A\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
+#define LONG_B "B\xcc\x81\xcc\x81\xcc\x81\xcc\x81"
+
 static void transactions(void)
 {
     AllocationLog log = {0};
     const NtAllocator allocator = {.context=&log,.allocate=allocate,.release=release};
     NtSurfaceView root;
     NtFrame *destination = frame(&allocator,SIZE(3,3),&root);
-    OK(nt_frame_set_glyph(destination,P(0,0),BYTES("A"),1,white,11));
-    OK(nt_frame_set_glyph(destination,P(1,0),BYTES("B"),1,white,12));
+    OK(nt_frame_set_glyph(destination,P(0,0),BYTES(LONG_A),1,white,11));
+    OK(nt_frame_set_glyph(destination,P(1,0),BYTES(LONG_B),1,white,12));
     NtPanelLayer layers[] = {
         layer(destination,RECT(0,0,1,1),RECT(1,0,1,1)),
         layer(destination,RECT(1,0,1,1),RECT(0,0,1,1))
@@ -858,10 +862,10 @@ static void transactions(void)
     layers[1].owner_context = &stop;
     CHECK(nt_surface_project_panels(&root,layers,2) == NT_RESULT_WRONG_PHASE);
     CHECK(cell(destination,0,0).glyph.data == before.glyph.data && log.live == live);
-    glyph(destination,1,0,"B");
+    glyph(destination,1,0,LONG_B);
     layers[1].pose.scale.x = NAN;
     CHECK(nt_surface_project_panels(&root,layers,2) == NT_RESULT_INVALID_ARGUMENT);
-    glyph(destination,1,0,"B");
+    glyph(destination,1,0,LONG_B);
     layers[1].pose = identity;
     stop = 0;
     size_t attempt = 1;
@@ -871,11 +875,11 @@ static void transactions(void)
         if (result == NT_RESULT_OK) break;
         CHECK(result == NT_RESULT_ALLOCATION_FAILED && attempt < 25 && log.live == live);
         CHECK(cell(destination,0,0).glyph.data == before.glyph.data);
-        glyph(destination,1,0,"B");
+        glyph(destination,1,0,LONG_B);
     }
     CHECK(attempt >= 6);
-    glyph(destination,0,0,"B");
-    glyph(destination,1,0,"A");
+    glyph(destination,0,0,LONG_B);
+    glyph(destination,1,0,LONG_A);
     CHECK(cell(destination,0,0).owner == 112 && cell(destination,1,0).owner == 11);
     nt_frame_destroy(destination);
     CHECK(log.live == 0);

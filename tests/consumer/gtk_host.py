@@ -1464,6 +1464,11 @@ def group_extra(env, work, x, binary):
     events = sent(lambda: x.key_edge("b", True))
     events = sent(lambda: x.unfocus())
     check("keyboard: a key held when the focus is lost gets its release", "E key 98 mods 0 state 2" in events, events)
+    # The key is let go of at the server now, while no window has the focus, so the window never sees it go. Left
+    # down, the server repeats it, and once the window has the focus again each repeat is a press the host is
+    # right to record: on a busy machine the focus comes back after the repeats have begun (0.66 seconds after
+    # the press), and the check below then finds that key released a second time.
+    x.key_edge("b", False)
     # A key is released as the key that was pressed: Shift+1 is "!", Shift is let go of first, and the 1 is released.
     x.focus(window)
     events = sent(lambda: (x.key_edge("Shift_L", True), x.key_edge("1", True), x.key_edge("Shift_L", False), x.key_edge("1", False)))
