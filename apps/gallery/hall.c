@@ -284,7 +284,8 @@ static void toggle_sheet(Hall *hall, NtTimeUs now)
     nk_spring_to(&hall->sheet, hall->sheet_open ? 1.0 : 0.0, now);
 }
 
-static void forward(Hall *hall, const NtEvent *event, const NtCellPoint *local)
+/* True when the exhibit consumed the event. */
+static bool forward(Hall *hall, const NtEvent *event, const NtCellPoint *local)
 {
     Exhibit *exhibit = &hall->gallery->exhibits[hall->target];
     NtEvent copy = *event;
@@ -293,7 +294,7 @@ static void forward(Hall *hall, const NtEvent *event, const NtCellPoint *local)
         else if (event->kind == NT_EVENT_POINTER_DOWN || event->kind == NT_EVENT_POINTER_MOVE || event->kind == NT_EVENT_POINTER_UP)
             copy.data.pointer.position = *local;
     }
-    (void)exhibit_dispatch(exhibit, &copy);
+    return exhibit_dispatch(exhibit, &copy);
 }
 
 static NtResult hall_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -315,11 +316,11 @@ static NtResult hall_event(void *state, NtEventContext *context, const NtEvent *
             nk_app_quit();
             return NT_RESULT_OK;
         }
-        forward(hall, event, positioned ? &at : NULL);
+        const bool used = forward(hall, event, positioned ? &at : NULL);
         if (event->kind == NT_EVENT_POINTER_DOWN) reply->capture = NT_CAPTURE_TAKE;
         if (event->kind == NT_EVENT_POINTER_UP) reply->capture = NT_CAPTURE_RELEASE;
-        /* A typing key stays unconsumed so its text follows and is forwarded too. */
-        reply->consume = !nk_key_types(event);
+        /* A typing key the exhibit did not use stays unconsumed, so its text follows and is forwarded too. */
+        reply->consume = used || !nk_key_types(event);
         return NT_RESULT_OK;
     }
 

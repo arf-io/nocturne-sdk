@@ -182,7 +182,9 @@ static void show_settings(Exhibit *exhibit, Sky *s)
         format_value(s, i, one, sizeof one);
         n += snprintf(values + n, sizeof values - (size_t)n, "%s%s", i ? "\\n" : "", one);
         const Knob *k = &knobs[i];
-        exhibit_command(exhibit, "{\"op\":\"progress\",\"id\":\"bar%d\",\"value\":%d}", i, (int)lround(100.0 * (s->value[i] - k->min) / (k->max - k->min)));
+        /* The chosen setting's track is lit, along with the mark beside its name. */
+        exhibit_command(exhibit, "{\"op\":\"progress\",\"id\":\"bar%d\",\"value\":%d,\"remaining\":{\"foreground\":\"#2a2b42\",\"background\":\"%s\"}}", i,
+                        (int)lround(100.0 * (s->value[i] - k->min) / (k->max - k->min)), i == s->selected ? "#3a3c5c" : "#191a2a");
     }
     exhibit_command(exhibit, "[{\"op\":\"label\",\"id\":\"values\",\"text\":\"%s\"},{\"op\":\"choice\",\"id\":\"knobs\",\"selected\":%d}]", values, s->selected);
     if (s->hidden != s->hidden_sent) {

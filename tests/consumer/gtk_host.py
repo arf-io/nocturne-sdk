@@ -259,24 +259,41 @@ class X:
         self.sync(0.4)
 
 
+def patient(seconds):
+    """A time limit chosen for a free machine, stretched by how overcommitted this one is (load over processors, 1 to 10)."""
+    try:
+        return seconds * min(max(os.getloadavg()[0] / (os.cpu_count() or 1), 1), 10)
+    except OSError:
+        return seconds
+
+
 def start_x(work, screen="1600x1000x24"):
-    read, write = os.pipe()
-    server = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", screen, "-nolisten", "tcp"],
-                              pass_fds=(write,), stdout=subprocess.DEVNULL, stderr=open(os.path.join(work, "xvfb.log"), "w"))
-    os.close(write)
-    number = b""
-    end = time.monotonic() + 30
-    while not number.endswith(b"\n") and time.monotonic() < end:
-        if select.select([read], [], [], 0.2)[0]:
-            chunk = os.read(read, 16)
-            if not chunk:
-                break
-            number += chunk
-    os.close(read)
-    if not number.strip():
+    """An X server on a display number it picks. One that does not come up is started once more; after that, what it said."""
+    log = os.path.join(work, "xvfb.log")
+    for attempt in range(2):
+        read, write = os.pipe()
+        with open(log, "a") as said:
+            server = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", screen, "-nolisten", "tcp"],
+                                      pass_fds=(write,), stdout=subprocess.DEVNULL, stderr=said)
+        os.close(write)
+        number = b""
+        end = time.monotonic() + patient(30)
+        while not number.endswith(b"\n") and time.monotonic() < end:
+            if select.select([read], [], [], 0.2)[0]:
+                chunk = os.read(read, 16)
+                if not chunk:
+                    break
+                number += chunk
+        os.close(read)
+        if number.strip():
+            return server, ":" + number.decode().strip()
+        ended = server.poll()
         server.kill()
-        raise RuntimeError("Xvfb did not start")
-    return server, ":" + number.decode().strip()
+        server.wait()
+        with open(log, "a") as said:
+            said.write(f"[attempt {attempt + 1}: " + ("no display number in time" if ended is None else f"ended with {ended}") + "]\n")
+    with open(log) as said:
+        raise RuntimeError("Xvfb did not start:\n" + said.read()[-2000:])
 
 
 def environment(display):

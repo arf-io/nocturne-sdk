@@ -1,7 +1,9 @@
 /* Palette sets: decoding, lookup, malformed JSON and allocation failure.
  *   nocturne_palette --dump < palettes.json
  * prints "id background ink color..." per palette (hex), for comparison
- * with a reference JSON reader. */
+ * with a reference JSON reader.
+ *   nocturne_palette --shipped palettes/nocturne.json
+ * checks the palettes the SDK ships. */
 #include <nocturne/palette.h>
 
 #include <stdio.h>
@@ -163,8 +165,41 @@ static int dump(void)
     return 0;
 }
 
+/* The palettes the SDK ships: forty-eight in eleven groups, each with a name, four to sixteen opaque colours, and an
+ * ink that reads on its background. */
+static int shipped(const char *path)
+{
+    static char text[1 << 16];
+    FILE *file = fopen(path, "rb");
+    CHECK(file);
+    const size_t length = fread(text, 1, sizeof text, file);
+    CHECK(feof(file) && !ferror(file));
+    fclose(file);
+    NtPaletteSet *set = NULL;
+    CHECK(nt_palette_set_decode_json((NtByteView){text, length}, NULL, NULL, &set) == NT_RESULT_OK);
+    CHECK(nt_palette_set_count(set) == 48);
+    NtNamedPalette p, before = {0};
+    int groups = 0;
+    for (size_t i = 0; i < nt_palette_set_count(set); ++i) {
+        CHECK(nt_palette_set_entry(set, i, &p) == NT_RESULT_OK);
+        CHECK(p.id.count && p.name.count && p.group.count);
+        CHECK(p.colors.count >= 4 && p.colors.count <= 16);
+        CHECK(p.background.alpha == 255 && p.ink.alpha == 255);
+        CHECK(p.ink.red > p.background.red + 128 && p.ink.green > p.background.green + 128);
+        for (size_t k = 0; k < p.colors.count; ++k) CHECK(p.colors.colors[k].alpha == 255);
+        if (!i || p.group.count != before.group.count || memcmp(p.group.data, before.group.data, p.group.count)) ++groups;
+        before = p;
+    }
+    CHECK(groups == 11);
+    CHECK(nt_palette_set_find(set, TEXT("molten-lava"), &p) == NT_RESULT_OK && p.colors.count == 5 && rgb(p.colors.colors[3]) == 0xee7f2d);
+    CHECK(nt_palette_set_find(set, TEXT("ansi16"), &p) == NT_RESULT_OK && p.colors.count == 16);
+    nt_palette_set_destroy(set);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1], "--shipped")) return shipped(argv[2]);
     if (argc == 2 && !strcmp(argv[1], "--dump")) return dump();
     valid();
     malformed();

@@ -25,24 +25,29 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// Route one tree event into the scene's dispatch.
-    fn dispatch(&self, event: &raw::NtEvent) {
+    /// Route one tree event into the scene's dispatch. True when the exhibit
+    /// consumed it.
+    fn dispatch(&self, event: &raw::NtEvent) -> bool {
         if self.failure.borrow().is_some() {
-            return;
+            return false;
         }
         let Some(input) = input_of(event) else {
-            return;
+            return false;
         };
         let Ok(mut scene) = self.scene.try_borrow_mut() else {
-            return;
+            return false;
         };
         let policy = DispatchPolicy {
             reserved: &[],
             traverse_focus: true,
         };
-        if let Err(error) = scene.dispatch(event.at, input, policy) {
-            if self.trace {
-                eprintln!("dispatch: {}", error.message);
+        match scene.dispatch(event.at, input, policy) {
+            Ok(report) => report.consumed,
+            Err(error) => {
+                if self.trace {
+                    eprintln!("dispatch: {}", error.message);
+                }
+                false
             }
         }
     }
@@ -297,6 +302,7 @@ unsafe extern "C" fn event(
         if unsafe { raw::nt_event_phase(context) } != raw::NT_EVENT_TARGET {
             return raw::NT_RESULT_OK;
         }
+        let mut types = false;
         if event.kind == raw::NT_EVENT_KEY {
             // SAFETY: a key event carries a key.
             let pressed = unsafe { event.data.key };
@@ -305,15 +311,28 @@ unsafe extern "C" fn event(
                 shared.quit.set(true);
                 return raw::NT_RESULT_OK;
             }
+            let chord = raw::NT_MOD_ALT
+                | raw::NT_MOD_CONTROL
+                | raw::NT_MOD_SUPER
+                | raw::NT_MOD_HYPER
+                | raw::NT_MOD_META;
+            types = pressed.state != raw::NT_KEY_RELEASE
+                && pressed.modifiers & chord == 0
+                && pressed.key >= 0x20
+                && pressed.key != 0x7f
+                && pressed.key < 0x110000;
         }
-        shared.dispatch(event);
+        let used = shared.dispatch(event);
         if event.kind == raw::NT_EVENT_POINTER_DOWN {
             reply.capture = raw::NT_CAPTURE_TAKE;
         }
         if event.kind == raw::NT_EVENT_POINTER_UP {
             reply.capture = raw::NT_CAPTURE_RELEASE;
         }
-        reply.consume = true;
+        // The tree sends a key's text only when the key was not consumed: a key
+        // that types a character is left for its text to follow, unless the
+        // exhibit used the key itself.
+        reply.consume = used || !types;
         reply.invalidate = raw::NT_INVALIDATE_PAINT;
         raw::NT_RESULT_OK
     })

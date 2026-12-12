@@ -970,6 +970,7 @@ bool studio_import(Studio *studio, const char *path)
     studio->rebuild = true;
     studio->code_stale = true;
     studio->unsaved = true;
+    studio->edited = false;       /* nothing of the person's yet: the program can be read again */
     nk_story_set(studio->project.story, studio->now);
     timeline_settle(studio);
     /* The first line of the report on the status line; the rest stays in the import sheet. */

@@ -114,7 +114,8 @@ function buildPages() {
     const glyphs = script(at('gallery', 'web', 'glyphs.mjs'), 'glyphs.mjs');
     const canvas = script(at('gallery', 'web', 'canvas.mjs'), 'canvas.mjs', {'glyphs.mjs': glyphs});
     const host = script(at('site', 'src', 'js', 'host.mjs'), 'host.mjs', {'canvas.mjs': canvas});
-    const site = script(at('site', 'src', 'js', 'site.mjs'), 'site.mjs', {'host.mjs': host}, text => {
+    const downloads = script(at('site', 'src', 'js', 'downloads.mjs'), 'downloads.mjs');
+    const site = script(at('site', 'src', 'js', 'site.mjs'), 'site.mjs', {'host.mjs': host, 'downloads.mjs': downloads}, text => {
         if (!text.includes('/*VERSIONS*/{}')) throw new Error('site.mjs has no /*VERSIONS*/{} for the build to fill');
         return text.replace('/*VERSIONS*/{}', JSON.stringify(programs));
     });

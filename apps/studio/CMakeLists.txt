@@ -3,6 +3,8 @@ target_link_libraries(nocturne-studio PRIVATE nocturne_kit nocturne_exhibits Noc
 nocturne_app_program(nocturne-studio)
 if(NK_WEB_PAGE)
     target_compile_definitions(nocturne-studio PRIVATE NK_WEB_PAGE)
+else()
+    target_sources(nocturne-studio PRIVATE submission.c)
 endif()
 # The one-header runtime that C exports carry with them.
 nocturne_embed(nocturne-studio embedded_nocturne_app_h ${CMAKE_CURRENT_SOURCE_DIR}/../players/c/nocturne_app.h)
@@ -24,7 +26,7 @@ target_include_directories(nocturne-studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.
 # Each test is test/NAME.script run in a fresh directory (HOME and
 # XDG_DATA_HOME inside it), then checked by test/run.py.
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
-    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin resources readable choices published packs pack_sheet examples gallery_sample)
+    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin resources materials submission readable choices published packs pack_sheet examples gallery_sample menu unsaved desk_keys help)
     foreach(test ${studio_tests})
         add_test(NAME studio_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
@@ -77,7 +79,7 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
                      --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test export_hostile --prefix "${CMAKE_PREFIX_PATH}")
     set_tests_properties(studio_export_hostile PROPERTIES TIMEOUT 1800)
     # Every op the scene registers, in every place a project holds a command; and mutated projects compile to drawn ops only.
-    foreach(test project_ops project_mutants)
+    foreach(test project_ops project_mutants typed_once)
         add_test(NAME studio_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                          --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})

@@ -542,7 +542,7 @@ void timeline_length(Studio *studio, double seconds)
     if (studio->playhead > seconds) studio->playhead = studio->play_from = 0.0;
     studio->rebuild = true;
     history_push(&studio->history, &studio->project);
-    studio->unsaved = true;
+    studio->unsaved = studio->edited = true;
     studio->code_stale = true;
     char number[24];
     sj_number_text(seconds, number, sizeof number);

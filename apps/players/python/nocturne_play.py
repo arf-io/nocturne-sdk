@@ -222,6 +222,12 @@ class Exhibit:
 
 # ---- the stage ---------------------------------------------------------------------------
 
+def types(key: int, modifiers: int, state: int) -> bool:
+    """True for a key that types a character."""
+    chord = lib.NT_MOD_ALT | lib.NT_MOD_CONTROL | lib.NT_MOD_SUPER | lib.NT_MOD_HYPER | lib.NT_MOD_META
+    return state != lib.NT_KEY_RELEASE and not modifiers & chord and 0x20 <= key < 0x110000 and key != 0x7F
+
+
 class Stage(Component):
     """The one component of the player's tree: it projects the scene's frame (nk_blit) and
     hands input to the scene. Ctrl+Q and Ctrl+C quit."""
@@ -266,12 +272,15 @@ class Stage(Component):
             if modifiers & lib.NT_MOD_CONTROL and key in (ord("q"), ord("c")):
                 self.player.quit = True
                 return
-        self.player.exhibit.dispatch(event._event)
+        used = self.player.exhibit.dispatch(event._event)
         if kind == lib.NT_EVENT_POINTER_DOWN:
             event.take_capture()
         elif kind == lib.NT_EVENT_POINTER_UP:
             event._reply.capture = lib.NT_CAPTURE_RELEASE
-        event.consume()
+        # The tree sends a key's text only when the key was not consumed: a key that types a character is left for its
+        # text to follow, unless the exhibit used the key itself.
+        if used or not (kind == lib.NT_EVENT_KEY and types(*event.key)):
+            event.consume()
         event.invalidate()
 
 

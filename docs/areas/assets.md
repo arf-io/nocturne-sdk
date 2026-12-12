@@ -18,11 +18,45 @@ the same inputs is the same everywhere.
 | [`<nocturne/tdf.h>`](../../include/nocturne/tdf.h) | `nt_tdf_decode` (every font of a `.tdf` file: colour, block and outline), `nt_tdf_font_count`, `nt_tdf_font_info`, `nt_tdf_render` into cell art, `nt_cp437_scalar` |
 | [`<nocturne/outline_font.h>`](../../include/nocturne/outline_font.h) | `nt_outline_font_decode` (TrueType `glyf` and CFF outlines), metrics, kerning, `nt_outline_text_measure`, `nt_outline_text_draw` onto an `NtCanvas` |
 | [`<nocturne/cell_art.h>`](../../include/nocturne/cell_art.h) | `NtCellArt`, `nt_cell_art_decode_ansi`, `nt_cell_art_from_words`, `nt_surface_cell_art`, `nt_paint_cell_art`, and the component `nt_cell_art_mount` |
-| [`<nocturne/palette.h>`](../../include/nocturne/palette.h) | `nt_palette_set_decode_json` (the `palettes.json` format), `nt_palette_set_find`, `nt_color_parse_hex`, `nt_palette_xterm` |
+| [`<nocturne/palette.h>`](../../include/nocturne/palette.h) | `nt_palette_set_decode_json` (the `palettes.json` format; the SDK ships forty-eight in `palettes/nocturne.json`), `nt_palette_set_find`, `nt_color_parse_hex`, `nt_palette_xterm` |
 | [`<nocturne/material.h>`](../../include/nocturne/material.h), [`<nocturne/paint_sample.h>`](../../include/nocturne/paint_sample.h) | `nt_material_hook` paints everything a node writes, text included, from an `NtPaint`; `NtPaintTrack` and channel paints for colours that move |
 | [`<nocturne/pattern_material.h>`](../../include/nocturne/pattern_material.h) | The 24 stock materials (`nt_material_stock_count`, `_info`, `_find`, `nt_material_stock` with `NtMaterialStockOptions`, `nt_material_stock_bind`, `nt_material_stock_hook`) and the pattern material (`NtPatternMaterial`, `nt_pattern_material_defaults`, `_valid`, `_field`, `_palette`, `_color`, and the samplers `nt_pattern_material_paint`, `_point_paint`, `_palette_paint`) |
 | [`<nocturne/color.h>`](../../include/nocturne/color.h) | `NtColorEffect` and `nt_rgba_apply_effects`: invert, opacity, grayscale, exposure, contrast, gamma, posterize, threshold, hue, saturate and brightness, applied in order |
 | [`<nocturne/numeric.h>`](../../include/nocturne/numeric.h) | `nt_sin`, `nt_cos`, `nt_tan`, `nt_atan`, `nt_atan2`, `nt_exp`, `nt_log`, `nt_pow`, `nt_cbrt`, `nt_hypot` and more from fdlibm 5.3; table and series trigonometry; `NtMath` to choose a source per component |
+
+## The forty-eight palettes
+
+`palettes/nocturne.json` (installed to `share/nocturne/palettes`) holds
+forty-eight named palettes, each four to sixteen colours in order with a
+background and an ink that read together. Decode them with
+`nt_palette_set_decode_json`, or put them in a scene as a `palette-set` and
+name one from a paint:
+
+```json
+[{"op": "palette-set", "id": "nocturne", "json": [ ... the file ... ]},
+ {"op": "paint", "id": "dreams", "kind": "palette", "field": {"pattern": "plasma", "scaleX": 60, "scaleY": 20},
+  "palette": {"named": {"set": "nocturne", "palette": "neon-dreams"}, "address": "reflect"}}]
+```
+
+| Group | Palettes |
+|---|---|
+| signature | `smart-dark`, `black-creme`, `lavender-hush`, `sage-embers`, `amethyst` |
+| elemental | `molten-lava`, `moss`, `tidal`, `storm`, `ember` |
+| neon | `neon-dreams`, `vapor`, `acid-lime`, `hotline`, `arcade` |
+| playful | `primary-kitsch`, `rainbow-bright`, `pistachio`, `blueberry` |
+| neutral | `millennial-gray`, `pearl`, `cashmere` |
+| corporate | `saas-blue` |
+| metal | `copper`, `gold`, `rose-gold`, `titanium`, `oxidized` |
+| seasonal | `autumn`, `winter`, `spring`, `summer` |
+| cosmic | `stellar`, `redshift`, `ion`, `nebula`, `aurora`, `sunset` |
+| subtle | `event-horizon`, `opal`, `inkwash`, `blackberry`, `warm-shadow` |
+| legacy | `ansi16`, `ansi-earth`, `phosphor`, `amber`, `mono-blue` |
+
+They are not the page palettes of `<nocturne/page_palette.h>`, which give a
+whole screen its sixteen colours by role. Five names are in both (`tidal`,
+`copper`, `pearl`, `ember`, `moss`), with colours of their own in each. The
+Gallery's Palettes room shows all forty-eight moving
+(`nocturne-gallery --exhibit ramps --inside`).
 
 ## TheDraw fonts and tdfiglet
 

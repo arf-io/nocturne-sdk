@@ -55,7 +55,7 @@ target_sources(nocturne_exhibits PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_li
 # and `hang`: every exhibit in ORDER opens at 72x22, 120x36 and 240x70 with
 # no command refused.
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
-    set(gallery_tests hang prompts oblique palettes palette_hall palette_swatches radio writing tidewatch)
+    set(gallery_tests hang prompts oblique palettes palette_hall palette_swatches ramps radio writing tidewatch typed_once)
     foreach(test ${gallery_tests})
         add_test(NAME gallery_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --gallery $<TARGET_FILE:nocturne-gallery>

@@ -10,7 +10,33 @@
 
 /* The stories are the SDK's page palettes (<nocturne/page_palette.h>), role for role. */
 static NkStory stories[NK_STORY_COUNT];
+/* The same, as the programs' own words are drawn in them: the two quiet weights of type are raised until they can be
+ * read on a panel (nk_now). A document is given the palette as it is (nk_story). */
+static NkStory shown[NK_STORY_COUNT];
 static bool stories_ready;
+
+double nk_contrast(NtRgba a, NtRgba b)
+{
+    double light[2];
+    const NtRgba c[2] = {a, b};
+    for (int i = 0; i < 2; ++i) {
+        const uint8_t v[3] = {c[i].red, c[i].green, c[i].blue};
+        double l[3];
+        for (int k = 0; k < 3; ++k) l[k] = v[k] <= 10 ? v[k] / 255.0 / 12.92 : pow((v[k] / 255.0 + 0.055) / 1.055, 2.4);
+        light[i] = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05;
+    }
+    return light[0] > light[1] ? light[0] / light[1] : light[1] / light[0];
+}
+
+/* ink, moved toward `toward` only as far as it takes to stand at `least` to 1 on the ground. */
+static NtRgba legible(NtRgba ink, NtRgba toward, NtRgba ground, double least)
+{
+    for (int i = 0; i < 64; ++i) {
+        const NtRgba c = nk_mix(ink, toward, i / 64.0);
+        if (nk_contrast(c, ground) >= least) return c;
+    }
+    return toward;
+}
 
 static void load_stories(void)
 {
@@ -23,6 +49,9 @@ static void load_stories(void)
                                r[NT_PAGE_FAINT], r[NT_PAGE_DIM], r[NT_PAGE_TEXT], r[NT_PAGE_BRIGHT],
                                r[NT_PAGE_A], r[NT_PAGE_B], r[NT_PAGE_C], r[NT_PAGE_D], r[NT_PAGE_E],
                                r[NT_PAGE_GOOD], r[NT_PAGE_WARN], r[NT_PAGE_BAD]};
+        shown[i] = stories[i];
+        shown[i].faint = legible(stories[i].faint, stories[i].text, stories[i].raised, NK_FAINT_CONTRAST);
+        shown[i].dim = legible(stories[i].dim, stories[i].text, stories[i].raised, NK_DIM_CONTRAST);
     }
     stories_ready = true;
 }
@@ -44,7 +73,7 @@ const NkStory *nk_story(int index)
 
 static void blend_story(double t)
 {
-    const NkStory *a = &stories[live.from], *b = &stories[live.to];
+    const NkStory *a = &shown[live.from], *b = &shown[live.to];
     NkStory *o = &live.blend;
     o->name = t < 0.5 ? a->name : b->name;
     o->subtitle = t < 0.5 ? a->subtitle : b->subtitle;
@@ -57,7 +86,7 @@ static void blend_story(double t)
 const NkStory *nk_now(void)
 {
     load_stories();
-    if (!live.ready) { live.blend = stories[0]; live.ready = true; }
+    if (!live.ready) { live.blend = shown[0]; live.ready = true; }
     return &live.blend;
 }
 
@@ -67,7 +96,7 @@ void nk_story_set(int index, NtTimeUs now)
 {
     load_stories();
     index = ((index % NK_STORY_COUNT) + NK_STORY_COUNT) % NK_STORY_COUNT;
-    if (!live.ready) { live.blend = stories[index]; live.from = live.to = index; live.ready = true; return; }
+    if (!live.ready) { live.blend = shown[index]; live.from = live.to = index; live.ready = true; return; }
     if (index == live.to) return;
     live.from = live.to;
     live.to = index;

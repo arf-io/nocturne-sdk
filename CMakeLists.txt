@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Nocturne VERSION 2.1.1 LANGUAGES C)
+project(Nocturne VERSION 2.1.2 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -398,6 +398,7 @@ if(BUILD_TESTING)
     add_executable(nocturne_palette tests/consumer/palette.c)
     target_link_libraries(nocturne_palette PRIVATE Nocturne::nocturne)
     add_test(NAME palette COMMAND nocturne_palette)
+    add_test(NAME palettes_shipped COMMAND nocturne_palette --shipped "${CMAKE_CURRENT_SOURCE_DIR}/palettes/nocturne.json")
     add_executable(nocturne_page_palette tests/consumer/page_palette.c)
     target_link_libraries(nocturne_page_palette PRIVATE Nocturne::nocturne)
     add_test(NAME page_palette COMMAND nocturne_page_palette)
@@ -957,6 +958,8 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/NocturneConfig.cmake
 install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne)
 # The component packs (docs/PACKS.md), for any host to register.
 install(DIRECTORY packs/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/packs FILES_MATCHING PATTERN "*.json")
+# The named palettes (docs/areas/assets.md), for any host to decode.
+install(DIRECTORY palettes/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/palettes FILES_MATCHING PATTERN "*.json")
 # The agent skills (skills/README.md), for any agent to load from an installed SDK.
 install(DIRECTORY skills/ DESTINATION ${CMAKE_INSTALL_DATADIR}/nocturne/skills USE_SOURCE_PERMISSIONS)
 install(FILES unicode/17.0.0/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/nocturne

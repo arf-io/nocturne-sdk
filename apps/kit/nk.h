@@ -38,8 +38,14 @@ typedef struct NkStory {
 enum { NK_STORY_VELVET, NK_STORY_TIDAL, NK_STORY_COPPER, NK_STORY_PEARL, NK_STORY_EMBER, NK_STORY_MOSS, NK_STORY_DUSK,
        NK_STORY_FROST, NK_STORY_COUNT };
 const NkStory *nk_story(int index);
-/* The story in force, cross-faded in OKLab while it changes. */
+/* The story in force, cross-faded in OKLab while it changes. This is what a program draws its own words with, so the two
+ * quiet weights of type are raised where the palette has them too dark to read: on a raised panel faint stands at
+ * NK_FAINT_CONTRAST to 1 and dim at NK_DIM_CONTRAST to 1, or more. nk_story has the palette as it is, for a document. */
 const NkStory *nk_now(void);
+#define NK_FAINT_CONTRAST 4.5
+#define NK_DIM_CONTRAST 6.0
+/* The contrast of two opaque colours as WCAG 2 counts it, 1 to 21. */
+double nk_contrast(NtRgba a, NtRgba b);
 void nk_story_set(int index, NtTimeUs now);
 void nk_story_tick(NtTimeUs now);
 int nk_story_index(void);
@@ -225,7 +231,9 @@ void nk_app_quit(void);
 void nk_app_open(const char *url);
 /* True for a key that types a character. The tree delivers a key's text only
  * when the key was not consumed, so a component that wants the text (it is
- * editing, or it forwards input to a scene) must leave such a key unconsumed. */
+ * editing, or it forwards input to a scene) must leave such a key unconsumed.
+ * Where the scene consumed the key itself (a modal editor inserts from it) the
+ * text must not follow as well, or the character is typed twice. */
 static inline bool nk_key_types(const NtEvent *event)
 {
     const uint32_t chord = NT_MOD_ALT | NT_MOD_CONTROL | NT_MOD_SUPER | NT_MOD_HYPER | NT_MOD_META;

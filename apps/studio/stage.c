@@ -146,7 +146,7 @@ bool stage_try(Studio *studio, void (*apply)(Studio *studio, void *context), voi
     project_clear(&before);
     timeline_settle(studio);
     history_push(&studio->history, &studio->project);
-    studio->unsaved = true;
+    studio->unsaved = studio->edited = true;
     studio->code_stale = true;
     return true;
 }

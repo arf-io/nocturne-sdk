@@ -42,7 +42,7 @@ if (want('home-phone')) await shot('home-phone', '', {width: 390, height: 844, s
 if (want('gallery')) await shot('gallery', 'gallery/');
 if (want('gallery-orrery')) await shot('gallery-orrery', 'gallery/#orrery', {settle: 5000});
 // Each exhibit added after the first four, opened at its own address.
-for (const id of ['prompts', 'oblique', 'palettes', 'radio', 'writing', 'tidewatch'])
+for (const id of ['prompts', 'oblique', 'palettes', 'ramps', 'radio', 'writing', 'tidewatch'])
     if (want(`gallery-${id}`)) await shot(`gallery-${id}`, `gallery/#${id}`, {settle: 6000});
 if (want('studio')) await shot('studio', 'studio/');
 // The component packs, opened with p over the web Studio: the sheet lists them and previews the first.

@@ -72,6 +72,22 @@ def screen(grid):
     return '\n'.join(text(grid, y) for y in range(h))
 
 
+def contrast(a, b):
+    """The contrast of two 0xrrggbb colours as WCAG 2 counts it, 1 to 21."""
+    def light(c):
+        v = [((c >> shift) & 255) / 255 for shift in (16, 8, 0)]
+        r, g, b_ = (x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b_ + 0.05
+    la, lb = light(a), light(b)
+    return max(la, lb) / min(la, lb)
+
+
+def hard_to_read(grid, least=4.5):
+    """The letters and digits that stand at less than this to 1 on what is behind them: [(x, y, letter, contrast)]."""
+    return [(x, y, chr(c), round(contrast(fg, bg), 2)) for (x, y), (c, fg, bg) in sorted(grid.items(), key=lambda i: (i[0][1], i[0][0]))
+            if chr(c).isalnum() and contrast(fg, bg) < least]
+
+
 def canvas_origin(grid):
     """Where design cell (0, 0) is drawn: inside the corner of the canvas frame, right of the bar."""
     w, h = size(grid)
@@ -161,6 +177,9 @@ def check_layout(work, out):
         # The placed label is selected: the bar configures it, with what each option does.
         for word in ('A quiet line', 'pause', 'save', 'label1', 'The column of the piece'):
             expect(word in s, f'{name}: "{word}" is missing')
+        # With nothing open over the screen, every word on it can be read.
+        faint = hard_to_read(grid)
+        expect(not faint, f'{name}: {len(faint)} letters stand at less than 4.5 to 1 on what is behind them: {faint[:12]}')
 
 
 def starters(source):
@@ -388,6 +407,39 @@ def check_resources(work, out):
     expect(near(start, [0x59aaf8, 0xb7b8d2]) and near(later, [0x59aaf8, 0xff9783]), 'the frames do not show the material and the keyed colour')
 
 
+def stock_materials(source):
+    """The stock material names, from the scene vocabulary's own list."""
+    text_ = open(os.path.join(source, '..', '..', '..', 'src', 'scene_assets.c')).read()
+    start = text_.index('#define STOCK_MATERIALS')
+    names = ' '.join(re.findall(r'"([^"]*)"', text_[start:text_.index('#define', start + 10)])).split()
+    expect(len(names) >= 20 and 'oklch-hue' in names and 'pattern-plasma' in names, f'the stock material list was not read: {names}')
+    return names
+
+
+def check_materials(work, out):
+    """Where a piece takes a material, the list names every stock material with what it is; picking one the screen
+    already holds names that one, picking another makes it under its own name, and each of the screen's own
+    materials is described in the list."""
+    names = stock_materials(os.path.dirname(os.path.abspath(__file__)))
+    listed = screen(cells(os.path.join(work, 'materials-list.cells')))
+    missing = [n for n in names if not re.search(r'(?<![\w-])' + re.escape(n) + r'(?![\w-])', listed)]
+    expect(not missing, f'the material list does not name these stock materials: {missing}\n{listed}')
+    expect('material1' in listed and '+ new material' in listed, 'the list lost the screen\'s own material or the new one:\n' + listed)
+    reused = screen(cells(os.path.join(work, 'materials-reused.cells')))
+    expect("names material1, the screen's own oklch-hue material" in reused, 'picking oklch-hue did not say it names material1:\n' + reused)
+    filtered = screen(cells(os.path.join(work, 'materials-filter.cells')))
+    expect('pattern-plasma' in filtered and 'pattern-wave' not in filtered, 'typing did not narrow the list to pattern-plasma:\n' + filtered)
+    own = screen(cells(os.path.join(work, 'materials-own.cells')))
+    expect('The stock material pattern-plasma.' in own, 'the list does not say what the screen\'s own pattern-plasma is:\n' + own)
+    doc = project(work)
+    materials = {c['id']: c for c in doc['commands'] if c['op'] == 'material'}
+    expect(sorted(materials) == ['material1', 'pattern-plasma'], f'the screen does not hold exactly the two materials: {doc["commands"]}')
+    expect(materials['material1'].get('stock') == 'oklch-hue' and materials['pattern-plasma'] == {'op': 'material', 'id': 'pattern-plasma', 'stock': 'pattern-plasma'},
+           f'the materials are not the two stocks: {materials}')
+    expect(element(doc, 'label1')['fields'].get('material') == 'pattern-plasma', f'label1 does not name pattern-plasma: {element(doc, "label1")}')
+    print(f'  {len(names)} stock materials listed; oklch-hue named the one held; pattern-plasma made and described')
+
+
 def check_fields(work, out):
     expect(' 0 problems' in out, out[-3000:])
 
@@ -448,6 +500,317 @@ def check_pack_sheet(work, out):
            component['commands'][0]['view']['background'].startswith('$'), f'the saved component is not tokenized: {component["commands"][0]}')
     listed = screen(cells(os.path.join(work, 'pack-2.cells')))
     expect('(yours)' in listed and 'from Untitled' in listed, 'the saved component is not listed as yours')
+
+
+def check_help(work, out):
+    """The help says every key, whole: its descriptions are wrapped inside its box and nothing of the desk shows
+    through it. At 80x24 it does not fit: the arrows, Page Down, End and Home move through it, its last row says
+    how much is below, and the keys of the buttons a narrow bar hides are reached. Another key closes it. At 200x60
+    it shows everything at once and says so; at 120x30 its title is its own."""
+    def shot(name):
+        return cells(os.path.join(work, f'help-{name}.cells'))
+
+    def box(name):
+        """The help's rows between its frame's sides, top to bottom; and the frame's width."""
+        grid = shot(name)
+        rows = []
+        for y in range(size(grid)[1]):
+            line = text(grid, y)
+            found = re.search(r'[│┃]([^│┃]*)[│┃]', line)
+            if found and rows is not None:
+                rows.append(found.group(1))
+        return rows
+
+    def last(name):
+        rows = [r for r in box(name) if r.strip()]
+        return rows[-1].strip() if rows else ''
+
+    last_lines = ('leave; asks first when changes are not saved',)
+    hidden = ('the sample screens: open one to see how it is made', 'ready components: preview, place, apply a flight',
+              'the library: saved screens, their history, share', 'the menu: every function of the top bar')
+    top = screen(shot('top'))
+    expect('H O W   T H E   S T U D I O   W O R K S' in top, 'the help did not open')
+    inside = '\n'.join(box('top'))
+    # Nothing of the desk shows through: the shelf's words and the stage's ruler are not inside the box.
+    for word in ('S H E L F', 'L A Y E R S', 'type to filter', 'pause'):
+        expect(word not in inside, f'the desk shows through the help: "{word}" is inside its box')
+    expect('place it at the centre of the stage, selected' in inside, 'the first entry is not whole')
+    # Wrapped, not cut: an entry longer than the line goes on under itself.
+    flat = re.sub(r'\s+', ' ', inside)
+    expect('filter the shelf; enter places the first match' in flat, f'a long entry is cut at the box instead of wrapped')
+    found = re.match(r'(\d+) more below: arrows, page down, wheel · other keys close', last('top'))
+    expect(found, f'the help does not say how much is below it: {last("top")!r}')
+    below = int(found.group(1))
+    expect(below >= 10, f'at 80x24 the help says only {below} lines are below')
+    expect(not any(line in flat for line in hidden + last_lines), 'at 80x24 the help shows its end without being moved')
+    # Down moves one line; Page Down moves on; the count follows.
+    found = re.match(r'(\d+) more below', last('down'))
+    expect(found and int(found.group(1)) == below - 1, f'Down did not move the help by one line: {last("down")!r}')
+    expect('place it at the centre of the stage' not in '\n'.join(box('down')), 'Down left the first entry in place')
+    found = re.match(r'(\d+) more below', last('page'))
+    expect(found and int(found.group(1)) == below - 7, f'Page Down did not move the help by six lines more: {last("page")!r}')
+    # End shows the last entries: the keys of what a narrow bar hides, and how to leave.
+    end = re.sub(r'\s+', ' ', '\n'.join(box('end')))
+    for line in hidden + last_lines:
+        expect(line in end, f'the end of the help does not show "{line}"')
+    expect(last('end') == 'the end: arrows, page up, wheel · other keys close', f'the end of the help does not say it is the end: {last("end")!r}')
+    expect('\n'.join(box('home')) == inside, 'Home did not go back to the top of the help')
+    # Another key closes it, and does nothing else.
+    closed = screen(shot('closed'))
+    expect('H O W   T H E   S T U D I O' not in closed and 'label1' in closed, 'a key that does not move the help did not close it, or did more')
+    # Tall enough: everything at once, and Down closes it as any key does.
+    whole = re.sub(r'\s+', ' ', '\n'.join(box('whole')))
+    expect('place it at the centre of the stage, selected' in whole and all(line in whole for line in hidden + last_lines),
+           'at 200x60 the help does not show all of itself')
+    expect(last('whole') == 'any key or a click closes this', f'the whole help does not say how to close it: {last("whole")!r}')
+    expect('H O W   T H E   S T U D I O' not in screen(shot('whole-closed')), 'a key did not close the whole help')
+    # At 120x30 the box reaches the top bar's row: its title is its own, not mixed with the bar's words.
+    expect('H O W   T H E   S T U D I O   W O R K S' in screen(shot('120')), 'at 120x30 the title of the help is mixed with what is under it')
+    # No key is cut: at 60x20 the keys' column holds the longest of them, and at 44x20 each key has a row of its own.
+    narrow = '\n'.join(box('narrow'))
+    expect('right-drag  ctrl+drag' in narrow and '…' not in narrow, 'at 60x20 a key of the help is cut')
+    tight = box('tight')
+    expect(any(r.strip() == 'right-drag  ctrl+drag' for r in tight) and '…' not in '\n'.join(tight),
+           'at 44x20 a key of the help does not have a row of its own, whole')
+    expect(any(r.strip() == 'HOW THE STUDIO WORKS' for r in tight), 'at 44x20 the title of the help does not fit its box')
+    # In a window narrower than the sentence, the last row says the part that matters, whole.
+    expect(re.match(r'\d+ more below: arrows move$', last('narrow')), f'at 60x20 the last row of the help is cut: {last("narrow")!r}')
+    print(f'  help: {below} lines below at 80x24, reached by Down, Page Down and End; whole at 200x60; nothing shows through')
+
+
+def check_desk_keys(work, out):
+    """Backspace and Delete on a row of the desk never remove the piece. On its width and height they clear the value
+    to type another: Escape and Enter on nothing keep the old one, a number sets it. A width beyond the largest
+    screen is held at the largest screen's and the status line says so."""
+    def shot(name):
+        return cells(os.path.join(work, f'desk-{name}.cells'))
+
+    def status(name):
+        grid = shot(name)
+        return text(grid, size(grid)[1] - 1)
+
+    def row(name, label):
+        """The value shown on the desk's row of that name."""
+        for line in screen(shot(name)).split('\n'):
+            found = re.match(rf'\s*{label}\s+(\S+)', line[:44])
+            if found:
+                return found.group(1)
+        return None
+
+    def there(name):
+        expect('label1' in text(shot(name), 4), f'{name}: the piece is gone from the desk: {text(shot(name), 4).strip()}')
+
+    there('focused')
+    expect(row('focused', 'width') == '18', f'the label was not placed 18 wide: {row("focused", "width")}')
+    # Backspace on the width: the piece stays, the value is cleared to be typed.
+    there('cleared')
+    expect(row('cleared', 'width') not in ('18', None) and 'width: type the new value and press Enter' in status('cleared'),
+           f'Backspace on the width did not clear it to be typed: shown {row("cleared", "width")}, said {status("cleared").strip()}')
+    there('kept')
+    expect(row('kept', 'width') == '18', f'Escape did not keep the width: {row("kept", "width")}')
+    there('set')
+    expect(row('set', 'width') == '12', f'a width typed after Backspace was not set: {row("set", "width")}')
+    # Delete on the height, then Enter on nothing: kept, and said.
+    there('empty')
+    expect(row('empty', 'height') == '1' and 'height is as it was: nothing was typed.' in status('empty'),
+           f'Enter on an empty height did not keep it: shown {row("empty", "height")}, said {status("empty").strip()}')
+    # Refused: a width of ten million is held at the largest screen's, and the Studio goes on.
+    there('limited')
+    expect(row('limited', 'width') == '4000' and 'width is 4000, as far as a piece goes: the largest screen is 4000 by 2000 cells.' in status('limited'),
+           f'a width of 10000000 was not held at 4000 and said: shown {row("limited", "width")}, said {status("limited").strip()}')
+    # Delete on each of the twelve rows under the height: whatever each row does with it, the piece stays.
+    there('walked')
+    saved = project(work)['elements']
+    expect([(e['id'], e['width'], e['height']) for e in saved] == [('label1', 4000, 1)], f'the saved screen is not the one label, 4000 by 1: {saved}')
+    print('  Backspace and Delete cleared, kept and set a size without removing the piece; 10000000 was held at 4000')
+
+
+def prepare_unsaved(work):
+    """The program the session imports, beside it."""
+    shutil.copy(os.path.join(fixtures(HERE), 'hello.py'), os.path.join(work, 'hello.py'))
+
+
+def check_unsaved(work, out):
+    """Work that is not saved is asked about before it is put away: a sample, an import typed or dropped, a library
+    screen opened, shared or restored, and leaving the Studio (from the sheet of all options too) each ask once the
+    screen was changed, and each answer does what it says, clicked or keyed. A click beside the question and Ctrl+Q
+    do not answer it. Nothing is asked over a screen just saved or a program just imported, and a Studio with nothing
+    changed leaves at once."""
+    def shot(name):
+        return cells(os.path.join(work, f'unsaved-{name}.cells'))
+
+    def bar(name):
+        # The sky's stars share the row: read the words alone.
+        return ''.join(' ' if (0x2800 <= ord(c) <= 0x28ff or c in '·.+*⋆✦✧') else c for c in text(shot(name), 1)) + ' '
+
+    def status(name):
+        grid = shot(name)
+        return text(grid, size(grid)[1] - 1)
+
+    def asked(name, screen_name, what, leaving=False):
+        s = screen(shot(name))
+        expect('U N S A V E D   C H A N G E S' in s, f'{name}: nothing was asked')
+        expect(f'{screen_name} has changes that are not saved.' in s and what in s, f'{name}: the question does not say what is lost and why')
+        rows = ((('save, then leave', 'leave without saving') if leaving else ('save, then go on', 'go on without saving')) + ('stay',))
+        notes, keys = ('keeps it in the library first', 'the changes are lost', 'back to the screen as it is'), ('s', 'd', 'esc')
+        for row, note, key in zip(rows, notes, keys):
+            expect(re.search(rf'│\s+{re.escape(row)}\s+{re.escape(note)}\s+{re.escape(key)}\s+│', s), f'{name}: no answer "{row}" with what it does and its key')
+        expect(f' {screen_name} ●' in bar(name), f'{name}: the screen behind the question is not the changed one: {bar(name).strip()}')
+
+    def quiet(name, screen_name, changed):
+        s = screen(shot(name))
+        expect('U N S A V E D' not in s, f'{name}: the question is on the screen')
+        expect((f' {screen_name} ●' in bar(name)) if changed else (f' {screen_name} ' in bar(name) and '●' not in bar(name)),
+               f'{name}: the top bar does not show {screen_name} {"changed" if changed else "with nothing to save"}: {bar(name).strip()}')
+
+    def ops(name):
+        return [e['op'] for e in project(work, name)['elements']]
+
+    # Nothing changed since the save: the sample opens at once.
+    quiet('clean', 'Operations', False)
+    quiet('edited', 'Operations', True)
+    # A sample: asked, and the samples sheet is gone from under the question.
+    asked('asked', 'Operations', 'Opening a sample puts this screen away.')
+    expect('S A M P L E S' not in screen(shot('asked')), 'the samples sheet is still open under the question')
+    # A click beside the question and Ctrl+Q are not answers.
+    asked('still', 'Operations', 'Opening a sample puts this screen away.')
+    quiet('stayed', 'Operations', True)
+    expect('Stayed. Nothing was put away' in status('stayed'), f'staying does not say so: {status("stayed").strip()}')
+    # A program's path dropped on the desk: asked, and staying leaves the screen as it was.
+    asked('drop-asked', 'Operations', 'Importing a program puts this screen away.')
+    quiet('drop-stayed', 'Operations', True)
+    expect('hello.py' not in status('drop-stayed'), f'the dropped program was read although the answer was to stay: {status("drop-stayed").strip()}')
+    # An import from the sheet: asked over the sheet; a click on "go on without saving" reads the program and the
+    # sheet lists what it read.
+    asked('import-asked', 'Operations', 'Importing a program puts this screen away.')
+    s = screen(shot('imported'))
+    expect('U N S A V E D' not in s and 'W H A T   I T   R E A D' in s and 'hello.py (Python): 7 scene commands read; 1 piece.' in s,
+           'going on without saving did not import the program into the sheet')
+    expect(' hello ' in bar('imported'), f'the imported program is not the open screen: {bar("imported").strip()}')
+    # A program just imported holds nothing of the person's: a sample over it opens at once.
+    quiet('after-import', 'Sign up', False)
+    # Ctrl+Q from the sheet of all options: asked over it, and staying leaves the sheet open.
+    asked('options-asked', 'Sign up', 'Leaving the Studio now loses them.', leaving=True)
+    expect('A L L   O P T I O N S' in screen(shot('options-asked')), 'the sheet of all options is not under the question')
+    quiet('options-stayed', 'Sign up', True)
+    expect('A L L   O P T I O N S' in screen(shot('options-stayed')), 'staying closed the sheet of all options')
+    # A library screen: saving first keeps the changed screen, then opens the other. The Gallery is not asked about now.
+    asked('library-asked', 'Sign up', 'Opening another screen puts this one away.')
+    quiet('library-saved', 'Untitled', False)
+    expect('Opened Untitled from the library.' in status('library-saved'), f'the library screen was not opened: {status("library-saved").strip()}')
+    expect('May this screen be shown' not in screen(shot('library-saved')), 'the Gallery was asked about a screen being put away')
+    # Sharing another library screen opens it: asked, and staying shares nothing.
+    asked('share-asked', 'Untitled', 'Sharing another screen opens it and puts this one away.')
+    expect(not os.path.exists(os.path.join(library(work), 'shared')), 'a screen was prepared for the Gallery although the answer was to stay')
+    # An earlier version: going on without saving restores it, and the changes to the open screen were not kept.
+    asked('restore-asked', 'Untitled', 'Restoring an earlier version puts this one away.')
+    quiet('restored', 'Sign up', False)
+    expect('is back as it was at' in status('restored'), f'the earlier version was not restored: {status("restored").strip()}')
+    expect(ops('untitled.nocturne.json') == ['label'], f'changes that were not to be saved are in the library: {ops("untitled.nocturne.json")}')
+    # The restored screen is another one, and the Gallery was never asked about it: the open screen's answer (no) is
+    # not given to it. The restore is its save, so it is asked now, and the answer it gets is its own.
+    expect('May this screen be shown in the public Gallery?' in screen(shot('restored')),
+           'a restored screen the Gallery was never asked about was not asked about: it took the open screen\'s answer')
+    expect('May this screen be shown' not in screen(shot('restore-answered')), 'the Gallery question did not close on its answer')
+    # Leaving: asked, staying stays, and saving first leaves with the work in the library.
+    asked('quit-asked', 'Sign up', 'Leaving the Studio now loses them.', leaving=True)
+    quiet('quit-stayed', 'Sign up', True)
+    expect(not os.path.exists(os.path.join(work, 'unsaved-after-quit.cells')), 'the Studio did not leave after saving')
+    saved = ops('sign-up.nocturne.json')
+    expect(saved.count('button') == 4, f'the screen saved on the way out does not hold both placed buttons beside its own two: {saved}')
+    # Sign up had one version, and that one was restored: its file is the same byte for byte, so the history has a
+    # restore only when the minute in the library's list has changed, and then nothing but that list.
+    messages = []
+    for line in git(work, 'log', '--format=%h %s').strip().split('\n'):
+        commit, message = line.split(' ', 1)
+        if message.startswith('Restore '):
+            changed = git(work, 'show', '--format=', '--name-only', commit).split()
+            expect(changed == ['index.json'], f'restoring the version that was there changed {changed}')
+        else:
+            messages.append(message)
+    expect(messages == ['Save Sign up', 'Keep out of the Gallery Sign up', 'Save Sign up', 'Keep out of the Gallery Untitled', 'Save Untitled'],
+           f'the library history is not the saves and answers that were asked for: {messages}')
+    expect(not git(work, 'status', '--porcelain').strip(), 'the library has uncommitted changes')
+    print('  asked before a sample, an import (typed and dropped), a library screen (opened, shared, restored) and leaving; each answer did what it says')
+
+    def session(name, lines):
+        script = os.path.join(work, name + '.script')
+        with open(script, 'w') as f:
+            f.write('\n'.join(lines) + '\n')
+        studio(work, ['--size', '120x36', '--script', script], name)
+
+    # With nothing changed the Studio leaves at once.
+    session('leave-clean', ['wait 300', 'key q ctrl', 'wait 400', 'dump unsaved-leave-clean.cells'])
+    expect(not os.path.exists(os.path.join(work, 'unsaved-leave-clean.cells')), 'Ctrl+Q with nothing changed did not leave at once')
+    # Ctrl+C asks too; leaving without saving leaves, and nothing reaches the library.
+    session('leave-changed', ['wait 300', 'key /', 'text Rule', 'key enter', 'wait 300', 'key escape', 'key escape', 'key c ctrl', 'wait 300',
+                              'dump unsaved-leave-asked.cells', 'key d', 'wait 500', 'dump unsaved-leave-left.cells'])
+    asked('leave-asked', 'Untitled', 'Leaving the Studio now loses them.', leaving=True)
+    expect(not os.path.exists(os.path.join(work, 'unsaved-leave-left.cells')), 'leaving without saving did not leave')
+    expect(git(work, 'log', '--format=%s').strip().split('\n') == messages and not git(work, 'status', '--porcelain').strip(),
+           'leaving without saving wrote to the library')
+    print('  nothing changed: left at once; Ctrl+C with changes: asked, and leaving without saving wrote nothing')
+
+
+def check_menu(work, out):
+    """A window too narrow for a button each has a menu button on the top bar, and the menu reaches every function:
+    import and packs at 120 columns, library and samples at 90, help at 80. A click outside and Escape close it
+    and do nothing else, a letter typed into the shelf's filter does not open it, and at 140 columns the bar has
+    every button and no menu button while m still opens the menu."""
+    def shot(name):
+        return cells(os.path.join(work, name + '.cells'))
+
+    def bar(name):
+        # The sky's stars share the row: read the words alone.
+        return ''.join(' ' if (0x2800 <= ord(c) <= 0x28ff or c in '\u00b7.+*\u22c6\u2726\u2727') else c for c in text(shot(name), 1)) + ' '
+
+    rows = (('import', "open a program's source as a screen", 'i'), ('packs', 'ready components to preview and place', 'p'),
+            ('library', 'your saved screens and their history', 'ctrl+l'), ('samples', 'complete screens to open and take apart', 'ctrl+o'),
+            ('save', 'keep this screen in the library', 'ctrl+s'), ('export', 'write this screen as a program in five languages', 'ctrl+e'),
+            ('code', 'the program this screen is, as you change it', 'c'), ('help', 'every key and what it does', '?'))
+    for columns, hidden, shown in ((120, ('import',), ('packs', 'library', 'samples')), (90, ('import', 'packs', 'library', 'samples'), ()),
+                                   (80, ('import', 'packs', 'library', 'samples'), ())):
+        line = bar(f'menu-bar-{columns}')
+        expect(' menu ' in line, f'no menu button on the bar at {columns} columns: {line!r}')
+        for word in hidden:
+            expect(f' {word} ' not in line, f'{word} has a button at {columns} columns, and the bar was to give it to the menu: {line!r}')
+        for word in shown + ('save', 'export', 'code', 'design', 'Untitled', '?'):
+            expect(f' {word} ' in line, f'{word} is not on the bar at {columns} columns: {line!r}')
+        expect('NOCTURNE' in unspaced(line), f'the bar lost its name at {columns} columns: {line!r}')
+    wide = bar('menu-bar-140')
+    expect(' menu ' not in wide, f'a menu button at 140 columns, where every function has its own: {wide!r}')
+    for word in ('import', 'packs', 'library', 'samples', 'save', 'export', 'code', '?'):
+        expect(f' {word} ' in wide, f'{word} has no button at 140 columns: {wide!r}')
+    for columns in (120, 90, 140, 80):
+        opened = screen(shot(f'menu-open-{columns}'))
+        expect('MENU' in unspaced(opened) and 'everything on the top bar' in opened, f'the menu did not open at {columns} columns')
+        for name, does, key in rows:
+            expect(re.search(rf'\u2502\s+{name}\s+{re.escape(does)}\s+{re.escape(key)}\s+\u2502', opened),
+                   f'the menu at {columns} columns has no row saying what {name} does and its key, {key}')
+        expect('escape closes' in opened, f'the menu at {columns} columns does not say how to leave it')
+    imported = screen(shot('menu-import'))
+    expect('IMPORT' in unspaced(imported) and 'a program in C, Rust, Go, Python or TypeScript' in imported, 'the menu did not open the import sheet at 120 columns')
+    expect('everything on the top bar' not in imported, 'the menu stayed open over the import sheet')
+    packs = screen(shot('menu-packs'))
+    expect('PACKS' in unspaced(packs) and 'everything on the top bar' not in packs, 'arrows and Enter in the menu did not open the packs sheet')
+    shelf = screen(shot('menu-library'))
+    expect('LIBRARY' in unspaced(shelf) and 'everything on the top bar' not in shelf, 'the menu did not open the library at 90 columns')
+    samples = screen(shot('menu-samples'))
+    expect('Operations' in samples and 'Sign up' in samples and 'everything on the top bar' not in samples, 'the menu did not open the samples at 90 columns')
+    expect('everything on the top bar' in screen(shot('menu-again')), 'the menu did not open a third time')
+    desk = screen(shot('menu-bar-90'))
+    for name, how in (('menu-outside', 'a click outside it'), ('menu-escaped', 'Escape')):
+        after = screen(shot(name))
+        expect('everything on the top bar' not in after, f'{how} did not close the menu')
+        expect('SHELF' in unspaced(after) and 'type to filter' in after, f'the Studio is not back at its desk after {how}')
+        for word in ('IMPORT', 'PACKS', 'LIBRARY', 'SAMPLES'):
+            expect((word in unspaced(after)) == (word in unspaced(desk)), f'{how} did more than close the menu: {word.lower()} is on the screen')
+    typed = screen(shot('menu-filter'))
+    expect('everything on the top bar' not in typed, 'a letter typed into the shelf filter opened the menu')
+    expect('mm' in typed, 'the letters typed into the shelf filter are not in it')
+    helped = screen(shot('menu-help'))
+    expect('everything on the top bar' not in helped and 'every key and what it does' not in helped, 'the menu stayed open after its last row was chosen')
+    expect('place it at the centre of the stage' in helped, 'the last row of the menu (reached with Up from the first) did not open help')
 
 
 def check_examples(work, out):
@@ -734,7 +1097,7 @@ def build_c(root, target, env):
 def build_rust(root, target, env):
     cargo = tool('cargo')
     crate = os.path.join(target, 'rust')
-    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.1.1'))
+    os.symlink(os.path.join(root, 'bindings', 'rust'), os.path.join(crate, 'nocturne-2.1.2'))
     # The binding's own lock, so an offline build finds every dependency already fetched.
     shutil.copy(os.path.join(root, 'bindings', 'rust', 'Cargo.lock'), os.path.join(crate, 'Cargo.lock'))
     cache = os.environ.get('NOCTURNE_STUDIO_TEST_CARGO_TARGET') or os.path.join(os.path.dirname(STUDIO), 'export-cargo')
@@ -863,6 +1226,145 @@ def export_language(work, source, language):
         bad = subprocess.run(command + ['--frobnicate'], cwd=target, env=env, capture_output=True, text=True, timeout=patient(300))
         expect(bad.returncode == 2, f'{name}: the {language} program took an unknown option ({bad.returncode})')
         print(f'  {name}: {language} frame at {EXPORT_SECONDS} s identical to the Studio\'s ({len(got_lines)} cells, {drawn} with a glyph)')
+    # The same program in a terminal: what is typed arrives, once.
+    target = os.path.join(work, f'typing-{language}')
+    step([STUDIO, typing_project(work), '--export', target], work, ENV, 'typing: export')
+    command, env = BUILDERS[language](root, target, dict(ENV))
+    type_into(command, target, env or ENV, f'the {language} program')
+    print(f'  typing: the {language} program in a terminal shows what was typed, each letter once, in both kinds of field')
+
+
+# ---- typing into a program ----------------------------------------------------
+
+# Two fields that take text: an ordinary one, which types from a key's text, and one with editing modes, which types
+# from the key itself. A program that passes both on types every letter of the second twice; one that keeps every key
+# to itself types nothing in the first.
+TYPING = {
+    'schema': 'nocturne.project.v2', 'name': 'Typing', 'viewport': {'columns': 44, 'rows': 7}, 'background': '#101820',
+    'story': 0, 'seconds': 4, 'note': '', 'sources': [], 'commands': [],
+    'elements': [
+        {'id': 'plain', 'op': 'prompt', 'x': 2, 'y': 1, 'width': 40, 'height': 1,
+         'fields': {'focusable': True, 'hitTestable': True, 'textInk': {'color': '#e8e0d0', 'alpha': 1}}},
+        {'id': 'modes', 'op': 'prompt', 'x': 2, 'y': 4, 'width': 40, 'height': 1,
+         'fields': {'focusable': True, 'hitTestable': True, 'textInk': {'color': '#e8e0d0', 'alpha': 1},
+                    'modal': {'modes': [{'label': '', 'inserts': True, 'bindings': [
+                        {'key': 'backspace', 'action': 'command', 'value': 'delete-backward'}]}]}}},
+    ],
+}
+TYPED = (('zq jx', 1), ('wvk \u00e9y', 4))    # the words, and the row of the field each goes into
+
+
+def typing_project(work):
+    path = os.path.join(work, 'typing.nocturne.json')
+    with open(path, 'w') as f:
+        json.dump(TYPING, f)
+    return path
+
+
+def terminal_rows(data, columns, rows):
+    """The screen a terminal shows after these bytes: the few sequences the presenter writes, and no others."""
+    import re
+    shown = [[' '] * columns for _ in range(rows)]
+    x = y = 0
+    text_out = data.decode('utf-8', 'replace')
+    at = 0
+    while at < len(text_out):
+        c = text_out[at]
+        if c == '\x1b':
+            found = re.compile(r'\x1b\[([0-9;?]*)([A-Za-z])|\x1b[\]P_^].*?(?:\x1b\\|\x07)|\x1b[=>78]', re.S).match(text_out, at)
+            if not found:
+                break                                    # cut off in the middle of a sequence
+            at = found.end()
+            numbers, final = found.group(1) or '', found.group(2)
+            if final in ('H', 'f'):
+                row, _, column = numbers.partition(';')
+                y, x = int(row or 1) - 1, int(column or 1) - 1
+            elif final == 'J':
+                shown = [[' '] * columns for _ in range(rows)]
+            elif final in ('A', 'B', 'C', 'D', 'G', 'K', 'X', 'b', 'd'):
+                raise Failure(f'the presenter wrote ESC [ {numbers}{final}, which this test does not read')
+            continue
+        at += 1
+        if c >= ' ':
+            if 0 <= y < rows and 0 <= x < columns:
+                shown[y][x] = c
+            x += 1
+    return [''.join(row) for row in shown]
+
+
+def type_into(command, cwd, env, name):
+    """Run a program in a terminal of its screen's size, type into both fields, and read what it shows."""
+    import fcntl
+    import pty
+    import select
+    import signal
+    import struct
+    import termios
+    import time
+    columns, rows = TYPING['viewport']['columns'], TYPING['viewport']['rows']
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, columns, 0, 0))
+    env = dict(env, TERM='xterm-256color', COLORTERM='truecolor', LC_ALL='C.UTF-8')
+    env.pop('NOCTURNE_APP_CHECK', None)
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdin=slave, stdout=slave, stderr=subprocess.PIPE, start_new_session=True)
+    os.close(slave)
+    data = bytearray()
+
+    def until(ready, seconds, why):
+        end = time.monotonic() + patient(seconds)
+        while True:
+            if select.select([master], [], [], 0.05)[0]:
+                try:
+                    data.extend(os.read(master, 65536))
+                except OSError:
+                    pass
+            shown = terminal_rows(bytes(data), columns, rows)
+            if ready(shown):
+                return shown
+            if process.poll() is not None or time.monotonic() > end:
+                for_error = process.stderr.read().decode('utf-8', 'replace')[-600:] if process.poll() is not None else ''
+                raise Failure(f'{name}: {why}; the screen is:\n' + '\n'.join(shown) + f'\n{for_error}')
+
+    try:
+        # Typing starts after the first picture, its background's colour: a program gives its screen the keyboard once
+        # that is drawn, and a sanitized one on a busy machine takes longer than any pause chosen here.
+        until(lambda shown: b'48;2;' in data.partition(b'\x1b[?1049h')[2], 60, 'the program drew nothing')
+        for words, row in TYPED:
+            os.write(master, b'\t')
+            time.sleep(0.3)
+            for letter in words:
+                os.write(master, letter.encode())
+                time.sleep(0.05)
+            # What is wanted, or twice as much as was typed, whichever comes; then a moment for anything late.
+            until(lambda shown: len(shown[row].replace(' ', '')) >= len(words.replace(' ', '')), 20,
+                  f'typing "{words}" showed nothing in its field')
+            settled = time.monotonic()
+            shown = until(lambda shown: time.monotonic() - settled > 0.5, 20, 'the program stopped')
+            expect(shown[row].strip() == words, f'{name}: typed "{words}", and the field shows "{shown[row].strip()}"')
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        process.stderr.close()
+        os.close(master)
+
+
+def typed_once(work, source):
+    """The Studio's own try-it mode: each letter typed into the screen arrives once, in both kinds of field."""
+    project = typing_project(work)
+    script = os.path.join(work, 'typed.script')
+    with open(script, 'w') as f:
+        f.write('wait 400\nkey tab\nwait 300\n')
+        for k, (words, _) in enumerate(TYPED):
+            f.write(f'key tab\nwait 200\ntext {words}\nwait 400\ndump typed-{k}.cells\n')
+    studio(work, [project, '--size', '170x50', '--script', script], 'typing in the Studio')
+    for k, (words, _) in enumerate(TYPED):
+        shown = screen(cells(os.path.join(work, f'typed-{k}.cells')))
+        expect(words in shown, f'typed "{words}" into the screen being tried out, and it is not there:\n{shown}')
 
 
 # ---- importing programs -----------------------------------------------------
@@ -1177,7 +1679,8 @@ def import_terminal(work, source):
     lines = ['wait 400', 'dump opened.cells', 'key i', 'wait 200', f'text {os.path.join(here, "hello.rs")}', 'key enter', 'wait 400',
              'dump sheet.cells', 'key escape', 'wait 300', 'dump closed.cells', f'paste {os.path.join(here, "hello.ts")}', 'wait 400',
              'dump pasted.cells', 'key /', 'text Label', 'key enter', 'wait 200', 'key escape', 'key escape', 'key i', 'wait 300',
-             'dump edited-sheet.cells', 'key escape', 'wait 200', 'key o ctrl', 'wait 300', 'key enter', 'wait 400', 'key i', 'wait 300',
+             'dump edited-sheet.cells', 'key escape', 'wait 200', 'key o ctrl', 'wait 300', 'key enter', 'wait 400', 'dump asked.cells', 'key d', 'wait 400',
+             'key i', 'wait 300',
              'dump closed-sheet.cells', 'key escape', 'wait 200']
     script = os.path.join(work, 'terminal.script')
     with open(script, 'w') as f:
@@ -1200,6 +1703,8 @@ def import_terminal(work, source):
     expect('hello.ts (TypeScript): 5 scene commands read; 1 piece.' in status, f'a pasted path was not read: {status.strip()}')
     s, _ = frame('edited-sheet.cells')
     expect('hello.ts (TypeScript)' in s and 'line 15: the text of label `level` is computed' in s, 'after an edit the import list is gone')
+    s, _ = frame('asked.cells')
+    expect('U N S A V E D   C H A N G E S' in s and 'Opening a sample puts this screen away.' in s, 'a sample over an edited import was not asked about')
     s, _ = frame('closed-sheet.cells')
     expect('N O T H I N G   I M P O R T E D   Y E T' in s and 'hello.ts' not in s, 'opening another screen did not close the import list')
     print('  --import opened hello.py; the sheet read hello.rs; a pasted hello.ts was read; its list stayed through an edit and went with the project')
@@ -2147,11 +2652,103 @@ def export_hostile(work, source):
     print(f'  {len(hostile.HOSTILE)} hostile strings, {checked} programs read back by their structure')
 
 
+def submission(work, source):
+    """A screen offered to the Gallery: what may be published is written again by the Studio without the paths of the
+    machine it was made on, the same file gives the same bytes, and what is broken, too large, too slow, empty or
+    not a project is refused with a reason a person can act on."""
+    import copy
+    import hostile
+
+    def check(name, data, preview=None):
+        path = os.path.join(work, name + '.nocturne.json')
+        with open(path, 'wb') as f:
+            f.write(data if isinstance(data, bytes) else json.dumps(data).encode())
+        command = [STUDIO, '--check-submission', path] + (['--preview', preview] if preview else [])
+        run = subprocess.run(command, cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(180))
+        lines = run.stdout.strip().split('\n')
+        expect(len(lines) == 1, f'{name}: not one line of output: {run.stdout!r} {run.stderr!r}')
+        return run.returncode, json.loads(lines[0])
+
+    def tree(directory):
+        return {f: open(os.path.join(directory, f), 'rb').read() for f in sorted(os.listdir(directory))}
+
+    # A good screen, with a note, a source path and a Gallery answer in the file that was sent.
+    secret = '/home/someone/private/photo.png'
+    good = hostile.project_file('Harbour at night', secret)
+    good['commands'][0]['solid'] = {'space': 'srgb', 'channels': [0.5, 0.7, 0.9]}  # the sample's own paint does not run in a scene
+    good['note'] = 'A harbour.'
+    good['elements'][0]['fields']['text'] = 'Harbour'
+    good['elements'][1]['data']['feeds'][0]['format'] = '%H:%M'
+    good['gallery'] = {'share': 'yes', 'answered': '2026-12-12'}
+    out, again = os.path.join(work, 'out'), os.path.join(work, 'again')
+    status, said = check('good', good, out)
+    expect(status == 0 and said == {'ok': True, 'name': 'Harbour at night', 'columns': 40, 'rows': 12, 'pieces': 2, 'seconds': 4},
+           f'the good screen was not taken: {status} {said}')
+    files = tree(out)
+    expect(sorted(files) == ['preview-0.cells', 'preview-2.cells', 'preview-4.cells', 'project.json', 'scene.json'], f'written: {sorted(files)}')
+    expect(not any(b'someone' in content or b'photo.png' in content for content in files.values()), 'a path of the machine it was made on is published')
+    saved = json.loads(files['project.json'])
+    expect('sources' not in saved and 'gallery' not in saved and saved['name'] == 'Harbour at night' and saved['note'] == 'A harbour.',
+           f'the published project is not what it should be: {saved}')
+    expect('Harbour' in screen(cells(os.path.join(out, 'preview-0.cells'))), 'the preview does not show the screen')
+    # What is published is a project of its own: checked again it is taken, and gives the same bytes.
+    status, said = check('published', files['project.json'], again)
+    expect(status == 0 and tree(again) == files, f'the published project does not give itself again: {said}')
+    # An exhibit's feed is a program that reads real things (Tidewatch: this machine). Named by a file that was sent, it
+    # is neither run nor published: the result is the screen without it, byte for byte, and the answer says so.
+    fed = os.path.join(work, 'fed')
+    status, said = check('names-a-feed', dict(good, feed='tidewatch'), fed)
+    expect(status == 0 and said.get('feed_left_out') == 'tidewatch' and tree(fed) == files, f"an exhibit's feed was run or published: {status} {said}")
+    # A screen with every kind of piece on it.
+    with open(os.path.join(source, 'fixtures', 'published-every-kind.nocturne.json'), 'rb') as f:
+        status, said = check('every-kind', f.read(), os.path.join(work, 'every'))
+    expect(status == 0 and said['pieces'] == 47, f'the screen of every kind was not taken: {said}')
+
+    def changed(change):
+        project_ = copy.deepcopy(good)
+        change(project_)
+        return project_
+
+    refused = {
+        'not-json': (b'{"schema": ', 'not a project'),
+        'not-a-project': (b'[1, 2, 3]', 'not a project'),
+        'nothing': (b'', 'not a project'),
+        'zero-byte': (json.dumps(good).encode() + b'\0{}', 'zero byte'),
+        'too-large': (changed(lambda p: p.update(note='x' * (2 << 20))), 'larger than 2 MB'),
+        'deep': (b'[' * 100000, 'not a project'),
+        'long-note': (changed(lambda p: p.update(note='x' * 2001)), 'note is longer'),
+        'too-wide': (changed(lambda p: p.update(viewport={'columns': 321, 'rows': 12})), '321 by 12'),
+        'too-tall': (changed(lambda p: p.update(viewport={'columns': 40, 'rows': 121})), '40 by 121'),
+        'no-pieces': (changed(lambda p: p.update(elements=[])), 'no pieces'),
+        'nothing-drawn': (changed(lambda p: p.update(elements=[dict(p['elements'][0], fields={'text': ' '})])), 'empty'),
+        'unknown-op': (changed(lambda p: p['elements'][0].update(op='run-program')), ''),
+        'unknown-formula': (changed(lambda p: p['elements'][0]['fields'].update(paintHook='no-such-formula')), ''),
+        'unknown-feed': (changed(lambda p: p.update(feed='no-such-exhibit')), 'no-such-exhibit'),
+        'unknown-source': (changed(lambda p: p['elements'][1]['data']['feeds'][0].update(source='file')), ''),
+        'name-with-escape': (changed(lambda p: p.update(name='\x1b[2Jcleared')), ''),
+        'name-with-path': (changed(lambda p: p.update(name='../../elsewhere')), ''),
+    }
+    for name, (data, reason) in refused.items():
+        preview = os.path.join(work, 'refused-' + name)
+        status, said = check(name, data, preview)
+        expect(status == 1 and said.get('ok') is False and reason in said.get('problem', '') and said['problem'],
+               f'{name} was not refused as it should be: {status} {said}')
+        expect(not os.path.exists(os.path.join(preview, 'project.json')), f'{name} was refused and still written')
+        expect(not any(ord(c) < 32 or 127 <= ord(c) < 160 for c in said['problem']), f'{name}: the reason holds control characters: {said}')
+        print(f'  refused {name}: {said["problem"][:110]}')
+    # A file that is not there, and a place that cannot be written, are not verdicts about a screen.
+    run = subprocess.run([STUDIO, '--check-submission', os.path.join(work, 'absent.json')], cwd=work, env=ENV, capture_output=True, text=True, timeout=patient(60))
+    expect(run.returncode == 2 and json.loads(run.stdout)['ok'] is False, f'an absent file: {run.returncode} {run.stdout}')
+    status, said = check('nowhere', good, os.path.join(work, 'good.nocturne.json'))
+    expect(status == 2, f'a file where the directory should be: {status} {said}')
+    print(f'  3 screens taken, {len(refused)} refused, the published project gives itself again byte for byte')
+
+
 DIRECT = {'import_roundtrip': import_roundtrip, 'import_sources': import_sources, 'import_terminal': import_terminal,
           'import_sharing': import_sharing, 'export_hostile': export_hostile, 'import_carried': import_carried,
           'project_checks': project_checks, 'library_names': library_names,
-          'import_scale': import_scale, 'project_members': project_members, 'import_saves': import_saves, 'screen_bounds': screen_bounds, 'export_names': export_names, 'python_runtime': python_runtime, 'project_ops': project_ops,
-          'project_mutants': project_mutants}
+          'import_scale': import_scale, 'project_members': project_members, 'import_saves': import_saves, 'screen_bounds': screen_bounds, 'export_names': export_names, 'python_runtime': python_runtime, 'typed_once': typed_once, 'project_ops': project_ops,
+          'project_mutants': project_mutants, 'submission': submission}
 
 
 def check_starters(work, out):

@@ -57,11 +57,11 @@ static NtResult stage_event(void *state, NtEventContext *context, const NtEvent 
         nk_app_quit();
         return NT_RESULT_OK;
     }
-    (void)exhibit_dispatch(&player->exhibit, event);
+    const bool used = exhibit_dispatch(&player->exhibit, event);
     if (event->kind == NT_EVENT_POINTER_DOWN) reply->capture = NT_CAPTURE_TAKE;
     if (event->kind == NT_EVENT_POINTER_UP) reply->capture = NT_CAPTURE_RELEASE;
-    /* A typing key stays unconsumed so its text follows and reaches the exhibit. */
-    reply->consume = !nk_key_types(event);
+    /* A typing key the exhibit did not use stays unconsumed, so its text follows and reaches the exhibit. */
+    reply->consume = used || !nk_key_types(event);
     reply->invalidate = NT_INVALIDATE_PAINT;
     return NT_RESULT_OK;
 }

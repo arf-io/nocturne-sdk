@@ -279,23 +279,36 @@ void sj_number_text(double value, char *out, size_t capacity)
     }
 }
 
+/* A value on one line, with one space after each comma and colon whatever the text had there: what was laid out once
+ * comes back the same. Without a buffer it is only measured; the size leaves those spaces out. */
+static size_t on_one_line(SjBuffer *out, NtByteView span)
+{
+    bool string = false;
+    size_t size = 0;
+    for (size_t i = 0; i < span.count; ++i) {
+        const char c = span.data[i];
+        if (!string && (c == ' ' || c == '\t' || c == '\n' || c == '\r')) continue;
+        if (out) sj_put(out, &c, 1);
+        ++size;
+        if (string) {
+            if (c == '\\' && i + 1 < span.count) {
+                ++i;
+                if (out) sj_put(out, &span.data[i], 1);
+                ++size;
+            } else if (c == '"') string = false;
+        } else if (c == '"') string = true;
+        else if ((c == ',' || c == ':') && out) sj_put(out, " ", 1);
+    }
+    return size;
+}
+
 static void pretty(SjBuffer *out, const NtJson *json, uint32_t at, int indent, int level)
 {
     const NtJsonToken *token = nt_json_token(json, at);
     const NtByteView span = nt_json_span(json, at);
     const bool container = token->type == NT_JSON_OBJECT || token->type == NT_JSON_ARRAY;
-    if (!container || !token->count || span.count <= 72) {
-        /* Short values stay on one line, with a space after each comma and colon. */
-        bool string = false;
-        for (size_t i = 0; i < span.count; ++i) {
-            const char c = span.data[i];
-            sj_put(out, &c, 1);
-            if (string) {
-                if (c == '\\' && i + 1 < span.count) sj_put(out, &span.data[++i], 1);
-                else if (c == '"') string = false;
-            } else if (c == '"') string = true;
-            else if (c == ',' || c == ':') sj_put(out, " ", 1);
-        }
+    if (!container || !token->count || on_one_line(NULL, span) <= 72) {
+        (void)on_one_line(out, span);
         return;
     }
     const bool object = token->type == NT_JSON_OBJECT;

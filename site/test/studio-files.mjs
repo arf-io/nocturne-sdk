@@ -4,11 +4,13 @@
 // for GitHub's raw file host, so no check reaches the network.
 //
 // export: Ctrl+E writes the scene document and a program in each of C, Rust,
-// Go, Python and TypeScript; each file arrives in the page's tray.
+// Go, Python and TypeScript; they download at once as one zip, which one row
+// of the page's tray says. The row can be closed.
 import {mkdirSync, readFileSync, statSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {extname, join, normalize} from 'node:path';
 import {launch, patience} from '../../tools/gallery/chrome.mjs';
+import {unzip} from './unzip.mjs';
 
 const dist = process.argv[2] ?? 'dist-site';
 const out = process.argv[3] ?? 'studio-files';
@@ -61,8 +63,9 @@ const told = async (page, pattern, shown) => pattern.test(shown) || pattern.test
 
 const browser = await launch({width: 1500, height: 900, scale: 1});
 
-async function studio(query = '') {
+async function studio(query = '', script = null) {
     const page = await browser.page('about:blank', {width: 1500, height: 900});
+    if (script) await page.call('Page.addScriptToEvaluateOnNewDocument', {source: script});
     await page.call('Page.navigate', {url: base + 'studio/' + query});
     await page.waitFor(`document.querySelector('.stage')?.dataset.state === 'running'`, 30000);
     // From its first frames: a reloaded page says what it opened before the pauses below are over.
@@ -83,20 +86,46 @@ async function control(page, letter) {
 
 const pageErrors = page => page.logs.filter(l => /^(exception|error)/.test(l) || / 404 /.test(l));
 
+// Keep what the page makes a download of, and the names of the downloads it starts.
+const hold = `(() => { const make = URL.createObjectURL.bind(URL); window.held = new Map(); window.started = [];
+    URL.createObjectURL = blob => { const url = make(blob); held.set(url, blob); return url; };
+    addEventListener('click', event => { if (event.target.matches?.('#tray a')) started.push(event.target.download); }, true);
+    return true; })()`;
+const rows = async page => JSON.parse(await page.evaluate(`JSON.stringify([...document.querySelectorAll('#tray > div')].map(row =>
+    ({name: row.querySelector('a').download, text: row.textContent})))`) ?? '[]');
+const started = async page => JSON.parse(await page.evaluate('JSON.stringify(started)') ?? '[]');
+const held = async page => Buffer.from(await page.evaluate(`new Promise(resolve => { const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+    reader.readAsDataURL(window.held.get(document.querySelector('#tray a').href)); })`), 'base64');
+
 {
     const page = await studio();
+    await page.evaluate(hold);
     await control(page, 'e');
-    await wait(1500);
-    const names = await page.evaluate(`JSON.stringify([...document.querySelectorAll('#tray a')].map(a => a.textContent))`);
-    const files = JSON.parse(names ?? '[]');
-    for (const want of ['c/main.c', 'rust/src/main.rs', 'rust/Cargo.toml', 'go/main.go', 'go/go.mod', 'python/main.py',
-                        'python/nocturne_app.py', 'typescript/main.ts', 'typescript/package.json', 'README.md', 'scene.json',
-                        // Each program as one file with its runtime, to pass on and import again.
-                        'single/untitled.c', 'single/untitled.rs', 'single/untitled.go', 'single/untitled.py', 'single/untitled.ts'])
-        expect(files.some(f => f.endsWith(want)), `export: no ${want} in the tray (${files.length} files)`);
+    await page.waitFor(`document.querySelector('#tray a')`, 20000).catch(() => {});
+    const offered = await rows(page);
+    expect(offered.length === 1 && offered[0].name === 'untitled-export.zip', `export: not one zip in the tray but ${JSON.stringify(offered)}`);
+    expect((await started(page)).join() === 'untitled-export.zip', `export: the downloads started were ${await started(page)}`);
+    if (offered.length) {
+        const files = unzip(await held(page)), names = [...files.keys()];
+        for (const want of ['c/main.c', 'rust/src/main.rs', 'rust/Cargo.toml', 'go/main.go', 'go/go.mod', 'python/main.py',
+                            'python/nocturne_app.py', 'typescript/main.ts', 'typescript/package.json', 'README.md', 'scene.json',
+                            // Each program as one file with its runtime, to pass on and import again.
+                            'single/untitled.c', 'single/untitled.rs', 'single/untitled.go', 'single/untitled.py', 'single/untitled.ts'])
+            expect(files.get(`untitled-export/${want}`)?.length > 0, `export: no ${want} in the zip (${names.join(' ')})`);
+        expect(names.every(name => name.startsWith('untitled-export/')), `export: the zip opens into more than one directory (${names.join(' ')})`);
+        expect(offered[0].text.includes(`${names.length} files`), `export: the tray says "${offered[0].text}" of ${names.length} files`);
+        console.log(`export: one zip of ${names.length} files`);
+    }
     await page.screenshot(join(out, 'export.png'));
+    // Again: the new export takes the row of the one before.
+    await control(page, 'e');
+    await page.waitFor('started.length === 2', 20000).catch(() => {});
+    expect((await started(page)).length === 2 && (await rows(page)).length === 1, `export twice: ${JSON.stringify(await rows(page))}`);
+    await page.evaluate(`document.querySelector('#tray button')?.click()`);
+    expect(!(await rows(page)).length, 'export: the row does not close');
+    expect(await page.evaluate(`document.activeElement === document.querySelector('.stage canvas')`), 'export: closing the row does not give the keys back to the Studio');
     expect(!pageErrors(page).length, `export: page errors ${pageErrors(page).join(' | ')}`);
-    console.log(`export: ${files.length} files in the tray`);
     await page.close();
 }
 
@@ -170,19 +199,34 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
 {
     // A reload opens the screen again, model and all.
     const page = await studio();
-    await page.evaluate(watch);
     await wait(1500);
     const shown = await page.evaluate(screenText);
-    expect(/modelview1/.test(shown) && await told(page, /cube\.obj: 8 vertices/, shown), 'models: after a reload the model is not shown again');
+    expect(/modelview1/.test(shown), `models: after a reload the model is not shown again:\n${shown}`);
+    expect(await told(page, /cube\.obj: 8 vertices/, shown), `models: after a reload the file was not read again; said: ${await page.evaluate(said)}`);
     await page.screenshot(join(out, 'model-reloaded.png'));
     expect(!pageErrors(page).length, `reload: page errors ${pageErrors(page).join(' | ')}`);
+    await page.close();
+}
+{
+    // The same on a machine that takes a second and a half to draw the Studio's first frame: the page waits for it.
+    const late = `(() => { const next = window.requestAnimationFrame.bind(window); let ran = null;
+        window.requestAnimationFrame = f => { const now = performance.now();
+            if (ran === null && document.querySelector('.stage')?.dataset.state === 'running') ran = now;
+            if (ran !== null && now - ran >= 1500) return next(f);
+            setTimeout(() => window.requestAnimationFrame(f), 30); return 1; }; })()`;
+    const page = await studio('', late);
+    await wait(1500);
+    const shown = await page.evaluate(screenText);
+    expect(/modelview1/.test(shown), `models: after a reload with late first frames the model is not shown again:\n${shown}`);
+    expect(!pageErrors(page).length, `late frames: page errors ${pageErrors(page).join(' | ')}`);
     console.log('models: dropped, picked, refused and reopened');
     await page.close();
 }
 
 // programs: a program in C, Rust, Go, Python or TypeScript dropped on the
 // stage, or chosen with the same picker, opens as a project, read without
-// running it; a refused one says why and leaves the screen as it was; the
+// running it, after the question about an open screen that is not saved; a
+// refused one says why and leaves the screen as it was; the
 // page connects nowhere for it and its policy is the one it had.
 {
     const fixture = name => readFileSync(new URL(`../../tests/fixtures/import/${name}`, import.meta.url), 'utf8');
@@ -194,8 +238,14 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     const accept = await page.evaluate(`document.getElementById('model-file').accept`);
     expect(accept === '.obj,.c,.h,.rs,.go,.py,.ts,.mts,.tsx', `programs: the picker takes ${accept}`);
     await page.evaluate(drop('hello.py', fixture('hello.py')));
-    await wait(2500);
+    await wait(1500);
+    // The page opened on the model of the last visit, on a screen that is not saved: the Studio asks before it puts that away.
     let shown = await page.evaluate(screenText);
+    expect(/Importing a program puts this screen away/.test(shown), `programs: nothing was asked before the open screen was put away:\n${shown}`);
+    await page.key('keyDown', {key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68, text: 'd'});
+    await page.key('keyUp', {key: 'd', code: 'KeyD', windowsVirtualKeyCode: 68});
+    await wait(2500);
+    shown = await page.evaluate(screenText);
     expect(await told(page, /hello\.py \(Python\): 7 scene commands read; 1 piece\./, shown), 'programs: the dropped program was not read');
     expect(/tide · 12 m/.test(shown) && /Harbour/.test(shown), 'programs: the dropped program is not on the stage');
     await page.screenshot(join(out, 'program-dropped.png'));
@@ -251,6 +301,24 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     expect(!outside.length, `fonts: requests left the page: ${outside.join(' | ')}`);
     expect(!pageErrors(page).length, `fonts: page errors ${pageErrors(page).join(' | ')}`);
     console.log('fonts: fetched from the stand-in, kept, a missing one refused');
+    await page.close();
+}
+
+// save: Ctrl+S offers the screen alone, under its name in the library, and starts no download; the row leaves by itself.
+{
+    const page = await studio();
+    await page.evaluate(hold);
+    await control(page, 's');
+    await page.waitFor(`document.querySelector('#tray a')`, 20000).catch(() => {});
+    const offered = await rows(page);
+    expect(offered.length === 1 && /^untitled(-\d+)?\.nocturne\.json$/.test(offered[0].name), `save: the tray holds ${JSON.stringify(offered)}`);
+    expect(!(await started(page)).length, `save: a download started: ${await started(page)}`);
+    if (offered.length) expect(JSON.parse(await held(page)).name !== undefined, 'save: the file offered is not a project');
+    await page.screenshot(join(out, 'save.png'));
+    await page.waitFor(`!document.querySelector('#tray > div')`, 40000).catch(() => {});
+    expect(!(await rows(page)).length, 'save: the row does not leave by itself');
+    expect(!pageErrors(page).length, `save: page errors ${pageErrors(page).join(' | ')}`);
+    console.log(`save: ${offered.map(o => o.name).join()} offered, and gone by itself`);
     await page.close();
 }
 

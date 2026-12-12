@@ -28,7 +28,7 @@
  {"op": "choice", "id": "knobs", "parent": "rows", "kind": "list", "focusable": true, "selected": 0,
   "entries": [{"label": "heading"}, {"label": "slant"}, {"label": "speed"}, {"label": "streak"}, {"label": "density"}, {"label": "twinkle"}, {"label": "haze"}, {"label": "hue turn"}, {"label": "roam"}],
   "style": {"normal": {"foreground": "#6d6f90", "background": "#00000000"}, "focused": {"foreground": "#b7b8d2", "background": "#00000000"},
-            "engaged": {"foreground": "#0c0d16", "background": "#69a9a5"}, "marks": {"listOff": " ", "listOn": " "}}},
+            "engaged": {"foreground": "#0c0d16", "background": "#69a9a5"}, "marks": {"listOff": "  ", "listOn": "❯ "}}},
  {"op": "box", "id": "bars", "parent": "rows", "kind": "column", "item": {"rows": {"min": 1, "max": 1, "bounded": true}, "growColumns": true}},
  {"op": "progress", "id": "bar0", "parent": "bars", "value": 70, "maximum": 100, "filled": {"foreground": "#69a9a5", "background": "#191a2a"}, "remaining": {"foreground": "#2a2b42", "background": "#191a2a"}, "ramp": {"kind": "eighths-right"}},
  {"op": "progress", "id": "bar1", "parent": "bars", "value": 71, "maximum": 100, "filled": {"foreground": "#69a9a5", "background": "#191a2a"}, "remaining": {"foreground": "#2a2b42", "background": "#191a2a"}, "ramp": {"kind": "eighths-right"}},
@@ -41,7 +41,7 @@
  {"op": "progress", "id": "bar8", "parent": "bars", "value": 70, "maximum": 100, "filled": {"foreground": "#7f73ad", "background": "#191a2a"}, "remaining": {"foreground": "#2a2b42", "background": "#191a2a"}, "ramp": {"kind": "eighths-right"}},
  {"op": "label", "id": "values", "parent": "rows", "foreground": "#b7b8d2", "align": "end",
   "text": "30°\n26°\n7.0\n320 ms\n3\n80%\n72%\n80 s\n7.0"},
- {"op": "label", "id": "hint", "parent": "page", "foreground": "#3c3e5a",
+ {"op": "label", "id": "hint", "parent": "page", "foreground": "#8f91b3",
   "text": "↑ ↓ choose   ← → or wheel change   drag the sky to look   space hold the camera   h hide   r reset"},
  {"op": "focus", "id": "knobs"}
 ]}

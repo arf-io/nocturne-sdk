@@ -386,6 +386,65 @@ bool resource_create(Studio *studio, const char *op, const char *path, const Row
     return true;
 }
 
+/* The screen's own material that is one stock material and nothing more:
+ * its id. `skip` is a command that is not looked at (a resource cannot
+ * name itself). */
+static bool plain_stock(const Project *project, const char *stock, int skip, char *out, size_t capacity)
+{
+    const Op *op = vocab_op("material");
+    for (int k = 0; op && k < project->command_count; ++k) {
+        char kind[32], id[64], held[64] = "";
+        if (k == skip) continue;
+        command_op_id(project->commands[k], kind, sizeof kind, id, sizeof id);
+        if (strcmp(kind, "material") || !id[0]) continue;
+        char *value = sj_get(project->commands[k], "stock");
+        bool same = value && sj_string(value, held, sizeof held) && !strcmp(held, stock);
+        free(value);
+        for (int f = 0; same && f < op->field_count; ++f) {
+            const char *name = op->fields[f].name;
+            if (!strcmp(name, "id") || !strcmp(name, "stock") || strchr(name, '.')) continue;
+            char *other = sj_get(project->commands[k], name);
+            if (other) same = false;
+            free(other);
+        }
+        if (same) { snprintf(out, capacity, "%s", id); return true; }
+    }
+    return false;
+}
+
+/* A stock material picked by name for a value: the screen's own material
+ * that is exactly that stock when it holds one, a new one under the
+ * stock's name otherwise. The value then names it. */
+bool resource_stock_material(Studio *studio, const char *stock, const Row *assign)
+{
+    char id[64];
+    const Row copy = *assign;
+    if (plain_stock(&studio->project, stock, copy.resource ? studio->resource : -1, id, sizeof id)) {
+        char *quoted = sj_quote(id);
+        const bool set = quoted && form_set(studio, &copy, quoted);
+        free(quoted);
+        if (set) studio_status(studio, false, "%s names %s, the screen's own %s material.", copy.label, id, stock);
+        return set;
+    }
+    snprintf(id, sizeof id, "%s", stock);
+    for (int number = 2; id_taken(&studio->project, id) && number < 100000; ++number) snprintf(id, sizeof id, "%s%d", stock, number);
+    SjBuffer out = {0};
+    sj_puts(&out, "{\"op\":\"material\",\"id\":");
+    sj_put_string(&out, id);
+    sj_puts(&out, ",\"stock\":");
+    sj_put_string(&out, stock);
+    sj_puts(&out, "}");
+    char *command = sj_take(&out);
+    if (!command) return false;
+    Creation creation = {command, &copy, id};
+    char what[80];
+    snprintf(what, sizeof what, "material %s", stock);
+    const bool ok = stage_try(studio, apply_create, &creation, what);
+    free(command);
+    if (ok) studio_status(studio, false, "%s made, one of the screen's own materials, and named by %s. Edit it under RESOURCES.", id, copy.label);
+    return ok;
+}
+
 static void apply_delete(Studio *studio, void *context)
 {
     (void)context;

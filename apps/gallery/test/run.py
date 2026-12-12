@@ -16,6 +16,7 @@ The test `hang` opens every exhibit in ORDER at the smallest, a middle and
 the largest size an exhibit must lay out at and fails on any refusal.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -95,6 +96,11 @@ def dump(work, name):
 
 # ---- the checks --------------------------------------------------------------
 
+def check_typed_once(work, out):
+    shown = dump(work, 'typed_once')
+    expect(find(shown, 'zq jx wvk'), 'what was typed is not on the page as it was typed:\n' + screen(shown))
+
+
 def check_prompts(work, out):
     first = dump(work, 'prompts-0')
     expect(find(first, 'black-creme') and find(first, '01 / 16'), 'the room did not open at the first material, 01 / 16')
@@ -122,6 +128,7 @@ def check_oblique(work, out):
     first = dump(work, 'oblique-0')
     expect(find(first, 'O B L I Q U E') and find(first, 'THE SKY'), 'the sky opened without its title or its panel')
     expect(find(first, 'heading 30\u00b0  slant 26\u00b0'), 'the readout does not show the stock heading and slant')
+    expect(find(first, '\u276f heading'), 'no mark shows that heading is the chosen setting:\n' + screen(first))
     stars = sum(1 for (scalar, _, _) in first.values() if scalar in (0xb7, 0x2219, 0x22c6, 0x2726))
     hazy = sum(1 for (scalar, fg, bg) in first.values() if scalar == 0x2580 and fg != bg)
     expect(stars > 30, f'only {stars} stars in the sky')
@@ -131,7 +138,9 @@ def check_oblique(work, out):
     expect(changed(first, turned, 0, 3, 60, 30) > 100, 'the sky did not change with the heading')
     slanted = dump(work, 'oblique-2')
     expect(find(slanted, 'slant 22\u00b0'), 'down then left did not lower the slant')
+    expect(find(slanted, '\u276f slant') and not find(slanted, '\u276f heading'), 'down did not move the mark to slant:\n' + screen(slanted))
     hazed = dump(work, 'oblique-3')
+    expect(find(hazed, '\u276f haze'), 'clicking haze did not move the mark to it')
     expect(find(hazed, '60%'), 'clicking haze and turning the wheel did not thin the haze to 60%:\n' + screen(hazed))
     looked = dump(work, 'oblique-4')
     expect(find(looked, 'look +'), 'dragging the sky did not turn the camera')
@@ -160,6 +169,39 @@ def check_palettes(work, out):
     expect(find(dusk, 'Dusk Orchid'), 'a click on dusk did not choose it:\n' + screen(dusk))
     # The strip of every palette keeps each palette's own colours.
     expect({0x0c0d16, 0x140b0c, 0x0a0e14} <= foregrounds(dusk), 'the strip of every palette is missing a palette')
+
+
+def check_ramps(work, out):
+    # The room holds the palettes the SDK ships, all of them and nothing else.
+    root = os.path.join(HERE, '..', '..', '..')
+    with open(os.path.join(root, 'palettes', 'nocturne.json')) as f:
+        shipped = json.load(f)
+    with open(os.path.join(root, 'apps', 'exhibits', 'ramps', 'scene.json')) as f:
+        held = next(step for step in json.load(f)['steps'] if step['op'] == 'palette-set')['json']
+    expect([{k: v for k, v in p.items() if k != 'note'} for p in shipped] == held, 'the room holds other palettes than palettes/nocturne.json')
+    grids = [dump(work, f'ramps-{i}') for i in range(5)]
+
+    def shows(grid, index, why):
+        p = shipped[index]
+        expect(find(grid, f'{p["id"]}  ') and find(grid, f'{index + 1} of {len(shipped)} in the SDK') and find(grid, p['name'].upper()),
+               f'{why}: {p["id"]} is not shown:\n' + screen(grid))
+        papers = {bg for _, _, bg in grid.values()}
+        missing = [c for c in p['colors'] if int(c[1:], 16) not in papers]
+        expect(not missing, f'{why}: {p["id"]} is shown without {missing}')
+
+    shows(grids[0], 0, 'the room opens')
+    shows(grids[1], 1, 'the room moves on by itself')
+    shows(grids[2], 2, 'down chooses the next')
+    shows(grids[3], 2, 'a chosen palette stays')
+    chosen = next((i for i, p in enumerate(shipped) if find(grids[4], f'{p["id"]}  \u00b7')), None)
+    expect(chosen not in (None, 2), 'a click in the list chose nothing:\n' + screen(grids[4]))
+    shows(grids[4], chosen, 'a click chooses')
+    # Every palette is beside its name, in its own colours.
+    everything = {c for _, fg, bg in grids[0].values() for c in (fg, bg)}
+    for p in shipped:
+        expect(find(grids[0], p['id']), f'{p["id"]} is not in the list of every palette')
+        if len(p['colors']) <= 9:
+            expect({int(c[1:], 16) for c in p['colors']} <= everything, f'{p["id"]} does not show all its colours')
 
 
 def check_palette_hall(work, out):

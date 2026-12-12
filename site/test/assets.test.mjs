@@ -26,3 +26,38 @@ test('only the Studio page may reach the font host; every other page reaches the
     for (const html of [appPage('studio', {}), appPage('gallery', {exhibits: []}), notFound()])
         assert.equal(policy(html).replace('https://raw.githubusercontent.com', '').includes('http'), false);
 });
+
+test("the front page's Studio is a demonstration that opens the Studio page, and takes no input itself", async () => {
+    const {home} = await import('../pages.mjs');
+    const html = home({feeds: [], exhibits: [], entries: 0, media: path => `assets/${path}`});
+    const section = /<section id="studio"[\s\S]*?<\/section>/.exec(html)[0];
+    const stage = /<div class="stage[^>]*data-app="studio"[^>]*>/.exec(section)[0];
+    // No keys, no wheel, and not marked as something to click into.
+    assert.match(stage, /data-keys="none"/);
+    assert.match(stage, /data-wheel="never"/);
+    assert.doesNotMatch(stage, /data-tab/);
+    assert.doesNotMatch(stage, /class="stage interactive"/);
+    assert.match(section, /<canvas tabindex="-1"/);
+    // It still demonstrates itself.
+    assert.match(stage, /data-demo="studio"/);
+    // One link lies over the stage, in the same box, and goes to the Studio page.
+    const box = /<div class="opens">([\s\S]*?)<\/div>\s*<p class="caption">/.exec(section)[1];
+    assert.match(box, /<div class="stage[^>]*data-app="studio"/);
+    const links = [...box.matchAll(/<a class="open" href="([^"]*)" aria-label="([^"]*)">/g)];
+    assert.equal(links.length, 1);
+    assert.equal(links[0][1], 'studio/');
+    assert.equal(links[0][2], 'Open the Studio in the whole window');
+    // The page no longer tells a visitor to work in the small one, or lists its keys there.
+    assert.doesNotMatch(section, /it is yours/);
+    assert.doesNotMatch(section, /<kbd>/);
+    assert.match(section, /click it to open the Studio in the whole window/);
+    // The other stages of the front page are as they were: none of them sits under an opening link.
+    assert.equal([...html.matchAll(/class="opens"/g)].length, 1);
+});
+
+test('the stylesheet lays the opening link over the whole of its stage', async () => {
+    const {readFileSync} = await import('node:fs');
+    const css = readFileSync(new URL('../src/site.css', import.meta.url), 'utf8');
+    assert.match(css, /\.opens \{ position: relative; \}/);
+    assert.match(css, /\.opens \.open \{ position: absolute; inset: 0;/);
+});

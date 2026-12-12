@@ -133,9 +133,9 @@ static NtResult nocturne_app_event(void *state, NtEventContext *context, const N
         copy.data.wheel.position.x -= app->origin.x;
         copy.data.wheel.position.y -= app->origin.y;
     }
-    NtDispatchResult result;
+    NtDispatchResult result = {0};
     const NtDispatchPolicy policy = {.traverse_focus = true};
-    (void)nt_scene_dispatch(app->scene, &copy, (NtByteView){0}, &policy, &result);
+    const bool used = nt_scene_dispatch(app->scene, &copy, (NtByteView){0}, &policy, &result) == NT_RESULT_OK && result.consumed;
     /* A press focuses what it lands on, when that takes focus (a prompt, an editor). */
     if (event->kind == NT_EVENT_POINTER_DOWN) {
         NtNodeId hit;
@@ -143,11 +143,12 @@ static NtResult nocturne_app_event(void *state, NtEventContext *context, const N
             (void)nt_tree_set_focus(nt_scene_tree(app->scene), hit);
     }
     /* The tree delivers a key's text only when the key was not consumed, so a
-     * key that types a character is left for its text to follow. */
+     * key that types a character is left for its text to follow, unless the
+     * screen has used the key itself (an editor with modes inserts from it). */
     const uint32_t chord = NT_MOD_ALT | NT_MOD_CONTROL | NT_MOD_SUPER | NT_MOD_HYPER | NT_MOD_META;
     const bool types = event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE && !(event->data.key.modifiers & chord) &&
                        event->data.key.key >= 0x20 && event->data.key.key != 0x7f && event->data.key.key < 0x110000;
-    reply->consume = !types;
+    reply->consume = used || !types;
     reply->invalidate = NT_INVALIDATE_PAINT;
     return NT_RESULT_OK;
 }

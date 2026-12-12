@@ -201,10 +201,13 @@ ${stage('gallery', 'data-keys="focus" data-wheel="focus" data-min-columns="132" 
 <p class="eyebrow"><b>03</b> The Studio</p>
 <h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
 <p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
-<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it and it is yours.</p>
+<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it to open the Studio in the whole window.</p>
 <div class="live wide">
-${stage('studio', 'data-keys="focus" data-wheel="focus" data-tab data-columns="170" data-rows="50" data-demo="studio"', 'The Nocturne Studio: a shelf of materials, a stage, a desk of values and a timeline.', 'Opening the Studio')}
-<p class="caption"><span>click a material to place it &nbsp; <kbd>o</kbd> all options &nbsp; <kbd>k</kbd> key a value &nbsp; <kbd>space</kbd> play &nbsp; <kbd>c</kbd> code &nbsp; <kbd>?</kbd> help</span><span>170 &times; 50 cells</span></p>
+<div class="opens">
+${stage('studio', 'data-keys="none" data-wheel="never" data-columns="170" data-rows="50" data-demo="studio"', 'The Nocturne Studio demonstrating itself: a shelf of materials, a stage, a desk of values and a timeline.', 'The Studio, demonstrating itself')}
+<a class="open" href="studio/" aria-label="Open the Studio in the whole window"><span>Open the Studio</span></a>
+</div>
+<p class="caption"><span>a demonstration, playing by itself: click it to open the Studio in the whole window</span><span>170 &times; 50 cells</span></p>
 </div>
 <a class="more" href="studio/">Open the Studio in the whole window</a>
 </section>
@@ -304,7 +307,7 @@ const APPS = {
         label: 'The Nocturne Studio: a shelf of materials, a stage to place them on, a desk of values and a timeline. Press question mark for help.',
         attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-models="model-file" data-min-columns="80" data-min-rows="24"',
         poster: 'Opening the Studio',
-        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export writes the scene document and a program in each of C, Rust, Go, Python and TypeScript; exports arrive as downloads at the bottom right of this page. Open <strong>samples</strong> for six complete screens. To show a 3D model of your own, choose <strong>open a model or a program</strong> at the bottom right, or drop a Wavefront OBJ file (up to 6 MiB) on the Studio: it becomes a Model on the screen. The file is kept in this browser, the page shows it again when it is reloaded, and a screen you save to the library carries it. A program in C, Rust, Go, Python or TypeScript (up to 16 MiB) opens the same way: the Studio reads the scene commands in it without running it, and its import sheet (press I) lists what it read and each line it could not. A program the Studio exported opens as the project it was made from. Files never leave your browser.</p>',
+        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export downloads one zip file holding the scene document and a program in each of C, Rust, Go, Python and TypeScript. A saved screen can be downloaded too, from the bottom right of this page. Open <strong>samples</strong> for six complete screens. To show a 3D model of your own, choose <strong>open a model or a program</strong> at the bottom right, or drop a Wavefront OBJ file (up to 6 MiB) on the Studio: it becomes a Model on the screen. The file is kept in this browser, the page shows it again when it is reloaded, and a screen you save to the library carries it. A program in C, Rust, Go, Python or TypeScript (up to 16 MiB) opens the same way: the Studio reads the scene commands in it without running it, and its import sheet (press I) lists what it read and each line it could not. A program the Studio exported opens as the project it was made from. Files never leave your browser.</p>',
     },
 };
 

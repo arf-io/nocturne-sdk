@@ -529,8 +529,9 @@ unsafe extern "C" fn event(state: *mut c_void, context: *mut raw::NtEventContext
             let chord = raw::NT_MOD_ALT | raw::NT_MOD_CONTROL | raw::NT_MOD_SUPER | raw::NT_MOD_HYPER | raw::NT_MOD_META;
             types = pressed.state != raw::NT_KEY_RELEASE && pressed.modifiers & chord == 0 && pressed.key >= 0x20 && pressed.key != 0x7f && pressed.key < 0x110000;
         }
+        let mut used = false;
         if let (Some(input), Ok(mut scene)) = (input_of(event, shared.origin.get()), shared.scene.try_borrow_mut()) {
-            let _ = scene.dispatch(event.at, input, DispatchPolicy { reserved: &[], traverse_focus: true });
+            used = scene.dispatch(event.at, input, DispatchPolicy { reserved: &[], traverse_focus: true }).is_ok_and(|report| report.consumed);
         }
         if event.kind == raw::NT_EVENT_POINTER_DOWN {
             reply.capture = raw::NT_CAPTURE_TAKE;
@@ -538,8 +539,8 @@ unsafe extern "C" fn event(state: *mut c_void, context: *mut raw::NtEventContext
         if event.kind == raw::NT_EVENT_POINTER_UP {
             reply.capture = raw::NT_CAPTURE_RELEASE;
         }
-        // A key that types a character is left unconsumed so its text follows.
-        reply.consume = !types;
+        // A key that types a character is left unconsumed so its text follows, unless the screen used the key itself.
+        reply.consume = used || !types;
         reply.invalidate = raw::NT_INVALIDATE_PAINT;
         raw::NT_RESULT_OK
     })

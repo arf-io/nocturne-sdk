@@ -10,6 +10,7 @@
  * Nobody types JSON: what is typed is a number, a colour or text. */
 #include "studio.h"
 
+#include <nocturne/pattern_material.h>
 #include <nocturne/tdf.h>
 
 #include <math.h>
@@ -773,6 +774,15 @@ static int geometry_index(const char *name)
     return -1;
 }
 
+/* How far a piece's place and size go: from the screen's first cell, and no larger and no farther off than the
+ * largest screen. Beyond that a piece shows nothing more, and one of millions of cells stops the Studio for as long
+ * as its frame takes to lay out. */
+static void geometry_limits(int index, int *least, int *most)
+{
+    *most = index == 0 || index == 2 ? PROJECT_COLUMNS_MAX : PROJECT_ROWS_MAX;
+    *least = index >= 2 ? 1 : 0;
+}
+
 static int *geometry_slot(Piece *piece, int index)
 {
     return index == 0 ? &piece->x : index == 1 ? &piece->y : index == 2 ? &piece->w : &piece->h;
@@ -928,10 +938,12 @@ static void apply_change(Studio *studio, void *context)
         Piece *piece = &studio->project.pieces[studio->selected];
         double value;
         if (!sj_number(change->value, &value)) return;
-        int *slot = geometry_slot(piece, geometry_index(change->row->path));
-        const bool extent = slot == &piece->w || slot == &piece->h;
-        *slot = (int)floor(value + 0.5);
-        if (*slot < (extent ? 1 : 0)) *slot = extent ? 1 : 0;
+        const int index = geometry_index(change->row->path);
+        int *slot = geometry_slot(piece, index);
+        int least, most;
+        geometry_limits(index, &least, &most);
+        /* Whatever way the number came: typed, stepped or wheeled. */
+        *slot = (int)nk_clamp(floor(value + 0.5), least, most);
         return;
     }
     char **target;
@@ -1210,8 +1222,10 @@ static void item_summary(const Studio *studio, const Row *row, char *out, size_t
 
 /* ---- painting -------------------------------------------------------- */
 
-static int swatches(const NkStory *s, NtRgba out[16])
+/* The sixteen roles as the palette has them: they go into the document, and the Studio's own words are drawn lighter. */
+static int swatches(NtRgba out[16])
 {
+    const NkStory *s = nk_story(nk_story_index());
     const NtRgba all[16] = {s->ink, s->deep, s->raised, s->line, s->faint, s->dim, s->text, s->bright,
                             s->a, s->b, s->c, s->d, s->e, s->good, s->warn, s->bad};
     memcpy(out, all, sizeof all);
@@ -1503,7 +1517,7 @@ void form_paint(Studio *studio, Form *form, const NkInk *ink, int x, int y, int 
             }
         } else if (row->kind == ROW_SWATCHES) {
             NtRgba colors[16];
-            const int count = swatches(s, colors);
+            const int count = swatches(colors);
             for (int k = 0; k < count && lx + 1 + k * 2 + 1 < x + w - 1 && top >= 0; ++k) {
                 nk_fill(ink, lx + 1 + k * 2, ry, 2, 1, colors[k]);
                 nk_hits_add(hits, ink, lx + 1 + k * 2, ry, 2, 1, HIT_FORM, hit_data(form, i, SUB_SWATCH + k));
@@ -1736,13 +1750,25 @@ static void commit_edit(Studio *studio)
         }
         return;
     }
+    /* A place, a size and the screen's own values have no default to go back to: nothing typed keeps the value. */
+    if (!typed[0] && row.value_kind != FIELD_STRING && (row.geometry || row.screen)) {
+        studio_status(studio, false, "%s is as it was: nothing was typed.", row.label);
+        return;
+    }
     if (!typed[0] && row.value_kind != FIELD_STRING) { form_set(studio, &row, NULL); return; }
     char *value = NULL;
+    int held = 0;
+    bool limited = false;
     switch (row.value_kind) {
     case FIELD_NUMBER: case FIELD_INTEGER: {
         double number;
         if (!sj_number(typed, &number)) { studio_status(studio, true, "%s takes a number.", row.label); return; }
         if (row.field && row.field->bounded) number = nk_clamp(number, row.field->minimum, row.field->maximum);
+        if (row.geometry) {
+            int least, most;
+            geometry_limits(geometry_index(row.path), &least, &most);
+            if (number > most) { number = most; limited = true; held = most; }
+        }
         if (row.value_kind == FIELD_INTEGER) number = floor(number + 0.5);
         char text[64];
         sj_number_text(number, text, sizeof text);
@@ -1761,8 +1787,10 @@ static void commit_edit(Studio *studio)
     }
     default: value = sj_quote(typed); break;
     }
-    if (value) form_set(studio, &row, value);
+    const bool set = value && form_set(studio, &row, value);
     free(value);
+    if (set && limited)
+        studio_status(studio, false, "%s is %d, as far as a piece goes: the largest screen is %d by %d cells.", row.label, held, PROJECT_COLUMNS_MAX, PROJECT_ROWS_MAX);
 }
 
 static double step_of(const Row *row)
@@ -1832,7 +1860,7 @@ void form_press(Studio *studio, Form *form, int data, int x, bool secondary)
     const Row row = form->rows[index];
     if (sub >= SUB_SWATCH) {
         NtRgba colors[16];
-        swatches(nk_now(), colors);
+        swatches(colors);
         const int which = sub - SUB_SWATCH;
         if (index < 1 || which >= 16 || form->rows[index - 1].kind != ROW_VALUE) return;
         char value[16];
@@ -2023,6 +2051,17 @@ bool form_key(Studio *studio, Form *form, const NtEvent *event)
             studio_status(studio, false, "%s is back to its default.", row.label);
             return true;
         }
+        /* A place, a size and the screen's own values have no default: the key clears the value to type another,
+         * and Escape keeps the one it had. */
+        if (row.kind == ROW_VALUE && (row.geometry || row.screen)) {
+            begin_edit(studio, form, &row);
+            studio->edit[0] = 0;
+            studio_status(studio, false, "%s: type the new value and press Enter. Escape keeps it as it was.", row.label);
+            return true;
+        }
+        /* With a row of the desk in focus the key is the desk's. It is never the stage's Delete, which removes the piece. */
+        studio_status(studio, false, "Nothing on this row to clear. To remove a piece, click it on the stage and press Delete.");
+        return true;
     }
     /* Typing over a focused value replaces it: digits for a number, anything for text or a colour. */
     if (nk_key_types(event) && (row.kind == ROW_VALUE || row.kind == ROW_ITEM) && code != ' ') {
@@ -2281,8 +2320,38 @@ static int named_options(Studio *studio, const Row *row, int n)
     return n;
 }
 
+/* What one of the screen's own materials is, in a line: the stock material
+ * it is, with that stock's description, or the paint that inks it. */
+static bool material_about(const Studio *studio, const char *id, char *out, size_t capacity)
+{
+    const char *command = command_named(studio, id);
+    char op[32], held[64], name[64] = "";
+    if (!command) return false;
+    command_op_id(command, op, sizeof op, held, sizeof held);
+    if (strcmp(op, "material")) return false;
+    char *value = sj_get(command, "stock");
+    const bool stock = value && sj_string(value, name, sizeof name) && name[0];
+    free(value);
+    if (stock) {
+        NtStockMaterialInfo info;
+        for (size_t i = 0; i < nt_material_stock_count(); ++i)
+            if (nt_material_stock_info(i, &info) == NT_RESULT_OK && !strcmp(info.name, name)) {
+                snprintf(out, capacity, "The stock material %s. %s", name, info.description);
+                return true;
+            }
+        snprintf(out, capacity, "The stock material %s.", name);
+        return true;
+    }
+    value = sj_get(command, "ink");
+    const bool inked = value && sj_string(value, name, sizeof name) && name[0];
+    free(value);
+    if (inked) snprintf(out, capacity, "One of the screen's own, inked with the paint %s.", name);
+    return inked;
+}
+
 /* Everything a picker offers for a row, in order: its label, the JSON it
- * sets (or an action: \001new:op, \001make:op, \001edit:id) and a line of help. */
+ * sets (or an action: \001new:op, \001make:op, \001edit:id, \001stock:name)
+ * and a line of help. */
 static int options_for(Studio *studio, const Row *row)
 {
     const Field *field = row->field;
@@ -2313,7 +2382,10 @@ static int options_for(Studio *studio, const Row *row)
     case FIELD_RESOURCE: {
         static char ids[128][48];
         const int count = resource_ids(studio, row, ids, 128);
-        for (int i = 0; i < count; ++i) n = option_text(n, ids[i], NULL);
+        for (int i = 0; i < count; ++i) {
+            char about[240];
+            n = option_text(n, ids[i], material_about(studio, ids[i], about, sizeof about) ? about : NULL);
+        }
         /* Edit the one it names, when that is the screen's own; or make a new one for it. */
         char *current = form_value(studio, row), id[64] = "";
         if (current && sj_string(current, id, sizeof id) && project_command_find(&studio->project, id) >= 0) {
@@ -2329,6 +2401,17 @@ static int options_for(Studio *studio, const Row *row)
             snprintf(json, sizeof json, "\001new:%s", field->choices[c]);
             const Op *op = vocab_op(field->choices[c]);
             n = option_add(n, label, json, op ? op->help : NULL);
+            /* Every stock material by name, each with what it is: picked here it is one of the
+             * screen's own under that name, made the first time. One the screen already holds
+             * under that name is in the list above. */
+            if (!strcmp(field->choices[c], "material"))
+                for (size_t i = 0; i < nt_material_stock_count(); ++i) {
+                    NtStockMaterialInfo info;
+                    char stock[80];
+                    if (nt_material_stock_info(i, &info) != NT_RESULT_OK || command_named(studio, info.name)) continue;
+                    snprintf(stock, sizeof stock, "\001stock:%s", info.name);
+                    n = option_add(n, info.name, stock, info.description);
+                }
             /* A TheDraw font straight from the tdfiglet collection, made and named here. */
             if (!strcmp(field->choices[c], "tdf-font"))
                 for (int i = 0; i < tdf_collection_count(); ++i) {
@@ -2417,6 +2500,7 @@ void form_pick(Studio *studio, const Row *picked, const char *json)
     const char *what = json + 1;
     if (!strncmp(what, "tdfload:", 8)) { tdf_load(studio, what + 8, true, NULL); return; }
     if (!strncmp(what, "tdf:", 4)) { tdf_load(studio, what + 4, false, &row); studio->close_options = true; return; }
+    if (!strncmp(what, "stock:", 6)) { resource_stock_material(studio, what + 6, &row); return; }
     if (!strncmp(what, "edit:", 5)) {
         const int index = project_command_find(&studio->project, what + 5);
         if (index >= 0) { resource_select(studio, index); studio->close_options = true; }

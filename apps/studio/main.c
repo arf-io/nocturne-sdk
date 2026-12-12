@@ -6,6 +6,8 @@
  *   nocturne-studio --check-fields         check every option of the vocabulary has an editor
  *   nocturne-studio --check-packs          place, compare and apply every component of every pack
  *   nocturne-studio --check-examples [DIR] open every Gallery screen as an example (and export each into DIR)
+ *   nocturne-studio --check-submission FILE [--preview DIR]
+ *                                          check a screen offered to the Gallery (submission.c)
  *   nocturne-studio --sample NAME          open a sample screen (operations, form, logs, playing, viewer, agent)
  *   nocturne-studio --library DIR          keep saved screens in DIR (also NOCTURNE_STUDIO_LIBRARY; the default
  *                                          is ${XDG_DATA_HOME:-$HOME/.local/share}/nocturne/studio/screens)
@@ -31,7 +33,7 @@ static void frame(void *user, NtTimeUs now, NtCellSize size)
 
 /* Cells in a rectangle of the stage frame that show something: a glyph, or a
  * background other than the screen's. */
-static int drawn_cells(const Studio *studio, int x0, int y0, int w, int h)
+int drawn_cells(const Studio *studio, int x0, int y0, int w, int h)
 {
     if (!studio->frame) return 0;
     unsigned r, g, b;
@@ -853,6 +855,9 @@ int main(int argc, char **argv)
     bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false, ops = false;
     const char *examples_export = NULL;
     const char *tdf = NULL, *otf = NULL, *check_open = NULL, *play_to = NULL;
+#ifndef NK_WEB_PAGE
+    const char *submission = NULL, *preview = NULL;
+#endif
     double play_seconds = 4.0, play_fps = 30.0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--starters")) starters = true;
@@ -865,6 +870,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--check-ops")) ops = true;
         else if (!strcmp(argv[i], "--check-layout")) layout = true;
         else if (!strcmp(argv[i], "--check-open") && i + 1 < argc) check_open = argv[++i];
+#ifndef NK_WEB_PAGE
+        else if (!strcmp(argv[i], "--check-submission") && i + 1 < argc) submission = argv[++i];
+        else if (!strcmp(argv[i], "--preview") && i + 1 < argc) preview = argv[++i];
+#endif
         else if (!strcmp(argv[i], "--check-choices")) {
             choices = true;
             if (i + 2 < argc && argv[i + 1][0] != '-') { tdf = argv[++i]; otf = argv[++i]; }
@@ -890,6 +899,9 @@ int main(int argc, char **argv)
     if (starters) return check_starters(&studio);
     if (packs) return check_packs(&studio);
     if (examples) return check_examples(&studio, examples_export);
+#ifndef NK_WEB_PAGE
+    if (submission) return submission_check(&studio, submission, preview);
+#endif
     if (check_open) {
         /* A saved screen opens, and the scene takes and draws it. */
         if (!studio_open(&studio, check_open)) { fprintf(stderr, "%s: %s\n", check_open, studio.status); return 1; }

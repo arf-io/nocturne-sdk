@@ -122,13 +122,13 @@ class _Stage(Component):
         elif kind == lib.NT_EVENT_WHEEL:
             native.data.wheel.position.x -= self.origin[0]
             native.data.wheel.position.y -= self.origin[1]
-        self.app.dispatch(native)
+        used = self.app.dispatch(native)
         if kind == lib.NT_EVENT_POINTER_DOWN:
             event.take_capture()
         elif kind == lib.NT_EVENT_POINTER_UP:
             event._reply.capture = lib.NT_CAPTURE_RELEASE
-        # A key that types a character is left unconsumed so its text follows.
-        if not (kind == lib.NT_EVENT_KEY and 0x20 <= event.key[0] < 0x110000 and event.key[0] != 0x7F and
+        # A key that types a character is left unconsumed so its text follows, unless the screen used the key itself.
+        if used or not (kind == lib.NT_EVENT_KEY and 0x20 <= event.key[0] < 0x110000 and event.key[0] != 0x7F and
                 not event.key[1] & (lib.NT_MOD_ALT | lib.NT_MOD_CONTROL | lib.NT_MOD_SUPER)):
             event.consume()
         event.invalidate()
@@ -177,11 +177,12 @@ class App:
         self._render()
 
     def dispatch(self, native):
+        """Route a native event into the screen; True when the screen consumed it."""
         policy = ffi.new("NtDispatchPolicy *", {"traverse_focus": True})
         result = ffi.new("NtDispatchResult *")
         scene = self.scene
         with scene._lock:
-            lib.nt_scene_dispatch(scene._handle(), native, ffi.new("NtByteView *")[0], policy, result)
+            status = lib.nt_scene_dispatch(scene._handle(), native, ffi.new("NtByteView *")[0], policy, result)
             scene._after()
         # A press focuses what it lands on, when that takes focus.
         if native.kind == lib.NT_EVENT_POINTER_DOWN:
@@ -189,6 +190,7 @@ class App:
             tree = lib.nt_scene_tree(scene._handle())
             if lib.nt_tree_hit(tree, native.data.pointer.position, hit) == lib.NT_RESULT_OK and hit.tree:
                 lib.nt_tree_set_focus(tree, hit[0])
+        return status == lib.NT_RESULT_OK and bool(result.consumed)
 
     def headless(self, seconds, fps, dump):
         end = int(seconds * 1e6 + 0.5)

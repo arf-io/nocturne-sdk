@@ -365,9 +365,9 @@ bool library_save(Studio *studio)
     now_text(saved, sizeof saved, "%Y-%m-%d %H:%M");
     index_update(file, studio->project.name, saved);
     snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
-    studio->unsaved = false;
+    studio->unsaved = studio->edited = false;
 #ifdef NK_WEB_PAGE
-    studio_status(studio, false, "Saved %s to the library in this browser. It is also in the downloads.", studio->project.name);
+    studio_status(studio, false, "Saved %s to the library in this browser. A copy to download is at the bottom right.", studio->project.name);
 #else
     char out[2048], message[200];
     const bool first = !repository();
@@ -408,6 +408,23 @@ bool library_open(Studio *studio, const char *file)
     return true;
 }
 
+#ifndef NK_WEB_PAGE    /* restoring an earlier version, which a page does not have, is all that asks */
+/* The Gallery answer a library file holds, and its date; neither when the file has none or it is not one of the three. */
+static void answer_in(const char *path, char *share, size_t share_size, char *date, size_t date_size)
+{
+    share[0] = date[0] = 0;
+    char *text = read_whole(path);
+    char *answer = text ? sj_get(text, "gallery.share") : NULL, *answered = text ? sj_get(text, "gallery.answered") : NULL;
+    if (!answer || !sj_string(answer, share, share_size) || (strcmp(share, "yes") && strcmp(share, "no") && strcmp(share, "later"))) share[0] = 0;
+    if (!share[0] || !answered || !sj_string(answered, date, date_size)) date[0] = 0;
+    for (const char *c = date; *c; ++c)
+        if (!((*c >= '0' && *c <= '9') || *c == '-')) { share[0] = date[0] = 0; break; }
+    free(answered);
+    free(answer);
+    free(text);
+}
+#endif
+
 bool library_restore(Studio *studio, const char *file, const char *hash)
 {
 #ifdef NK_WEB_PAGE
@@ -422,11 +439,15 @@ bool library_restore(Studio *studio, const char *file, const char *hash)
     if (git(text, sizeof text, show)) { studio_status(studio, true, "Could not read %s at %s", file, hash); return false; }
     char path[800];
     snprintf(path, sizeof path, "%s/%s", library_path(), file);
-    if (!write_whole(path, text)) { studio_status(studio, true, "Could not write %s", path); return false; }
-    /* The Gallery answer is about the screen, not a version of it: it stays. */
+    /* The Gallery answer is about the screen, not a version of it: it stays. The screen is the one restored. When
+     * that is the open screen the answer is the one it has now; for another screen of the library it is the one in
+     * its file, read before the earlier version replaces it. The open screen's answer is never another screen's. */
     char share[8], share_date[16];
-    snprintf(share, sizeof share, "%s", studio->project.share);
-    snprintf(share_date, sizeof share_date, "%s", studio->project.share_date);
+    if (!strcmp(file, studio->library_file)) {
+        snprintf(share, sizeof share, "%s", studio->project.share);
+        snprintf(share_date, sizeof share_date, "%s", studio->project.share_date);
+    } else answer_in(path, share, sizeof share, share_date, sizeof share_date);
+    if (!write_whole(path, text)) { studio_status(studio, true, "Could not write %s", path); return false; }
     if (!library_open(studio, file)) return false;
     if (share[0]) {
         snprintf(studio->project.share, sizeof studio->project.share, "%s", share);
@@ -486,14 +507,21 @@ void library_share(Studio *studio)
     char slug[64];
     slug_of(studio->project.name, slug, sizeof slug);
 #ifdef NK_WEB_PAGE
-    /* The page sends nothing: it opens a new issue to attach the download to. */
-    char url[700];
+    /* The page sends nothing: it opens a new issue to attach the saved file to. Written again as it is, the file is
+     * offered as a download again: the page shows one for a short while. */
+    char url[700], path[800], file[100];
+    if (studio->library_file[0]) snprintf(file, sizeof file, "%s", studio->library_file);
+    else snprintf(file, sizeof file, "%s.nocturne.json", slug);
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    char *held = read_whole(path);
+    if (held) write_whole(path, held);
+    free(held);
     snprintf(url, sizeof url, "https://github.com/arf-io/nocturne-sdk/issues/new?title=Gallery%%20submission%%3A%%20%s&body="
-                              "Attach%%20%s.nocturne.json%%20from%%20the%%20downloads%%20below%%20the%%20Studio.%%20"
+                              "Attach%%20%s%%2C%%20which%%20the%%20Studio%%20offers%%20at%%20its%%20bottom%%20right.%%20"
                               "I%%20agree%%20that%%20this%%20screen%%20may%%20be%%20shown%%20in%%20the%%20public%%20Gallery%%20(answered%%20%s).",
-             slug, slug, studio->project.share_date);
+             slug, file, studio->project.share_date);
     nk_app_open(url);
-    studio_status(studio, false, "A new issue opens in another tab. Attach %s.nocturne.json from the downloads.", slug);
+    studio_status(studio, false, "A new issue opens in another tab. Attach %s, from the bottom right.", file);
 #else
     char directory[800], path[900], author[200] = "", when[32];
     snprintf(directory, sizeof directory, "%s/shared/%s", library_path(), slug);

@@ -104,6 +104,9 @@ typedef struct Studio {
     History history;
     char file[512];
     bool unsaved;
+    /* The person has changed the screen since it was opened, imported or saved: there is work of theirs to
+     * lose. A program just imported is unsaved and not edited. */
+    bool edited;
     bool file_given;            /* opened from a file named on the command line: saved there, not in the library */
     char library_file[100];     /* its file in the library, once saved there */
     char library_message[120];  /* the next commit's verb, when it is not "Save" */
@@ -119,6 +122,7 @@ typedef struct Studio {
     char scene_error[220];
     double playhead, scene_seconds;
     bool playing, interact;
+    bool key_used;   /* the screen being tried out used the last key itself */
     NtTimeUs play_from_wall;
     double play_from;
 
@@ -196,6 +200,8 @@ typedef struct Studio {
 
     /* The code sheet. */
     bool sheet_open, help_open;
+    /* The first line the help shows, and how many lie beyond what it can show (set when it is drawn). */
+    int help_scroll, help_beyond;
     int language, code_scroll;
     char *code;
     bool code_stale;
@@ -210,6 +216,17 @@ typedef struct Studio {
     /* The import sheet: a path typed or pasted, and the report of the last import. */
     NtNodeId import_layer, import_node;
     bool want_import, close_import;
+    /* The menu: every function of the top bar, for a window too narrow to show them all there. */
+    NtNodeId menu_layer, menu_node;
+    bool want_menu, close_menu;
+    /* A request that would put the open screen away, or leave the Studio, while the screen has changes that are
+     * not saved: held here while the Studio asks what to do with them. */
+    NtNodeId leave_layer, leave_node;
+    bool want_leave, close_leave, leave_from_sheet;
+    int leave_kind, leave_index, leave_focus;
+    char leave_path[1024], leave_hash[16];
+    NkHits leave_hits;
+    int menu_focus;
     char import_path[1024], import_error[300];
     int import_scroll;
 } Studio;
@@ -271,6 +288,8 @@ bool looks_like_tdf_path(const char *text, size_t length);
 void resource_select(Studio *studio, int index);
 /* Make one (from a file when path is given) and, when assign is given, set that value to it. */
 bool resource_create(Studio *studio, const char *op, const char *path, const Row *assign);
+/* A stock material picked by name for a value: the screen's own material of that stock, made if it has none. */
+bool resource_stock_material(Studio *studio, const char *stock, const Row *assign);
 void resource_delete(Studio *studio);
 void resource_rename(Studio *studio, const char *to);
 void resource_load_file(Studio *studio, const char *path);
@@ -361,6 +380,20 @@ bool picker_help(Studio *studio, const Row *row, int index, char *help, size_t c
 bool form_accepts(Studio *studio, const Row *row, const char *json, char *why, size_t capacity);
 /* Take a picked option: set the value, or make, assign or open a resource. */
 void form_pick(Studio *studio, const Row *row, const char *json);
+
+/* The functions of the top bar. A window under 140 columns cannot show a button for each, so there the bar
+ * has a menu button, and the menu lists every one of them with what it does and its key. */
+enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP, BUTTON_PACKS, BUTTON_IMPORT,
+       BUTTON_COUNT, BUTTON_MENU = BUTTON_COUNT };
+/* What a person can ask for that puts the open screen away, or ends the session. */
+enum { LEAVE_SAMPLE = 1, LEAVE_LIBRARY, LEAVE_RESTORE, LEAVE_SHARE, LEAVE_IMPORT, LEAVE_QUIT };
+/* Does it at once when the person has changed nothing since the screen was opened, imported or saved.
+ * Otherwise asks first: save and go on, go on without saving, or stay; nothing is put away until the answer. `index` is the sample's, `path` the library file or
+ * the program to import, `hash` the version to restore; `from_sheet` says the import sheet asked, which shows
+ * the import's own refusal. Returns whether it was done at once. */
+bool studio_leave(Studio *studio, int kind, int index, const char *path, const char *hash, bool from_sheet);
+void studio_function(Studio *studio, int function);
+void menu_open(Studio *studio);
 
 /* layers.c: the options sheet and the pickers, on the SDK's modal stack. */
 bool layers_mount(Studio *studio, NtNodeId parent, NtNodeId *studio_parent);
@@ -471,6 +504,11 @@ bool studio_mount(Studio *studio, NtNodeId parent);
 void studio_frame(Studio *studio, NtTimeUs now, NtCellSize size);
 bool studio_save(Studio *studio);
 bool studio_open(Studio *studio, const char *path);
+/* Cells of a rectangle of the stage's frame that show something (main.c). */
+int drawn_cells(const Studio *studio, int x0, int y0, int w, int h);
+/* submission.c (not in the page): check a screen offered to the Gallery, write what may be published of it into
+ * the directory preview (or NULL), and say so in JSON; the exit status, 0 when it may be published. */
+int submission_check(Studio *studio, const char *path, const char *preview);
 /* The sample screens (samples.json, embedded). */
 int sample_count(void);
 bool sample_info(int index, char *slug, size_t slug_size, char *name, size_t name_size, char *note, size_t note_size);

@@ -16,7 +16,7 @@ Contents:
 
 ## The packages
 
-Every package is version 2.1.1 and expects C ABI 2 (`nt_abi_version()`
+Every package is version 2.1.2 and expects C ABI 2 (`nt_abi_version()`
 against `NT_ABI_VERSION`, `<nocturne/abi.h>`). Rust, Python and Go link
 the native SDK you installed; TypeScript carries its own WebAssembly build.
 

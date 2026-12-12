@@ -80,6 +80,14 @@ if(Python3_Interpreter_FOUND AND NOT NK_WEB_PAGE)
     add_test(NAME kit_flatten COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/flatten.py $<TARGET_FILE:nk_flatten_test>)
 endif()
 
+# The programs' own words can be read in every palette, and a document still gets the palette as it is.
+if(NOT NK_WEB_PAGE)
+    add_executable(nk_colors_test kit/test/colors.c)
+    target_link_libraries(nk_colors_test PRIVATE nocturne_kit)
+    nocturne_app_target(nk_colors_test)
+    add_test(NAME kit_colors COMMAND nk_colors_test)
+endif()
+
 # The run session's own checks with a probe application: on a
 # pseudoterminal (kit_run), and in a window under a display server the test
 # starts itself (kit_window: builds with the window harness; it reports
