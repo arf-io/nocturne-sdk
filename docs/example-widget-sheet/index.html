@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/example-widget-sheet/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/example-widget-sheet/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -27,11 +27,11 @@
 <nav aria-label="Documentation"><h2>Start</h2><a href="../../docs/overview/">Overview</a><a href="../../docs/quickstart/">Quickstart</a><a href="../../docs/install/">Install and compatibility</a><a href="../../docs/releases/">Release builds</a><h2>Build</h2><a href="../../docs/components/">Component catalog</a><a href="../../docs/custom-component/">A custom component</a><a href="../../docs/scene/">Scene documents</a><a href="../../docs/packs/">Component packs</a><a href="../../docs/controls/">Control reference</a><a href="../../docs/text-recipes/">Text effect recipes</a><a href="../../docs/panel-recipes/">Panel transition recipes</a><h2>Languages</h2><a href="../../docs/bindings/">Language bindings</a><a href="../../docs/go/">Go</a><a href="../../docs/rust/">Rust</a><a href="../../docs/typescript/">TypeScript</a><a href="../../docs/python/">Python</a><h2>Applications</h2><a href="../../docs/exhibits/">Writing an exhibit</a><a href="../../docs/catalogue/">Catalogue and Workshop</a><a href="../../docs/workshop-projects/">Workshop projects</a><a href="../../docs/catalog-vocabulary/">Catalog command vocabulary</a><a href="../../docs/player-go/">Go player</a><a href="../../docs/player-rust/">Rust player</a><a href="../../docs/player-python/">Python player</a><h2>Examples</h2><a href="../../docs/example-widget-sheet/" aria-current="page">Widget sheet</a><a href="../../docs/example-stage-sheet/">Stage sheet</a><a href="../../docs/example-mixed-materials/">Mixed materials</a><a href="../../docs/example-scenic-art/">Scenic art</a><a href="../../docs/example-model-view/">Model view</a><a href="../../docs/example-model-bench/">Model bench</a><a href="../../docs/example-camera-sky/">Camera and sky</a><a href="../../docs/example-graph-3d/">Graph in space</a><a href="../../docs/example-surface-flow-float/">Surface, flow and float</a><a href="../../docs/example-surface-lab/">Surface lab</a><a href="../../docs/example-scene-gallery/">Scene gallery</a><h2>By area</h2><a href="../../docs/areas/">Reference by area</a><a href="../../docs/text-transitions/">Text transitions</a><a href="../../docs/windows/">Windows</a><a href="../../docs/widgets-and-prompts/">Widgets and prompts</a><a href="../../docs/plots/">Plots</a><a href="../../docs/graphs/">Graphs</a><a href="../../docs/spatial/">Spatial and 3D</a><a href="../../docs/camera/">Camera and backdrops</a><a href="../../docs/stage/">Stage components</a><a href="../../docs/weather/">Weather and particles</a><a href="../../docs/simulation/">Simulation</a><a href="../../docs/simulation-view/">Simulation view</a><a href="../../docs/assets/">Assets</a><a href="../../docs/scenes/">Declarative scenes</a><a href="../../docs/catalogue-screens/">Catalogue screens</a><h2>Contribute</h2><a href="../../docs/contributing/">Contributing</a><a href="../../docs/llms/">For language models</a><a href="../../docs/agents/">For agents</a><a href="../../docs/claude/">For Claude</a><a href="../../docs/license/">Licence</a><h2>Underneath</h2><a href="../../docs/contracts/">Public contracts</a><a href="../../docs/component-protocol/">Component and host contracts</a><a href="../../docs/abi/">C ABI</a><a href="../../docs/abi-2-renames/">ABI 2 renames</a><a href="../../docs/packages/">Package dependencies</a><a href="../../docs/windows-host/">Windows console host</a><a href="../../docs/binding-replay/">Binding replay test</a><a href="../../docs/windows-console-test/">Windows console test</a><a href="../../docs/site/">This site</a></nav>
 <article class="prose" id="content">
 <h1 id="widget-sheet">Widget Sheet</h1>
-<p>Widget Sheet mounts 18 widget kinds from stock SDK components: label,
+<p>Widget Sheet mounts 19 widget kinds from stock SDK components: label,
 panel, rule, button, item, cursor, progress, plot, digits, checkbox, choice
 and scrollbar. Each kind has a default and an active state, drawn on one
 80 × 24 frame with the widget at column 8, row 5.</p>
-<p><img src="../../assets/docs/gallery/areas/widgets.png" alt="The 18 widget kinds in their active state"></p>
+<p><img src="../../assets/docs/gallery/areas/widgets.png" alt="The widget kinds in their active state"></p>
 <pre><code class="language-sh">cmake -S examples/widget-sheet -B build-widgets -DCMAKE_PREFIX_PATH=/path/to/nocturne-install
 cmake --build build-widgets
 ./build-widgets/widget_sheet donut active
@@ -39,9 +39,9 @@ cmake --build build-widgets
 ./build-widgets/widget_sheet donut default --sampling half --reveal <span class="tok-n">1600</span> --time <span class="tok-n">600</span>
 ./build-widgets/widget_sheet bars default --reveal <span class="tok-n">1600</span> --change <span class="tok-n">800</span> --replay --time <span class="tok-n">1200</span>
 </code></pre>
-<p>Kinds: <code>text box rule button item cursor progress bars pie donut scatter line digits edge checkbox radio select scrollbar</code>. States: <code>default</code> and
+<p>Kinds: <code>text box rule button item cursor progress meter bars pie donut scatter line digits edge checkbox radio select scrollbar</code>. States: <code>default</code> and
 <code>active</code>.</p>
-<p>The eight chart kinds (progress, bars, pie, donut, scatter, line, digits,
+<p>The eight chart kinds (meter, bars, pie, donut, scatter, line, digits,
 edge) take the plot options: <code>--sampling cell|half|braille|hybrid|inherit</code>,
 <code>--reveal MS</code> (smoothstep from time zero), <code>--time MS</code>, <code>--disabled</code> (ink at
 0.38), <code>--pulse</code> (the <code>active</code> flag's breathing fill, the SDK's <code>pulse-fill</code> look), <code>--selected</code>,
@@ -50,9 +50,23 @@ edge) take the plot options: <code>--sampling cell|half|braille|hybrid|inherit</
 dot by dot), <code>--plus</code> (scatter's plus marker),
 <code>--start DEG --sweep DEG</code> (pie and donut) and <code>--border</code> (a rounded
 border with one cell of padding).</p>
+<p><code>progress</code> mounts the stock progress control, the same one the <code>progress</code> op
+of a scene document mounts. <code>meter</code> is a plot of one bar that looks like it
+and has its own documents, <code>meter-default.json</code> and <code>meter-active.json</code>.
+<code>--change</code> also moves the progress value to the active state's, and <code>--pulse</code>,
+<code>--selected</code> and <code>--border</code> change the fill and border around it. The plot
+options <code>--sampling</code>, <code>--reveal</code>, <code>--disabled</code>, <code>--plus</code>, <code>--start</code> and <code>--sweep</code> are
+accepted for <code>progress</code> and do not change what it draws.</p>
+<p>The documents in <code>examples/scene-json/widgets</code> give the sheet's default and
+active states at time zero, and <code>tools/scenes/check_documents.py</code> compares them
+cell for cell. The sheet's flags <code>--reveal</code>, <code>--disabled</code>, <code>--pulse</code>,
+<code>--sampling</code>, <code>--selected</code>, <code>--change</code>, <code>--replay</code>, <code>--pattern</code>, <code>--plus</code>,
+<code>--start</code>, <code>--sweep</code>, <code>--border</code> and <code>--time</code> have no counterpart in a
+document, so those frames are not compared: that is a known difference, not a
+checked equality.</p>
 <p>The example mounts only stock components. The look comes from their
 options, which is where an application would change it too:</p>
-<div class="table"><table><thead><tr><th>Kind</th><th>Option that sets the look</th></tr></thead><tbody><tr><td>rule</td><td><code>NtRuleOptions.pattern</code> for the travelling glyphs, and the SDK's <code>rule-hue</code> look (<code>nt_rule_hue_hook</code>)</td></tr><tr><td>button, item, select</td><td><code>NtControlStyle.marks</code> with the marks emptied</td></tr><tr><td>cursor</td><td><code>NtCursorOptions.glyph</code></td></tr><tr><td>progress</td><td>a plot of one horizontal bar (<code>bar_horizontal</code>) in the top row, growing with the reveal</td></tr><tr><td>scrollbar</td><td>stock track and thumb glyphs; <code>NtScrollBarOptions</code> takes any others</td></tr><tr><td>bars</td><td><code>bar_fill</code>, <code>bar_gap</code>, <code>bar_snap</code>, grow reveal, the SDK's <code>bar-ink</code> look (<code>nt_bar_ink</code>) brightening with the revealed level</td></tr><tr><td>pie, donut</td><td><code>start_degrees</code>, <code>rim_inset</code>, <code>hole_ratio</code></td></tr><tr><td>scatter, line, edge</td><td><code>sample_centers</code>, <code>line_rule</code> <code>NT_LINE_BRESENHAM</code></td></tr><tr><td>every chart</td><td><code>ground</code> <code>NT_PLOT_GROUND_BENEATH</code> (disabled: <code>ink_alpha</code> 0.38), <code>cell_rule</code> <code>NT_CELL_RULE_BLOCK</code>, <code>sample_paint</code> under a pattern material</td></tr><tr><td>digits</td><td><code>NT_DIGITS_SEGMENTS</code> with the SDK's <code>segment-hue</code> look (<code>nt_segment_hue_ink</code>)</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Kind</th><th>Option that sets the look</th></tr></thead><tbody><tr><td>rule</td><td><code>NtRuleOptions.pattern</code> for the travelling glyphs, and the SDK's <code>rule-hue</code> look (<code>nt_rule_hue_hook</code>)</td></tr><tr><td>button, item, select</td><td><code>NtControlStyle.marks</code> with the marks emptied</td></tr><tr><td>cursor</td><td><code>NtCursorOptions.glyph</code></td></tr><tr><td>progress</td><td><code>nt_progress_mount</code>: a braille-ramp bar growing right in the top row, 35 of 100 (80 when active)</td></tr><tr><td>meter</td><td>a plot of one horizontal bar (<code>bar_horizontal</code>) in the top row, growing with the reveal</td></tr><tr><td>scrollbar</td><td>stock track and thumb glyphs; <code>NtScrollBarOptions</code> takes any others</td></tr><tr><td>bars</td><td><code>bar_fill</code>, <code>bar_gap</code>, <code>bar_snap</code>, grow reveal, the SDK's <code>bar-ink</code> look (<code>nt_bar_ink</code>) brightening with the revealed level</td></tr><tr><td>pie, donut</td><td><code>start_degrees</code>, <code>rim_inset</code>, <code>hole_ratio</code></td></tr><tr><td>scatter, line, edge</td><td><code>sample_centers</code>, <code>line_rule</code> <code>NT_LINE_BRESENHAM</code></td></tr><tr><td>every chart</td><td><code>ground</code> <code>NT_PLOT_GROUND_BENEATH</code> (disabled: <code>ink_alpha</code> 0.38), <code>cell_rule</code> <code>NT_CELL_RULE_BLOCK</code>, <code>sample_paint</code> under a pattern material</td></tr><tr><td>digits</td><td><code>NT_DIGITS_SEGMENTS</code> with the SDK's <code>segment-hue</code> look (<code>nt_segment_hue_ink</code>)</td></tr></tbody></table></div>
 <p>The same donut in cell, half-block and braille sampling, chosen with
 <code>--sampling</code>:</p>
 <p><img src="../../assets/docs/gallery/look-samplings.png" alt="One donut in cell, half-block and braille sampling"></p>
@@ -62,7 +76,7 @@ options, which is where an application would change it too:</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

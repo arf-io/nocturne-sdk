@@ -1,10 +1,10 @@
 // What the pages do: start the Nocturne applications on their stages,
 // switch code tabs, and hand a full-window application its files.
-import {App, Stage, Files} from './host.mjs?v=ff06a21af9e8';
+import {App, Stage, Files} from './host.mjs?v=0a258b9b2929';
 
 const here = new URL('.', import.meta.url);          // .../js/
 const root = new URL('..', here);                    // the site's root
-const VERSIONS = {"front":"57ad331919ce","gallery":"eff1dcfccfc2","studio":"112a67f2417d","play":"39ef9beddf2b"};                     // filled by the build: a hash of each program's content
+const VERSIONS = {"front":"bf9a623dbbf4","gallery":"707f807dabf2","studio":"c6ccc4c8e14e","play":"35dbfda1952c"};                     // filled by the build: a hash of each program's content
 const wasm = name => new URL(`wasm/${name}.wasm${VERSIONS[name] ? `?v=${VERSIONS[name]}` : ''}`, root).href;
 
 const number = (el, name, fallback) => (el.dataset[name] === undefined ? fallback : Number(el.dataset[name]));
@@ -26,10 +26,15 @@ async function start(el) {
             args = [...args, '--exhibit', decodeURIComponent(location.hash.slice(1)).replace(/[^a-z0-9_]/g, ''), '--inside'];
         const files = new Files();
         // The Studio's library lives in this browser.
-        if (el.dataset.app === 'studio') files.persist('/library');
+        // On the Studio page so do the models dropped on it.
+        if (el.dataset.app === 'studio') await files.persist('/library', '/tdfiglet', ...(el.dataset.models ? ['/models'] : []));
+        let fonts = null;
         const app = await App.start(wasm(el.dataset.app), {
             args, files,
-            log: (fd, line) => console.debug(`[${el.dataset.app}] ${line}`),
+            log: (fd, line) => {
+                if (fonts && line.startsWith('nocturne:fetch-tdf ')) fonts(line.slice(19).trim());
+                else console.debug(`[${el.dataset.app}] ${line}`);
+            },
             // Another site opens beside this one, so nothing in the application is lost.
             open: href => {
                 const url = new URL(href, root);
@@ -45,8 +50,10 @@ async function start(el) {
             onquit: el.dataset.quit ? () => { window.location.href = new URL(el.dataset.quit, root).href; } : null,
         });
         el.stage = stage;
+        if (el.dataset.app === 'studio') fonts = tdfiglet(app, files);
         el.dataset.state = 'running';
         if (el.dataset.tray) tray(document.getElementById(el.dataset.tray), files);
+        if (el.dataset.models) models(el, app, files, document.getElementById(el.dataset.models));
         if (el.dataset.demo) demo(stage, el);
     } catch (error) {
         console.error(error);
@@ -82,6 +89,76 @@ function tray(el, files) {
         a.download = name.replaceAll('/', '-');
         a.textContent = name;
     };
+}
+
+// TheDraw fonts of the tdfiglet collection, by their path in its repository:
+// the Studio asks on its output ("nocturne:fetch-tdf fonts/NAME.tdf"), the
+// page fetches the file from GitHub's raw file host (the only address the
+// page's Content-Security-Policy lets it reach besides itself), writes it to
+// /tdfiglet/PATH, keeps it in this browser and pastes that path back, which
+// loads it. A failed fetch pastes the path anyway and the Studio says why.
+// ?tdfiglet=/PATH/ reads them from this site instead (a test's mirror).
+const TDFIGLET = 'https://raw.githubusercontent.com/arf-io/tdfiglet/master/';
+
+function tdfiglet(app, files) {
+    const asked = new URLSearchParams(location.search).get('tdfiglet');
+    const base = asked && asked.startsWith('/') && !asked.startsWith('//') ? asked : TDFIGLET;
+    return async path => {
+        if (!/^(fonts|unused-fonts)\/[A-Za-z0-9][A-Za-z0-9._!#-]{0,79}\.tdf$/.test(path) || path.includes('..')) return;
+        const at = `/tdfiglet/${path}`;
+        try {
+            const response = await fetch(base + path.replaceAll('#', '%23'), {credentials: 'omit'});
+            const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+            if (data && data.length <= 6 << 20) {
+                files.dirs.add(at.slice(0, at.lastIndexOf('/')));
+                files.set(at, data);
+                files.keep?.(at, data);
+            } else console.warn(`tdfiglet: ${path}: ${response.status}`);
+        } catch (error) { console.warn(`tdfiglet: ${path}: ${error.message}`); }
+        app.text(at, true);
+    };
+}
+
+// Files of one's own: a file picked, or dropped on the stage, is written into
+// the application's files and its path pasted into the Studio, as a terminal
+// pastes the path of a file dragged onto it. A Wavefront OBJ file goes under
+// /models and the Studio reads it into a Model; it is kept in this browser
+// (IndexedDB), and after a reload the page hands the last one to the Studio
+// again; a screen saved to the library carries its model with it. A program
+// in C, Rust, Go, Python or TypeScript goes under /imports and the Studio
+// opens it as a project, reading it without running it. Nothing leaves the
+// browser.
+const LAST = 'nocturne-studio-last-model';
+const PROGRAM = /\.(c|h|rs|go|py|ts|mts|tsx)$/i;
+
+function models(el, app, files, input) {
+    const take = async file => {
+        const model = file && /\.obj$/i.test(file.name), program = file && PROGRAM.test(file.name);
+        if (!model && !program) return;
+        const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80);
+        const path = `/${model ? 'models' : 'imports'}/${name}`;
+        const data = new Uint8Array(await file.arrayBuffer());
+        files.dirs.add(model ? '/models' : '/imports');
+        files.set(path, data);
+        if (model) {
+            files.keep?.(path, data);
+            try { localStorage.setItem(LAST, path); } catch { /* it is still read now */ }
+        }
+        app.text(path, true);
+        el.querySelector('canvas')?.focus();
+    };
+    let last = null;
+    try { last = localStorage.getItem(LAST); } catch { /* no storage: nothing to show again */ }
+    if (last && files.get(last)) setTimeout(() => app.text(last, true), 600);
+    el.addEventListener('dragover', event => {
+        if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault();
+    });
+    el.addEventListener('drop', event => {
+        if (!event.dataTransfer?.files?.length) return;
+        event.preventDefault();
+        take(event.dataTransfer.files[0]);
+    });
+    input?.addEventListener('change', () => { take(input.files?.[0]); input.value = ''; });
 }
 
 // A demonstration: input sent to an application as a visitor would send

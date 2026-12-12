@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/player-go/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/player-go/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -124,11 +124,6 @@ presenter (<code>nt_ansi_diff_*</code>), which all take an <code>NtTree</code> o
 cannot drive a scene, and <code>present.go</code> re-implements the differencing over
 <code>SceneFrame.Cell</code>. A <code>Scene.Tree()</code> (or <code>SceneFrame.Frame()</code>) would remove
 it.</li>
-<li><code>NewScene</code> registers the stock, graph and spatial vocabularies but not
-simulation (<code>nt_scene_register_simulation</code>), which the C Gallery registers.
-An exhibit document that uses simulation ops cannot load here until
-<code>scene_simulation.go</code> (build tag <code>nocturne_simulation</code>) adds the
-registration beside <code>scene_graph.go</code> and <code>scene_spatial.go</code>.</li>
 <li><code>ProbeTerminal</code> and the decoder exist, but there is no wrapper for terminal
 mode: raw mode and the window size are done with termios in <code>tty.go</code>.</li>
 </ul>
@@ -136,7 +131,7 @@ mode: raw mode and the window size are done with termios in <code>tty.go</code>.
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

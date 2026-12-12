@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/site/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/site/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -36,12 +36,27 @@ python3 -m http.server -d dist-site     <span class="tok-c"># then open http://l
 name only the steps that changed: <code>sdk</code>, <code>apps</code>, <code>catalogue</code>, <code>pages</code>.</p>
 <h2 id="what-is-on-it"><a class="anchor" href="#what-is-on-it">What is on it</a></h2>
 <div class="table"><table><thead><tr><th>Address</th><th>What it is</th><th>Where it comes from</th></tr></thead><tbody><tr><td><code>/</code></td><td>The front: a wordmark and running exhibits, then the page</td><td><code>apps/front</code> as WebAssembly, <code>site/pages.mjs</code></td></tr><tr><td><code>/gallery/</code></td><td>The Gallery, in the whole window</td><td><code>apps/gallery</code> as WebAssembly</td></tr><tr><td><code>/studio/</code></td><td>The Studio, in the whole window</td><td><code>apps/studio</code> as WebAssembly</td></tr><tr><td><code>/docs/…</code></td><td>The documentation</td><td>the repository's Markdown, listed in <code>DOCS</code> in <code>site/pages.mjs</code></td></tr><tr><td><code>/catalogue/</code>, <code>/workshop/</code></td><td>Every catalogue entry live; the scene composer</td><td><code>tools/gallery/build.mjs pages</code></td></tr></tbody></table></div>
-<p>Nothing on the site is a recording of the SDK except the two Switchyard
-clips. The front, the Gallery and the Studio are the C programs under
+<p>Nothing on the site is a recording of the SDK. The front, the Gallery and the Studio are the C programs under
 <code>apps/</code>, compiled for wasm32-wasi with <code>apps/kit/nk_web.c</code> as their run
 loop, and <code>site/src/js/host.mjs</code> is the page's half: a small WASI host, the
 frame loop, and the browser's input turned into SDK events. A program that
 writes a file (the Studio saving or exporting) hands the page a download.</p>
+<p>The Studio keeps its library in the browser's IndexedDB (a library an
+earlier page kept in localStorage is moved there). On <code>/studio/</code>, a
+Wavefront OBJ file chosen with &quot;open a model&quot; or dropped on the stage is
+written into the program's files as <code>/models/&lt;name&gt;</code> and its path pasted
+into the Studio, as a terminal pastes the path of a dragged file; the file
+is kept in IndexedDB and handed to the Studio again after a reload. Nothing
+is sent anywhere with it.</p>
+<p>TheDraw fonts of the <a href="https://github.com/arf-io/tdfiglet">tdfiglet</a>
+collection are not part of the site. When a visitor picks one in the Studio
+(for example <code>fonts/fraktur.tdf</code>), the page fetches that one file from
+GitHub's raw file host and keeps it in IndexedDB beside the library. For
+that, and only that, the Studio page's Content-Security-Policy is
+<code>connect-src 'self' https://raw.githubusercontent.com</code>: no other host can be
+reached, and every other page keeps <code>connect-src 'self'</code>. <code>node site/test/studio-files.mjs dist-site</code> serves the built site itself,
+with a local stand-in for the raw file host, and checks the export, the model
+harness, the reload, the font fetch and the policy.</p>
 <h2 id="parts"><a class="anchor" href="#parts">Parts</a></h2>
 <ul>
 <li><code>build.mjs</code>: the build. <code>pages.mjs</code>: what each page says and the shell
@@ -69,7 +84,7 @@ carries a <code>.nojekyll</code>), and set Pages to serve that branch.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

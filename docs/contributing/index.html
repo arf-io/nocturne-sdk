@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/contributing/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/contributing/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -101,6 +101,21 @@ cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/instal
 cmake --build build-apps -j
 ctest --test-dir build-apps --output-on-failure       <span class="tok-c"># the Gallery and the Studio</span>
 </code></pre>
+<p>Every change under <code>src/</code> also needs the committed WebAssembly bundle rebuilt
+and committed with it: <code>bindings/typescript/dist/</code> holds the SDK compiled for
+wasm32-wasi, and its producers record the compiler (zig's clang 20.1.2), so a
+bundle built with another compiler differs even from unchanged sources. Use
+zig 0.15.2 exactly. The CI rebuilds it and fails when <code>dist/</code> differs.</p>
+<pre><code class="language-sh">cmake -S . -B build-wasi -DCMAKE_TOOLCHAIN_FILE=tools/wasi/toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF -DCMAKE_C_FLAGS=
+cmake --build build-wasi -j
+cmake --install build-wasi --prefix <span class="tok-s">"$PWD/install-wasi"</span>
+<span class="tok-k">cd</span> bindings/typescript
+npm ci
+NOCTURNE_SDK_PREFIX=<span class="tok-s">"$PWD/../../install-wasi"</span> \
+  NOCTURNE_WASI_TOOLCHAIN=<span class="tok-s">"$PWD/../../tools/wasi/toolchain.cmake"</span> npm run build
+git status -- dist                                    <span class="tok-c"># clean once the rebuilt files are committed</span>
+</code></pre>
 <p>To look at what you made, dump a frame and render it:</p>
 <pre><code class="language-sh">cmake -S examples/scene-json -B build-scene -DCMAKE_PREFIX_PATH=<span class="tok-s">"$PWD/install"</span>
 cmake --build build-scene
@@ -144,14 +159,17 @@ way, or in the repository's Discussions.</p>
 <h2 id="how-a-change-gets-in"><a class="anchor" href="#how-a-change-gets-in">How a change gets in</a></h2>
 <p>Fork, branch, open a pull request against <code>main</code>. A maintainer reads it,
 may ask about the idea or for a test, and applies accepted changes to
-<code>main</code> with your authorship kept. Contributions are under the
-<a href="../../docs/license/">MIT licence</a>, the same as the rest of the repository.</p>
+<code>main</code>. The author of each commit stays you; the committer is the maintainer
+who applied it, and it is the committer a private check on the maintainers'
+repository judges, so a pull request's own commits are not held to it.
+Contributions are under the
+<a href="../../docs/license/">Apache License 2.0</a>, the same as the rest of the repository.</p>
 <p>Be kind and be specific. That is the whole code of conduct.</p>
 <p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> in the repository, rendered as it is.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

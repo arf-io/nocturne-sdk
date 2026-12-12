@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/quickstart/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/quickstart/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -49,7 +49,7 @@ example=<span class="tok-s">"$PWD/examples/field-log"</span>
 <p>With a complete release archive for your platform, unpack it and use
 its installed prefix and bundled example. This example uses the macOS
 arm64 archive name.</p>
-<pre><code class="language-sh">archive=nocturne-sdk-<span class="tok-n">2.0</span>.<span class="tok-n">0</span>-darwin-arm64-complete
+<pre><code class="language-sh">archive=nocturne-sdk-<span class="tok-n">2.1</span>.<span class="tok-n">1</span>-darwin-arm64-complete
 tar -xzf <span class="tok-s">"$archive.tar.gz"</span>
 sdk=<span class="tok-s">"$PWD/$archive"</span>
 example=<span class="tok-s">"$sdk/share/nocturne/examples/field-log"</span>
@@ -77,7 +77,7 @@ before and after quit.</p>
 </code></pre>
 <h2 id="build-your-own-component-tree"><a class="anchor" href="#build-your-own-component-tree">Build your own component tree</a></h2>
 <ol>
-<li>Use <code>find_package(Nocturne 2.0 CONFIG REQUIRED)</code> and link
+<li>Use <code>find_package(Nocturne 2.1 CONFIG REQUIRED)</code> and link
 <code>Nocturne::posix_host</code> for the POSIX adapter. Windows applications
 can use <a href="../../docs/windows-host/">the Windows console host</a>. Link
 <code>Nocturne::nocturne</code> for the portable core with a host of your own.</li>
@@ -115,7 +115,7 @@ example from <code>share/nocturne/examples/surface-lab</code> in the alpha prefi
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

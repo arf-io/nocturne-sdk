@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/camera/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/camera/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -48,10 +48,16 @@ inversion, sensitivity or disabling, pan scale, head mount, crane pivot
 and boom, chase offset and free aim, an anchor, pitch and distance limits,
 and a post-process callback.</li>
 <li><strong>Flight plans.</strong> Steps of cruise, turn, climb, dive, roll and orbit,
-each with approach, aim, growth and bob as data. Constant-rate profiles
-integrate exactly; eased profiles take any <code>NtEasing</code>. A look overlay and
-pitch clamps apply on top. <code>nt_flight_path_pose</code> follows a spatial path
-with tangent heading and bank.</li>
+each with approach, aim, growth and bob as data. Any step can also
+change yaw, pitch and roll together (<code>yaw</code>, <code>pitch</code>, <code>roll</code>): a climbing
+coordinated turn with a 720 degree roll is one step, and a pitch past
+the vertical flies a loop. On an orbit step they turn the view away from
+the target. Constant-rate profiles integrate exactly; eased profiles take
+any <code>NtEasing</code>. With <code>repeat</code> the steps play again from the pose they
+reached, indefinitely, each pass the first moved by the motion it made,
+the pose at any time composed in closed form from the first pass. A look overlay and pitch clamps apply
+on top. <code>nt_flight_path_pose</code> follows a spatial path with tangent
+heading and bank. <a href="../../docs/contracts/#scripted-flight">Scripted flight contract</a></li>
 <li><strong>Field layers.</strong> Scalar and colour callbacks sampled at cell, half,
 vertical or braille resolution, with an optional dither threshold and a
 contrast callback for the braille classifier.</li>
@@ -98,7 +104,7 @@ second, and reduced motion holds it where it was.</li>
 <h2 id="the-example"><a class="anchor" href="#the-example">The example</a></h2>
 <p><code>examples/camera-sky</code> composes the SDK's seven sky fields, the study
 starfield, the source starfield and the fifteen window backgrounds (in both
-variants) into skies on its command line, flies them along its five flight
+variants) into skies on its command line, flies them along its six flight
 recipes, and runs pose scripts through the rigs and flight plans. Its
 camera math (table sine, a polynomial arc tangent and a Newton root) is
 its own.</p>
@@ -106,22 +112,26 @@ its own.</p>
 cmake --build build-sky
 ./build-sky/camera_sky sky plasma --time <span class="tok-n">1200</span>
 ./build-sky/camera_sky sky stars --stars <span class="tok-n">450</span> --star-far <span class="tok-n">155</span> --flight eased --time <span class="tok-n">12000</span>
+./build-sky/camera_sky sky source --flight aerobatic --time <span class="tok-n">15000</span>
 ./build-sky/camera_sky sky app-tunnel --size <span class="tok-n">136x</span>4<span class="tok-n">4</span> --app-sampling braille
 ./build-sky/camera_sky poses examples/camera-sky/scripts/rig-crane.pose
 printf <span class="tok-s">'camera 0 0 0 -18 8 12\ncruise 14 28 12\ntime 1200000\nprint\n'</span> | ./build-sky/camera_sky poses
 </code></pre>
 <p>Sky names are <code>solid linear plasma wave caustic contours</code>, <code>stars</code>,
-<code>source</code> and <code>app-</code> followed by one of <code>linear double-axis wave plasma caustics vortex contours aurora woven moire tunnel diamond bilinear checker warp</code>. Flights are <code>cruise banked flat climb-roll-dive eased</code>.
+<code>source</code> and <code>app-</code> followed by one of <code>linear double-axis wave plasma caustics vortex contours aurora woven moire tunnel diamond bilinear checker warp</code>. Flights are <code>cruise banked flat climb-roll-dive eased aerobatic</code>; <code>aerobatic</code> repeats combined manoeuvres, a loop among them.
+<code>examples/scene-json/scenes/sky-source-aerobatic-stock.json</code> is the same
+flight as a scene document:
+<code>./build-scene/scene_json examples/scene-json/scenes/sky-source-aerobatic-stock.json --time 15000 --dump out.cells</code>.
 <a href="https://github.com/arf-io/nocturne-sdk/tree/main/examples/camera-sky/scripts"><code>scripts/</code></a> holds 25 pose scripts; the
 script language is described at the top of
 <a href="https://github.com/arf-io/nocturne-sdk/blob/main/examples/camera-sky/poses.c"><code>poses.c</code></a>.</p>
 <h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
-<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>camera_rig</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/camera_rig.c"><code>tests/consumer/camera_rig.c</code></a>)</td><td>Rigs, actions, damping, inertia, flight plans, path flight and pointer picking</td></tr><tr><td><code>backdrop</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop.c"><code>tests/consumer/backdrop.c</code></a>)</td><td>Field and starfield layers, drawing over a scene canvas and into a layer raster</td></tr><tr><td><code>backdrop_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop_view.c"><code>tests/consumer/backdrop_view.c</code></a>)</td><td>The mounted backdrop on the tree clock</td></tr><tr><td><code>sky_motion</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky_motion.c"><code>tests/consumer/sky_motion.c</code></a>)</td><td>Twinkle levels, the stock look as data, twinkling cells, a flight that plays with trails, drift, mounted and from a scene document</td></tr><tr><td><code>sky</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky.c"><code>tests/consumer/sky.c</code></a>)</td><td>Every sky field and starfield by name, motion, options and refusals, replaceable formulas, the window background's observatory variant and cell ink, and a layer's <code>sky</code> field drawing the C calls' frames</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>sky-stars.json</code> and <code>sky-flight.json</code> (the example's callbacks), and <code>sky-stars-stock.json</code>, <code>sky-caustic-braille-stock.json</code>, <code>sky-source-flight-stock.json</code>, <code>sky-app-warp-cell-observatory.json</code> and <code>sky-app-aurora-braille-windows.json</code> (stock fields) render the same cells as the <code>camera_sky sky</code> commands they describe</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>camera_rig</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/camera_rig.c"><code>tests/consumer/camera_rig.c</code></a>)</td><td>Rigs, actions, damping, inertia, flight plans, path flight and pointer picking; combined steps against a helix, a 720 degree roll in a climbing coordinated turn and a loop; repeating plans against every pass played in turn, over 2,000 passes</td></tr><tr><td><code>camera_flight_golden</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/camera_flight_golden.c"><code>tests/consumer/camera_flight_golden.c</code></a>)</td><td>16 flight plans of every kind at 26 times give the poses recorded from the release before combined manoeuvres, bit for bit</td></tr><tr><td><code>backdrop</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop.c"><code>tests/consumer/backdrop.c</code></a>)</td><td>Field and starfield layers, drawing over a scene canvas and into a layer raster</td></tr><tr><td><code>backdrop_view</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/backdrop_view.c"><code>tests/consumer/backdrop_view.c</code></a>)</td><td>The mounted backdrop on the tree clock</td></tr><tr><td><code>sky_motion</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky_motion.c"><code>tests/consumer/sky_motion.c</code></a>)</td><td>Twinkle levels, the stock look as data, twinkling cells, a flight that plays with trails, drift, mounted and from a scene document; a document's repeating flight of combined steps across its seams</td></tr><tr><td><code>sky</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/sky.c"><code>tests/consumer/sky.c</code></a>)</td><td>Every sky field and starfield by name, motion, options and refusals, replaceable formulas, the window background's observatory variant and cell ink, and a layer's <code>sky</code> field drawing the C calls' frames</td></tr><tr><td><a href="https://github.com/arf-io/nocturne-sdk/blob/main/tools/scenes/check_documents.py"><code>tools/scenes/check_documents.py</code></a></td><td><code>sky-stars.json</code> and <code>sky-flight.json</code> (the example's callbacks), and <code>sky-stars-stock.json</code>, <code>sky-caustic-braille-stock.json</code>, <code>sky-source-flight-stock.json</code>, <code>sky-source-aerobatic-stock.json</code>, <code>sky-app-warp-cell-observatory.json</code> and <code>sky-app-aurora-braille-windows.json</code> (stock fields) render the same cells as the <code>camera_sky sky</code> commands they describe</td></tr></tbody></table></div>
 <p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/camera.md">docs/areas/camera.md</a> in the repository, rendered as it is.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

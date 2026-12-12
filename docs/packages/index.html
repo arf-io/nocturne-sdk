@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/packages/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/packages/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -32,6 +32,9 @@ edges. It describes ownership and dependency direction across milestones.
 Several modules can share one library or install component. The currently
 installed CMake target for the portable core is <code>Nocturne::nocturne</code>.
 <code>Nocturne::posix_host</code> is a separate target on POSIX terminal platforms.
+<code>Nocturne::web_host</code> is a separate POSIX target that serves a tree to browsers on a
+loopback address. It links the core. Set <code>NOCTURNE_BUILD_WEB_HOST=OFF</code> to omit its
+library, header and CMake component.
 <code>Nocturne::windows_host</code> is a separate target for the <a href="../../docs/windows-host/">Windows console</a>.
 Set <code>NOCTURNE_BUILD_WINDOWS_HOST=OFF</code> to omit its library, header and CMake component.
 <code>Nocturne::graph</code> is a separate portable target for graph layout and
@@ -82,7 +85,7 @@ and include graph.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/install/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/install/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -48,15 +48,23 @@ prefix. Request the components the application needs.</p>
 <pre><code class="language-cmake"><span class="tok-k">find_package</span>(Nocturne CONFIG REQUIRED COMPONENTS nocturne)
 <span class="tok-k">target_link_libraries</span>(my_app PRIVATE Nocturne::nocturne)
 </code></pre>
-<div class="table"><table><thead><tr><th>Installed component</th><th>CMake target</th><th>Scope</th></tr></thead><tbody><tr><td><code>nocturne</code></td><td><code>Nocturne::nocturne</code></td><td>Portable component tree, frames, input decoding, controls, animation, text and presentation.</td></tr><tr><td><code>posix_host</code></td><td><code>Nocturne::posix_host</code></td><td>POSIX tty ownership and polling.</td></tr><tr><td><code>windows_host</code></td><td><code>Nocturne::windows_host</code></td><td>Win32 console ownership and polling.</td></tr><tr><td><code>graph</code></td><td><code>Nocturne::graph</code></td><td>Graph layout, views and matching public types.</td></tr><tr><td><code>spatial</code></td><td><code>Nocturne::spatial</code></td><td>Geometry, transforms, cameras, clipping, meshes and surface contact.</td></tr><tr><td><code>simulation</code></td><td><code>Nocturne::simulation</code></td><td>Surface and fluid simulation. Requires <code>spatial</code>.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Installed component</th><th>CMake target</th><th>Scope</th></tr></thead><tbody><tr><td><code>nocturne</code></td><td><code>Nocturne::nocturne</code></td><td>Portable component tree, frames, input decoding, controls, animation, text and presentation.</td></tr><tr><td><code>posix_host</code></td><td><code>Nocturne::posix_host</code></td><td>POSIX tty ownership and polling.</td></tr><tr><td><code>web_host</code></td><td><code>Nocturne::web_host</code></td><td>A tree served to browsers on a loopback address (POSIX; needs Python 3 to build).</td></tr><tr><td><code>gtk_host</code></td><td><code>Nocturne::gtk_host</code></td><td>A tree shown in a GTK 4 window (needs GTK 4 development files at build time, and the consumer's own <code>find_package</code> finds <code>gtk4</code> through pkg-config to use it).</td></tr><tr><td><code>windows_host</code></td><td><code>Nocturne::windows_host</code></td><td>Win32 console ownership and polling.</td></tr><tr><td><code>graph</code></td><td><code>Nocturne::graph</code></td><td>Graph layout, views and matching public types.</td></tr><tr><td><code>spatial</code></td><td><code>Nocturne::spatial</code></td><td>Geometry, transforms, cameras, clipping, meshes and surface contact.</td></tr><tr><td><code>simulation</code></td><td><code>Nocturne::simulation</code></td><td>Surface and fluid simulation. Requires <code>spatial</code>.</td></tr></tbody></table></div>
 <p>The default native build includes the extensions and the terminal adapter
 available for its target. To install just the portable core, configure a
 separate build directory and prefix with these options.</p>
 <pre><code class="language-sh">cmake -S . -B build-minimal -DCMAKE_BUILD_TYPE=Release \
   -DNOCTURNE_BUILD_GRAPH=OFF -DNOCTURNE_BUILD_SPATIAL=OFF \
   -DNOCTURNE_BUILD_SIMULATION=OFF -DNOCTURNE_BUILD_POSIX_HOST=OFF \
+  -DNOCTURNE_BUILD_WEB_HOST=OFF -DNOCTURNE_BUILD_GTK_HOST=OFF \
   -DNOCTURNE_BUILD_WINDOWS_HOST=OFF
 </code></pre>
+<p>The package also sets <code>Nocturne_C_COMPILER_ID</code>, CMake's id of the C compiler
+that built the installed libraries (<code>GNU</code>, <code>Clang</code>, <code>AppleClang</code> and so on).
+It is an addition to the variables the package set before; none was removed or
+renamed. A consumer of an SDK built with <code>-DNOCTURNE_SANITIZE=ON</code> reads it to
+link the sanitizer runtime that matches the archives: the Rust binding's build
+script does. Only the variable is published. The Rust crate writes its own copy
+into its build directory, which is not part of the install.</p>
 <p><code>Nocturne_INSTALLED_COMPONENTS</code> reports the package contents. Use
 <code>OPTIONAL_COMPONENTS</code> to probe an optional feature, then test for its
 imported target before linking. Use a fresh destination when switching
@@ -85,7 +93,7 @@ documented format for that state. <a href="../../docs/contracts/#terminal-text-l
 and installed components in <code>BUILD-INFO.json</code>. Use the receipts for that
 commit to check the tested profiles and terminal paths. The CMake project
 and language package versions are separate from the native ABI number.</p>
-<div class="table"><table><thead><tr><th>Target</th><th>ABI 2 validation</th></tr></thead><tbody><tr><td>macOS arm64</td><td>Build both native profiles and run the relocated C/C++ consumers. The complete profile includes the POSIX tty tests.</td></tr><tr><td>Linux arm64 and x86_64</td><td>Qualify GNU libc and musl separately. Match the architecture, libc and profile of the archive to the runtime.</td></tr><tr><td>Windows x86_64</td><td>The MinGW build produces PE/COFF binaries. Native MSVC installation, conhost and Windows Terminal require a Windows runner and remain pending.</td></tr><tr><td>wasm32-wasi</td><td>The TypeScript reactor runs in a WebAssembly host with caller-supplied I/O. The Gallery also compares browser renders with native output.</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Target</th><th>ABI 2 validation</th></tr></thead><tbody><tr><td>macOS arm64</td><td>Build both native profiles and run the relocated C/C++ consumers. The complete profile includes the POSIX tty tests.</td></tr><tr><td>Linux arm64 and x86_64</td><td>Qualify GNU libc and musl separately. Match the architecture, libc and profile of the archive to the runtime.</td></tr><tr><td>Windows x86_64</td><td>Native MSVC builds and installed consumers run on Windows 11. The complete profile supports Windows Terminal and the inbox Console Host. The <a href="../../docs/windows-console-test/">foreground checks</a> cover Unicode paste, pointer input, scrollback and console shutdown. MinGW produces PE/COFF binaries.</td></tr><tr><td>wasm32-wasi</td><td>The TypeScript reactor runs in a WebAssembly host with caller-supplied I/O. The Gallery also compares browser renders with native output.</td></tr></tbody></table></div>
 <p>On Linux, use a wheel built for the environment's architecture, Python
 version and C library. Choose the terminal color and width policy for the
 actual display. POSIX capability suggestions use the supplied terminal
@@ -97,14 +105,14 @@ terminal reports monochrome. Field Log's footer illustrates this approach.
 <a href="../../docs/quickstart/">Field Log quickstart</a></p>
 <h2 id="resolve-common-setup-problems"><a class="anchor" href="#resolve-common-setup-problems">Resolve common setup problems</a></h2>
 <div class="table"><table><thead><tr><th>Symptom</th><th>What to check</th></tr></thead><tbody><tr><td>CMake finds another SDK installation</td><td>Configure in a fresh downstream build directory with the absolute <code>CMAKE_PREFIX_PATH</code> of the selected SDK. Check the imported targets and <code>Nocturne_INSTALLED_COMPONENTS</code>.</td></tr><tr><td>CMake reports a required component missing</td><td>Select that component when building the SDK and install into a fresh prefix. A portable-core consumer can ask CMake to discover optional components without requiring them.</td></tr><tr><td>A binding uses an old header or archive</td><td>Point Python and Rust at the current <code>NOCTURNE_SDK_PREFIX</code> and rebuild. Rerun Go's <code>nocturne-config</code> and apply its generated build flags.</td></tr><tr><td>Rust cannot generate declarations</td><td>Set <code>LIBCLANG_PATH</code> to the directory containing the compatible libclang and confirm that CMake resolves the SDK for the Cargo target.</td></tr><tr><td>Python cannot preprocess the SDK headers on Windows</td><td>Start an x64 Visual Studio developer shell with the Windows SDK and select a matching C SDK prefix.</td></tr><tr><td>TypeScript loads the wrong module</td><td>Use the module bytes associated with the installed JavaScript package and load them through its documented host API.</td></tr><tr><td>A terminal glyph clips or shows a replacement</td><td>Check the negotiated width and glyph capabilities. Use plain, monochrome or indexed presentation for the capabilities the host reports.</td></tr></tbody></table></div>
-<p>Installed SDK files include the MIT and Unicode licenses. The TypeScript
+<p>Installed SDK files include the Apache 2.0 license, its NOTICE file and the Unicode license. The TypeScript
 package also carries the notices for its linked WASI runtime. Keep the
-notices with redistributed SDK artifacts. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/unicode/17.0.0/LICENSE.txt">Unicode data notice</a></p>
+notices with redistributed SDK artifacts. <a href="https://github.com/arf-io/nocturne-sdk/blob/main/LICENSE">Apache 2.0 license</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/NOTICE">NOTICE</a> · <a href="https://github.com/arf-io/nocturne-sdk/blob/main/unicode/17.0.0/LICENSE.txt">Unicode data notice</a></p>
 <p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/COMPATIBILITY.md">docs/COMPATIBILITY.md</a> in the repository, rendered as it is.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

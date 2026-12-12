@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/assets/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/assets/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -64,6 +64,22 @@ colour font), any other <code>0x26</code> is an ampersand, and rows below a glyp
 declared height are drawn as descenders, so the tails of <code>Q</code>, <code>g</code> and <code>y</code>
 and of a comma appear. tdfiglet is the quick way to look through the
 collection and pick a font before loading it here.</p>
+<p>The Studio loads these fonts by their path in that repository, such as
+<code>fonts/fraktur.tdf</code>. A font resource offers the collection as a searchable
+list (&quot;from tdfiglet's fonts&quot;), and a <code>tdf-text</code> element's font field lists
+it beside the screen's own fonts; a path typed, pasted or dragged onto the
+terminal works too, as does a plain <code>.tdf</code> file on disk. The fonts are not
+part of this repository (its <code>apps/studio/tdfiglet-fonts.txt</code> holds their
+names only), and the collection does not state their licence. A path is
+read from a clone of tdfiglet when <code>NOCTURNE_TDFIGLET</code> names one, otherwise
+from the Studio's cache (<code>$XDG_DATA_HOME/nocturne/tdfiglet</code>), otherwise
+fetched once with the system's <code>curl</code> from
+<code>https://raw.githubusercontent.com/arf-io/tdfiglet/master/</code> and kept in the
+cache; <code>NOCTURNE_TDFIGLET_URL</code> names another address. Without curl or a
+network the Studio says which, and that a clone works offline. On the web
+page the page fetches the file and keeps it in the browser. The font
+becomes part of the screen (the <code>tdf-font</code> resource's <code>base64</code>), and an
+export's README names where each font came from.</p>
 <h2 id="stock-materials"><a class="anchor" href="#stock-materials">Stock materials</a></h2>
 <p><code>nt_material_stock(name, options, &amp;material)</code> fills a record that is ready
 to install on any node:</p>
@@ -141,7 +157,7 @@ them under the address and undefined-behaviour sanitizers.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

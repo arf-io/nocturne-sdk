@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/catalogue-screens/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/catalogue-screens/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -74,14 +74,16 @@ Workshop the same documents play in the WebAssembly module, and a
 <code>nocturne.project.v1</code> project opens in this vocabulary
 (<a href="../../docs/workshop-projects/">project format</a>).</p>
 <h2 id="tests"><a class="anchor" href="#tests">Tests</a></h2>
-<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>wasm-parity.test.mjs</code> (<a href="https://github.com/arf-io/nocturne-sdk/tree/main/gallery/test"><code>gallery/test</code></a>)</td><td>Every catalogue entry with a check, catalog documents included, renders in the WebAssembly module exactly as <code>catalog_run</code> or the scene runner does natively, at each of its sample times</td></tr><tr><td><code>terminal.test.mjs</code></td><td>The terminal Gallery reaches each checked entry and its scene region equals the native runner's</td></tr><tr><td><code>export.test.mjs</code>, <code>workshop.test.mjs</code></td><td>The three <code>catalog-*.v1.json</code> projects open in the catalog vocabulary, compile to the command sequences in <code>catalog/scenes/projects-*.json</code>, export back to the same v1 bytes and export as TypeScript</td></tr><tr><td><code>scene_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_layer.c"><code>tests/consumer/scene_layer.c</code></a>)</td><td><code>authored()</code>: reads of authored fields merge across transactions, and a failing transaction that read the trial model leaves the snapshot unchanged</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Test</th><th>What it checks</th></tr></thead><tbody><tr><td><code>wasm-parity.test.mjs</code> (<a href="https://github.com/arf-io/nocturne-sdk/tree/main/gallery/test"><code>gallery/test</code></a>)</td><td>Every catalogue entry with a check, catalog documents included, renders in the WebAssembly module exactly as <code>catalog_run</code> or the scene runner does natively, at each of its sample times</td></tr><tr><td><code>terminal.test.mjs</code></td><td>The terminal Gallery reaches each checked entry and its scene region equals the native runner's</td></tr><tr><td><code>export.test.mjs</code>, <code>workshop.test.mjs</code></td><td>The three <code>catalog-*.v1.json</code> projects open in the catalog vocabulary, compile to the command sequences in <code>catalog/scenes/projects-*.json</code>, export back to the same v1 bytes and export as TypeScript</td></tr><tr><td><code>scene_layer</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/scene_layer.c"><code>tests/consumer/scene_layer.c</code></a>)</td><td><code>authored()</code>: reads of authored fields merge across transactions, and a failing transaction that read the trial model leaves the snapshot unchanged</td></tr><tr><td><code>catalog_flight</code> (<a href="https://github.com/arf-io/nocturne-sdk/blob/main/catalog/tests/flight.c"><code>catalog/tests/flight.c</code></a>)</td><td>The flight's translation: one step of each kind with the extra yaw, pitch and roll, loops and <code>repeat</code> give the poses of the hand-written <code>NtFlightPlan</code>, bit for bit; and the rules the check keeps (step ranges, one plan, no second flight, no default-profile flight)</td></tr></tbody></table></div>
 <p>Run them with <code>node tools/gallery/build.mjs native wasm pages</code> and then
-<code>node --test gallery/test/</code>.</p>
+<code>node --test gallery/test/</code>. <code>catalog_flight</code> builds from the catalog's own
+CMake project against an installed SDK:
+<code>cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH=&lt;install&gt; &amp;&amp; cmake --build build-catalog --target catalog_flight_test &amp;&amp; ctest --test-dir build-catalog</code>.</p>
 <p class="source">This page is <a href="https://github.com/arf-io/nocturne-sdk/blob/main/docs/areas/catalogue-screens.md">docs/areas/catalogue-screens.md</a> in the repository, rendered as it is.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

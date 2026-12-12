@@ -6,7 +6,7 @@
 // This file is the other half: a small WASI host (clock, arguments, an
 // in-memory file system so fopen works), the frame loop, and the browser's
 // input turned into the SDK's events. One module instance per application.
-import {CellCanvas} from './canvas.mjs?v=deb510c9d773';
+import {CellCanvas} from './canvas.mjs?v=8c79acfe8653';
 
 const PARK = Symbol('park');
 const E = {SUCCESS: 0, BADF: 8, EXIST: 20, INVAL: 28, NOENT: 44, NOSYS: 52, NOTDIR: 54, SPIPE: 70};
@@ -23,25 +23,65 @@ const MOD = {SHIFT: 1, ALT: 2, CONTROL: 4, SUPER: 8};
 export class Files {
     constructor() { this.files = new Map(); this.dirs = new Set(['/']); this.onwrite = null; this.keep = null; }
     // Keep the files under a directory in the browser's storage, so they are
-    // there next time (the Studio's library). Storage that is full or
-    // refused only loses the keeping, never the write.
-    persist(directory) {
+    // there next time (the Studio's library). They live in IndexedDB, which
+    // holds a screen carrying a model of several megabytes; a library an
+    // earlier page kept in localStorage is read and moved there. Storage that
+    // is full or refused only loses the keeping, never the write.
+    async persist(...directories) {
         const prefix = 'nocturne-file:';
-        const dir = Files.norm(directory);
+        const dirs = directories.map(Files.norm);
+        const under = path => dirs.some(dir => path.startsWith(dir + '/'));
+        const db = await Files.database().catch(error => { console.warn('this browser keeps no IndexedDB', error); return null; });
+        const known = path => {
+            for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
+        };
         try {
+            const moved = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
-                if (!key?.startsWith(prefix + dir + '/')) continue;
+                if (!key?.startsWith(prefix) || !under(key.slice(prefix.length))) continue;
                 const path = key.slice(prefix.length);
                 this.set(path, localStorage.getItem(key));
-                for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
+                known(path);
+                moved.push([key, path]);
             }
+            if (db) for (const [key, path] of moved)
+                await Files.put(db, path, this.get(path)).then(() => localStorage.removeItem(key)).catch(() => {});
         } catch (error) { console.warn('the library could not be read from this browser', error); }
+        if (db) {
+            for (const [path, data] of await Files.all(db).catch(() => []))
+                if (under(path)) { this.set(path, data); known(path); }
+        }
         this.keep = (path, data) => {
-            if (!path.startsWith(dir + '/')) return;
-            try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
+            if (!under(path)) return;
+            if (db) Files.put(db, path, data).catch(error => console.warn('the library could not be kept in this browser', error));
+            else try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
             catch (error) { console.warn('the library could not be kept in this browser', error); }
         };
+    }
+    static database() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open('nocturne-files', 1);
+            request.onupgradeneeded = () => request.result.createObjectStore('files');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+    static put(db, path, data) {
+        return new Promise((resolve, reject) => {
+            const write = db.transaction('files', 'readwrite');
+            write.objectStore('files').put(data.slice(), path);
+            write.oncomplete = () => resolve();
+            write.onerror = () => reject(write.error);
+        });
+    }
+    static all(db) {
+        return new Promise((resolve, reject) => {
+            const store = db.transaction('files').objectStore('files');
+            const keys = store.getAllKeys(), values = store.getAll();
+            values.onsuccess = () => resolve(keys.result.map((key, i) => [key, values.result[i]]));
+            values.onerror = () => reject(values.error);
+        });
     }
     static norm(path) {
         const out = [];
@@ -298,8 +338,10 @@ export class App {
     // Advance to timeUs and return the frame: {columns, rows, cells, clusters}.
     frame(timeUs, columns, rows) {
         const result = this.x.nw_frame(timeUs, columns, rows);
-        if (result) throw new Error(`nocturne: frame failed (${result})`);
         columns = Math.max(8, columns); rows = Math.max(4, rows);
+        // -1: nothing was asked to be drawn again, so the last frame stands (the presenter sees the same cells).
+        if (result === -1 && this.shown && this.shown.columns === columns && this.shown.rows === rows) return this.shown;
+        if (result) throw new Error(`nocturne: frame failed (${result})`);
         const cells = new Uint32Array(this.x.memory.buffer, this.x.nw_cells(), columns * rows * 4).slice();
         const clusters = new Map();
         for (let i = 0, n = columns * rows; i < n; i++)
@@ -308,7 +350,8 @@ export class App {
                 clusters.set(i, this.decoder.decode(new Uint8Array(this.x.memory.buffer, at, this.x.nw_length()).slice()));
             }
         this.columns = columns; this.rows = rows;
-        return {columns, rows, cells, clusters};
+        this.shown = {columns, rows, cells, clusters};
+        return this.shown;
     }
     key(key, modifiers = 0, text = '') { return this.withText(text, (at, n) => this.x.nw_key(key, modifiers, 0, at, n)); }
     text(text, paste = false) { return this.withText(text, (at, n) => this.x.nw_text(at, n, paste ? 1 : 0)); }
@@ -326,9 +369,10 @@ const button = index => (index === 0 ? 1 : index === 1 ? 2 : index === 2 ? 4 : 0
 //         page's keys go to it) or 'none'
 //   wheel: 'always', or 'focus' so a page still scrolls past an unfocused stage
 //   tab: whether Tab goes to the application (else it moves focus as usual)
+//   fps: 0 (the default) draws every frame the display shows; a number caps it
 export class Stage {
     constructor(canvas, app, {cell = 9, minColumns = 40, minRows = 12, maxColumns = 400, maxRows = 160, columns = 0, rows = 0,
-                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 60} = {}) {
+                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 0} = {}) {
         this.canvas = canvas; this.app = app; this.cells = new CellCanvas(canvas, {cellWidth: cell});
         this.options = {cell, minColumns, minRows, maxColumns, maxRows, columns, rows, keys, wheel, tab, onquit, onframe, fps};
         this.epoch = null; this.visible = true; this.raf = 0; this.last = -1e9; this.wheelRest = 0; this.cost = [0, 0];
@@ -375,7 +419,8 @@ export class Stage {
     }
     tick(at) {
         this.raf = 0;
-        if (at - this.last >= 1000 / this.options.fps - 2) {
+        // Every frame the display shows (60, 120, 240 a second, as it refreshes), unless fps asks for fewer.
+        if (!this.options.fps || at - this.last >= 1000 / this.options.fps - 2) {
             this.last = at;
             // The application's clock only runs while it is being shown.
             if (this.epoch === null) this.epoch = at; else if (at - this.shown > 400) this.epoch += at - this.shown - 16;

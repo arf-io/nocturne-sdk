@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/contracts/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/contracts/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -2131,6 +2131,9 @@ supplies its terminal capabilities, including independent motion and input
 settings. Pointer reporting enables button tracking with SGR coordinates;
 hover tuning replaces it with any-motion tracking.
 Bracketed paste and focus reports use their respective terminal modes.
+Input for a mode the host did not enable is ignored: pointer reports
+without pointer capabilities, pastes without bracketed paste, and a
+focus-out report (<code>ESC [ O</code>) when <code>report_focus</code> is off.
 Alternate screen and cursor hiding are opt-in. For each requested mode, the
 application starts from its normal terminal setting. The keyboard protocol
 option tells the decoder which reports to interpret. The adapter sends no
@@ -2222,6 +2225,355 @@ restored through unavailable I/O are reported as transport errors.</p>
 <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/posix_host.py">driver</a> exercise the public API through
 real terminal input and output. Other hosts can use the core decoder,
 event, tree and frame-sink APIs directly.</p>
+<h2 id="web-host"><a class="anchor" href="#web-host">Web host</a></h2>
+<p>Link <code>Nocturne::web_host</code> and include <code>&lt;nocturne/web_host.h&gt;</code> to show a
+tree in a browser on the same machine and take its input back. The
+library is built on POSIX platforms when a Python 3 interpreter is
+available at configure time (<code>NOCTURNE_BUILD_WEB_HOST</code>); nothing listens
+until an application calls <code>nt_web_host_open</code>. No language binding exposes
+it.</p>
+<p><strong>What it listens on.</strong> <code>nt_web_host_open</code> binds one TCP socket to a
+literal loopback address: <code>127.0.0.1</code> by default, any IPv4 <code>127.0.0.0/8</code>
+address, or <code>::1</code> (bound IPv6-only). Other addresses, host names, zone ids
+and port 80 are refused with <code>INVALID_ARGUMENT</code>; a busy fixed port returns
+<code>TRANSPORT_FAILED</code> (the socket does not use <code>SO_REUSEADDR</code>, so after an
+application stops, its fixed port can stay busy while its old connections
+wait out TIME_WAIT: 30 to 45 s observed on macOS, not measured on Linux,
+where the default is longer).
+Sockets are non-blocking and close-on-exec. On Linux both flags are set
+as the listening socket is created and as each connection is accepted
+(<code>SOCK_CLOEXEC</code>, <code>SOCK_NONBLOCK</code>, <code>accept4</code>). macOS has neither, so they
+are set with <code>fcntl</code> just after: a <code>fork</code> and <code>exec</code> in another thread at
+that moment can inherit the descriptor. An application that starts
+programs from other threads should spawn them with
+<code>POSIX_SPAWN_CLOEXEC_DEFAULT</code>. The library changes no signal disposition,
+umask or resource limit: <code>SIGPIPE</code> is suppressed per send with
+<code>MSG_NOSIGNAL</code>. It writes nothing to standard output or standard error,
+and after open it reads no file.</p>
+<p><strong>Access.</strong> With <code>NT_WEB_ACCESS_TOKEN</code> (the zero value), open draws a
+32-byte key from <code>getentropy</code> (or one read of <code>/dev/urandom</code> where it is missing), and each call to <code>nt_web_host_url</code> returns a
+new address <code>http://127.0.0.1:PORT/#t=SECRET</code>; the string lasts until the
+next call, close or destroy. The secret is in the fragment, so it is never
+in the page request or a <code>Referer</code>; the page sends it in the query of its
+<code>/ws</code> upgrade, up to three times if the upgrade does not succeed. The page itself (<code>GET /</code>)
+is public and holds nothing secret; it moves the secret to the tab's
+<code>sessionStorage</code>, replaces the address with <code>/</code> and connects to <code>/ws</code>.
+The first upgrade spends that secret; at most four unspent addresses are
+kept, and a fifth retires the oldest; an unspent address also expires 10
+minutes after it was made, measured by the times passed to
+<code>nt_web_host_step</code>. Each upgrade that spends an address
+makes a new session token and sends it, with the host's verifier, in an
+<code>S</code> message to that connection only, before its first hello. A session
+token opens <code>/ws?s=TOKEN</code> for one connection at a time: while a connection
+holds it, another upgrade with it is refused with 403, and when that
+connection goes the token can open the next one (a reload, or a reconnect
+after a drop). Tokens are compared in constant time against every entry
+of a 64-entry table; making a 65th retires the oldest token that no
+connection holds, and close forgets them all. The verifier is the same for
+every connection of one host and no request ever carries it. On every
+later admission through its session token, the page compares it and sends
+no input to a server that does not know it; an admission through a new
+address may come from a new run of the application, so that one gives the
+tab a new session and verifier instead. <code>NtWebStep.admissions</code>
+counts the browsers admitted with an address in a step, so an application
+can show a fresh one on its terminal (never on a captured output stream:
+its last line would always be a working address). Because an unused
+address expires after 10 minutes, an application that shows addresses
+should also show a fresh one before that while no browser is connected
+(<code>NtWebStep.clients</code> is 0); the app kit does so 9 minutes after the last
+address it showed. An application that cannot show one later (a terminal
+host on the alternate screen) should say that its first address must be
+opened within 10 minutes. With <code>NT_WEB_ACCESS_OPEN</code> there are no addresses
+with secrets and no session tokens; open still draws the key, for ping
+payloads, and fails with <code>TRANSPORT_FAILED</code> if it cannot.</p>
+<p>What <code>TOKEN</code> protects against: web pages in the user's browser (they
+cannot know the secret, and an <code>Origin</code> other than the server's own is
+refused); DNS rebinding (the <code>Host</code> header must be the bound IP literal and
+port, never a name); other local users and processes that connect without
+the secret; a program that takes the port after the application exits (it
+never learns the verifier). What it does not protect against: anyone who
+reads the address before the user's browser uses it, from the terminal,
+shell scrollback, a screenshot, a log the application chose to write it
+to, or a process's command line (for example a browser started with the
+address as an argument); that reader can connect first and holds one
+session. A process that can read the browser's memory or profile can take
+a tab's session token and connect while that tab is not connected. An
+address opened after its application exited can deliver your input to
+whoever took the port: the page it loads comes from that program, which
+the verifier cannot check on first contact. Anyone
+holding the secret has the terminal user's authority over the application:
+every connected browser can type, click and paste, and the application's
+reserved-key callback runs for them. The web host is intended for local users and trusted systems.
+When many connections arrive together, a pending page download can be
+interrupted. A new connection still needs a valid address or session
+to join a protected host. Replacing a pending connection preserves the
+sessions of connected browsers. A tab that has lost its connection presents its session token on
+each automatic reconnect. If the path was an SSH forward that dropped,
+another user of the browser's machine can bind the forward's local port
+and read that token; the page therefore stops reconnecting by itself
+about two minutes after the first failed attempt, and then tries again
+only when the user presses a key, clicks, the browser comes back online
+or the tab becomes visible.</p>
+<p>What <code>OPEN</code> does not protect against: <strong>any local user or process on this
+machine can watch the screen and type into the application. Do not use
+<code>OPEN</code> on a multi-user machine.</strong> <code>OPEN</code> still refuses other <code>Host</code> values
+and foreign <code>Origin</code>s, which stops web pages and DNS rebinding.</p>
+<p>Show the address on the terminal, before a terminal host switches to the
+alternate screen, or inside the application. Never write it to a log.
+Never open <code>localhost</code>: it can resolve to <code>::1</code>, where another local user
+may have bound the same port and would receive the secret. From another
+machine, forward the port with
+<code>ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:P:127.0.0.1:P host</code> (the
+same <code>P</code> on both ends, so the <code>Host</code> header matches) and open the address
+exactly as printed.</p>
+<p><strong>Requests.</strong> Only <code>GET</code> over <code>HTTP/1.1</code> with lines ending in CR LF, an
+origin-form target and one <code>Host</code> header; a head is at most 8 KiB and must
+arrive within 5 s of the connection, and a page response must be fully
+sent 15 s after it (a reader that keeps taking a little at a time cannot
+hold a slot longer). Checks run in a fixed order: the
+request grammar (400, 405, 431), <code>Host</code> (403), the secret or token in the
+query (403), the path (404), the WebSocket headers (400) and <code>Origin</code>
+(403), then a full pool (503). Bytes after a refused head are never
+parsed. Every response other than 101 carries <code>Connection: close</code>, a fixed
+body and a content security policy; the page's policy allows only its own
+script and style (by hash) and connections to its own origin
+(<code>connect-src 'self' ws://HOST</code>, which its WebSocket uses); the page itself
+makes no other request. The host keeps up to 64 pending connections across request
+reading, response writing and draining. At capacity, each newly accepted
+connection replaces the earliest accepted pending connection, including a
+page download in progress. Acceptance order also breaks ties within a step.
+Each occupied place uses an 8 KiB request buffer allocated on demand. This
+bounds request-buffer storage at 512 KiB and releases it when the place closes.
+An established WebSocket occupies a separate browser slot.</p>
+<p><strong>Browsers.</strong> At most <code>max_clients</code> (8 by default, 16 at most) browsers
+are connected at once. Each has its own pointer id, never reused and
+never 0. A browser that sends a malformed frame or message is closed with
+the WebSocket status that names the fault (1002, 1003, 1007, 1008, 1009);
+an event that is out of range, holds a control character in text, or fails
+<code>nt_event_validate</code> is dropped and counted in <code>NtWebStep.dropped_events</code>,
+as is an event whose dispatch or callback fails. A message is at most
+1 MiB; text other than a paste is at most 4 KiB. A browser that stops
+reading is dropped 5 s of step time after its last send progress (over at
+least two steps); each connection's send buffer is set to 256 KiB so that
+happens soon after a reader stops, though the kernel still takes that much
+first, plus whatever the peer's receive buffer holds. Every browser is pinged 15 s after its previous ping, whatever it
+sends meanwhile, with an 8-byte payload derived from the host's key; one
+that has not returned a pong carrying that payload 5 s after the ping went
+out is dropped (pongs it was not asked for, or with another payload, do
+not count). Queue limits (1 MiB of unsent frames, 8 MiB per browser, 32 MiB for
+the host, a shared frame counted once) are kept by sending a full frame
+later instead of a backlog, or by dropping the most backlogged browser.
+None of this fails <code>nt_web_host_step</code> or affects another browser. A gap of
+more than 5 s between steps restarts those timers instead of firing them.</p>
+<p>Keys from a browser are normalised to what the terminal decoder gives for
+the same chord: <code>A</code> arrives as <code>a</code> with Shift and the text &quot;A&quot;, <code>!</code>
+without Shift, Ctrl or Alt chords carry no text. A browser's Ctrl+Shift+A
+keeps its Shift, which a terminal loses. <code>focus</code> messages are never
+dispatched as focus events; a browser losing focus cancels that browser's
+held pointer (<code>NT_CANCEL_FOCUS_LOSS</code>), and a disconnect cancels it with
+<code>NT_CANCEL_HOST</code>.</p>
+<p><strong>Steps.</strong> Call <code>nt_web_host_step</code> with nondecreasing microseconds from one
+thread. It never waits for a browser. Each step accepts at most 16
+connections, reads at most 256 KiB and 64 events per browser and 512
+events in all, starting with a different browser each step. On <code>EMFILE</code>,
+<code>ENFILE</code>, <code>ENOBUFS</code> or <code>ENOMEM</code>
+the listener is left until the next step and <code>nt_web_host_poll_fds</code>
+reports it as not wanted. <code>nt_web_host_deadline</code> gives the time the next
+step is due. While a step runs, <code>step</code> and <code>close</code> on the same host return
+<code>WRONG_PHASE</code> and <code>destroy</code> is ignored. <code>step</code> fails only for the host's
+own failures: memory while encoding a frame, or in DRIVE a tick or publish
+failure; the host stays open and the next step sends a full frame.</p>
+<p><strong>DRIVE.</strong> The zero mode. The web host ticks the tree, sizes it and
+publishes it. A zero <code>size</code> follows the window of the first connected
+browser (the lead), clamped to <code>min_size</code> and <code>max_size</code> (20x6 and 400x120
+by default); when the lead leaves, the next one leads. A frame never
+exceeds 50,000 cells on the wire: a larger one is cut to fit. Close
+cancels each browser's pointer, sends a 1001 close to each browser that
+has its 101 and is not in the middle of receiving a message (others are
+simply disconnected), and dispatches a host cancel.</p>
+<p><strong>MIRROR, the caller contract.</strong> For an application that also runs a
+terminal host on the same tree:</p>
+<ul>
+<li>Open the web host first, show its address, then open the POSIX host
+with <code>report_focus = false</code>. A terminal's focus report would arrive as a
+host cancel, which clears the tree's focus and every gesture, including
+the browsers'. With focus reports off the terminal is not asked for
+them, and the POSIX host ignores one it sends anyway.</li>
+<li>Set <code>mode = NT_WEB_HOST_MIRROR</code>. A zero mode is DRIVE, and two hosts
+ticking one tree tick it twice.</li>
+<li>Step both hosts from one thread, in either order. The web host never
+ticks or publishes, never dispatches a resize or a host cancel, and
+sends whatever the tree last published (with the web host first, a
+browser sees the previous frame for one step).</li>
+<li>Hover, pressed styling and the tree's focus are shared by the terminal
+and every browser: a click in a browser can move focus away from what
+the terminal user was typing into.</li>
+<li>Only the terminal host's failures end the application. If
+<code>nt_web_host_step</code> fails, destroy the web host and go on in the
+terminal. After the POSIX host closes, close the web host.</li>
+</ul>
+<p>The <a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/web_host.c">probe</a> and its
+<a href="https://github.com/arf-io/nocturne-sdk/blob/main/tests/consumer/web_host.py">driver</a> exercise the library over loopback
+sockets, including a mirror beside a POSIX host on a pseudoterminal;
+<code>apps/kit/test/serve.py</code> runs the Gallery and the Studio with <code>--serve</code>
+and <code>--web-only</code>.</p>
+<h2 id="gtk-host"><a class="anchor" href="#gtk-host">GTK host</a></h2>
+<p>Link <code>Nocturne::gtk_host</code> and include <code>&lt;nocturne/gtk_host.h&gt;</code> to show a
+tree in a GTK 4 window and take the window's keyboard, pointer, wheel,
+focus, resize and close input back. The library is built when the
+configure step finds GTK 4 (<code>NOCTURNE_BUILD_GTK_HOST</code>: on when GTK 4 is
+found, a configuration error when forced on without it). Nothing opens
+until an application calls <code>nt_gtk_host_open</code>. No other Nocturne library
+links GTK or GLib, and the header includes no GTK or GLib header. No
+language binding builds it: the raw inventories list its header, as for
+the web host.</p>
+<p><strong>Open.</strong> <code>nt_gtk_host_open</code> initialises GTK in the calling thread, which
+must be the thread that calls <code>nt_gtk_host_step</code>, and returns
+<code>UNSUPPORTED_CAPABILITY</code> when GTK cannot open a display. It refuses with
+<code>INVALID_ARGUMENT</code> a missing argument, an allocator with only one of its
+two functions, an enumerator it does not know, a negative or non-finite
+<code>font_size</code> or <code>scale</code>, a non-finite <code>wheel_scale</code> (a negative one inverts
+the wheel), and a title or font family that is not UTF-8. It refuses with
+<code>OUT_OF_RANGE</code>, by name and without clamping, a window whose pixels cannot
+be counted in an <code>int</code> (columns or rows times the cell, times <code>scale</code>), a
+cell, after the scale, of less than one pixel in either direction, a size of
+more than 16777216 cells, a <code>wheel_scale</code> above 1000000 in magnitude, a
+font whose pixel size cannot be given to Pango, and an interval too long
+to add to a time. A refused open leaves nothing allocated. Memory the host
+owns (cells, queue, dirty flags, the rows' pixels, layout-cache keys, the
+descriptors it reports) comes from the caller's allocator; GTK, GLib and
+Pango allocate their own objects with GLib's. A frame that cannot get
+memory is not drawn: the step returns <code>ALLOCATION_FAILED</code>, <code>paint_failures</code>
+counts it, and the next paint tries again. The allocator's context must
+outlive the host: a row's pixels are held by a GDK texture, which GTK can
+release after <code>nt_gtk_host_destroy</code> returns, through the copy of the
+allocator the texture keeps. Run the default main context once more after
+destroy before freeing the context, or use the default allocator. Destroy
+does not wait for GTK to let go. The caller lends the
+tree until <code>nt_gtk_host_close</code> and serializes every call on the host and
+the tree.</p>
+<p><strong>Modes.</strong> In DRIVE (zero) the host ticks and publishes the tree and the
+window's size, in whole cells and at least 1x1, is the size published.
+In MIRROR another host (a POSIX terminal host, or a web host in DRIVE)
+ticks and publishes, and the window shows that frame, scaled to fit and
+centred on the matte. Terminal, window and web host may all show one tree
+at once. The terminal host is then opened with <code>report_focus = false</code>, so
+a window gaining or losing focus does not fight the terminal's own focus
+reports: the window's focus loss cancels only the pointer the window
+holds.</p>
+<p><strong>Step.</strong> <code>nt_gtk_host_step</code> never waits. It lets the thread's default
+GLib main context run what is ready (at most <code>pump_limit</code> sources, unless
+the caller is already inside that context's loop, when it does not run
+the context itself), delivers the input the window queued, then, when a
+frame is due, ticks and publishes (DRIVE) and gives the window the new
+frame. A step is due when input or a close request was queued, or when
+the window's frame clock has ticked and a frame is wanted. The host
+asks for a frame clock tick only when a frame is pending or the tree's
+next update is due within one <code>idle_interval_us</code>; a later update wakes the
+caller's loop through <code>nt_gtk_host_deadline</code> and an idle window does not
+wake at the display's rate. It presents at most one frame per tick; <code>frame_interval_us</code> adds a minimum
+time between presents, and <code>idle_interval_us</code> paces the presents while
+the window is not shown. An application that runs a <code>GMainLoop</code> gives its
+step source a priority lower than <code>G_PRIORITY_HIGH_IDLE + 20</code>
+(<code>G_PRIORITY_DEFAULT_IDLE</code> is good); at a higher one a source that is
+always ready keeps GTK from painting. <code>nt_gtk_host_poll_fds</code> and
+<code>nt_gtk_host_deadline</code> give a caller with its own loop what to wait on
+and until when; both only query the context, so they may be called from
+inside a dispatch of it, and what they return is a snapshot. The caller's
+time must not decrease (<code>OUT_OF_RANGE</code>), and
+a step called while one runs is <code>WRONG_PHASE</code>.</p>
+<p><strong>Input.</strong> GTK's handlers only queue events; the tree is touched inside
+<code>nt_gtk_host_step</code>. Keys are normalised as the terminal decoder does:
+letters are lower case with Shift, other keys carry no Shift, and a
+control chord carries no text, and with a modifier held a key of another
+script is the Latin key on the same physical key (Ctrl and the key that
+types &quot;с&quot; is Ctrl+c). A key with text passes that text to
+<code>nt_tree_dispatch</code> with the key, as the terminal host does. Keys pass
+through the window's input method: what it commits that is not the key's
+own character (a dead key, a compose sequence, another script's input
+method) arrives as a TEXT event, and the key it keeps is not delivered.
+Preedit text is neither shown nor delivered (the tree has no event for it;
+the input method's popup shows it). Paste arrives as a PASTE event from
+Ctrl+Shift+V and Shift+Insert (the clipboard) and Shift+middle button (the
+primary selection), or from <code>nt_gtk_host_paste</code> for a chord of the
+application's own (<code>no_paste_chords</code> leaves the three to the application).
+Text over <code>paste_limit</code> bytes (zero: 1 MiB, the decoder's) is discarded
+and counted in <code>dropped_events</code>, as the decoder discards it; the host
+reads the clipboard a chunk at a time and stops one byte past the limit, so
+a clipboard of any size costs no more than the limit. The text is delivered
+as it is, a NUL in it included, and text that is not UTF-8 is refused by the
+tree and counted, as the decoder discards it. The record of a read that has
+not finished is the allocator's memory, held until GTK reports the read's
+end (a close cancels it): the allocator's context outlives the host for
+that reason too. While a read is pending <code>nt_gtk_host_deadline</code> asks the
+loop to come back within 10 ms, because GDK finishes the read on another
+thread and a loop waiting on descriptors is not woken for that. Key repeats
+arrive as presses, and key releases are delivered when <code>key_release</code> is
+set; a key held when the window loses focus is released then. Mouse
+buttons are those the tree names (1 to 3 and 8 to 11) and keys those it
+names (F1 to F12); others are not delivered. The
+pointer is <code>pointer_id</code> (zero: 2^62, clear of the web host's ids and the
+terminal's), with the buttons it holds. A wheel step is a whole notch
+(or a whole unit of smooth scroll) multiplied by <code>wheel_scale</code>, and it
+lands where the pointer is when the wheel turns: GDK gives a scroll event
+no position, so the host asks the seat's pointer for its position in the
+window, and uses the last position seen only if that fails. A second button
+pressed while one is held is its own press, with both buttons held. The release of a press the tree cancelled (or that
+lost its capture) is dropped, so the tree never sees an up without its
+down. An event the tree fails on is dropped and counted in
+<code>NtGtkStep.dropped_events</code>, and the step goes on. The queue holds
+<code>queue_limit</code> events (zero: 1024); beyond it the oldest pointer motion is
+merged with the newest and any other event is dropped and counted, except
+an event that ends something: a pointer release or cancel, a key release
+and a focus loss are always kept (the queue grows by them), so a button or
+key is never left held by a dropped release. If memory for one of them
+cannot be had, the next step cancels the held pointer and releases the
+held keys.
+<code>view_only</code> discards all input but a close request.</p>
+<p><strong>Close.</strong> A close request from the window manager is reported in the
+step (<code>close_requested</code>) and, with <code>NT_GTK_CLOSE_WINDOW</code>, closes the
+window at the end of that step. <code>nt_gtk_host_close</code> and
+<code>nt_gtk_host_destroy</code> called while a step runs, from a handler for the
+window's own input for one, wait for the end of that step: the window is
+never destroyed under the code that is delivering its event. Close
+cancels the held pointer, dispatches a host cancel in DRIVE, and is
+idempotent. The statistics stay readable after close. A destroy asked
+for while close runs the application's handlers is done when close ends.
+If something other than the host destroys the window, the next step
+reports it closed. If the display connection is lost GDK ends the process
+(<code>exit</code>); the host cannot prevent it, and a POSIX terminal host in the
+same process is not restored unless the application restores it itself,
+for example from an <code>atexit</code> handler.</p>
+<p><strong>What the window shows.</strong> Colours follow &quot;Frame sinks and ANSI
+presentation&quot;: a cell's background is composited over the matte as an
+opaque colour, then its foreground over that background, in linear light
+with <code>nt_rgba_composite</code>; the second cell of a wide glyph takes its lead's
+flattened colours. Braille, block elements, sextants and box drawing are
+drawn as cell geometry, by the rules of the web host's page, so they join
+across cells whatever the font; other glyphs are drawn by Pango in
+<code>font_family</code> at <code>font_size</code>, centred in the cells they cover and clipped
+to them. A cell is <code>cell_width</code> by <code>cell_height</code> logical pixels (zero:
+9 by 19) times <code>scale</code>.</p>
+<p><strong>Presenting.</strong> The window's picture is one texture for each row of cells.
+A present compares each cell with the one the window showed (colours,
+glyph, width) and marks the rows that differ; only those rows are drawn
+again, and GTK is handed the same texture for every other row, so it
+composites and uploads only what changed. <code>nt_gtk_host_present_stats</code>
+reports presents, cells changed, rows drawn again, frame clock ticks,
+paints and the time they took (and the processor time of copying and of
+painting, the host's own cost without the machine's), so an application can
+show its own frame rate. The host does not limit the rate: it is whatever the application
+and the window system sustain.</p>
+<p><strong>Fixed values and refusals.</strong> Every other member of <code>NtGtkHostOptions</code> is
+a choice with a default of zero. The fixed values are the defaults named
+above (80x24 cells, 9x19 pixels (a common terminal cell), 14 pixel
+&quot;Monospace&quot;, scale 1, 16666 us idle pacing, 1 MiB paste, 1024 queued events,
+64 sources a step, 4096 shaped glyphs
+(<code>layout_cache</code>; when full it drops them and fills again, and never
+refuses or stops drawing), pointer id 2^62), a DRIVE size of at least
+1x1 (a tree has no zero size), the matte drawn at full alpha (the window
+is opaque), glyphs sized to 1/1024 pixel, and the refusals listed under
+Open and Step.</p>
 <h2 id="graph-layout-and-mounted-graph-view"><a class="anchor" href="#graph-layout-and-mounted-graph-view">Graph layout and mounted graph view</a></h2>
 <p>Include <code>&lt;nocturne/graph.h&gt;</code> and link <code>Nocturne::graph</code>. Installed CMake
 projects can declare the dependency with <code>find_package(Nocturne REQUIRED COMPONENTS graph)</code>. Source builds can omit the extension by configuring
@@ -3011,6 +3363,122 @@ basis lengths, mutual orthogonality and handedness with a tolerance of
 allocator declines storage. Failed operations preserve outputs. Math uses
 the standard nearest-even floating-point environment and restores the
 caller's environment before returning.</p>
+<h3 id="scripted-flight"><a class="anchor" href="#scripted-flight">Scripted flight</a></h3>
+<p><code>nt_flight_pose</code> is a pure function of the plan, the elapsed time and the
+math record (and, for a repeating plan, of the bundled math, which does not
+change). A steps plan runs its steps in order from <code>origin</code>, each
+starting from the pose the previous one reached. A step changes yaw by a
+turn's <code>degrees</code> plus <code>yaw</code>, pitch by a climb's <code>|degrees|</code> (a dive's
+<code>-|degrees|</code>) plus <code>pitch</code>, and roll by a roll's <code>degrees</code> plus <code>roll</code>,
+all three over the same duration. Yaw is positive to the right and pitch
+positive upward. A step whose <code>yaw</code>, <code>pitch</code> and <code>roll</code> are zero gives the
+same binary64 pose as Nocturne SDK 2.0.2.</p>
+<p>In the constant-rate profile yaw and pitch change at constant rates. The
+position integrates the forward vector exactly: the product of the yaw
+and pitch terms is a sum of sines and cosines of linear angles, so a turn
+at a fixed pitch is a helix and any combination is a closed form. Roll
+changes linearly and does not move the camera. A coordinated turn, or a
+coordinated step of any kind with <code>yaw</code>, adds <code>bank * sin(pi u)</code> at
+progress <code>u</code> in the sign of the step's total yaw change. Yaw and roll are
+wrapped to [-180, 180) after the plan. In the eased profile every angle
+follows <code>easing</code> and the position is Simpson quadrature with <code>quadrature</code>
+intervals. A coordinated step banks by <code>bank</code> as given, whatever the
+direction of its turn (the caller gives the sign: a left turn that leans
+left takes a negative <code>bank</code>), a roll step only when it has <code>yaw</code>. Yaw
+and roll are not wrapped, except in a repeating plan. This is the behaviour of 2.0.2.
+A plan that uses none of the new members is bit for bit what it was there.</p>
+<p>Pitch is never wrapped. A pitch beyond ±90 carries the camera over the
+top, upside down, with the flight path continuing in the vertical plane
+of its heading. 360 degrees of pitch is a loop. The constant-rate profile
+ignores <code>pitch_min</code> and <code>pitch_max</code>. The eased profile clamps the
+accumulated pitch at every quadrature point when they differ, so a
+clamped eased flight cannot loop. <code>look_pitch_min</code> and <code>look_pitch_max</code>
+clamp the reported pitch of every plan after the head offset <code>look</code>,
+which would freeze the view of a loop while its path continues.</p>
+<p>With <code>repeat</code>, a steps plan plays again from the pose it reached,
+indefinitely. A pass is a rigid motion from its starting pose: the
+rotation <code>Q</code> that takes the orientation the pass began with to the one it
+ended with, and the displacement <code>d</code> of the camera. Pass <code>n</code> is the first
+pass moved by that motion <code>n</code> times, so any pass may repeat, whatever
+pitch or roll it ends at. <code>Q</code> is a turn of <code>theta</code> about an axis <code>a</code>
+(found by a quaternion, which is well conditioned for a half turn and for
+no turn at all); <code>Q^n</code> is a turn of <code>n theta</code>; and the displacements sum
+in closed form to <code>n</code> times the part of <code>d</code> along <code>a</code>, plus the rest of
+<code>d</code> turned by <code>(n - 1) theta / 2</code> and scaled by <code>sin(n theta / 2) / sin(theta / 2)</code> (<code>n</code> when <code>theta</code> is zero). The pose at time <code>t</code> is the
+first pass's pose at <code>t mod T</code> (integer microseconds) moved by <code>n = t / T</code>
+passes, at the cost of one pass whatever <code>n</code>. Orbit steps repeat with the
+rest: the motion carries their target. A target fixed in the world would
+make every pass a different motion and has no closed form, so there is no
+such option. Playing the steps again from a pose that ended tilted, with
+the same yaw, pitch and roll increments, is another flight, because
+Euler increments do not commute with a tilt; for a pass that ends at the
+pitch it began with and at a whole number of rolls the two are the same.
+The pass and the bases it is read from use the caller's math; the
+composition uses the bundled sine, cosine and arc tangent, so that the
+turn by <code>n theta</code> is the turn by <code>(n - 1) theta</code> and then <code>theta</code>, which
+the caller's coarse trigonometry would not guarantee: with a sine 1.6e-3
+off, a composition in it steps at a seam by about that error times the
+distance from the axis (0.13 units in the test's geometry), the bundled
+one by a microsecond of flight. The pose is continuous across a seam, so a
+trail sampled an exposure earlier crosses it. Its poses agree with playing
+every pass in turn to rounding: the tests require 1e-9 relative over 2,000
+passes, for several passes that end tilted. <code>nt_flight_duration</code> reports
+one pass.</p>
+<p>What the angles of a repeating plan mean: the orientation's own, in both
+profiles and from the first pass. Yaw and roll lie in [-180, 180) and pitch
+in [-90, 90], so nothing grows with the hours (an eased 360-degree pass
+used to report a yaw of 7.6e4 degrees after an hour). They are not
+continuous where the orientation passes over the top, or through a whole
+turn: a loop reports the yaw turned by 180 and the pitch on the other
+side of the vertical. The orientation is continuous; take it from the
+basis of the pose. <code>repeat</code> on a cruise or orbit plan does nothing, as
+they go on by themselves.</p>
+<p>In a repeating plan <code>look</code> turns the composed orientation about the
+camera's own axes: yaw about its up, then pitch about its (turned) right,
+then roll about its (turned) forward, each by the angle in degrees. The view
+is then continuous through the vertical and across every seam, for a pass
+that ends level and for one that ends tilted, and for the offset
+<code>nt_flight_manual</code> makes: in a repeating plan it composes the rotation from
+<code>before</code> to <code>after</code> onto <code>look</code> (not the difference of their angles), so the
+pose after the call is <code>after</code> at any attitude and calls add up. In any
+other plan <code>look</code> is added to the angles after the plan, bit for bit as in
+2.0.2. With a level origin (zero pitch and roll) the two give the same
+orientation at the first frame, for any look. With a tilted origin they
+differ, so turning <code>repeat</code> on changes the look from the first frame when the
+camera is tilted (a pitch of 10 and a roll of 5 with a look yaw of 1 degree
+give a roll of 4.8235 where the plain plan gives 5.0000).
+No one definition is both: a sum of angles depends on which of the two
+triples an orientation has (past the vertical yaw and roll are half a turn
+off and pitch is mirrored, which is the step a canonical pitch makes at the
+pole), and a pass that ends tilted has a different tilt to add to at each
+end, so a sum that equals the non-repeating one during the first pass
+steps at the first seam. <code>look_pitch_min</code> and <code>look_pitch_max</code> clamp the
+pitch of the resulting view as before. A clamp inside ±90 on a plan that
+loops turns the view half a circle where the pass goes over the top,
+because the view is held at the clamp and its yaw turns with the
+orientation that went over. A repeating
+plan costs one pass a call in its first pass and two after it (the pass
+and its end). A repeating plan whose one pass does not fit in the clock
+has no end to repeat from: <code>nt_flight_pose</code> and <code>nt_flight_duration</code> both
+report <code>OUT_OF_RANGE</code>.</p>
+<p><code>nt_flight_pose</code> reports <code>INVALID_ARGUMENT</code> for a nonfinite angle, an odd <code>quadrature</code>, an easing the library does not have,
+an orbit plan that begins at its target, and so on. A pose that is not finite
+reports <code>OUT_OF_RANGE</code>. A falling orbit with a negative <code>radialRate</code> is refused when read by the catalogue vocabulary, which refuses any negative rate, and by the scene vocabulary only where its pose leaves its range at the start of the clock or at the largest time it probes, so a small enough negative rate is accepted there. The C function <code>nt_flight_pose</code> accepts the rate and reports <code>OUT_OF_RANGE</code> once the pose leaves its range.</p>
+<p>A step of no duration is a jump: its whole change
+happens at once with no motion and no bank, just after the instant it is
+at, so the pose at that instant is the one before it, and <code>nt_flight_pose</code>
+at the end of a script does not yet include the jumps that end it: they are
+made a microsecond after the script's duration. A repeating plan
+whose pass lasts no time has nothing to repeat in and is <code>OUT_OF_RANGE</code>.
+Such a step was refused as far back as 2.0.2.
+Which step an instant falls in is decided in whole microseconds. At the
+instant a pass of a repeating plan ends the pose is the one a plain plan
+has there: the jumps that end the pass are not yet made, and the instant
+belongs to the end of that pass, not the start of the next. A microsecond
+later they are, and the next pass is flying from them.</p>
+<p>An orbit step takes <code>yaw</code>, <code>pitch</code> and <code>roll</code> too: they turn the view away
+from the target, easing from none to the full angles over the step, and
+move nothing. A roll rolls the view as it orbits.</p>
 <h3 id="projection-and-clipping"><a class="anchor" href="#projection-and-clipping">Projection and clipping</a></h3>
 <p><code>NtSpatialProjection</code> specifies the near and far depths and the horizontal
 and vertical half extents. The four values are finite and positive, and
@@ -3615,7 +4083,7 @@ and <code>native/src/surface_fluid.c</code>.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 

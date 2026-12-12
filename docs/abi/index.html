@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://arf-io.github.io/nocturne-sdk/docs/abi/">
 <link rel="canonical" href="https://arf-io.github.io/nocturne-sdk/docs/abi/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0d16'/%3E%3Cpath d='M9 24V8l14 16V8' fill='none' stroke='%2369a9a5' stroke-width='2.6' stroke-dasharray='1.2 2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../../site.css?v=df65edfd0e9a">
+<link rel="stylesheet" href="../../site.css?v=29b19de59cc6">
 </head>
 <body>
 <a class="skip" href="#content">Skip to the content</a>
@@ -36,16 +36,19 @@ listed in <a href="../../docs/abi-2-renames/">the ABI 2 renames</a>; an adapter 
 for version 1 must be rebuilt against these headers.
 It identifies the native calling contract independently of the CMake package
 version and the Unicode data version. Changes that break the native calling
-contract require a new ABI version. Public C structs follow the target's C
+contract require a new ABI version. A minor release may add functions and
+may add members at the end of a public record without one: rebuild the
+adapter against that release's headers, as <code>find_package(Nocturne MAJOR.MINOR ...)</code> already requires by accepting one minor version only.
+Public C structs follow the target's C
 ABI for alignment, enum representation, pointers, <code>size_t</code> and <code>bool</code>. Use
 the target C compiler or declarations generated from those headers for
 structs passed by value. Keep pointers, padding and native enums out of
 serialized state and wire formats.</p>
 <h2 id="link-the-installed-components"><a class="anchor" href="#link-the-installed-components">Link the installed components</a></h2>
-<p><code>find_package(Nocturne 2.0 CONFIG REQUIRED COMPONENTS nocturne)</code> loads the
+<p><code>find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne)</code> loads the
 portable core. <code>Nocturne_INSTALLED_COMPONENTS</code> lists the installed CMake
 component names. <code>Nocturne_&lt;component&gt;_FOUND</code> is a boolean for each of
-<code>nocturne</code>, <code>posix_host</code>, <code>windows_host</code>, <code>graph</code>, <code>spatial</code> and <code>simulation</code>. Add the names
+<code>nocturne</code>, <code>posix_host</code>, <code>web_host</code>, <code>gtk_host</code>, <code>windows_host</code>, <code>graph</code>, <code>spatial</code> and <code>simulation</code>. Add the names
 to <code>COMPONENTS</code> to require them or <code>OPTIONAL_COMPONENTS</code> to probe them. Include
 and link optional code through its <code>Nocturne::&lt;component&gt;</code> target. In a fresh
 prefix, an omitted optional component has no installed headers or library.
@@ -113,7 +116,7 @@ failure, reference invalidation and repeated disposal.</p>
 </article>
 </div>
 <footer class="site">
-<p>Nocturne SDK 2.0 &middot; MIT License &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Apart from two recordings of Switchyard, everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
 <nav aria-label="Footer"><a href="../../gallery/">Gallery</a><a href="../../studio/">Studio</a><a href="../../docs/">Docs</a><a href="../../catalogue/">Catalogue</a><a href="../../workshop/">Workshop</a><a href="https://github.com/arf-io/nocturne-sdk">Source</a></nav>
 </footer>
 
