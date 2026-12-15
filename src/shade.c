@@ -100,6 +100,7 @@ NtResult nt_surface_shade(const NtSurfaceView *view, NtCellRect local, NtTimeUs 
 
 NtResult nt_paint_shade(NtPaintContext *paint, NtCellRect local, NtCellShade shade, void *context)
 {
+    if (paint && paint->read_time) *paint->read_time = true;
     return paint ? shade_region(paint->surface,local,paint->now,paint->motion,shade,context,paint->owner)
                  : NT_RESULT_INVALID_ARGUMENT;
 }

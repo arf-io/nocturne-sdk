@@ -17,6 +17,6 @@ key enter
 wait 1500
 dump gallery-1.cells
 key s ctrl
-wait 300
-key n
+wait 200
+key enter
 wait 200

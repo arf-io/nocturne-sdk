@@ -189,14 +189,14 @@ static const NtSceneField transition_fields[] = {
     FLD("phase", NT_SCENE_CHOICE, 0, 0, 0, "show hide", NULL, "hide plays the transition out."),
     FLD("model", NT_SCENE_CHOICE, 0, 0, 0, "canonical source reverse-show source-paint", NULL,
         "How poses are placed and inked (NtTextTransitionModel)."),
-    FLD("durationUs", NT_SCENE_INTEGER, B, 0, 60000000, NULL, NULL, "Each cluster's duration; absent: 1.2 s."),
+    FLD("durationUs", NT_SCENE_INTEGER, B, 0, 60000000, NULL, NULL, "Each cluster's duration, which variation makes longer or shorter; absent: 1.2 s. The whole run is over at the element's endsUs in the scene's info."),
     FLD("staggerUs", NT_SCENE_INTEGER, B, 0, 10000000, NULL, NULL, "Start step from one rank to the next."),
     FLD("jitterUs", NT_SCENE_INTEGER, B, 0, 10000000, NULL, NULL, "Seeded start jitter of a scattered transition."),
     FLD("delayUs", NT_SCENE_INTEGER, B, 0, 60000000, NULL, NULL, NULL),
     FLD("batchSize", NT_SCENE_INTEGER, B, 0, 128, NULL, NULL, "Clusters that share a start; zero is one."),
-    FLD("distance", NT_SCENE_NUMBER, B, 0, 100, NULL, NULL, "Travel across rows, in cells."),
+    FLD("distance", NT_SCENE_NUMBER, B, 0, 100, NULL, NULL, "Travel across rows, in cells. A glyph on its way may be drawn anywhere in the element's bounds, also beside the settled words."),
     FLD("scatter", NT_SCENE_NUMBER, B, 0, 120, NULL, NULL, "Travel across columns, in cells."),
-    FLD("variation", NT_SCENE_NUMBER, B, 0, 2, NULL, NULL, "Seeded share by which durations vary."),
+    FLD("variation", NT_SCENE_NUMBER, B, 0, 2, NULL, NULL, "Seeded share by which durations vary; zero: every cluster takes durationUs."),
     FLD("wind", NT_SCENE_NUMBER, B, -100, 100, NULL, NULL, NULL),
     FLD("overshoot", NT_SCENE_NUMBER, B, 0, 3, NULL, NULL, NULL),
     FLD("cycles", NT_SCENE_NUMBER, B, 0, 50, NULL, NULL, "Turns of an orbit or flipboard."),
@@ -224,8 +224,8 @@ static const NtSceneField text_effect_fields[] = {
                                "The text's width is the layout's column bound, its origin position and its ink foreground.",
      .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
     OBJ("transitionOptions", transition_fields, "The transition's seed and parameters."),
-    FLD("startUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, "Tree time the effect clock starts."),
-    FLD("doneUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, "Stop repainting this long after start; zero never stops."),
+    FLD("startUs", NT_SCENE_INTEGER, B, 0, (double)SCENE_LAST_US, NULL, NULL, "Tree time the effect clock starts."),
+    FLD("doneUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, "Stop repainting this long after start; zero: when its last cluster has settled, which for text without an effect is at once."),
     FLD("frameUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, "Repaint cadence; zero selects 16 ms."),
     OBJ("preferred", size_fields, NULL),
 };
@@ -729,7 +729,7 @@ static const NtSceneField status_message_fields[] = {
     FLD("text", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL), FLD("key", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL),
     FLD("mode", NT_SCENE_CHOICE, 0, 0, 0, "static horizontal vertical fade pop horizontal-fade vertical-fade", NULL, NULL),
     FLD("priority", NT_SCENE_INTEGER, B, 0, 100, NULL, NULL, NULL),
-    FLD("readyUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
+    FLD("readyUs", NT_SCENE_INTEGER, B, 0, (double)SCENE_LAST_US, NULL, NULL, NULL),
     FLD("durationUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
     FLD("dwellPerClusterUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
     FLD("minDurationUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
@@ -1087,7 +1087,7 @@ static const NtSceneField prompt_fields[] = {
     FLD("text", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, "Initial document, used when the element is created."),
     FLD("lines", NT_SCENE_CHOICE, 0, 0, 0, "multiline single-line", NULL, NULL), FLD("readOnly", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, NULL),
     LST("keys", scene_binding_fields, 0, 4096, "Editor key bindings. Absent selects the conventional map (nt_editor_stock_keys); an empty list enables none."),
-    FLD("flow", NT_SCENE_CHOICE, 0, 0, 0, "marquee grow", NULL, NULL), FLD("unit", NT_SCENE_CHOICE, 0, 0, 0, "cluster scalar", NULL, NULL),
+    FLD("flow", NT_SCENE_CHOICE, 0, 0, 0, "marquee grow grow-words", NULL, NULL), FLD("unit", NT_SCENE_CHOICE, 0, 0, 0, "cluster scalar", NULL, NULL),
     FLD("bareMarks", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, "Under the scalar unit, store a lone combining mark without its dotted circle."),
     {.name = "fillPaint", .type = NT_SCENE_RESOURCE, .flags = 0, .minimum = 0, .maximum = 0, .choices = "paint", .fallback = NULL, .help = "The field behind the prompt, cell by cell, in place of the fill color.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
     {.name = "selectionPaint", .type = NT_SCENE_RESOURCE, .flags = 0, .minimum = 0, .maximum = 0, .choices = "paint", .fallback = NULL, .help = "The selection, in place of its color.", .fields = NULL, .field_count = 0, .min_items = 0, .max_items = 0, .property = 0},
@@ -1290,6 +1290,8 @@ static NtResult op_prompt(NtSceneContext *c, const NtSceneArgs *a, void *user)
         const NtByteView text = look && !nt_scene_present(nt_scene_get(a, "text")) ? material.text : nt_scene_text(nt_scene_get(a, "text"));
         if (nt_editor_create(NULL, text, &eo, &p->editor))
             return nt_scene_context_fail(c, "text", "Editor rejected its document");
+        if (nt_editor_set_undo_limit(p->editor, NT_SCENE_UNDO_RECORDS))
+            return nt_scene_context_fail(c, "text", "Editor could not keep an undo history");
         /* A look shows the text before the caret: open with it all shown. */
         if (look) {
             const NtCaret end = {.offset = text.count, .affinity = NT_CARET_LEADING};
@@ -1392,6 +1394,8 @@ static NtResult op_prompt(NtSceneContext *c, const NtSceneArgs *a, void *user)
                 nt_editor_replace(p->editor, (NtByteSpan){0, now.count}, text, (NtEditorSelection){.anchor = at, .active = at});
             if (!r) r = nt_tree_invalidate(tree, node, NT_INVALIDATE_PAINT);
         }
+        /* A draft is the host replacing the document: undo does not reach back across it. */
+        if (!r) r = nt_scene_forget_undo(p->editor);
         if (r) r = nt_scene_context_fail(c, "draft", "Draft rejected");
     }
     if (!r) { free(p->draft_json); p->draft_json = draft_json; } else free(draft_json);
@@ -1466,6 +1470,7 @@ static NtResult load_prompt(NtSceneContext *c, const NtJson *j, uint32_t at, voi
     const NtByteView now = nt_text_bytes(nt_editor_text(p->editor));
     r = nt_editor_replace(p->editor, (NtByteSpan){0, now.count}, (NtByteView){bytes, n}, selection);
     free(bytes);
+    if (!r) r = nt_scene_forget_undo(p->editor);
     if (!r && p->modal && mode != NT_JSON_NONE) r = nt_modal_editor_set_mode(p->modal, (uint32_t)nt_json_token(j, mode)->number);
     if (!r) r = nt_tree_invalidate(nt_scene_context_tree(c), nt_scene_context_node(c), NT_INVALIDATE_LAYOUT);
     return r ? nt_scene_context_fail(c, NULL, "Prompt rejected its saved state") : r;
@@ -1552,7 +1557,7 @@ static const NtSceneField stepping_fields[] = {
 };
 static const NtSceneField emitter_fields[] = {
     FLD("seed", NT_SCENE_INTEGER, B, 0, 9007199254740991.0, NULL, NULL, NULL), FLD("stream", NT_SCENE_INTEGER, B, 0, 9007199254740991.0, NULL, NULL, NULL),
-    FLD("startUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL), FLD("periodUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
+    FLD("startUs", NT_SCENE_INTEGER, B, 0, (double)SCENE_LAST_US, NULL, NULL, NULL), FLD("periodUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
     FLD("emissionLimit", NT_SCENE_INTEGER, B, 0, 9007199254740991.0, NULL, NULL, NULL),
     FLD("birthsPerTick", NT_SCENE_INTEGER, B, 0, NT_PARTICLE_MAX_BATCH, NULL, NULL, NULL),
     FLD("capacity", NT_SCENE_INTEGER, B, 0, NT_PARTICLE_MAX_CAPACITY, NULL, NULL, NULL),

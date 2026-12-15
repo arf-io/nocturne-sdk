@@ -930,7 +930,7 @@ static void mounted(void)
     NtFrame *source = frame(NULL,SIZE(1,1),&source_view);
     OK(nt_frame_set_glyph(source,P(0,0),BYTES("M"),1,white,17));
     const NtRgba background = {0,0,255,255};
-    OK(nt_surface_fill(&source_view,RECT(0,0,1,1),background,0));
+    OK(nt_surface_fill(&source_view,RECT(0,0,1,1),background,17));      /* The ground of its own character. */
     MountedPanel panel = {.layer=layer(source,RECT(0,0,1,1),RECT(0,0,5,1)),
                           .transition={.from=identity,.to=identity,.duration_us=10}};
     panel.transition.from.offset.x = 3;

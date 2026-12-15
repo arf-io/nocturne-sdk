@@ -316,39 +316,6 @@ char *piece_parts_json(const Piece *piece)
     return sj_take(&out);
 }
 
-/* Replace "old" and "old-..." string literals with the new id. */
-static char *renamed(const char *text, const char *from, const char *to)
-{
-    SjBuffer out = {0};
-    const size_t n = strlen(from);
-    for (const char *p = text; *p;) {
-        if (*p == '"' && !strncmp(p + 1, from, n) && (p[1 + n] == '"' || p[1 + n] == '-')) {
-            sj_printf(&out, "\"%s", to);
-            p += 1 + n;
-            continue;
-        }
-        sj_put(&out, p++, 1);
-    }
-    return sj_take(&out);
-}
-
-void piece_rename(Piece *piece, const char *id)
-{
-    char from[48];
-    snprintf(from, sizeof from, "%s", piece->id);
-    for (int k = 0; k < piece->part_count; ++k) {
-        char *next = renamed(piece->parts[k], from, id);
-        if (next) { free(piece->parts[k]); piece->parts[k] = next; }
-    }
-    char *fields = renamed(piece->fields, from, id);
-    if (fields) { free(piece->fields); piece->fields = fields; }
-    if (piece->data) {
-        char *data = renamed(piece->data, from, id);
-        if (data) { free(piece->data); piece->data = data; }
-    }
-    snprintf(piece->id, sizeof piece->id, "%s", id);
-}
-
 bool piece_set_motion(Piece *piece, const char *motion)
 {
     char *copy = motion && strcmp(motion, "{}") ? sj_dup(motion) : NULL;
@@ -778,8 +745,10 @@ static char *span_text_of(const NtJson *json, uint32_t at)
     return copy;
 }
 
-/* Every rule of every piece, as a scene trigger on the event it waits for. */
-static void rules(SjBuffer *out, const Project *project)
+/* Every rule of every piece, as a scene trigger on the event it waits for; earlier, as Studios up to 2.1.1 wrote
+ * the rules that show a part: its commands alone. The rule of trigger number, if there is one, in words ("show page,
+ * as a rule of button says"). */
+static void rules(SjBuffer *out, const Project *project, bool earlier, int number, char *words, size_t capacity)
 {
     int trigger = 1;
     for (int i = 0; i < project->count; ++i) {
@@ -805,7 +774,19 @@ static void rules(SjBuffer *out, const Project *project)
             SjBuffer commands = {0};
             bool comma = false;
             if (!strcmp(action, "hide")) { sj_puts(&commands, "{\"op\":\"remove\",\"id\":"); put_text(&commands, target, ""); sj_puts(&commands, "}"); comma = true; }
-            else if (!strcmp(action, "show")) show_commands(&commands, project, target, &comma);
+            else if (!strcmp(action, "show")) {
+                /* Nothing runs while the part is shown. */
+                SjBuffer part = {0};
+                show_commands(&part, project, target, &comma);
+                char *shown = sj_take(&part);
+                if (comma && shown && earlier) sj_puts(&commands, shown);
+                else if (comma && shown) {
+                    sj_puts(&commands, "{\"op\":\"batch\",\"unless\":");
+                    put_text(&commands, target, "");
+                    sj_printf(&commands, ",\"commands\":[%s]}", shown);
+                }
+                free(shown);
+            }
             else if (!strcmp(action, "focus")) { sj_puts(&commands, "{\"op\":\"focus\",\"id\":"); put_text(&commands, target, ""); sj_puts(&commands, "}"); comma = true; }
             else if (field[0] && op_of(project, target, op, sizeof op)) {
                 /* The value: typed, or read from the value the trigger writes (the event's value or its time). */
@@ -854,6 +835,11 @@ static void rules(SjBuffer *out, const Project *project)
                 put_text(out, event, "");
                 if (extra[0]) sj_printf(out, ",\"target\":\"/studio/rule/%d\"%s", trigger, extra);
                 sj_printf(out, ",\"commands\":[%s]}", list);
+                if (trigger == number && words) {
+                    const bool sets = strcmp(action, "hide") && strcmp(action, "show") && strcmp(action, "focus");
+                    snprintf(words, capacity, "%s%s%s%s, as a rule of %s says", sets ? "set " : action, sets ? field : "",
+                             sets ? " of " : " ", target, piece->id);
+                }
                 ++trigger;
             }
             free(list);
@@ -861,6 +847,15 @@ static void rules(SjBuffer *out, const Project *project)
         }
         nt_json_destroy(parsed);
     }
+}
+
+bool project_rule_words(const Project *project, int number, char *words, size_t capacity)
+{
+    SjBuffer unused = {0};
+    words[0] = 0;
+    rules(&unused, project, false, number, words, capacity);
+    free(sj_take(&unused));
+    return words[0] != 0;
 }
 
 char *project_feeds(const Project *project)
@@ -914,7 +909,7 @@ static bool text_member_of(const char *json, const char *name, char *out, size_t
     return ok;
 }
 
-static void steps(SjBuffer *out, const Project *project)
+static void steps(SjBuffer *out, const Project *project, bool earlier)
 {
     loop_us = (project->seconds > 0.0 ? project->seconds : 60.0) * 1e6;
     sj_puts(out, "[{\"op\":\"panel\",\"id\":\"__screen\",\"fill\":");
@@ -954,7 +949,7 @@ static void steps(SjBuffer *out, const Project *project)
     free(ids);
     free(done);
     for (int i = 0; i < project->count; ++i) piece_commands(out, &project->pieces[i], true);
-    rules(out, project);
+    rules(out, project, earlier, 0, NULL, 0);
     /* The element a piece gives the focus to when the screen opens (a Gallery screen's prompt). */
     for (int i = 0; i < project->count; ++i) {
         char focus[64];
@@ -967,7 +962,14 @@ static void steps(SjBuffer *out, const Project *project)
 char *project_steps(const Project *project)
 {
     SjBuffer out = {0};
-    steps(&out, project);
+    steps(&out, project, false);
+    return sj_take(&out);
+}
+
+char *project_steps_earlier(const Project *project)
+{
+    SjBuffer out = {0};
+    steps(&out, project, true);
     return sj_take(&out);
 }
 
@@ -975,7 +977,7 @@ char *project_document(const Project *project)
 {
     SjBuffer out = {0};
     sj_printf(&out, "{\"size\":[%d,%d],\"timeUs\":0,\"steps\":", project->columns, project->rows);
-    steps(&out, project);
+    steps(&out, project, false);
     sj_puts(&out, "}");
     return sj_take(&out);
 }
@@ -1356,8 +1358,10 @@ static bool value_of_kind(const NtJson *j, uint32_t at, const Field *field, bool
     case FIELD_BOOLEAN: return token->type == NT_JSON_TRUE || token->type == NT_JSON_FALSE;
     case FIELD_ELEMENT: return is_id(j, at);
     case FIELD_CHOICE:
+        if (token->type == NT_JSON_TRUE || token->type == NT_JSON_FALSE) return field->flags;
         for (int k = 0; k < field->choice_count; ++k)
-            if (token->type == NT_JSON_STRING && nt_json_string_equal(j, at, field->choices[k])) return true;
+            if (field->flags && (!strcmp(field->choices[k], "true") || !strcmp(field->choices[k], "false"))) continue;
+            else if (token->type == NT_JSON_STRING && nt_json_string_equal(j, at, field->choices[k])) return true;
         return false;
     default: return token->type == NT_JSON_STRING;
     }

@@ -45,9 +45,14 @@ fn raw_declares_every_installed_public_name() {
     for path in env!("NOCTURNE_RAW_HEADERS").split(';') {
         let header = strip_comments(&fs::read_to_string(path).expect("read installed header"));
         for word in words(&header) {
-            let public =
-                (word.starts_with("Nt") || word.starts_with("NT_") || word.starts_with("nt_"))
-                    && word.len() > 2;
+            // The kit's headers (feature `kit`) name theirs Nk, NK_ and nk_.
+            let public = (word.starts_with("Nt")
+                || word.starts_with("NT_")
+                || word.starts_with("nt_")
+                || word.starts_with("Nk")
+                || word.starts_with("NK_")
+                || word.starts_with("nk_"))
+                && word.len() > 2;
             if public && !declared.contains(word) {
                 missing.push(format!("{path}: {word}"));
             }

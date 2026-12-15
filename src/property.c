@@ -175,7 +175,7 @@ NtResult nt_property_lookup(const NtTree *tree, NtPropertyRef ref, bool write, N
         if (info.id != ref.id) continue;
         if (write && !info.writable) return NT_RESULT_UNSUPPORTED_CAPABILITY;
         NtPropertyProviderTable *table = mount->property_provider;
-        *out = (NtAttachedProperty){.info=info,.state=mount->state};
+        *out = (NtAttachedProperty){.info=info,.slot=ref.node.slot,.state=mount->state};
         if (table) {
             out->provider = &table->provider;
             out->text = &table->entries[i].text;
@@ -278,6 +278,25 @@ NtResult nt_tree_property_get(NtTree *tree, NtPropertyRef ref, NtValue *out)
     return result;
 }
 
+/* Whether a closed stock component already holds the value: writing it again then changes nothing it draws. */
+static bool holds(const NtTree *tree, const NtAttachedProperty *property, NtValue value)
+{
+    const NtNode *node = &tree->nodes[property->slot];
+    NtValue now = {.kind = NT_VALUE_RGBA + 1};
+    if (property->provider || node->owns_properties || !node->closed ||
+        property->descriptor->read(property->state, &now) != NT_RESULT_OK || now.kind != value.kind) return false;
+    switch (value.kind) {
+    case NT_VALUE_BOOL: return now.as.flag == value.as.flag;
+    case NT_VALUE_I64: return now.as.i64 == value.as.i64;
+    case NT_VALUE_U64: return now.as.u64 == value.as.u64;
+    case NT_VALUE_RGBA: return !memcmp(&now.as.rgba, &value.as.rgba, sizeof now.as.rgba);
+    case NT_VALUE_TEXT:
+        return now.as.text.count == value.as.text.count &&
+               (!value.as.text.count || !memcmp(now.as.text.data, value.as.text.data, value.as.text.count));
+    default: return false;
+    }
+}
+
 NtResult nt_property_write_batch(NtTree *tree, NtPropertyWrite *writes, size_t count)
 {
     size_t prepared = 0;
@@ -300,11 +319,18 @@ NtResult nt_property_write_batch(NtTree *tree, NtPropertyWrite *writes, size_t c
     for (size_t i = 0; i < prepared; ++i) {
         NtPropertyWrite *write = &writes[commit ? i : prepared - i - 1];
         const NtAttachedProperty property = write->property;
+        const bool same = commit && holds(tree, &property, write->value);
         if (property.provider)
             property.provider->finish(property.provider->context, property.info.id, write->value, write->prepared, commit);
         else property.descriptor->finish(property.state, write->value, write->prepared, commit);
         write->prepared = NULL;
-        if (commit) nt_tree_dirty(tree, property.info.invalidation);
+        if (!commit || same) continue;
+        /* A stock property changes its own node; one the application defined may change anything. */
+        if (property.provider || tree->nodes[property.slot].owns_properties) {
+            tree->nodes[property.slot].measures = 0;
+            nt_tree_dirty(tree, property.info.invalidation);
+        }
+        else nt_tree_dirty_stock(tree, property.slot, property.info.invalidation);
     }
     return result;
 }

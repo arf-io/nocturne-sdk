@@ -96,8 +96,13 @@ static NtResult lay_out(const Prompt *p, NtCellSize size, Layout *out)
     out->text_y = o->insets.top;
     const size_t caret = nt_editor_selection(o->editor).active.offset;
     out->caret_cluster = count;
+    const bool grow = o->flow != NT_PROMPT_MARQUEE, words = o->flow == NT_PROMPT_GROW_WORDS;
     int64_t x = 0, y = 0;
     size_t units = 0;
+    /* Word wrapping: the first cluster of the row, the first cluster of the word being placed, and whether the
+     * last cluster was a space. A row that must break moves the word to the next row if a space precedes it. */
+    size_t row_first = 0, word_first = 0;
+    bool after_space = true;
     for (size_t i = 0; i < count; ++i) {
         NtTextCluster cluster;
         NtResult result = nt_text_cluster(text,i,&cluster);
@@ -130,12 +135,26 @@ static NtResult lay_out(const Prompt *p, NtCellSize size, Layout *out)
             c->control = metrics.presentation == NT_GLYPH_TAB || metrics.presentation == NT_GLYPH_INVISIBLE ||
                 (o->unit == NT_PROMPT_SCALAR && (unsigned char)bytes.data[at] < 0x20 && !c->hard_break);
             c->columns = o->unit == NT_PROMPT_SCALAR ? 1 : metrics.columns ? metrics.columns : 1;
-            if (o->flow == NT_PROMPT_GROW && x && x + c->columns > out->columns) { ++y; x = 0; }
+            const bool space = next - at == 1 && bytes.data[at] == ' ';
+            if (words) {
+                if (!space && !c->hard_break && after_space) word_first = units;
+                if (x && x + c->columns > out->columns && !space && !c->hard_break) {
+                    if (word_first > row_first) {
+                        /* Break after the spaces before this word: the word moves down with what it holds so far. */
+                        const int64_t shift = word_first < units ? out->clusters[word_first].x : x;
+                        for (size_t k = word_first; k < units; ++k) { out->clusters[k].x -= shift; out->clusters[k].y = y + 1; }
+                        x -= shift;
+                        ++y;
+                        row_first = word_first;
+                    }
+                    if (x && x + c->columns > out->columns) { ++y; x = 0; row_first = word_first = units; }
+                }
+            } else if (grow && x && x + c->columns > out->columns) { ++y; x = 0; }
             if (out->caret_cluster == count && at >= caret) out->caret_cluster = units;
             c->x = x;
             c->y = y;
-            if (o->flow == NT_PROMPT_GROW && c->hard_break) { ++y; x = 0; }
-            else x += c->columns;
+            if (grow && c->hard_break) { ++y; x = 0; row_first = word_first = units + 1; after_space = true; }
+            else { x += c->columns; after_space = space; }
             ++units;
             at = next;
         } while (at < cluster.source.end);
@@ -143,13 +162,13 @@ static NtResult lay_out(const Prompt *p, NtCellSize size, Layout *out)
     const size_t total = units;
     if (out->caret_cluster == count) out->caret_cluster = total;
     bool wrapped_end = false;
-    if (o->flow == NT_PROMPT_GROW && x >= out->columns) { ++y; x = 0; wrapped_end = true; }
+    if (grow && x >= out->columns) { ++y; x = 0; wrapped_end = true; }
     out->count = total;
     out->end_x = x;
     out->end_y = y;
     out->caret_x = out->caret_cluster < total ? out->clusters[out->caret_cluster].x : x;
     out->caret_y = out->caret_cluster < total ? out->clusters[out->caret_cluster].y : y;
-    if (o->flow == NT_PROMPT_GROW && out->caret_cluster < total && out->caret_x &&
+    if (grow && out->caret_cluster < total && out->caret_x &&
         out->caret_x + out->clusters[out->caret_cluster].columns > out->columns) {
         out->caret_x = 0;
         ++out->caret_y;
@@ -459,7 +478,7 @@ static NtResult paint_prompt(const void *value, NtPaintContext *paint, NtCellSiz
         const Placed *c = &l.clusters[i];
         if (!in_window(&l,c->x,c->y,c->columns)) continue;
         if (o->show != NT_PROMPT_SHOW_ALL && i >= l.caret_cluster) continue;
-        if (c->hard_break && (o->flow == NT_PROMPT_GROW || !o->newline.length)) continue;
+        if (c->hard_break && (o->flow != NT_PROMPT_MARQUEE || !o->newline.length)) continue;
         int64_t x, y;
         grid_cell(&l,c->x,c->y,&x,&y);
         const NtCellPoint cell = {(int32_t)x,(int32_t)y};
@@ -816,7 +835,7 @@ static bool tint_valid(NtTint t) { return isfinite(t.alpha) && t.alpha >= 0 && t
 
 static NtResult validate(const NtPromptOptions *o)
 {
-    if (!o || !o->editor || o->flow > NT_PROMPT_GROW || o->unit > NT_PROMPT_SCALAR || o->label_count > NT_PROMPT_MAX_LABELS ||
+    if (!o || !o->editor || o->flow > NT_PROMPT_GROW_WORDS || o->unit > NT_PROMPT_SCALAR || o->label_count > NT_PROMPT_MAX_LABELS ||
         (o->min_rows && o->max_rows && o->min_rows > o->max_rows) ||
         !tint_valid(o->fill) || !tint_valid(o->border_ink) || !tint_valid(o->prefix_ink) ||
         !tint_valid(o->text) || !tint_valid(o->text_scrim) || o->show > NT_PROMPT_SHOW_BEFORE_CARET_HEAD ||

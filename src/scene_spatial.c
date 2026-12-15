@@ -5,6 +5,7 @@
  * callbacks and their context. */
 #include <nocturne/scene_spatial.h>
 
+#include "model_view_internal.h"
 #include "scene_backdrop.h"
 #include "spatial_mesh_internal.h"
 #include "weather_internal.h"
@@ -37,6 +38,8 @@
 #define CHOICE(n, ch, help) FLD(n, NT_SCENE_CHOICE, 0, 0, 0, ch, NULL, help)
 #define COUNT(t) (sizeof t / sizeof *t)
 #define US 86400000000.0
+/* A time on the tree's clock, not a duration: up to the latest scene time, 2^53 - 1 us. */
+#define CLOCK 9007199254740991.0
 #define ID 9007199254740991.0
 enum { B = NT_SCENE_BOUNDED, R = NT_SCENE_REQUIRED, L = NT_SCENE_LIST };
 
@@ -351,93 +354,6 @@ static NtResult op_image(NtSceneContext *c, const NtSceneArgs *a, void *user)
     return nt_scene_context_provide(c, image, free);
 }
 
-/* ---- model view ---- */
-
-static const NtSceneField texture_sampling_fields[] = {
-    CHOICE("filter", "nearest bilinear", NULL), CHOICE("horizontal", "pad repeat reflect", NULL),
-    CHOICE("vertical", "pad repeat reflect", NULL),
-};
-static const NtSceneField model_fields[] = {
-    RES("mesh", "mesh", R, NULL), OBJ("preferred", size_fields, NULL), OBJ("transform", transform_fields, NULL),
-    COLOR("tint", "Zero alpha selects opaque white."), COLOR("background", NULL), COLOR("wire", NULL),
-    RES("texture", "image", 0, NULL), OBJ("textureSampling", texture_sampling_fields, NULL),
-    CHOICE("draw", "faces wire faces-and-wire points", NULL),
-    BOOL("customCamera", NULL), BOOL("orthographic", NULL),
-    OBJ("camera", camera_fields, NULL), OBJ("projection", projection_fields, NULL),
-    NUM("azimuth", "Turn about the vertical axis, in radians."),
-    FLD("elevation", NT_SCENE_NUMBER, B, -1.5707963267948966, 1.5707963267948966, NULL, NULL,
-        "Height of the eye above the horizon, in radians, -pi/2 to pi/2."),
-    FLD("distance", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Eye distance from the mesh centre, in mesh units; zero fits the mesh in view."),
-    FLD("fieldOfView", NT_SCENE_NUMBER, B, 0, 2.99, NULL, NULL, "Field of view across the narrower side, in radians, below 3; zero selects 0.7."),
-    NUM("turnPerSecond", "Azimuth added per second, in radians."),
-    INT("frameUs", 0, US, NULL), OBJ("light", light_fields, NULL),
-    FLD("pointRadius", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Radius of points, in samples."), OBJ("sample", sample_fields, NULL),
-    LST("lines", lines_fields, 0, 4096, NULL), LST("points", points_fields, 0, 4096, NULL),
-    CBK("pointsFormula", "spatial-points", 0, "Point sets from a formula at the scene time."),
-    INT("layers", 0, 16, NULL), OBJ("composite", composite_fields, NULL),
-    CBK("shade", "spatial-shade", 0, "Replaces each fragment's color."),
-    FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle."),
-};
-
-static NtResult op_model_view(NtSceneContext *c, const NtSceneArgs *a, void *user)
-{
-    (void)user;
-    NtModelViewOptions o;
-    memset(&o, 0, sizeof o);
-    void *object;
-    NtResult r = nt_scene_context_resource(c, nt_scene_get(a, "mesh"), &object, NULL);
-    if (r) return r;
-    o.mesh = object;
-    o.preferred = cells_of(nt_scene_get(a, "preferred"));
-    if ((r = transform_of(nt_scene_get(a, "transform"), &o.transform))) return nt_scene_context_fail(c, "transform", "Invalid transform");
-    o.tint = nt_scene_color(nt_scene_get(a, "tint"));
-    o.background = nt_scene_color(nt_scene_get(a, "background"));
-    o.wire = nt_scene_color(nt_scene_get(a, "wire"));
-    if (nt_scene_present(nt_scene_get(a, "texture"))) {
-        if ((r = nt_scene_context_resource(c, nt_scene_get(a, "texture"), &object, NULL))) return r;
-        o.texture = &((const Image *)object)->view;
-    }
-    const NtSceneArg ts = nt_scene_get(a, "textureSampling");
-    o.texture_sampling = (NtImageSampling){.filter = (NtImageFilter)choice(ts, "filter"), .horizontal = (NtPaintAddress)choice(ts, "horizontal"),
-                                           .vertical = (NtPaintAddress)choice(ts, "vertical")};
-    o.draw = (NtModelDraw)nt_scene_choice(nt_scene_get(a, "draw"));
-    o.custom_camera = nt_scene_bool(nt_scene_get(a, "customCamera"));
-    o.orthographic = nt_scene_bool(nt_scene_get(a, "orthographic"));
-    if (nt_scene_present(nt_scene_get(a, "camera")) && camera_of(nt_scene_get(a, "camera"), &o.camera))
-        return nt_scene_context_fail(c, "camera", "Invalid camera");
-    o.projection = projection_of(nt_scene_get(a, "projection"));
-    o.azimuth = nt_scene_number(nt_scene_get(a, "azimuth"));
-    o.elevation = nt_scene_number(nt_scene_get(a, "elevation"));
-    o.distance = nt_scene_number(nt_scene_get(a, "distance"));
-    o.field_of_view = nt_scene_number(nt_scene_get(a, "fieldOfView"));
-    o.turn_per_second = nt_scene_number(nt_scene_get(a, "turnPerSecond"));
-    o.frame_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
-    o.light = light_of(nt_scene_get(a, "light"));
-    o.point_radius = nt_scene_number(nt_scene_get(a, "pointRadius"));
-    o.sample = sample_of(nt_scene_get(a, "sample"));
-    NtSpatialLines *lines;
-    NtSpatialPoints *points;
-    if ((r = lines_of(c, nt_scene_get(a, "lines"), &lines, &o.line_count))) return r;
-    if ((r = points_of(c, nt_scene_get(a, "points"), nt_scene_get(a, "pointsFormula"), &points, &o.point_count))) return r;
-    o.lines = lines;
-    o.points = points;
-    o.layers = (uint32_t)nt_scene_integer(nt_scene_get(a, "layers"));
-    if (nt_scene_present(nt_scene_get(a, "composite"))) {
-        NtCompositeOptions *k;
-        if ((r = nt_scene_context_keep(c, sizeof *k, (void **)&k))) return r;
-        *k = composite_of(nt_scene_get(a, "composite"));
-        o.composite = k;
-    }
-    o.shade = (NtResult (*)(void *, const NtSpatialFragment *, NtRgba *))function_of(c, nt_scene_get(a, "shade"), &o.shade_user);
-    const NtNodeId node = nt_scene_context_node(c);
-    if (node.tree) return nt_model_view_set(nt_scene_context_tree(c), node, &o);
-    NtNodeId out;
-    NtMountOptions mount = nt_scene_context_mount(c);
-    if (!nt_scene_present(nt_scene_get(a, "hitTestable"))) mount.hit_testable = true;
-    r = nt_model_view_mount(nt_scene_context_tree(c), nt_scene_context_parent(c), mount, &o, &out);
-    return r ? r : nt_scene_context_bind(c, out);
-}
-
 /* ---- graph scene ---- */
 
 static const NtSceneField row_fields[] = {
@@ -526,7 +442,7 @@ static const NtSceneField focus_fields[] = {
 };
 static const NtSceneField graph_scene_fields[] = {
     LST("nodes", gnode_fields, 0, NT_GRAPH_SPATIAL_MAX_NODES, NULL), LST("edges", gedge_fields, 0, NT_GRAPH_SPATIAL_MAX_EDGES, NULL),
-    BOOL("fixed", NULL), OBJ("layout", glayout_fields, NULL), INT("transitionStart", 0, US, NULL), INT("transitionUs", 0, US, NULL),
+    BOOL("fixed", NULL), OBJ("layout", glayout_fields, NULL), INT("transitionStart", 0, CLOCK, NULL), INT("transitionUs", 0, US, NULL),
     CHOICE("easing", EASINGS, NULL), OBJ("view", layer_view_record_fields, "The raster view; zero frames the graph."),
     OBJ("raster", graph_raster_fields, NULL), COLOR("background", NULL), OBJ("edgeTag", tag_fields_graph, NULL),
     NUM("tipSize", "Edge dot world radius."),
@@ -703,7 +619,7 @@ static const NtSceneField rig_fields[] = {
 static const NtSceneField view_camera_fields[] = {
     OBJ("pose", pose_fields, "A fixed camera."), OBJ("flight", flight_fields, "A flight plan, sampled at every paint at the tree time minus startUs: the camera flies by itself."),
     OBJ("rig", rig_fields, "A rig composed from its body pose and target."),
-    INT("startUs", 0, US, NULL), INT("exposureUs", 0, US, "Trails: the previous pose is this much earlier."),
+    INT("startUs", 0, CLOCK, NULL), INT("exposureUs", 0, US, "Trails: the previous pose is this much earlier."),
     CBK("math", "camera-math", 0, "Trigonometry provider for flights and rigs."),
 };
 
@@ -717,6 +633,7 @@ typedef struct CameraPlan {
     NtCameraRig rig;
     NtVec3 target;
     NtTimeUs start, exposure;
+    NtTimeUs until;                /* A flight: the last time it moves, or UINT64_MAX. */
     NtMath math;
     bool has_math;
 } CameraPlan;
@@ -734,8 +651,9 @@ static NtResult camera_at(void *user, NtTimeUs now, NtCameraPose *camera, NtCame
     }
     const NtTimeUs t = now > p->start ? now - p->start : 0;
     NtResult r = nt_flight_pose(&p->flight, t, math, camera);
-    if (!r) r = nt_flight_pose(&p->flight, t > p->exposure ? t - p->exposure : 0, math, previous);
     *has_previous = p->exposure > 0;
+    if (*has_previous) { if (!r) r = nt_flight_pose(&p->flight, t > p->exposure ? t - p->exposure : 0, math, previous); }
+    else *previous = *camera;
     return r;
 }
 
@@ -772,6 +690,52 @@ static NtResult flight_refused(NtSceneContext *c, const NtFlightPlan *p, const c
     return nt_scene_context_fail(c, field, text);
 }
 
+/* A flight's fields into a plan kept with the realization, refused here if any pose of it would be. */
+static NtResult flight_plan(NtSceneContext *c, NtSceneArg fl, CameraPlan *p)
+{
+    NtResult r;
+    p->kind = 1;
+    const NtSceneArg steps = nt_scene_member(fl, "steps"), orbit = nt_scene_member(fl, "orbit");
+    const size_t n = nt_scene_items(steps);
+    if (n && (r = nt_scene_context_keep(c, n * sizeof *p->steps, (void **)&p->steps))) return r;
+    for (size_t i = 0; i < n; i++) {
+        const NtSceneArg s = nt_scene_item(steps, i);
+        p->steps[i] = (NtFlightStep){.kind = (NtFlightStepKind)choice(s, "kind"), .duration_us = (NtTimeUs)integer(s, "durationUs"), .speed = num(s, "speed"),
+                                     .degrees = num(s, "degrees"), .bank = num(s, "bank"), .coordinated = flag(s, "coordinated"), .target = vec3_of(nt_scene_member(s, "target")),
+                                     .radius = num(s, "radius"), .approach_rate = num(s, "approachRate"), .aim_rate = num(s, "aimRate"), .growth = num(s, "growth"), .bob = num(s, "bob"),
+                                     .yaw = num(s, "yaw"), .pitch = num(s, "pitch"), .roll = num(s, "roll")};
+    }
+    p->flight = (NtFlightPlan){.kind = (NtFlightPlanKind)choice(fl, "kind"), .origin = pose_of(nt_scene_member(fl, "origin")), .steps = p->steps, .step_count = n,
+                               .profile = (NtFlightProfile)choice(fl, "profile"), .easing = (NtEasing)choice(fl, "easing"),
+                               .quadrature = (unsigned)integer(fl, "quadrature"), .pitch_min = num(fl, "pitchMin"), .pitch_max = num(fl, "pitchMax"),
+                               .cruise_speed = num(fl, "cruiseSpeed"), .heading = flag(fl, "heading"), .heading_yaw = num(fl, "headingYaw"), .heading_pitch = num(fl, "headingPitch"),
+                               .orbit = {.law = (NtFlightOrbitLaw)choice(orbit, "law"), .target = vec3_of(nt_scene_member(orbit, "target")),
+                                .period_seconds = num(orbit, "periodSeconds"), .radial_rate = num(orbit, "radialRate"), .min_radius = num(orbit, "minRadius"),
+                                .bank = num(orbit, "bank"), .bank_seconds = num(orbit, "bankSeconds")},
+                               .target_offset = vec3_of(nt_scene_member(fl, "targetOffset")), .look = vec3_of(nt_scene_member(fl, "look")),
+                               .look_pitch_min = num(fl, "lookPitchMin"), .look_pitch_max = num(fl, "lookPitchMax"), .repeat = flag(fl, "repeat")};
+    /* Refuse here what a pose would refuse at every paint: a repeating pass that lasts no time
+     * (or does not fit the clock), and a plan whose start or end the pose calls invalid. The duration of
+     * a script that does not repeat also says when the camera comes to rest. */
+    NtTimeUs duration = 0;
+    p->until = UINT64_MAX;
+    if (p->flight.kind == NT_FLIGHT_PLAN_STEPS) {
+        const NtResult d = nt_flight_duration(&p->flight, &duration);
+        if (d == NT_RESULT_INVALID_ARGUMENT) return flight_refused(c, &p->flight, "steps", "Invalid steps");
+        if (d != NT_RESULT_OK)
+            return nt_scene_context_fail(c, p->flight.repeat ? "repeat" : "steps", p->flight.repeat ? "A repeating flight needs steps that last some time" : "Invalid steps");
+        if (!p->flight.repeat && duration <= UINT64_MAX - p->start) p->until = p->start + duration;
+    }
+    /* The probes are the start of the clock and its largest time. At the largest time a plain plan is at its held
+     * pose, after its closing jumps, and a repeating plan is many passes on, so a flight whose poses leave their
+     * range as it goes on (a pass that moves the camera too far each time) is refused here too. */
+    NtCameraPose probe;
+    const NtMath *probe_math = p->has_math ? &p->math : NULL;
+    if (nt_flight_pose(&p->flight, 0, probe_math, &probe) != NT_RESULT_OK || nt_flight_pose(&p->flight, UINT64_MAX, probe_math, &probe) != NT_RESULT_OK)
+        return flight_refused(c, &p->flight, "flight", "The flight has no valid pose at the start of the clock or at its largest time");
+    return NT_RESULT_OK;
+}
+
 static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
 {
     CameraPlan *p;
@@ -785,43 +749,7 @@ static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
     }
     const NtSceneArg fl = nt_scene_member(o, "flight"), rig = nt_scene_member(o, "rig");
     if (nt_scene_present(fl)) {
-        p->kind = 1;
-        const NtSceneArg steps = nt_scene_member(fl, "steps"), orbit = nt_scene_member(fl, "orbit");
-        const size_t n = nt_scene_items(steps);
-        if (n && (r = nt_scene_context_keep(c, n * sizeof *p->steps, (void **)&p->steps))) return r;
-        for (size_t i = 0; i < n; i++) {
-            const NtSceneArg s = nt_scene_item(steps, i);
-            p->steps[i] = (NtFlightStep){.kind = (NtFlightStepKind)choice(s, "kind"), .duration_us = (NtTimeUs)integer(s, "durationUs"), .speed = num(s, "speed"),
-                                         .degrees = num(s, "degrees"), .bank = num(s, "bank"), .coordinated = flag(s, "coordinated"), .target = vec3_of(nt_scene_member(s, "target")),
-                                         .radius = num(s, "radius"), .approach_rate = num(s, "approachRate"), .aim_rate = num(s, "aimRate"), .growth = num(s, "growth"), .bob = num(s, "bob"),
-                                         .yaw = num(s, "yaw"), .pitch = num(s, "pitch"), .roll = num(s, "roll")};
-        }
-        p->flight = (NtFlightPlan){.kind = (NtFlightPlanKind)choice(fl, "kind"), .origin = pose_of(nt_scene_member(fl, "origin")), .steps = p->steps, .step_count = n,
-                                   .profile = (NtFlightProfile)choice(fl, "profile"), .easing = (NtEasing)choice(fl, "easing"),
-                                   .quadrature = (unsigned)integer(fl, "quadrature"), .pitch_min = num(fl, "pitchMin"), .pitch_max = num(fl, "pitchMax"),
-                                   .cruise_speed = num(fl, "cruiseSpeed"), .heading = flag(fl, "heading"), .heading_yaw = num(fl, "headingYaw"), .heading_pitch = num(fl, "headingPitch"),
-                                   .orbit = {.law = (NtFlightOrbitLaw)choice(orbit, "law"), .target = vec3_of(nt_scene_member(orbit, "target")),
-                                    .period_seconds = num(orbit, "periodSeconds"), .radial_rate = num(orbit, "radialRate"), .min_radius = num(orbit, "minRadius"),
-                                    .bank = num(orbit, "bank"), .bank_seconds = num(orbit, "bankSeconds")},
-                                   .target_offset = vec3_of(nt_scene_member(fl, "targetOffset")), .look = vec3_of(nt_scene_member(fl, "look")),
-                                   .look_pitch_min = num(fl, "lookPitchMin"), .look_pitch_max = num(fl, "lookPitchMax"), .repeat = flag(fl, "repeat")};
-        /* Refuse here what a pose would refuse at every paint: a repeating pass that lasts no time
-         * (or does not fit the clock), and a plan whose start or end the pose calls invalid. The duration
-         * itself is not used: nt_flight_duration is called only for those refusals. */
-        NtTimeUs duration = 0;
-        if (p->flight.kind == NT_FLIGHT_PLAN_STEPS) {
-            const NtResult d = nt_flight_duration(&p->flight, &duration);
-            if (d == NT_RESULT_INVALID_ARGUMENT) return flight_refused(c, &p->flight, "steps", "Invalid steps");
-            if (d != NT_RESULT_OK)
-                return nt_scene_context_fail(c, p->flight.repeat ? "repeat" : "steps", p->flight.repeat ? "A repeating flight needs steps that last some time" : "Invalid steps");
-        }
-        /* The probes are the start of the clock and its largest time. At the largest time a plain plan is at its held
-         * pose, after its closing jumps, and a repeating plan is many passes on, so a flight whose poses leave their
-         * range as it goes on (a pass that moves the camera too far each time) is refused here too. */
-        NtCameraPose probe;
-        const NtMath *probe_math = p->has_math ? &p->math : NULL;
-        if (nt_flight_pose(&p->flight, 0, probe_math, &probe) != NT_RESULT_OK || nt_flight_pose(&p->flight, UINT64_MAX, probe_math, &probe) != NT_RESULT_OK)
-            return flight_refused(c, &p->flight, "flight", "The flight has no valid pose at the start of the clock or at its largest time");
+        if ((r = flight_plan(c, fl, p))) return r;
     } else if (nt_scene_present(rig)) {
         p->kind = 2;
         p->pose = pose_of(nt_scene_member(rig, "body"));
@@ -839,6 +767,130 @@ static NtResult camera_plan(NtSceneContext *c, NtSceneArg o, CameraPlan **out)
     } else p->pose = pose_of(nt_scene_member(o, "pose"));
     *out = p;
     return NT_RESULT_OK;
+}
+
+/* ---- model view ---- */
+
+static const NtSceneField texture_sampling_fields[] = {
+    CHOICE("filter", "nearest bilinear", NULL), CHOICE("horizontal", "pad repeat reflect", NULL),
+    CHOICE("vertical", "pad repeat reflect", NULL),
+};
+static const NtSceneField model_fields[] = {
+    RES("mesh", "mesh", R, NULL), OBJ("preferred", size_fields, NULL), OBJ("transform", transform_fields, NULL),
+    COLOR("tint", "Zero alpha selects opaque white."), COLOR("background", NULL), COLOR("wire", NULL),
+    RES("texture", "image", 0, NULL), OBJ("textureSampling", texture_sampling_fields, NULL),
+    CHOICE("draw", "faces wire faces-and-wire points", NULL),
+    BOOL("customCamera", NULL), BOOL("orthographic", NULL),
+    OBJ("camera", camera_fields, NULL), OBJ("projection", projection_fields, NULL),
+    NUM("azimuth", "Turn about the vertical axis, in radians."),
+    FLD("elevation", NT_SCENE_NUMBER, B, -1.5707963267948966, 1.5707963267948966, NULL, NULL,
+        "Height of the eye above the horizon, in radians, -pi/2 to pi/2."),
+    FLD("distance", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Eye distance from the mesh centre, in mesh units; zero fits the mesh in view."),
+    FLD("fieldOfView", NT_SCENE_NUMBER, B, 0, 2.99, NULL, NULL, "Field of view across the narrower side, in radians, below 3; zero selects 0.7."),
+    NUM("turnPerSecond", "Azimuth added per second, in radians."),
+    {.name = "flight", .type = NT_SCENE_OBJECT, .flags = NT_SCENE_NULLABLE, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL,
+     .help = "A flight plan the camera flies by itself, as a backdrop's does, in the mesh's units: sampled at every paint at the tree "
+             "time minus flightStartUs. It takes the place of azimuth, elevation, distance and turnPerSecond, which are the view's again "
+             "when it is null; with customCamera it is refused.",
+     .fields = flight_fields, .field_count = COUNT(flight_fields), .min_items = 0, .max_items = 0, .property = 0},
+    INT("flightStartUs", 0, US, "When the flight starts, in microseconds of the tree's clock; the camera waits at its origin until then."),
+    INT("frameUs", 0, US, NULL), OBJ("light", light_fields, NULL),
+    FLD("pointRadius", NT_SCENE_NUMBER, B, 0, 1e9, NULL, NULL, "Radius of points, in samples."), OBJ("sample", sample_fields, NULL),
+    LST("lines", lines_fields, 0, 4096, NULL), LST("points", points_fields, 0, 4096, NULL),
+    CBK("pointsFormula", "spatial-points", 0, "Point sets from a formula at the scene time."),
+    INT("layers", 0, 16, NULL), OBJ("composite", composite_fields, NULL),
+    CBK("shade", "spatial-shade", 0, "Replaces each fragment's color."),
+    FLD("clock", NT_SCENE_NUMBER, 0, 0, 0, NULL, NULL, "Any value; an expression of time realizes the element at every settle."),
+};
+
+/* A flight as the model view's camera. */
+static NtResult model_camera(void *user, NtTimeUs now, NtSpatialCamera *out)
+{
+    const CameraPlan *p = user;
+    NtCameraPose camera, previous;
+    bool has_previous;
+    const NtResult r = camera_at(user, now, &camera, &previous, &has_previous);
+    return r ? r : nt_camera_pose_to_spatial(&camera, p->has_math ? &p->math : NULL, out);
+}
+
+/* The view's flight, or NULL without one, read before anything is mounted or set. */
+static NtResult model_flight(NtSceneContext *c, const NtSceneArgs *a, CameraPlan **out)
+{
+    const NtSceneArg fl = nt_scene_get(a, "flight");
+    *out = NULL;
+    if (!nt_scene_present(fl)) return NT_RESULT_OK;
+    if (nt_scene_bool(nt_scene_get(a, "customCamera")))
+        return nt_scene_context_fail(c, "flight", "A model view flies a flight or holds its custom camera, not both: set customCamera to false, or flight to null");
+    NtResult r = nt_scene_context_keep(c, sizeof **out, (void **)out);
+    if (r) return r;
+    (*out)->start = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "flightStartUs"));
+    return flight_plan(c, fl, *out);
+}
+
+static NtResult op_model_view(NtSceneContext *c, const NtSceneArgs *a, void *user)
+{
+    (void)user;
+    NtModelViewOptions o;
+    memset(&o, 0, sizeof o);
+    void *object;
+    CameraPlan *plan;
+    NtResult r = nt_scene_context_resource(c, nt_scene_get(a, "mesh"), &object, NULL);
+    if (!r) r = model_flight(c, a, &plan);
+    if (r) return r;
+    o.mesh = object;
+    o.preferred = cells_of(nt_scene_get(a, "preferred"));
+    if ((r = transform_of(nt_scene_get(a, "transform"), &o.transform))) return nt_scene_context_fail(c, "transform", "Invalid transform");
+    o.tint = nt_scene_color(nt_scene_get(a, "tint"));
+    o.background = nt_scene_color(nt_scene_get(a, "background"));
+    o.wire = nt_scene_color(nt_scene_get(a, "wire"));
+    if (nt_scene_present(nt_scene_get(a, "texture"))) {
+        if ((r = nt_scene_context_resource(c, nt_scene_get(a, "texture"), &object, NULL))) return r;
+        o.texture = &((const Image *)object)->view;
+    }
+    const NtSceneArg ts = nt_scene_get(a, "textureSampling");
+    o.texture_sampling = (NtImageSampling){.filter = (NtImageFilter)choice(ts, "filter"), .horizontal = (NtPaintAddress)choice(ts, "horizontal"),
+                                           .vertical = (NtPaintAddress)choice(ts, "vertical")};
+    o.draw = (NtModelDraw)nt_scene_choice(nt_scene_get(a, "draw"));
+    o.custom_camera = nt_scene_bool(nt_scene_get(a, "customCamera"));
+    o.orthographic = nt_scene_bool(nt_scene_get(a, "orthographic"));
+    if (nt_scene_present(nt_scene_get(a, "camera")) && camera_of(nt_scene_get(a, "camera"), &o.camera))
+        return nt_scene_context_fail(c, "camera", "Invalid camera");
+    o.projection = projection_of(nt_scene_get(a, "projection"));
+    o.azimuth = nt_scene_number(nt_scene_get(a, "azimuth"));
+    o.elevation = nt_scene_number(nt_scene_get(a, "elevation"));
+    o.distance = nt_scene_number(nt_scene_get(a, "distance"));
+    o.field_of_view = nt_scene_number(nt_scene_get(a, "fieldOfView"));
+    o.turn_per_second = nt_scene_number(nt_scene_get(a, "turnPerSecond"));
+    o.frame_us = (NtTimeUs)nt_scene_integer(nt_scene_get(a, "frameUs"));
+    o.light = light_of(nt_scene_get(a, "light"));
+    o.point_radius = nt_scene_number(nt_scene_get(a, "pointRadius"));
+    o.sample = sample_of(nt_scene_get(a, "sample"));
+    NtSpatialLines *lines;
+    NtSpatialPoints *points;
+    if ((r = lines_of(c, nt_scene_get(a, "lines"), &lines, &o.line_count))) return r;
+    if ((r = points_of(c, nt_scene_get(a, "points"), nt_scene_get(a, "pointsFormula"), &points, &o.point_count))) return r;
+    o.lines = lines;
+    o.points = points;
+    o.layers = (uint32_t)nt_scene_integer(nt_scene_get(a, "layers"));
+    if (nt_scene_present(nt_scene_get(a, "composite"))) {
+        NtCompositeOptions *k;
+        if ((r = nt_scene_context_keep(c, sizeof *k, (void **)&k))) return r;
+        *k = composite_of(nt_scene_get(a, "composite"));
+        o.composite = k;
+    }
+    o.shade = (NtResult (*)(void *, const NtSpatialFragment *, NtRgba *))function_of(c, nt_scene_get(a, "shade"), &o.shade_user);
+    NtTree *tree = nt_scene_context_tree(c);
+    const NtNodeId node = nt_scene_context_node(c);
+    if (node.tree) {
+        r = nt_model_view_set(tree, node, &o);
+        return r || !plan ? r : nt_model_view_camera_(tree, node, model_camera, plan, plan->until);
+    }
+    NtNodeId out;
+    NtMountOptions mount = nt_scene_context_mount(c);
+    if (!nt_scene_present(nt_scene_get(a, "hitTestable"))) mount.hit_testable = true;
+    r = nt_model_view_mount(tree, nt_scene_context_parent(c), mount, &o, &out);
+    if (!r && plan) r = nt_model_view_camera_(tree, out, model_camera, plan, plan->until);
+    return r ? r : nt_scene_context_bind(c, out);
 }
 
 /* ---- backdrops ---- */
@@ -903,7 +955,7 @@ static const NtSceneField cell_stars_fields[] = {
 };
 
 static const NtSceneField drift_fields[] = {
-    VEC3("velocity", "World units a second."), NUM("wrap", "Stars wrap in a cube of this half-size around the camera; zero is the radius."),
+    VEC3("velocity", "World units a second."), NUM("wrap", "A list's stars wrap in a cube of this half-size around the camera (zero: the radius); a lattice draws none beyond it."),
     INT("trailUs", 0, US, "Streak length in time, drawn when the style has a trailAlpha."),
 };
 
@@ -1342,9 +1394,12 @@ static NtResult op_backdrop(NtSceneContext *c, const NtSceneArgs *a, void *user)
         if ((r = scene_window_background(c, "windowBackground", window, nt_scene_get(a, "windowBackgroundOptions"), &background))) return r;
         if ((r = nt_scene_context_keep(c, (o.count + NT_WINDOW_WARP_LAYERS) * sizeof *all, (void **)&all))) return r;
         if ((r = nt_window_background_warp(background, all))) return r;
-        for (size_t i = 0; i < o.count; i++) all[NT_WINDOW_WARP_LAYERS + i] = layers[i];
+        /* "none" leaves out the stars that fly past as it does the ones in the background's cells. */
+        const NtSceneArg stars = nt_scene_member(nt_scene_get(a, "windowBackgroundOptions"), "stars");
+        const size_t first = nt_scene_present(stars) && nt_scene_choice(stars) == NT_WINDOW_BACKGROUND_NO_STARS ? 1 : NT_WINDOW_WARP_LAYERS;
+        for (size_t i = 0; i < o.count; i++) all[first + i] = layers[i];
         layers = all;
-        o.count += NT_WINDOW_WARP_LAYERS;
+        o.count += first;
     }
     o.layers = layers;
     o.view.size = cells_of(nt_scene_get(a, "preferred"));
@@ -1383,7 +1438,7 @@ static const NtSceneField field_surface_fields[] = { NUM("x", NULL), NUM("y", NU
 static const NtSceneField field_velocity_items[] = { NUM("x", NULL), NUM("y", NULL) };
 static const NtSceneField surface_field_option_fields[] = {
     CHOICE("mode", "band optics paint", "Stock: band in draws, paint in paints."), NUM("x", "Cells."), NUM("y", NULL),
-    NUM("width", NULL), NUM("speed", NULL), NUM("strength", NULL), INT("atUs", 0, US, "Birth time."), INT("lifeUs", 0, US, NULL),
+    NUM("width", NULL), NUM("speed", NULL), NUM("strength", NULL), INT("atUs", 0, CLOCK, "Birth time."), INT("lifeUs", 0, US, NULL),
     BOOL("continuous", NULL), INT("falloff", 0, 8, NULL), NUM("frequency", NULL), NUM("phase", "Degrees."),
     NUM("interference", NULL), TUP("velocity", field_velocity_items, 0, 0, 0, "Cells a second."), INT("rings", 0, 16, NULL),
     OBJ("surface", field_surface_fields, "Clip to this rectangle of cells."), INT("id", 0, 4294967295.0, NULL),
@@ -1594,7 +1649,7 @@ NtResult nt_scene_register_spatial(NtScene *scene)
         OP("mesh", NT_SCENE_OP_RESOURCE, "A triangle mesh from OBJ text, base64 OBJ, or vertex and face lists with colors.",
            mesh_fields, op_mesh, "nt_spatial_mesh_decode_obj_with nt_spatial_mesh_create"),
         OP("image", NT_SCENE_OP_RESOURCE, "An RGBA image, for textures.", image_fields, op_image, NULL),
-        OP("model-view", NT_SCENE_OP_ELEMENT, "A view of one mesh with extra lines and points.", model_fields, op_model_view,
+        OP("model-view", NT_SCENE_OP_ELEMENT, "A view of one mesh with extra lines and points, from an orbit, a fixed camera or a flight.", model_fields, op_model_view,
            "nt_model_view_mount nt_model_view_set"),
         OP("graph-scene", NT_SCENE_OP_ELEMENT, "A graph laid out and drawn in world space with cards.", graph_scene_fields,
            op_graph_scene, "nt_graph_scene_mount nt_graph_scene_set"),

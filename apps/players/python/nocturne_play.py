@@ -427,7 +427,9 @@ def run_terminal(player: Player, size: tuple[int, int]) -> int:
     status = 0
     frames, busy, slept, started = 0, 0.0, 0.0, time.perf_counter()
     try:
-        lib.nt_posix_host_tune(host[0], ffi.new("NtPosixHostTuning *", {"hover": True}))  # DEC 1003
+        # Pointer motion with no button held (DEC 1003), and no colour that is one level from what is shown while the
+        # picture moves.
+        lib.nt_posix_host_tune(host[0], ffi.new("NtPosixHostTuning *", {"hover": True, "color_tolerance": 1}))
         policy = ffi.new("NtDispatchPolicy *", {"traverse_focus": False})
         step = ffi.new("NtPosixStep *")
         current = size

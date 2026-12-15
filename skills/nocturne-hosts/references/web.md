@@ -112,7 +112,7 @@ checkout (`build/`, `install/`, `build-scene/`, `build-catalog/`,
 node tools/gallery/build.mjs native wasm pages   # native SDK and runners, the module, the two pages
 node site/build.mjs                              # the SDK for wasm32-wasi, apps/ as .wasm, the site
 python3 -m http.server -d dist-site              # then open http://localhost:8000/
-CHROME=/path/to/chrome node --test gallery/test/ # parity with the native runner, browser runs
+CHROME=/path/to/chrome node --test gallery/test/*.test.mjs # parity with the native runner, browser runs
 ```
 
 Observed here (zig 0.15.2, Node 26.13.1, CMake 4.5.1; `NOCTURNE_JOBS=6`,
@@ -124,7 +124,7 @@ advises when builds share a machine):
 - the site build wrote `dist-site/` (105 files) with `front.wasm`,
   `gallery.wasm`, `play.wasm` and `studio.wasm`; served on a private port,
   headless Chrome showed the Gallery drawing an exhibit;
-- `node --test gallery/test/`: 132 tests, 128 passed, 3 skipped (the
+- `node --test gallery/test/*.test.mjs`: 132 tests, 128 passed, 3 skipped (the
   Python, Go and Rust exports need their packages named in the
   environment), 1 failed: the terminal Gallery on a pseudo-terminal, which
   is a terminal defect, not a web one (it opens the POSIX host with indexed

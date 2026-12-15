@@ -1,5 +1,9 @@
 // The site's pages: what each says, and the shell they share.
+import {readFileSync} from 'node:fs';
+
 const SOURCE = 'https://github.com/arf-io/nocturne-sdk';
+// The SDK's version where it is set, so every page names the release it was built from.
+const VERSION = /^project\(Nocturne VERSION (\d+\.\d+\.\d+)/m.exec(readFileSync(new URL('../CMakeLists.txt', import.meta.url), 'utf8'))[1];
 const ADDRESS = 'https://arf-io.github.io/nocturne-sdk/';
 const e = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -29,7 +33,7 @@ export const DOCS = [
         {slug: 'python', source: 'bindings/python/README.md', title: 'Python', line: 'The Python package.'},
     ]},
     {name: 'Applications', pages: [
-        {slug: 'exhibits', source: 'apps/exhibits/README.md', title: 'Writing an exhibit', line: 'A scene document and a feed: how a Gallery piece is made.'},
+        {slug: 'exhibits', source: 'apps/exhibits/README.md', title: 'Writing an exhibit', line: 'A scene document and the code that supplies its data: how a Gallery piece is made.'},
         {slug: 'catalogue', source: 'gallery/README.md', title: 'Catalogue and Workshop', line: 'The two single-file pages that play every catalogue entry.'},
         {slug: 'workshop-projects', source: 'gallery/PROJECT.md', title: 'Workshop projects', line: 'The project format the Workshop saves, loads and exports.'},
         {slug: 'catalog-vocabulary', source: 'catalog/README.md', title: 'Catalog command vocabulary', line: 'The catalogue\'s own commands over a scene, and how its documents replay.'},
@@ -91,21 +95,28 @@ const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewB
 
 // The build names the script and the stylesheet by a hash of their content
 // (see site/build.mjs), so a page never loads ones kept from an earlier build.
-let ASSET = {script: '', css: ''};
-export function setAssetVersions({script = '', css = ''} = {}) {
-    ASSET = {script: script ? `?v=${script}` : '', css: css ? `?v=${css}` : ''};
+let ASSET = {script: '', css: '', docsCss: '', docsScript: '', theme: '', ahead: {}};
+export function setAssetVersions({script = '', css = '', docsCss = '', docsScript = '', theme = '', ahead = {}} = {}) {
+    const q = v => (v ? `?v=${v}` : '');
+    ASSET = {script: q(script), css: q(css), docsCss: q(docsCss), docsScript: q(docsScript), theme: q(theme),
+             ahead: Object.fromEntries(Object.entries(ahead).map(([file, version]) => [file, q(version)]))};
 }
 
 // connect names the hosts a page may reach besides the site itself: none, except where a page asks.
-function shell({title, description, root, path, body, bodyClass = '', script = true, connect = ''}) {
+// docs: the documentation's extra stylesheet, the theme script that runs before the first paint
+// (a file, not inline: the policy has no inline script) and the docs script.
+function shell({title, description, root, path, body, bodyClass = '', script = true, connect = '', docs = false, ahead = false}) {
     return `<!doctype html>
-<html lang="en">
+<html lang="en"${docs ? ' class="dx"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'${connect ? ` ${connect}` : ''}; base-uri 'self'; form-action 'none'">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#0c0d16">
+${docs ? `<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0c0d16" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fcfcfe" media="(prefers-color-scheme: light)">
+<script src="${root}js/theme.js${ASSET.theme}"></script>` : `<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c0d16">`}
 <title>${e(title)}</title>
 <meta name="description" content="${e(description)}">
 <meta property="og:type" content="website">
@@ -116,27 +127,31 @@ function shell({title, description, root, path, body, bodyClass = '', script = t
 <link rel="canonical" href="${ADDRESS}${path}">
 <link rel="icon" href="${ICON}">
 <link rel="stylesheet" href="${root}site.css${ASSET.css}">
-</head>
+${ahead ? Object.entries(ASSET.ahead).map(([file, version]) => (file.endsWith('.wasm')
+        ? `<link rel="preload" as="fetch" type="application/wasm" crossorigin href="${root}${file}${version}">`
+        : `<link rel="modulepreload" href="${root}${file}${version}">`) + '\n').join('') : ''}${docs ? `<link rel="stylesheet" href="${root}docs.css${ASSET.docsCss}">
+` : ''}</head>
 <body${bodyClass ? ` class="${bodyClass}"` : ''}>
 <a class="skip" href="#content">Skip to the content</a>
 ${body}
 ${script ? `<script type="module" src="${root}js/site.mjs${ASSET.script}"></script>` : ''}
-</body>
+${docs ? `<script type="module" src="${root}js/docs.mjs${ASSET.docsScript}"></script>
+` : ''}</body>
 </html>
 `;
 }
 
 const NAV = [['gallery/', 'Gallery'], ['studio/', 'Studio'], ['docs/', 'Docs'], ['catalogue/', 'Catalogue'], ['workshop/', 'Workshop']];
-function topbar(root, where, current) {
+function topbar(root, where, current, {lead = '', extra = ''} = {}) {
     return `<header class="topbar"><div class="inner">
-<a class="mark" href="${root}">NOCTURNE</a><span class="where">${e(where)}</span>
-<nav aria-label="Site">${NAV.map(([href, name]) => `<a href="${root}${href}"${href === current ? ' aria-current="page"' : ''}>${name}</a>`).join('')}<a href="${SOURCE}">Source</a></nav>
+${lead}<a class="mark" href="${root}">NOCTURNE</a><span class="where">${e(where)}</span>
+<nav aria-label="Site">${NAV.map(([href, name]) => `<a href="${root}${href}"${href === current ? ' aria-current="page"' : ''}>${name}</a>`).join('')}<a href="${SOURCE}">Source</a></nav>${extra}
 </div></header>`;
 }
 
 function footer(root) {
     return `<footer class="site">
-<p>Nocturne SDK 2.1 &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Everything that moves on this site is the SDK drawing it live, compiled to WebAssembly.</p>
+<p><a href="${SOURCE}/releases/tag/Nocturne-v${VERSION}">Nocturne SDK ${VERSION}</a> &middot; Apache License 2.0 &middot; &copy; 2025&ndash;2026 Damien Heiser<br>Every moving picture on this site is the SDK running in your browser.</p>
 <nav aria-label="Footer"><a href="${root}gallery/">Gallery</a><a href="${root}studio/">Studio</a><a href="${root}docs/">Docs</a><a href="${root}catalogue/">Catalogue</a><a href="${root}workshop/">Workshop</a><a href="${SOURCE}">Source</a></nav>
 </footer>`;
 }
@@ -150,121 +165,105 @@ export function home({feeds, exhibits, entries, media}) {
     const tabs = feeds.map((f, i) => `<button role="tab" id="feed-tab-${f.ext}" aria-controls="feed-${f.ext}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${f.name}</button>`).join('');
     const panels = feeds.map((f, i) => `<div class="tabpanel" role="tabpanel" id="feed-${f.ext}" aria-labelledby="feed-tab-${f.ext}"${i ? ' hidden' : ''}><pre><code>${f.html}</code></pre></div>`).join('\n');
     const body = `<header class="hero">
-${stage('front', 'data-keys="focus" data-wheel="never" data-min-columns="64" data-min-rows="30"', 'The word Nocturne drawn stroke by stroke in braille dots over a slow starfield, above two terminal applications that are running: a rotating three-dimensional knot and a departures board.', 'N O C T U R N E')}
-<div class="sr-only">
-<h1>Nocturne: a component SDK for terminal interfaces with depth, motion and light</h1>
-<p>One C library, with bindings for Rust, Go, Python and TypeScript. The same frame is presented in a terminal and, compiled to WebAssembly, on this page.</p>
+${stage('front', '', 'The word Nocturne drawn in points of light over drifting stars, above a running exhibit from the Gallery. Left and right change the exhibit, Enter steps into it.', 'N O C T U R N E')}
+<div class="words">
+<h1>Nocturne, a toolkit for designing and building terminal applications</h1>
+<p>A C library with bindings for Rust, Go, Python and TypeScript.</p>
 <nav aria-label="Main"><a href="gallery/">Gallery</a> <a href="studio/">Studio</a> <a href="docs/">Documentation</a> <a href="${SOURCE}">Source on GitHub</a></nav>
 </div>
 <a class="down" href="#content" aria-label="Continue to the page">&darr;</a>
 </header>
-<noscript><p style="padding:24px">The moving parts of this page are the Nocturne SDK running as WebAssembly and need JavaScript. Everything written below does not.</p></noscript>
+<noscript><p class="plain">The moving pictures on this page are programs and need JavaScript. The text does not.</p></noscript>
 <main id="content">
 
 <section id="what" aria-labelledby="what-h">
-<p class="eyebrow"><b>01</b> What it is</p>
-<h2 id="what-h">A component SDK for terminal interfaces that <em>move</em>.</h2>
-<p class="lede">Nocturne composes a terminal interface from components: layout, Unicode 17 text, colour, subcell drawing, offscreen layers, three-dimensional models, graphs and surface simulation, all animated on one clock. The result is a frame of cells. A terminal host writes it as ANSI; on this page a canvas paints it. The frames above and below are not recordings.</p>
+<h2 id="what-h">Nocturne draws terminal applications</h2>
+<p class="lede">You describe a screen as a tree of parts: panels, a list, an editor, a chart, a model you can turn, a night sky behind it all. Nocturne works out where each one goes, moves what should move, and gives you back a grid of characters and colours. In a terminal that grid is written out as escape codes. Here it is painted on a canvas. The program at the top of this page runs in your terminal too.</p>
 <div class="cols">
-<div><h3>Components</h3><p>Rows, columns, stacks, panels and scrolling viewports. Stock labels, buttons, lists, editors, plots, digits, progress, model views and backdrops, and your own components through the same measure, layout, paint and event protocol.</p></div>
-<div><h3>Motion</h3><p>Tweens, critically damped springs, keyframe tracks, paths and compiled timelines. The application supplies the time; reduced motion is an input every component honours.</p></div>
-<div><h3>Scenes</h3><p>The whole tree can be built and changed with JSON commands that carry values, expressions, triggers and schedules. One scene document plays the same from C, Rust, Go, Python and TypeScript.</p></div>
+<div><h3>Layout and text</h3><p>Rows, columns, stacks, panels and scrolling views. Emoji, accents, double-width characters and right-to-left text take the cells they should, by the rules of Unicode 17.</p></div>
+<div><h3>Parts</h3><p>Buttons, lists, editors, plots, large digits, progress bars, graphs and 3D models. A part of your own has the same standing as the ones that ship: it measures itself, paints itself and answers events.</p></div>
+<div><h3>Motion</h3><p>Springs, tweens, keyframes and paths. Your program keeps the clock, so any moment can be drawn again exactly. A person who has asked for less motion gets it, from every part.</p></div>
 </div>
-<dl class="facts">
-<div><dt>C99</dt><dd>One library on the C and math runtimes. Nothing else to install.</dd></div>
-<div><dt>5 languages</dt><dd>C, Rust, Go, Python and TypeScript, plus WebAssembly.</dd></div>
-<div><dt>${entries}</dt><dd>catalogue entries, each playable live with every field exposed.</dd></div>
-<div><dt>Unicode 17</dt><dd>Grapheme clusters, wide glyphs and bidirectional text laid out in cells.</dd></div>
-</dl>
+<p class="lede">It is written in C99 and needs the C and math libraries, nothing more. Rust, Go, Python and TypeScript each have a binding.</p>
 </section>
 
 <section id="gallery" aria-labelledby="gallery-h">
-<p class="eyebrow"><b>02</b> The Gallery</p>
-<h2 id="gallery-h">A hall of working screens. Every piece is <em>running</em>.</h2>
-<p class="lede">The Gallery is a terminal application: a room with exhibits on the wall. The one in front of you is drawn cell for cell and takes your keys; its neighbours are soft miniatures of their own live frames. Click the stage, then walk.</p>
+<h2 id="gallery-h">The Gallery</h2>
+<p class="lede">${exhibits.length} screens made with Nocturne, hung in a hall you can walk through. <kbd>enter</kbd> steps into one, and from then on it has your keyboard. <kbd>c</kbd> shows its source. The hall is a terminal application like the rest of them.</p>
 <div class="live">
 ${stage('gallery', 'data-keys="focus" data-wheel="focus" data-min-columns="132" data-min-rows="40"', 'The Nocturne Gallery: a hall with running exhibits. Arrow keys walk, Enter steps into a piece.', 'Opening the Gallery')}
-<p class="caption"><span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> the code &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> palette &nbsp; <kbd>0</kbd> own colours &nbsp; <kbd>esc</kbd> back</span><span>${exhibits.length} pieces hang today</span></p>
+<p class="caption"><span>click first &nbsp; <kbd>&larr;</kbd> <kbd>&rarr;</kbd> walk &nbsp; <kbd>enter</kbd> step in &nbsp; <kbd>c</kbd> source &nbsp; <kbd>1</kbd>&ndash;<kbd>8</kbd> change the colours &nbsp; <kbd>0</kbd> put them back &nbsp; <kbd>esc</kbd> back</span></p>
 </div>
 <div class="media">
-<figure><img src="${media('docs/gallery/prompts.png')}" alt="Prompt Materials: a list of sixteen prompt materials beside a live prompt drawn in the chosen one" loading="lazy"><figcaption><strong>Prompt Materials.</strong> The sixteen stock prompt materials, each live and typeable, with the record and the scene command that give it.</figcaption></figure>
-<figure><img src="${media('docs/gallery/oblique.png')}" alt="Oblique Sky: stars streaking at a slant over a haze of deep colours, with a panel of nine settings" loading="lazy"><figcaption><strong>Oblique Sky.</strong> Stars in a clear volume over the stock haze sky field; heading, slant, speed, streak, density, twinkle, haze and camera are live.</figcaption></figure>
-<figure><img src="${media('docs/gallery/palettes.png')}" alt="Page Palettes: the sixteen roles of a palette as swatches, a small screen drawn in it, and all eight palettes side by side" loading="lazy"><figcaption><strong>Page Palettes.</strong> The eight stock page palettes as swatches. In the hall, the digits 1 to 8 redraw every exhibit in one of them.</figcaption></figure>
-<figure><img src="${media('docs/gallery/radio.png')}" alt="Night Radio: elapsed time in large digits, a piece title, a spectrum of bars and a track list over a moving background" loading="lazy"><figcaption><strong>Night Radio.</strong> Eight pieces a sequencer writes as it plays, each with its own stage background and title transition.</figcaption></figure>
-<figure><img src="${media('docs/gallery/writing.png')}" alt="Writing Room: a draft in coloured ink beside the same text set in type" loading="lazy"><figcaption><strong>Writing Room.</strong> A draft in a stepping ink over a paper of aurora, set in type by stock text transitions.</figcaption></figure>
-<figure><img src="${media('docs/gallery/tidewatch.png')}" alt="Tidewatch: processor load in large digits and a chart, memory, load averages, network and disk panels" loading="lazy"><figcaption><strong>Tidewatch.</strong> This machine read twice a second; the arrow keys and the wheel inspect past readings. On this page, where there is no machine to read, the readings are made up and the screen says so.</figcaption></figure>
+<figure><img src="${media('docs/gallery/prompts.png')}" alt="Prompt Materials: a list of sixteen prompt materials beside a live prompt drawn in the chosen one" loading="lazy"><figcaption><strong>Prompt Materials.</strong> Sixteen prompts. Pick one and type in it.</figcaption></figure>
+<figure><img src="${media('docs/gallery/oblique.png')}" alt="Oblique Sky: stars streaking at a slant over a haze of deep colours, with a panel of nine settings" loading="lazy"><figcaption><strong>Oblique Sky.</strong> A field of stars and the nine settings that shape it.</figcaption></figure>
+<figure><img src="${media('docs/gallery/palettes.png')}" alt="Page Palettes: the sixteen roles of a palette as swatches, a small screen drawn in it, and all eight palettes side by side" loading="lazy"><figcaption><strong>Page Palettes.</strong> One small screen in eight sets of colours.</figcaption></figure>
+<figure><img src="${media('docs/gallery/radio.png')}" alt="Night Radio: elapsed time in large digits, a piece title, a spectrum of bars and a track list over a moving background" loading="lazy"><figcaption><strong>Night Radio.</strong> Eight pieces, written by a sequencer while they play.</figcaption></figure>
+<figure><img src="${media('docs/gallery/writing.png')}" alt="Writing Room: a draft in coloured ink beside the same text set in type" loading="lazy"><figcaption><strong>Writing Room.</strong> Write a draft on one side and set it in type on the other.</figcaption></figure>
+<figure><img src="${media('docs/gallery/tidewatch.png')}" alt="Tidewatch: processor load in large digits and a chart, memory, load averages, network and disk panels" loading="lazy"><figcaption><strong>Tidewatch.</strong> Watches the machine it runs on. A web page cannot see yours, so here the numbers are made up, and the screen says so.</figcaption></figure>
 </div>
-<a class="more" href="gallery/">Open the Gallery in the whole window</a>
+<a class="more" href="gallery/">Open the Gallery</a>
 </section>
 
 <section id="studio" aria-labelledby="studio-h">
-<p class="eyebrow"><b>03</b> The Studio</p>
-<h2 id="studio-h">Place it, key it, <em>export the program</em>.</h2>
-<p class="lede">The Studio composes a screen by hand. Click a material on the shelf and it appears in the middle of the screen; drag to move, pull a handle to resize. Every option has its own field on the desk, every number can be keyed on a 60 second timeline, and six sample screens show complete applications with live data. The code sheet shows the scene as you change it.</p>
-<p class="lede">It saves a project and exports the scene document with a program that plays it in each of C, Rust, Go, Python and TypeScript, every one on that language&rsquo;s binding and drawing the same cells. Below, the Studio is demonstrating itself; click it to open the Studio in the whole window.</p>
+<h2 id="studio-h">The Studio</h2>
+<p class="lede">You can also draw a screen by hand. The Studio has a shelf of parts, a canvas to put them on, a field for every setting and a timeline for anything that should change over time. When the screen is right, export it as a program in C, Rust, Go, Python or TypeScript. Whichever you choose, it draws what you saw in the Studio, cell for cell.</p>
 <div class="live wide">
 <div class="opens">
 ${stage('studio', 'data-keys="none" data-wheel="never" data-columns="170" data-rows="50" data-demo="studio"', 'The Nocturne Studio demonstrating itself: a shelf of materials, a stage, a desk of values and a timeline.', 'The Studio, demonstrating itself')}
 <a class="open" href="studio/" aria-label="Open the Studio in the whole window"><span>Open the Studio</span></a>
 </div>
-<p class="caption"><span>a demonstration, playing by itself: click it to open the Studio in the whole window</span><span>170 &times; 50 cells</span></p>
+<p class="caption"><span>This is a demonstration. Click it to open the Studio. There is nothing to install.</span></p>
 </div>
-<a class="more" href="studio/">Open the Studio in the whole window</a>
 </section>
 
 <section id="languages" aria-labelledby="languages-h">
-<p class="eyebrow"><b>04</b> Languages</p>
-<h2 id="languages-h">One document. Only the feed is <em>yours to write</em>.</h2>
-<p class="lede">An exhibit is a scene document, plain JSON, and a feed that keeps it supplied with data. The document is the same file in every language; the feed is a few lines of whichever one you work in. This is Signal Desk&rsquo;s feed, and beside it the C version of it running.</p>
+<h2 id="languages-h">The screen is a file. The data is yours.</h2>
+<p class="lede">A screen can be kept as JSON, whether you wrote it or the Studio did, and the same file works from every language. What is left for your program is to supply the data. Below is the code that does that for Signal Desk, in each language, next to the C version running.</p>
 <div class="split">
 <div>
-<div class="tabs" role="tablist" aria-label="Feed language">${tabs}</div>
+<div class="tabs" role="tablist" aria-label="Language">${tabs}</div>
 ${panels}
 </div>
 <div>
 ${stage('play', `data-args='["signal"]' data-keys="none" data-wheel="never" data-columns="76" data-rows="26"`, 'Signal Desk: a throughput plot, a latency readout and channel bars, updating.', 'Signal Desk')}
-<p class="caption"><span>apps/exhibits/signal: scene.json and feed.c, compiled to WebAssembly</span></p>
+<p class="caption"><span>apps/exhibits/signal in the repository</span></p>
 </div>
 </div>
-<a class="more" href="docs/bindings/">The language bindings</a>
+<a class="more" href="docs/bindings/">Using the bindings</a>
 </section>
 
 <section id="use" aria-labelledby="use-h">
-<p class="eyebrow"><b>05</b> In use</p>
-<h2 id="use-h">Whole applications, <em>running here</em>.</h2>
-<p class="lede">These two are complete screens, each a scene document and a feed, running on this page as WebAssembly. Tidewatch is a machine monitor: in a terminal it reads the machine it runs on, and here its readings are made up. Night Radio is a player with a sequencer behind it. Click one and it takes your keys.</p>
+<h2 id="use-h">Two to try</h2>
+<p class="lede">Click either one to give it your keyboard.</p>
 <div class="pair">
 <figure>
 ${stage('play', `data-args='["tidewatch"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"`, 'Tidewatch: processor load in large digits over a chart of each core, with memory, load averages, network and disk panels, updating twice a second.', 'Tidewatch')}
-<figcaption><strong>Tidewatch.</strong> Processor, memory, load, network and disk, read twice a second. <kbd>space</kbd> holds, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> look back through what it read.</figcaption>
+<figcaption><strong>Tidewatch.</strong> <kbd>space</kbd> holds the readings still. <kbd>&larr;</kbd> <kbd>&rarr;</kbd> go back through them.</figcaption>
 </figure>
 <figure>
 ${stage('play', `data-args='["radio"]' data-keys="focus" data-wheel="never" data-columns="100" data-rows="30"`, 'Night Radio: elapsed time in large digits, the title of the piece, a spectrum of bars and a list of eight tracks over a moving background.', 'Night Radio')}
-<figcaption><strong>Night Radio.</strong> Eight pieces from a sequencer, with a spectrum and a track list. <kbd>space</kbd> plays and pauses, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> change the track, <kbd>+</kbd> <kbd>&minus;</kbd> the volume.</figcaption>
+<figcaption><strong>Night Radio.</strong> <kbd>space</kbd> plays and pauses. <kbd>&larr;</kbd> <kbd>&rarr;</kbd> change the track, <kbd>+</kbd> <kbd>&minus;</kbd> the volume.</figcaption>
 </figure>
 </div>
-<a class="more" href="gallery/">Every exhibit, in the Gallery</a>
 </section>
 
 <section id="look" aria-labelledby="look-h">
-<p class="eyebrow"><b>06</b> Looks</p>
-<h2 id="look-h">A look is <em>data</em> you pass in.</h2>
-<p class="lede">No stock component draws in a house style. Glyph sets, palettes, colour formulas and presets are values you pass in: options, skins, paint hooks and callbacks. The example programs build complete looks that way, from landscapes and weather to window transitions, and the catalogue plays them live.</p>
+<h2 id="look-h">It has no look of its own</h2>
+<p class="lede">Colours, line characters, easing and shading are all values you pass in. The landscape below is drawn in braille dots through a depth buffer. The chart is one component at three resolutions: whole cells, half cells and dots.</p>
 <div class="media">
-<figure><img src="${media('docs/gallery/look-landscape.png')}" alt="Copper Causeway, a landscape of braille dots: world-space art projected into the SDK depth canvas" loading="lazy"><figcaption>Copper Causeway from <code>examples/scenic-art</code>: the art is a sampler and a projection; the SDK depth-tests, blends and reduces it to braille.</figcaption></figure>
-<figure><img src="${media('docs/gallery/look-samplings.png')}" alt="The same donut chart three times: in whole cells, in half blocks and in braille dots" loading="lazy"><figcaption>One donut from <code>examples/widget-sheet</code> with <code>--sampling cell</code>, <code>half</code> and <code>braille</code>: the same component, three options.</figcaption></figure>
+<figure><img src="${media('docs/gallery/look-landscape.png')}" alt="Copper Causeway, a landscape of braille dots: world-space art projected into the SDK depth canvas" loading="lazy"><figcaption>Copper Causeway, from <code>examples/scenic-art</code>.</figcaption></figure>
+<figure><img src="${media('docs/gallery/look-samplings.png')}" alt="The same donut chart three times: in whole cells, in half blocks and in braille dots" loading="lazy"><figcaption>One chart, from <code>examples/widget-sheet</code>.</figcaption></figure>
 </div>
-<p class="lede">Lettering works the same way. The SDK reads TheDraw <code>.tdf</code> fonts and draws them as cell art; to look through a font collection first, <a href="https://github.com/arf-io/tdfiglet">tdfiglet</a> prints any of them in the terminal.</p>
-<a class="more" href="docs/areas/">The reference by area, with every example</a>
+<p class="lede">It also reads TheDraw fonts, the block lettering of the bulletin board years. <a href="https://github.com/arf-io/tdfiglet">tdfiglet</a> will print a collection of them in your terminal if you want to choose one.</p>
+<a class="more" href="docs/areas/">The reference, area by area</a>
 </section>
 
 <section id="start" aria-labelledby="start-h">
-<p class="eyebrow"><b>07</b> Start</p>
-<h2 id="start-h">A C99 compiler and CMake. <em>That is the list.</em></h2>
+<h2 id="start-h">Build it</h2>
 <div class="split">
 <div>
-<pre><code><span class="tok-c"># build, test, and run the motion example</span>
-git clone ${SOURCE}
+<pre><code>git clone ${SOURCE}
 cd nocturne-sdk
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
@@ -272,22 +271,22 @@ ctest --test-dir build --output-on-failure
 ./build/nocturne_motion --animate</code></pre>
 </div>
 <div>
-<p class="lede" style="margin-top:0">The <a href="docs/quickstart/">quickstart</a> builds Field Log, a small note-taking application, against an installed SDK. The <a href="docs/scene/">scene guide</a> does the same from JSON.</p>
-<p class="lede">The catalogue and the Workshop are two more pages that run the SDK here: one plays all ${entries} entries with every field exposed, the other composes scenes and exports programs.</p>
+<p class="lede" style="margin-top:0">You need a C99 compiler and CMake. The last line runs an example in your terminal.</p>
+<p class="lede">From there, the <a href="docs/quickstart/">quickstart</a> builds a small note-taking application, and the <a href="docs/scene/">scene guide</a> builds it again from JSON.</p>
 </div>
 </div>
 <nav class="doors" aria-label="Where next">
-<a href="docs/"><b>Docs</b><span>Guides, the component catalog, contracts and the ABI.</span></a>
-<a href="catalogue/"><b>Catalogue</b><span>Every catalogue entry, live, with its parameters.</span></a>
-<a href="workshop/"><b>Workshop</b><span>Compose a scene from the catalogue and export a program.</span></a>
-<a href="${SOURCE}"><b>Source</b><span>The repository on GitHub. Apache 2.0 licensed.</span></a>
+<a href="docs/"><b>Docs</b><span>Guides and the full reference.</span></a>
+<a href="catalogue/"><b>Catalogue</b><span>${entries} components and effects, running, with their settings.</span></a>
+<a href="workshop/"><b>Workshop</b><span>Put catalogue entries together and take the code.</span></a>
+<a href="${SOURCE}"><b>Source</b><span>On GitHub, under the Apache License 2.0.</span></a>
 </nav>
 </section>
 </main>
 ${footer('')}`;
-    return shell({title: 'Nocturne — terminal interfaces with depth, motion and light',
-                  description: 'Nocturne is a C99 component SDK for dynamic terminal interfaces, with bindings for Rust, Go, Python and TypeScript. This page runs it as WebAssembly: the Gallery and the Studio are live.',
-                  root: '', path: '', body});
+    return shell({title: 'Nocturne: a toolkit for terminal applications',
+                  description: 'Nocturne is a C library for designing and building terminal applications, with bindings for Rust, Go, Python and TypeScript. Its Gallery and its Studio run on this page.',
+                  root: '', path: '', body, ahead: true});
 }
 
 // ---- a full-window application -------------------------------------------
@@ -307,7 +306,7 @@ const APPS = {
         label: 'The Nocturne Studio: a shelf of materials, a stage to place them on, a desk of values and a timeline. Press question mark for help.',
         attrs: 'data-keys="page" data-wheel="always" data-tab data-tray="tray" data-models="model-file" data-min-columns="80" data-min-rows="24"',
         poster: 'Opening the Studio',
-        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export downloads one zip file holding the scene document and a program in each of C, Rust, Go, Python and TypeScript. A saved screen can be downloaded too, from the bottom right of this page. Open <strong>samples</strong> for six complete screens. To show a 3D model of your own, choose <strong>open a model or a program</strong> at the bottom right, or drop a Wavefront OBJ file (up to 6 MiB) on the Studio: it becomes a Model on the screen. The file is kept in this browser, the page shows it again when it is reloaded, and a screen you save to the library carries it. A program in C, Rust, Go, Python or TypeScript (up to 16 MiB) opens the same way: the Studio reads the scene commands in it without running it, and its import sheet (press I) lists what it read and each line it could not. A program the Studio exported opens as the project it was made from. Files never leave your browser.</p>',
+        notes: () => '<p>The Studio is a terminal application drawn by the Nocturne SDK. Click a material on the shelf to place it in the middle of the screen. Save keeps the screen in this browser&rsquo;s library, and Export downloads one zip file holding the scene document and a program in each of C, Rust, Go, Python and TypeScript. A saved screen can be downloaded too, from the bottom right of this page. Open <strong>samples</strong> for six complete screens. To bring in a file of your own, choose <strong>open a file</strong> at the bottom right, or drop it on the Studio. A Wavefront OBJ file (up to 6 MiB) becomes a Model on the screen. The model is kept in this browser, the page shows it again when it is reloaded, and a screen you save to the library carries it. A program in C, Rust, Go, Python or TypeScript (up to 16 MiB) opens the same way: the Studio reads the scene commands in it without running it, and its import sheet (press I) lists what it read and each line it could not. A program the Studio exported opens as the project it was made from, and so does a screen saved as a .json file. A TheDraw font (.tdf) becomes a font of the screen, and a row that asks for a file takes the one you choose while it is selected. Files never leave your browser.</p>',
     },
 };
 
@@ -318,7 +317,7 @@ ${stage(name, app.attrs, app.label, app.poster)}
 <div class="sr-only"><h1>${app.title}</h1>${app.notes(data)}<p><a href="../">Back to Nocturne</a></p></div>
 </main>
 <a class="way-out" href="../">&larr; nocturne</a>
-${name === 'studio' ? '<div class="tray" id="tray" aria-label="Files the Studio wrote" aria-live="polite"></div>\n<label class="models">open a model or a program<input type="file" id="model-file" accept=".obj,.c,.h,.rs,.go,.py,.ts,.mts,.tsx" hidden></label>' : ''}`;
+${name === 'studio' ? '<div class="tray" id="tray" aria-label="Files the Studio wrote" aria-live="polite"></div>\n<label class="models">open a file<input type="file" id="model-file" hidden></label>' : ''}`;
     // The Studio fetches a TheDraw font a visitor picks from GitHub's raw file host; no other page reaches any host.
     return shell({title: app.title, description: app.description, root: '../', path: `${name}/`, body, bodyClass: 'app',
                   connect: name === 'studio' ? 'https://raw.githubusercontent.com' : ''});
@@ -326,37 +325,80 @@ ${name === 'studio' ? '<div class="tray" id="tray" aria-label="Files the Studio 
 
 // ---- documentation -------------------------------------------------------
 
+const ICONS = {
+    menu: '<path d="M3 5h14M3 10h14M3 15h14"/>',
+    search: '<circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/>',
+    sun: '<circle cx="10" cy="10" r="3.6"/><path d="M10 2.2v2M10 15.8v2M2.2 10h2M15.8 10h2M4.5 4.5l1.4 1.4M14.1 14.1l1.4 1.4M4.5 15.5l1.4-1.4M14.1 5.9l1.4-1.4"/>',
+    moon: '<path d="M16.2 11.6A6.4 6.4 0 0 1 8.4 3.8a6.4 6.4 0 1 0 7.8 7.8z"/>',
+    left: '<path d="M12 4 6 10l6 6"/>',
+    right: '<path d="m8 4 6 6-6 6"/>',
+};
+const icon = name => `<svg class="ico" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+
+// The controls need the docs script, so they start hidden and the script shows them.
+const DOCS_LEAD = `<button type="button" class="dx-btn dx-menu" data-docs-menu aria-controls="dx-nav" aria-expanded="false" hidden>${icon('menu')}<span class="sr-only">Documentation menu</span></button>`;
+const DOCS_EXTRA = `<button type="button" class="dx-btn dx-find" data-docs-search aria-haspopup="dialog" hidden>${icon('search')}<span class="dx-find-label">Search</span><kbd data-docs-key>Ctrl K</kbd></button>`
+    + `<button type="button" class="dx-btn dx-theme" data-docs-theme aria-label="Switch between dark and light theme" hidden>${icon('sun')}${icon('moon')}</button>`;
+
 function docsNav(root, current) {
-    return `<nav aria-label="Documentation">${DOCS.map(group => `<h2>${group.name}</h2>${group.pages.map(page =>
-        `<a href="${root}docs/${page.slug}/"${page.slug === current ? ' aria-current="page"' : ''}>${e(page.title)}</a>`).join('')}`).join('')}</nav>`;
+    return `<nav class="dx-nav" id="dx-nav" aria-label="Documentation">${DOCS.map(group => `<p class="dx-group">${group.name}</p><ul>${group.pages.map(page =>
+        `<li><a href="${root}docs/${page.slug}/"${page.slug === current ? ' aria-current="page"' : ''}>${e(page.title)}</a></li>`).join('')}</ul>`).join('')}<div class="dx-site"><p class="dx-group">The site</p><ul>${NAV.map(([href, name]) =>
+        `<li><a href="${root}${href}">${name}</a></li>`).join('')}<li><a href="${SOURCE}">Source</a></li></ul></div></nav>`;
 }
 
-export function docPage(page, html) {
-    const body = `${topbar('../../', 'Docs', 'docs/')}
-<div class="docs">
-${docsNav('../../', page.slug)}
-<article class="prose" id="content">
+const ORDER = DOCS.flatMap(group => group.pages.map(page => ({...page, group: group.name})));
+
+function pager(root, slug) {
+    const at = ORDER.findIndex(page => page.slug === slug);
+    const side = (page, rel) => (page
+        ? `<a class="dx-${rel}" href="${root}docs/${page.slug}/" rel="${rel}"><span class="dx-pager-label">${rel === 'prev' ? icon('left') : ''}${rel === 'prev' ? 'Previous' : 'Next'}${rel === 'next' ? icon('right') : ''}</span><span class="dx-pager-title">${e(page.title)}</span></a>`
+        : '');
+    return `<nav class="dx-pager" aria-label="Previous and next pages">${side(ORDER[at - 1], 'prev')}${side(ORDER[at + 1], 'next')}</nav>`;
+}
+
+function outline(headings) {
+    if (!headings || headings.length < 2) return '';
+    return `<nav class="dx-toc" aria-label="On this page"><p class="dx-toc-title">On this page</p><ul>${headings.map(h =>
+        `<li class="l${h.level}"><a href="#${e(h.id)}">${e(h.text)}</a></li>`).join('')}</ul></nav>`;
+}
+
+function docsPageShell({title, description, root, path, content, current, headings, home = false, tail = ''}) {
+    // root: where the site's root is from this page. The docs script finds the search index from data-docs.
+    const body = `${topbar(root, 'Docs', 'docs/', {lead: DOCS_LEAD, extra: DOCS_EXTRA})}
+<div class="dx-layout${headings.length >= 2 ? ' has-toc' : ''}${home ? ' dx-home' : ''}" data-docs="${current ? '../' : './'}">
+${docsNav(root, current)}
+<main class="dx-main" id="content" tabindex="-1">
+${content}
+${tail}</main>
+${outline(headings)}</div>
+${footer(root)}`;
+    return shell({title, description, root, path, body, bodyClass: 'dx-body', script: false, docs: true});
+}
+
+export function docPage(page, html, headings = []) {
+    const root = '../../';
+    const content = `<p class="dx-eyebrow">${e(ORDER.find(p => p.slug === page.slug)?.group ?? 'Docs')}</p>
+<article class="prose">
 ${html}
-<p class="source">This page is <a href="${SOURCE}/blob/main/${page.source}">${e(page.source)}</a> in the repository, rendered as it is.</p>
 </article>
-</div>
-${footer('../../')}`;
-    return shell({title: `${page.heading} — Nocturne`, description: page.line, root: '../../', path: `docs/${page.slug}/`, body, script: false});
+<p class="dx-source"><a class="dx-edit" href="${SOURCE}/blob/main/${page.source}">${icon('right')}Edit this page</a><span>This page is <code>${e(page.source)}</code> in the repository, rendered as it is.</span></p>
+${pager(root, page.slug)}`;
+    return docsPageShell({title: `${page.heading} — Nocturne`, description: page.line, root, path: `docs/${page.slug}/`, content, current: page.slug, headings});
 }
 
 export function docsIndex() {
-    const body = `${topbar('../', 'Docs', 'docs/')}
-<div class="docs">
-${docsNav('../', '')}
-<article class="prose" id="content">
+    const root = '../';
+    const content = `<header class="dx-hero">
+<p class="dx-eyebrow">Nocturne SDK</p>
 <h1>Documentation</h1>
-<p>Every page here is a Markdown file in the repository, rendered as it is. If a page and the code disagree, the code is right and the page has a bug.</p>
-${DOCS.map(group => `<h2>${group.name}</h2>
-<div class="table"><table><tbody>${group.pages.map(page => `<tr><td><a href="${page.slug}/">${e(page.title)}</a></td><td>${e(page.line)}</td></tr>`).join('')}</tbody></table></div>`).join('\n')}
-</article>
-</div>
-${footer('../')}`;
-    return shell({title: 'Documentation — Nocturne', description: 'Guides, the component catalog, contracts and the C ABI of the Nocturne SDK.', root: '../', path: 'docs/', body, script: false});
+<p class="dx-lead">Guides, references and worked examples for the Nocturne SDK, from a first terminal application to the C ABI. Every page here is a Markdown file in the repository, rendered as it is. If a page and the code disagree, the code is right and the page has a bug.</p>
+<p class="dx-actions"><a class="dx-cta" href="quickstart/">Start with the quickstart</a><a class="dx-ghost" href="overview/">Read the overview</a></p>
+</header>
+${DOCS.map((group, n) => `<section class="dx-section" aria-labelledby="g${n}">
+<h2 id="g${n}">${group.name}</h2>
+<ul class="dx-cards">${group.pages.map(page => `<li><a class="dx-card" href="${page.slug}/"><b>${e(page.title)}</b><span>${e(page.line)}</span></a></li>`).join('')}</ul>
+</section>`).join('\n')}`;
+    return docsPageShell({title: 'Documentation — Nocturne', description: 'Guides, the component catalog, contracts and the C ABI of the Nocturne SDK.', root, path: 'docs/', content, current: '', headings: [], home: true});
 }
 
 export function notFound() {

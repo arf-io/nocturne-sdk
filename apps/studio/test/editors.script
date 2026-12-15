@@ -40,3 +40,6 @@ dump editors-sheet.cells
 key escape
 wait 300
 key s ctrl
+wait 200
+key enter
+wait 200

@@ -243,6 +243,16 @@ static NtResult window_check(NtSceneContext *c, const NtSceneArgs *a, void *user
     if (!r) r = number_in(c, a, "height", 1, 2147483647.0);
     if (!r) r = number_in(c, a, "alpha", 0, 1);
     if (!r) r = duration_in(c, a, "durationMs");
+    /* The readable panel. */
+    if (!r) r = integer_in(c, a, "material", 0, 15);
+    if (!r) r = integer_in(c, a, "padding", 0, 8);
+    if (!r) r = integer_in(c, a, "chromeSize", 1, 5);
+    if (!r) r = integer_in(c, a, "minColumns", 8, 2147483647.0);
+    if (!r) r = integer_in(c, a, "maxColumns", 8, 2147483647.0);
+    if (!r) r = number_in(c, a, "fadeStartRatio", .001, 8);
+    if (!r) r = number_in(c, a, "fadeEndRatio", 0, 8);
+    if (!r) r = integer_in(c, a, "meshColumns", 2, 32);
+    if (!r) r = integer_in(c, a, "meshRows", 2, 24);
     /* The source presentation patch. */
     if (!r) r = number_in(c, a, "depthFade", 0, .08);
     if (!r) r = integer_in(c, a, "controlWidth", 5, 15);
@@ -460,6 +470,8 @@ static NtResult select_window(NtSceneContext *c, Window *w)
 
 /* ---- the drawing ---- */
 
+static CatalogMaterialStatic material_color;   /* The core family's: a material slot's ink and alpha. */
+
 static bool windows_of_atelier(const Window *w) { return w->atelier; }
 
 static double smooth(double from, double to, double duration, double at, double now)
@@ -491,6 +503,20 @@ static int32_t prompt_top(NtSceneContext *c)
     if (!strcmp(presentation, "canvas") && !catalog_bool(catalog_record(c, "old.prompt"), "active", true)) return (int32_t)size.rows;
     const int32_t top = (int32_t)size.rows - (int32_t)catalog_number(catalog_record(c, "old.prompt-view"), "rows", 1) - 2;
     return top < 3 ? 3 : top;
+}
+
+/* The rows the scene is projected into (vocabulary.c): under the header the
+ * workbench keeps one more row than the prompt. */
+static int32_t viewport_rows(NtSceneContext *c)
+{
+    const CatalogSize size = catalog_size(c);
+    char presentation[16];
+    catalog_text(catalog_record(c, "old.environment"), "presentation", presentation, sizeof presentation, "workbench");
+    const NtJson *view = catalog_record(c, "old.prompt-view");
+    const bool prompt = !view || catalog_bool(view, "active", true), header = strcmp(presentation, "canvas") != 0;
+    const int32_t taken = prompt ? (int32_t)catalog_number(view, "rows", 1) : 0;
+    const int32_t rows = (int32_t)size.rows - (header ? taken + 3 : prompt ? taken + 2 : 0);
+    return rows < 1 ? 1 : rows;
 }
 
 /* The prompt document (glue/prompt.c's old.prompt-state) as UTF-8. */
@@ -580,6 +606,22 @@ static void put_atelier_chrome(CatalogText *t, const NtJson *content)
                 colors[0], colors[1], colors[2], colors[3]);
 }
 
+/* The glass and the readable panel of a window without generated content. */
+static void put_panel(CatalogText *t, const NtJson *rec, uint32_t ink, double share)
+{
+    char border[16];
+    catalog_text(rec, "border", border, sizeof border, "rounded");
+    catalog_put(t, ",\"panel\":{\"ink\":%u,\"glass\":%.17g,\"border\":\"%s\",\"padding\":%.0f,\"toolColumns\":%.0f,\"minColumns\":%.0f,"
+                   "\"maxColumns\":%.0f,\"whole\":%.17g,\"gone\":%.17g,\"meshColumns\":%.0f,\"meshRows\":%.0f}",
+                ink, share, border, catalog_number(rec, "padding", 1), catalog_number(rec, "chromeSize", 3), catalog_number(rec, "minColumns", 30),
+                catalog_number(rec, "maxColumns", 78), catalog_number(rec, "fadeStartRatio", 1), catalog_number(rec, "fadeEndRatio", .22),
+                catalog_number(rec, "meshColumns", 12), catalog_number(rec, "meshRows", 8));
+    const uint32_t polygon = rec ? nt_json_field(rec, 0, "polygon") : NT_JSON_NONE;
+    if (polygon == NT_JSON_NONE) return;
+    const NtByteView v = nt_json_span(rec, polygon);
+    catalog_put(t, ",\"polygon\":%.*s", (int)v.count, v.data);
+}
+
 static NtResult emit_scene(NtSceneContext *c)
 {
     double ids[MAX_WINDOWS];
@@ -602,10 +644,12 @@ static NtResult emit_scene(NtSceneContext *c)
     else catalog_put(&t, "[0,10,48]");
     char profile[16];
     catalog_text(cam, "profile", profile, sizeof profile, "");
-    catalog_put(&t, ",\"yaw\":%.17g,\"pitch\":%.17g,\"roll\":%.17g,\"fov\":%.17g,\"near\":%.17g,\"far\":%.17g},\"exact\":%s,"
+    catalog_put(&t, ",\"yaw\":%.17g,\"pitch\":%.17g,\"roll\":%.17g,\"fov\":%.17g,\"near\":%.17g,\"far\":%.17g,"
+                    "\"orthographic\":%s,\"span\":%.17g,\"rows\":%d},\"exact\":%s,"
                     "\"promptTop\":%d,\"dockPage\":%.0f,\"windows\":[",
                 catalog_number(cam, "yaw", 0), catalog_number(cam, "pitch", -8), catalog_number(cam, "roll", 0), catalog_number(cam, "fov", 65),
-                catalog_number(cam, "near", .15), catalog_number(cam, "far", 500), !strcmp(profile, "original") ? "true" : "false",
+                catalog_number(cam, "near", .15), catalog_number(cam, "far", 500), catalog_bool(cam, "orthographic", false) ? "true" : "false",
+                catalog_number(cam, "span", 65), (int)viewport_rows(c), !strcmp(profile, "original") ? "true" : "false",
                 (int)prompt_top(c), global_number(c, "dockPage", 0));
     NtResult r = NT_RESULT_OK;
     bool first = true;
@@ -656,14 +700,6 @@ static NtResult emit_scene(NtSceneContext *c)
             catalog_put(&t, "}");
             continue;
         }
-        if (!w->content) {
-            /* Drawn only by the interface panel: the renderer fails a
-             * frame on which it would show. */
-            catalog_put(&t, "%s{\"undrawn\":true,\"visibility\":[%.17g,%.17g,%.17g,%.17g]}", first ? "" : ",", w->from, w->target,
-                        w->duration_us, w->at_us);
-            first = false;
-            continue;
-        }
         char shape[16], label[96], cid[64];
         catalog_text(rec, "shape", shape, sizeof shape, "rectangle");
         int shape_index = 0;
@@ -672,25 +708,36 @@ static NtResult emit_scene(NtSceneContext *c)
         for (char *q = label; *q && *q != ' '; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
         catalog_record_id("window-content", w->id, cid);
         const NtJson *content = catalog_record(c, cid);
+        uint32_t ink = 0;
+        double share = 1;
+        if (!w->content && material_color && (r = material_color(c, (int)catalog_number(rec, "material", 2), "material", &ink, &share))) break;
         catalog_put(&t, "%s{\"effect\":\"%s\",\"shape\":%d,\"width\":%.17g,\"height\":%.17g,\"overshoot\":%.17g,\"bend\":%.17g,"
                         "\"scatter\":%.17g,\"anchorX\":%.17g,\"anchorY\":%.17g,\"folds\":%.17g,\"seed\":%.17g,"
                         "\"position\":[%.17g,%.17g,%.17g],\"yaw\":%.17g,\"pitch\":%.17g,\"roll\":%.17g,\"opacity\":%.17g,"
                         "\"order\":%.17g,\"visibility\":[%.17g,%.17g,%.17g,%.17g],\"maximize\":[%.17g,%.17g,%.17g,%.17g],"
                         "\"accentHue\":%.17g,\"title\":",
-                    first ? "" : ",", w->c_effect + 18, shape_index, catalog_number(rec, "width", 28), catalog_number(rec, "height", 22),
-                    w->overshoot, w->bend, w->scatter, w->anchor_x, w->anchor_y, w->folds, w->seed, w->position[0], w->position[1],
-                    w->position[2], w->yaw, w->pitch, w->roll, opacity_of(w), w->order, w->c_from, w->c_to, w->c_duration_us, w->c_at_us,
+                    first ? "" : ",", (w->content ? w->c_effect : w->effect) + 18, shape_index, catalog_number(rec, "width", 28),
+                    catalog_number(rec, "height", 22), w->overshoot, w->bend, w->scatter, w->anchor_x, w->anchor_y, w->folds, w->seed,
+                    w->position[0], w->position[1], w->position[2], w->yaw, w->pitch, w->roll, opacity_of(w), w->order,
+                    w->content ? w->c_from : w->from, w->content ? w->c_to : w->target,
+                    w->content ? w->c_duration_us : w->duration_us, w->content ? w->c_at_us : w->at_us,
                     w->m_from, w->m_to, w->duration_us, w->m_at_us, w->c_source_index * 80 + 180);
         first = false;
         char title[1024];
         catalog_text(rec, "title", title, sizeof title, "");
         catalog_put_string(&t, title, strlen(title));
+        char words[MAX_TEXT * 4 + 1];
+        const char *text = w->content ? w->c_text ? w->c_text : "" : words;
+        if (!w->content) catalog_text(rec, "text", words, sizeof words, "");
         catalog_put(&t, ",\"text\":");
-        catalog_put_string(&t, w->c_text ? w->c_text : "", w->c_text ? strlen(w->c_text) : 0);
+        catalog_put_string(&t, text, strlen(text));
         catalog_put(&t, ",\"label\":");
         catalog_put_string(&t, label, strlen(label));
         put_palette(&t, content);
         put_number_array(&t, content, "waveform");
+        /* A window asked out of the source geometry stands in the camera of the sky. */
+        if (!catalog_bool(rec, "sourceGeometry", true)) catalog_put(&t, ",\"scene\":true");
+        if (!w->content) put_panel(&t, rec, ink, share);
         catalog_put(&t, "}");
     }
     catalog_put(&t, "],\"dock\":[");
@@ -784,6 +831,20 @@ static NtResult atelier_size(NtSceneContext *c, double id)
 
 /* ---- window ---- */
 
+/* The rules between the panel's fields, over everything the window was given. */
+static NtResult panel_fits(NtSceneContext *c, double id)
+{
+    char rid[64];
+    catalog_record_id("window", id, rid);
+    const NtJson *rec = catalog_record(c, rid);
+    const double least = catalog_number(rec, "minColumns", 30), most = catalog_number(rec, "maxColumns", 78);
+    if (least > most) return nt_scene_context_fail(c, "minColumns", "minColumns is more than maxColumns");
+    if (least <= 2 * (catalog_number(rec, "padding", 1) + 1))
+        return nt_scene_context_fail(c, "minColumns", "minColumns leaves no room between the frame and the padding");
+    return catalog_number(rec, "fadeEndRatio", .22) < catalog_number(rec, "fadeStartRatio", 1) ? NT_RESULT_OK
+        : nt_scene_context_fail(c, "fadeEndRatio", "fadeEndRatio must be below fadeStartRatio");
+}
+
 static NtResult window_apply(NtSceneContext *c, const NtSceneArgs *a, void *user)
 {
     (void)user;
@@ -812,6 +873,8 @@ static NtResult window_apply(NtSceneContext *c, const NtSceneArgs *a, void *user
         free(w.c_text);
         return nt_scene_context_fail(c, "shape", "Textured windows require a source shape");
     }
+    const NtResult fits = panel_fits(c, id);
+    if (fits) { free(w.c_text); return fits; }
     const NtSceneArg effect = nt_scene_get(a, "effect");
     if (nt_scene_present(effect)) snprintf(w.effect, sizeof w.effect, "%.*s", (int)nt_scene_text(effect).count, nt_scene_text(effect).data);
     const NtSceneArg position = nt_scene_get(a, "position");
@@ -1093,8 +1156,13 @@ static NtResult action_apply(NtSceneContext *c, const NtSceneArgs *a, void *user
     } else if (action < MOVE || action >= ROLL_UP) {
         w.from = current;
         w.target = action == RESTORE || action == MAXIMIZE || action == ROLL_DOWN;
+        if (action == MAXIMIZE || action == RESTORE) {
+            w.m_from = smooth(w.m_from, w.m_to, w.duration_us, w.m_at_us, now);
+            w.maximized = action == MAXIMIZE && !w.maximized;
+            w.m_to = w.maximized ? 1 : 0;
+            w.m_at_us = now;
+        }
         w.at_us = now;
-        if (action == MAXIMIZE) w.maximized = !w.maximized;
     } else if (action == ROTATE) {
         w.yaw += nt_scene_number(nt_scene_get(a, "yaw"));
         w.pitch += nt_scene_number(nt_scene_get(a, "pitch"));
@@ -1196,8 +1264,9 @@ static NtResult resync(NtSceneContext *c)
     return element_exists(c, "catalog.windows") || element_exists(c, "catalog.window-application") ? emit_scene(c) : NT_RESULT_OK;
 }
 
-NtResult catalog_register_window(NtScene *scene)
+NtResult catalog_register_window(NtScene *scene, CatalogMaterialStatic material_static)
 {
+    material_color = material_static;
     const NtSceneOp state = {.name = "catalog.window-state", .help = "A catalog window's clocks, pose and selection as its commands left them.",
                              .kind = NT_SCENE_OP_ELEMENT, .fields = state_fields, .field_count = sizeof state_fields / sizeof *state_fields,
                              .apply = state_realize};
@@ -1207,8 +1276,10 @@ NtResult catalog_register_window(NtScene *scene)
         {.name = "window",
          .supported = "id title text effect shape polygon position yaw pitch roll width height alpha durationMs anchorX anchorY overshoot "
                       "scatter bend folds seed sourceGeometry sourcePresentation depthFade chrome controlWidth controlHeight customSide "
-                      "customOrder customGlyphs",
-         .drives = "box paint hook window-scene (window-catalog generated windows through the source geometry and camera, dock, theatre toolbar)",
+                      "customOrder customGlyphs material border padding chromeSize minColumns maxColumns fadeStartRatio fadeEndRatio "
+                      "meshColumns meshRows",
+         .drives = "box paint hook window-scene (glass and a readable panel in the scene camera, or window-content's generated window "
+                   "through the source geometry and camera; dock, theatre toolbar)",
          .check = window_check, .apply = window_apply},
         {.name = "window-content",
          .supported = "id label sourceIndex text colors stopWidths background ink lightness chroma brightness hueOffset lockLightness "

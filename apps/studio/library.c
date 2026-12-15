@@ -9,16 +9,22 @@
  * itself; Push is offered when the person has added one. Without git the
  * files are still saved, and the status line says there is no history.
  *
+ * A screen's file follows its name: the next save after a rename moves the
+ * file, as a commit of its own with nothing else in it, so that its history
+ * goes back through the old name. It never takes another screen's file.
+ *
  * In a page there is no Git: the library is /library in the page's files,
  * which the page keeps in the browser's storage.
  *
- * The first save of a screen asks whether it may be shown in the public
- * Gallery; the answer is kept in the screen. With a yes, Share writes a
- * submission under <library>/shared/<name>/ (terminal) or opens a new-issue
- * page to attach the downloaded files to (page). Nothing is sent by the
- * Studio. */
+ * Whether the public Gallery may show a screen is asked in the Save sheet
+ * (save.c) and kept in the screen. With a yes, Share writes a submission
+ * under <library>/shared/<name>/ (terminal) or opens a new-issue page to
+ * attach the downloaded files to (page). Nothing is sent by the Studio. */
 #include "studio.h"
 
+#ifndef NK_WEB_PAGE
+#include <dirent.h>
+#endif
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -232,77 +238,157 @@ static int commit(const char *message, const char *const *files, char *out, size
 
 /* ---- the index ------------------------------------------------------- */
 
-/* index.json: [{"file", "name", "saved"}], newest first. */
-static void index_update(const char *file, const char *name, const char *saved)
+/* The name a library file holds, or "". */
+static void name_in(const char *path, char *name, size_t capacity)
 {
-    char path[700];
-    snprintf(path, sizeof path, "%s/index.json", library_path());
-    char *index = read_whole(path);
-    SjBuffer out = {0};
-    sj_puts(&out, "[\n {\"file\":");
-    sj_put_string(&out, file);
-    sj_puts(&out, ",\"name\":");
-    sj_put_string(&out, name);
-    sj_puts(&out, ",\"saved\":");
-    sj_put_string(&out, saved);
-    sj_puts(&out, "}");
-    for (int i = 0; index && i < 512; ++i) {
-        char at[16], other[200];
-        snprintf(at, sizeof at, "%d", i);
-        char *entry = sj_get(index, at);
-        if (!entry) break;
-        char *text = sj_get(entry, "file");
-        const bool same = text && sj_string(text, other, sizeof other) && !strcmp(other, file);
-        free(text);
-        if (!same) { sj_puts(&out, ",\n "); sj_puts(&out, entry); }
-        free(entry);
-    }
-    sj_puts(&out, "\n]\n");
-    free(index);
-    char *text = sj_take(&out);
-    if (text) write_whole(path, text);
+    char *text = read_whole(path), *held = text ? sj_get(text, "name") : NULL;
+    if (!held || !sj_string(held, name, capacity)) name[0] = 0;
+    free(held);
     free(text);
 }
 
-int library_list(LibraryEntry *entries, int capacity)
+static void entry_word(const char *entry, const char *member, char *out, size_t capacity)
 {
+    char *text = sj_get(entry, member);
+    if (!text || !sj_string(text, out, capacity)) out[0] = 0;
+    free(text);
+}
+
+static bool list_add(LibraryEntry **entries, int *count, const LibraryEntry *entry)
+{
+    if (*count % 64 == 0) {
+        LibraryEntry *more = realloc(*entries, (size_t)(*count + 64) * sizeof *more);
+        if (!more) return false;
+        *entries = more;
+    }
+    (*entries)[(*count)++] = *entry;
+    return true;
+}
+
+static int newest_first(const void *a, const void *b)
+{
+    const LibraryEntry *x = a, *y = b;
+    const int by_time = strcmp(y->saved, x->saved);
+    return by_time ? by_time : strcmp(x->file, y->file);
+}
+
+/* The design files of the folder that the list does not have go after it, so that a list which was lost or damaged hides
+ * no screen. A page cannot read a folder. */
+static void list_found(LibraryEntry **entries, int *count)
+{
+#ifdef NK_WEB_PAGE
+    (void)entries; (void)count; (void)newest_first;
+#else
+    static const char ending[] = ".nocturne.json";
+    DIR *folder = opendir(library_path());
+    if (!folder) return;
+    const int listed = *count;
+    for (const struct dirent *found; (found = readdir(folder));) {
+        LibraryEntry entry = {0};
+        const size_t n = strlen(found->d_name);
+        if (found->d_name[0] == '.' || n < sizeof ending || n >= sizeof entry.file || strcmp(found->d_name + n - (sizeof ending - 1), ending)) continue;
+        bool known = false;
+        for (int i = 0; i < listed && !known; ++i) known = !strcmp((*entries)[i].file, found->d_name);
+        if (known) continue;
+        char path[800];
+        struct stat held;
+        snprintf(entry.file, sizeof entry.file, "%s", found->d_name);
+        snprintf(path, sizeof path, "%s/%s", library_path(), entry.file);
+        if (stat(path, &held) || !S_ISREG(held.st_mode)) continue;
+        name_in(path, entry.name, sizeof entry.name);
+        if (!entry.name[0]) snprintf(entry.name, sizeof entry.name, "%.*s", (int)(n - (sizeof ending - 1)), entry.file);
+        const struct tm *local = localtime(&held.st_mtime);
+        if (!local || !strftime(entry.saved, sizeof entry.saved, "%Y-%m-%d %H:%M", local)) entry.saved[0] = 0;
+        if (!list_add(entries, count, &entry)) break;
+    }
+    closedir(folder);
+    if (*count > listed) qsort(*entries + listed, (size_t)(*count - listed), sizeof **entries, newest_first);
+#endif
+}
+
+LibraryEntry *library_list(int *count)
+{
+    LibraryEntry *entries = NULL;
     char path[700];
     snprintf(path, sizeof path, "%s/index.json", library_path());
     char *index = read_whole(path);
-    int n = 0;
-    for (int i = 0; index && n < capacity; ++i) {
+    *count = 0;
+    for (int i = 0; index; ++i) {
         char at[16];
         snprintf(at, sizeof at, "%d", i);
-        char *entry = sj_get(index, at);
-        if (!entry) break;
-        LibraryEntry *e = &entries[n];
-        memset(e, 0, sizeof *e);
-        char *text = sj_get(entry, "file");
-        if (text) sj_string(text, e->file, sizeof e->file);
+        char *text = sj_get(index, at);
+        if (!text) break;
+        LibraryEntry entry = {0};
+        entry_word(text, "file", entry.file, sizeof entry.file);
+        entry_word(text, "name", entry.name, sizeof entry.name);
+        entry_word(text, "saved", entry.saved, sizeof entry.saved);
         free(text);
-        text = sj_get(entry, "name");
-        if (text) sj_string(text, e->name, sizeof e->name);
-        free(text);
-        text = sj_get(entry, "saved");
-        if (text) sj_string(text, e->saved, sizeof e->saved);
-        free(text);
-        free(entry);
-#ifndef NK_WEB_PAGE
-        if (repository()) {
-            /* The last commit that touched it: its date and message. */
-            char line[300];
-            const char *log[] = {"log", "-1", "--format=%cd %s", "--date=format:%Y-%m-%d %H:%M", "--", e->file, NULL};
-            if (!git(line, sizeof line, log) && line[0]) {
-                line[strcspn(line, "\n")] = 0;
-                snprintf(e->saved, sizeof e->saved, "%.16s", line);
-                snprintf(e->message, sizeof e->message, "%s", strlen(line) > 17 ? line + 17 : "");
-            }
-        }
-#endif
-        if (e->file[0]) ++n;
+        if (entry.file[0] && !strchr(entry.file, '/') && !list_add(&entries, count, &entry)) break;
     }
     free(index);
-    return n;
+    list_found(&entries, count);
+    return entries;
+}
+
+void library_detail(LibraryEntry *entry)
+{
+    if (entry->known) return;
+    entry->known = true;
+    char path[800];
+    struct stat held;
+    snprintf(path, sizeof path, "%s/%s", library_path(), entry->file);
+    if (stat(path, &held)) { entry->gone = true; snprintf(entry->message, sizeof entry->message, "%s is not in the folder any more", entry->file); return; }
+#ifndef NK_WEB_PAGE
+    /* The last commit that touched it: its date and message. */
+    char line[300];
+    const char *log[] = {"log", "-1", "--format=%cd %s", "--date=format:%Y-%m-%d %H:%M", "--", entry->file, NULL};
+    if (repository() && !git(line, sizeof line, log) && line[0]) {
+        line[strcspn(line, "\n")] = 0;
+        snprintf(entry->saved, sizeof entry->saved, "%.16s", line);
+        snprintf(entry->message, sizeof entry->message, "%s", strlen(line) > 17 ? line + 17 : "");
+    }
+#endif
+}
+
+static void index_entry(SjBuffer *out, const char *file, const char *name, const char *saved)
+{
+    sj_puts(out, out->count > 2 ? ",\n {\"file\":" : " {\"file\":");
+    sj_put_string(out, file);
+    sj_puts(out, ",\"name\":");
+    sj_put_string(out, name);
+    sj_puts(out, ",\"saved\":");
+    sj_put_string(out, saved);
+    sj_puts(out, "}");
+}
+
+/* index.json: [{"file", "name", "saved"}], newest first: this file, when it has a name, then every other screen there is.
+ * The entry of the file it was before a rename goes. */
+static void index_update(const char *file, const char *before, const char *name, const char *saved)
+{
+    char path[700];
+    snprintf(path, sizeof path, "%s/index.json", library_path());
+#ifdef NK_WEB_PAGE
+    /* A list that cannot be read is kept beside the new one: what it named cannot be found again without it. */
+    char *index = read_whole(path);
+    if (index && !sj_valid(index)) {
+        char aside[720];
+        snprintf(aside, sizeof aside, "%s/index-unreadable.json", library_path());
+        (void)rename(path, aside);
+    }
+    free(index);
+#endif
+    int count = 0;
+    LibraryEntry *entries = library_list(&count);
+    SjBuffer out = {0};
+    sj_puts(&out, "[\n");
+    if (name) index_entry(&out, file, name, saved);
+    for (int i = 0; i < count; ++i)
+        if (strcmp(entries[i].file, file) && strcmp(entries[i].file, before)) index_entry(&out, entries[i].file, entries[i].name, entries[i].saved);
+    sj_puts(&out, "\n]\n");
+    free(entries);
+    char *text = sj_take(&out);
+    if (text) write_whole(path, text);
+    free(text);
 }
 
 int library_history(const char *file, LibraryVersion *versions, int capacity)
@@ -312,18 +398,30 @@ int library_history(const char *file, LibraryVersion *versions, int capacity)
     return -1;
 #else
     if (!repository()) return 0;
-    static char text[16384];
-    const char *log[] = {"log", "-40", "--format=%h|%cd|%s", "--date=format:%Y-%m-%d %H:%M", "--", file, NULL};
+    static char text[131072];
+    /* --follow goes back through the names the file had. Under each commit comes what it did to the file: M, A, or
+     * R with the name before and the one after. */
+    const char *log[] = {"log", "--follow", "--name-status", "-200", "--format=:%h|%cd|%s", "--date=format:%Y-%m-%d %H:%M", "--", file, NULL};
     if (git(text, sizeof text, log)) return 0;
     int n = 0;
-    for (char *line = strtok(text, "\n"); line && n < capacity; line = strtok(NULL, "\n")) {
-        char *a = strchr(line, '|'), *b = a ? strchr(a + 1, '|') : NULL;
-        if (!a || !b) continue;
-        *a = *b = 0;
-        snprintf(versions[n].hash, sizeof versions[n].hash, "%s", line);
-        snprintf(versions[n].date, sizeof versions[n].date, "%s", a + 1);
-        snprintf(versions[n].message, sizeof versions[n].message, "%s", b + 1);
-        ++n;
+    bool made = false;
+    for (char *line = strtok(text, "\n"); line && !made; line = strtok(NULL, "\n")) {
+        if (line[0] == ':') {
+            char *a = strchr(line, '|'), *b = a ? strchr(a + 1, '|') : NULL;
+            if (!a || !b) continue;
+            if (n == capacity) break;
+            *a = *b = 0;
+            LibraryVersion *version = &versions[n++];
+            snprintf(version->hash, sizeof version->hash, "%s", line + 1);
+            snprintf(version->date, sizeof version->date, "%s", a + 1);
+            snprintf(version->message, sizeof version->message, "%s", b + 1);
+            version->file[0] = 0;
+        } else if (n && strchr(line, '\t')) {
+            /* The last name on the line is the one the file has in that commit. */
+            snprintf(versions[n - 1].file, sizeof versions[n - 1].file, "%s", strrchr(line, '\t') + 1);
+            /* The commit that made it ends its history. Git would go on into the screen it was copied from. */
+            made = line[0] == 'A' || line[0] == 'C';
+        }
     }
     return n;
 #endif
@@ -343,31 +441,89 @@ bool library_has_remote(void)
 
 /* ---- saving and opening ---------------------------------------------- */
 
+bool library_has(const Studio *studio, const char *name)
+{
+    char slug[64], file[100], path[800];
+    slug_of(name, slug, sizeof slug);
+    snprintf(file, sizeof file, "%s.nocturne.json", slug);
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    struct stat taken;
+    return strcmp(file, studio->library_file) && stat(path, &taken) == 0;
+}
+
+/* Move the screen's file to the one its new name takes, and commit that alone: the content is as it was, so that Git
+ * sees a file renamed and the history follows. False when the file could not be moved. */
+static bool library_move(const char *from, const char *to, const char *old_name, const char *name)
+{
+    char before[800], after[800], saved[32];
+    snprintf(before, sizeof before, "%s/%s", library_path(), from);
+    snprintf(after, sizeof after, "%s/%s", library_path(), to);
+    struct stat held;
+    if (stat(before, &held)) return true;        /* gone from the folder: the save writes the new one */
+    if (rename(before, after)) return false;
+    now_text(saved, sizeof saved, "%Y-%m-%d %H:%M");
+    index_update(to, from, name, saved);
+#ifdef NK_WEB_PAGE
+    (void)old_name;
+#else
+    if (repository()) {
+        char out[1024], message[200];
+        const char *forget[] = {"rm", "-q", "--cached", "--ignore-unmatch", "--", from, NULL};
+        const char *files[] = {to, "index.json", NULL};
+        snprintf(message, sizeof message, "Rename %s to %s", old_name, name);
+        if (!git(out, sizeof out, forget)) commit(message, files, out, sizeof out);      /* the save's own commit tells of a Git that fails */
+    }
+#endif
+    return true;
+}
+
 bool library_save(Studio *studio)
 {
-    char slug[64], file[100], path[800], saved[32];
+    char slug[64], old_slug[64], file[100], path[800], saved[32];
     slug_of(studio->project.name, slug, sizeof slug);
-    snprintf(file, sizeof file, "%s.nocturne.json", slug);
-    if (!make_directories(library_path())) { studio_status(studio, true, "Could not create the library at %s", library_path()); return false; }
+    slug_of(studio->library_name, old_slug, sizeof old_slug);
+    /* Its own file, while its name is the one it was saved under (a number its name does not have included). */
+    const bool own = studio->library_file[0] && !strcmp(slug, old_slug);
+    if (own) snprintf(file, sizeof file, "%s", studio->library_file);
+    else snprintf(file, sizeof file, "%s.nocturne.json", slug);
+    if (!make_directories(library_path())) {
+        studio_saved(studio, false);
+        studio_status(studio, true, "Could not create the library at %s", library_path());
+        return false;
+    }
     snprintf(path, sizeof path, "%s/%s", library_path(), file);
     /* A file of that name that is not this screen's own is another screen: this one goes beside it, numbered. */
     struct stat taken;
-    for (int number = 2; strcmp(file, studio->library_file) && stat(path, &taken) == 0 && number < 10000; ++number) {
+    for (int number = 2; !own && strcmp(file, studio->library_file) && stat(path, &taken) == 0 && number < 10000; ++number) {
         snprintf(file, sizeof file, "%s-%d.nocturne.json", slug, number);
         snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    }
+    char old_name[sizeof studio->library_name];
+    snprintf(old_name, sizeof old_name, "%s", studio->library_name);
+    const bool moves = studio->library_file[0] && strcmp(file, studio->library_file);
+    if (moves) {
+        if (!library_move(studio->library_file, file, old_name, studio->project.name)) {
+            studio_saved(studio, false);
+            studio_status(studio, true, "Could not rename %s to %s", studio->library_file, file);
+            return false;
+        }
+        snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
+        snprintf(studio->library_name, sizeof studio->library_name, "%s", studio->project.name);
     }
     char *text = project_save(&studio->project);
     char *pretty = text ? sj_pretty(text, 1) : NULL;
     const bool ok = pretty && write_whole(path, pretty);
     free(text);
     free(pretty);
-    if (!ok) { studio_status(studio, true, "Could not write %s", path); return false; }
+    if (!ok) { studio_saved(studio, false); studio_status(studio, true, "Could not write %s", path); return false; }
     now_text(saved, sizeof saved, "%Y-%m-%d %H:%M");
-    index_update(file, studio->project.name, saved);
+    index_update(file, file, studio->project.name, saved);
     snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
-    studio->unsaved = studio->edited = false;
+    snprintf(studio->library_name, sizeof studio->library_name, "%s", studio->project.name);
+    studio_saved(studio, true);
 #ifdef NK_WEB_PAGE
-    studio_status(studio, false, "Saved %s to the library in this browser. A copy to download is at the bottom right.", studio->project.name);
+    if (moves) studio_status(studio, false, "Saved %s in this browser. It was called %s.", studio->project.name, old_name);
+    else studio_status(studio, false, "Saved %s to the library in this browser. A copy to download is at the bottom right.", studio->project.name);
 #else
     char out[2048], message[200];
     const bool first = !repository();
@@ -386,13 +542,45 @@ bool library_save(Studio *studio)
     const int status = commit(message, files, out, sizeof out);
     if (status < 0) studio_status(studio, true, "Git is not installed, so the library keeps no history. Saved %s", path);
     else if (status) studio_status(studio, true, "Saved %s; the commit failed: %.120s", path, out);
+    else if (moves) studio_status(studio, false, "Saved %s. It was called %s, and its history goes on.", studio->project.name, old_name);
     else studio_status(studio, false, "Saved %s to the library%s (%s).", studio->project.name, first ? ", a new Git repository" : "", library_path());
 #endif
-    /* The first save of a screen asks about the Gallery. */
-    if (!studio->project.share[0] && !studio->share_asked) {
-        studio->share_asked = true;
-        studio->want_question = true;
+    return true;
+}
+
+bool library_delete(Studio *studio, const char *file)
+{
+    char path[800], name[64];
+    snprintf(path, sizeof path, "%s/%s", library_path(), file);
+    name_in(path, name, sizeof name);
+    if (!name[0]) snprintf(name, sizeof name, "%.*s", (int)strcspn(file, "."), file);
+    struct stat held;
+    if (!stat(path, &held) && remove(path)) {
+        studio_status(studio, true, "Could not delete %s: %s", file, strerror(errno));
+        return false;
     }
+    index_update(file, file, NULL, NULL);
+    /* The screen on the stage stays there, and has no file now: leaving it asks first. */
+    const bool open = !studio->file_given && !strcmp(file, studio->library_file);
+    if (open) {
+        studio->library_file[0] = studio->library_name[0] = 0;
+        studio_save_forget(studio);
+        studio->unsaved = studio->edited = true;
+    }
+    const char *stays = open ? " It is still open here, not saved." : "";
+#ifdef NK_WEB_PAGE
+    studio_status(studio, false, "Deleted %s from this browser.%s", name, stays);
+#else
+    char out[1024], message[200];
+    bool kept = false;
+    if (repository()) {
+        const char *gone[] = {"rm", "-q", "--cached", "--ignore-unmatch", "--", file, NULL};
+        const char *files[] = {"index.json", NULL};
+        snprintf(message, sizeof message, "Delete %s", name);
+        kept = !git(out, sizeof out, gone) && !commit(message, files, out, sizeof out);
+    }
+    studio_status(studio, false, kept ? "Deleted %s. The library's Git history still has it.%s" : "Deleted %s.%s", name, stays);
+#endif
     return true;
 }
 
@@ -402,8 +590,9 @@ bool library_open(Studio *studio, const char *file)
     snprintf(path, sizeof path, "%s/%s", library_path(), file);
     if (!studio_open(studio, path)) return false;
     snprintf(studio->library_file, sizeof studio->library_file, "%s", file);
+    snprintf(studio->library_name, sizeof studio->library_name, "%s", studio->project.name);
     studio->file_given = false;
-    studio->share_asked = studio->project.share[0] != 0;
+    studio_opened(studio);
     studio_status(studio, false, "Opened %s from the library.", studio->project.name);
     return true;
 }
@@ -432,8 +621,13 @@ bool library_restore(Studio *studio, const char *file, const char *hash)
     studio_status(studio, true, "Earlier versions need Git, which a page does not have.");
     return false;
 #else
+    /* Under the name the file had then. */
     char spec[160];
+    static LibraryVersion versions[40];
+    const int count = library_history(file, versions, 40);
     snprintf(spec, sizeof spec, "%s:%s", hash, file);
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(versions[i].hash, hash) && versions[i].file[0]) snprintf(spec, sizeof spec, "%s:%s", hash, versions[i].file);
     static char text[1 << 20];
     const char *show[] = {"show", spec, NULL};
     if (git(text, sizeof text, show)) { studio_status(studio, true, "Could not read %s at %s", file, hash); return false; }
@@ -442,7 +636,8 @@ bool library_restore(Studio *studio, const char *file, const char *hash)
     /* The Gallery answer is about the screen, not a version of it: it stays. The screen is the one restored. When
      * that is the open screen the answer is the one it has now; for another screen of the library it is the one in
      * its file, read before the earlier version replaces it. The open screen's answer is never another screen's. */
-    char share[8], share_date[16];
+    char share[8], share_date[16], name[sizeof studio->project.name];
+    name_in(path, name, sizeof name);
     if (!strcmp(file, studio->library_file)) {
         snprintf(share, sizeof share, "%s", studio->project.share);
         snprintf(share_date, sizeof share_date, "%s", studio->project.share_date);
@@ -452,8 +647,14 @@ bool library_restore(Studio *studio, const char *file, const char *hash)
     if (share[0]) {
         snprintf(studio->project.share, sizeof studio->project.share, "%s", share);
         snprintf(studio->project.share_date, sizeof studio->project.share_date, "%s", share_date);
-        studio->share_asked = true;
     }
+    /* So is its name: an earlier version does not call it what it was called then. */
+    if (name[0]) {
+        snprintf(studio->project.name, sizeof studio->project.name, "%s", name);
+        snprintf(studio->library_name, sizeof studio->library_name, "%s", name);
+    }
+    history_clear(&studio->history);
+    history_push(&studio->history, &studio->project);
     /* The restore is itself a save, so the history keeps both. */
     snprintf(studio->library_message, sizeof studio->library_message, "Restore %s to", hash);
     library_save(studio);
@@ -480,28 +681,29 @@ void library_push(Studio *studio)
 #endif
 }
 
-void library_answer(Studio *studio, const char *answer)
+void library_mark(Studio *studio, const char *answer)
 {
-    if (!strcmp(answer, "later")) {
-        studio_status(studio, false, "The Studio will ask again on a later save.");
-        return;
-    }
     snprintf(studio->project.share, sizeof studio->project.share, "%s", answer);
     now_text(studio->project.share_date, sizeof studio->project.share_date, "%Y-%m-%d");
+}
+
+void library_answer(Studio *studio, const char *answer)
+{
+    library_mark(studio, answer);
     snprintf(studio->library_message, sizeof studio->library_message, "%s", !strcmp(answer, "yes") ? "Allow the Gallery to show" : "Keep out of the Gallery");
-    library_save(studio);
+    if (!library_save(studio)) return;
 #ifdef NK_WEB_PAGE
     /* A page has nowhere to keep a submission: a yes opens the issue to attach it to. */
     if (!strcmp(answer, "yes")) { library_share(studio); return; }
 #endif
-    if (!strcmp(answer, "yes")) studio_status(studio, false, "Recorded: it may be shown. Share it from the Library (Ctrl+L, then S).");
-    else studio_status(studio, false, "Recorded: it stays out of the Gallery.");
+    if (!strcmp(answer, "yes")) studio_status(studio, false, "Saved %s. The Gallery may show it: share it from the library (Ctrl+L, then S).", studio->project.name);
+    else studio_status(studio, false, "Saved %s. It stays out of the public Gallery.", studio->project.name);
 }
 
 void library_share(Studio *studio)
 {
     if (strcmp(studio->project.share, "yes")) {
-        studio_status(studio, true, "%s is not marked for the Gallery. Save it and answer yes to share it.", studio->project.name);
+        studio_status(studio, true, "%s is not marked for the Gallery. Set gallery to yes in DETAILS and save it, to share it.", studio->project.name);
         return;
     }
     char slug[64];

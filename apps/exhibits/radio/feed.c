@@ -211,7 +211,7 @@ static void feed(Exhibit *exhibit, NtTimeUs now)
     if (r->asked) { choose(exhibit, r, r->track + r->asked, now); r->asked = 0; }
     if (r->playing) r->position += dt;
     if (r->position >= pieces[r->track].seconds) choose(exhibit, r, r->track + 1, now);
-    if (r->last_sent && now - r->last_sent < 33000) return;
+    if (r->last_sent && now - r->last_sent < nk_app_step(33000)) return;
     r->last_sent = now;
     char bars[4096];
     spectrum(r, dt, bars, sizeof bars);

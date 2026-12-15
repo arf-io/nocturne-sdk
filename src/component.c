@@ -100,6 +100,7 @@ NtResult nt_tree_mount(NtTree *tree, NtNodeId parent, const NtComponentOps *ops,
         .generation = generation, .first = NT_NO_SLOT, .last = NT_NO_SLOT,
         .previous = NT_NO_SLOT, .next = NT_NO_SLOT, .live = true};
     append(tree, parent_slot, slot);
+    ++tree->parts;
     nt_tree_dirty(tree, NT_INVALIDATE_LAYOUT);
     *out = nt_node_ref(tree, slot);
     return NT_RESULT_OK;
@@ -200,6 +201,8 @@ void nt_tree_destroy(NtTree *tree)
     nt_tree_release_intents(tree);
     nt_tree_release_gestures(tree);
     nt_snapshot_destroy(tree, &tree->committed);
+    nt_snapshot_destroy(tree, &tree->spare);
+    nt_render_discard(tree);
     const NtAllocator allocator = tree->allocator;
     nt_release(&allocator, tree->nodes, tree->capacity * sizeof(*tree->nodes), NT_ALIGNMENT(NtNode));
     nt_release(&allocator, tree, sizeof(*tree), NT_ALIGNMENT(NtTree));
@@ -221,7 +224,7 @@ NtResult nt_tree_invalidate(NtTree *tree, NtNodeId id, NtInvalidation flags)
     if (tree->busy) return NT_RESULT_WRONG_PHASE;
     if (flags < NT_INVALIDATE_NONE || flags > NT_INVALIDATE_LAYOUT) return NT_RESULT_INVALID_ARGUMENT;
     const NtResult result = nt_node_validate(tree, id);
-    if (result == NT_RESULT_OK) nt_tree_dirty(tree, flags);
+    if (result == NT_RESULT_OK) nt_tree_dirty_node(tree, id.slot, flags);
     return result;
 }
 
@@ -251,6 +254,7 @@ NtResult nt_tree_set_paint_hook(NtTree *tree, NtNodeId id, const NtPaintHook *ho
     node->hooked = hook != NULL;
     node->hook = hook ? *hook : (NtPaintHook){0};
     node->hook_deadline = hook && hook->repaint_us ? (NtDeadline){.scheduled = true, .at = tree->watermark} : (NtDeadline){0};
+    ++tree->parts;
     nt_tree_dirty(tree, NT_INVALIDATE_PAINT);
     return NT_RESULT_OK;
 }

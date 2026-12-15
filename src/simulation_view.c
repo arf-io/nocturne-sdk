@@ -745,6 +745,23 @@ static NtResult program_integrate(void *context, const NtParticleContext *at, Nt
 
 /* ---- Scheduling ------------------------------------------------------- */
 
+/* When a count emitter's birth falls due. */
+static NtTimeUs count_time(const NtSimulation *s, const NtSimEmitter *e, uint64_t ordinal)
+{
+    const uint64_t within = e->count ? ordinal%e->count : 0, cycle = e->count ? ordinal/e->count : 0;
+    uint64_t birth = e->start_us+(e->running_us+e->gap_us)*cycle;
+    if (e->running_us) {
+        const double fraction = ((double)within+(e->jitter ? sim_draw(s,e->seed,ordinal,80) : 0))/(double)(e->count ? e->count : 1);
+        birth += (uint64_t)(fraction*(double)e->running_us);
+    }
+    return birth;
+}
+
+static NtTimeUs emission_end(const NtSimEmitter *e)
+{
+    return e->start_us+(e->running_us+e->gap_us)*(uint64_t)(cycles_of(e)-1)+e->running_us;
+}
+
 static bool count_due(const NtSimulation *s, const NtSimEmitter *e, uint64_t ordinal, NtTimeUs time)
 {
     if (time < e->start_us) return false;
@@ -754,14 +771,10 @@ static bool count_due(const NtSimulation *s, const NtSimEmitter *e, uint64_t ord
         const double offset = (double)(ordinal+1)*1000000.0/e->rate;
         return offset < (double)(cutoff-e->start_us)+1;
     }
-    const uint64_t within = e->count ? ordinal%e->count : 0, cycle = e->count ? ordinal/e->count : 0;
-    uint64_t birth = e->start_us+(e->running_us+e->gap_us)*cycle;
-    if (e->running_us) {
-        const double fraction = ((double)within+(e->jitter ? sim_draw(s,e->seed,ordinal,80) : 0))/(double)(e->count ? e->count : 1);
-        birth += (uint64_t)(fraction*(double)e->running_us);
-    }
-    return birth <= time;
+    return count_time(s,e,ordinal) <= time;
 }
+
+static uint64_t scheduled_limit(const NtSimEmitter *e) { return e->rate > 0 ? 1000000000 : (uint64_t)e->count*cycles_of(e); }
 
 /* A spray emitter's births: whole droplets of its share of the delivered volume since it began. */
 static NtResult spray_due(const NtSimulation *s, const NtSimEmitter *e, NtTimeUs time, uint64_t *out)
@@ -800,7 +813,7 @@ static NtResult schedule_step(NtSimulation *s, uint64_t step)
             slot->stop_us = e->stop_us;
         }
         if (slot->stopping || t < e->start_us) continue;
-        uint64_t limit = e->rate > 0 ? 1000000000 : (uint64_t)e->count*cycles_of(e);
+        uint64_t limit = scheduled_limit(e);
         if (e->spray_flow) {
             const NtResult r = spray_due(s,e,t,&limit);
             if (r) return r;
@@ -823,7 +836,7 @@ static NtResult schedule_step(NtSimulation *s, uint64_t step)
             }
             s->births[s->birth_count++] = (SimBirth){.step=step,.emitter=i,.ordinal=slot->scheduled++};
         }
-        const uint64_t end = e->start_us+(e->running_us+e->gap_us)*(uint64_t)(cycles_of(e)-1)+e->running_us;
+        const uint64_t end = emission_end(e);
         if (!e->spray_flow && e->ending != NT_SIM_ENDING_DRAIN && (e->rate == 0 || e->running_us > 0) && t >= end) {
             slot->stopping = true;
             slot->stop_us = end;
@@ -1093,6 +1106,97 @@ static NtResult step(NtSimulation *s, uint64_t k)
         nt_heap_free(&s->allocator,moved);
     }
     return r;
+}
+
+/* ---- Quiet stretches -------------------------------------------------- */
+
+static void earlier(NtTimeUs *until, NtTimeUs at) { if (at < *until) *until = at; }
+
+/* The first time a resting deposit or tile expires; *stir when the wind may
+ * lift one again at any step (the conditions of relift that do not depend
+ * on the time). */
+static NtResult deposits_rest(const NtSimulation *s, NtTimeUs *until, bool *stir)
+{
+    size_t capacity, tiles;
+    NtResult r = nt_deposits_capacity(s->deposits,&capacity,&tiles);
+    for (size_t i = 0; !r && i < capacity+tiles; ++i) {
+        bool used;
+        NtDeposit d = {0};
+        NtDepositTile t;
+        r = i < capacity ? nt_deposits_get(s->deposits,i,&used,&d) : nt_deposits_tile(s->deposits,i-capacity,&used,&t);
+        if (r || !used) continue;
+        const uint32_t surface = i < capacity ? d.surface : t.surface;
+        NtDepositRules rules;
+        r = nt_deposits_rules(s->deposits,surface,&rules);
+        if (!r && rules.retention_us) earlier(until,(i < capacity ? d.at_us : t.at_us)+rules.retention_us);
+        const NtSimSurface *q = surface ? sim_surface(s,surface) : NULL;
+        if (i >= capacity || (surface && !q)) continue;
+        const SimEmitter *slot = &s->emitters[sim_slot(d.user)];
+        *stir |= (q ? q->reentrain_speed : s->def.o.floor.reentrain_speed) > 0 && slot->used &&
+                 slot->generation == sim_generation(d.user) && (!slot->stopping || slot->def.ending == NT_SIM_ENDING_DRAIN);
+    }
+    return r;
+}
+
+/* A step does nothing but count when nothing flies, floats or foams, the
+ * surfaces have dried and cooled, the deposits lie still and no emitter has
+ * a birth or an ending due. *until is the first time that may change, or
+ * zero when the next step may already do something. */
+static NtResult quiet(const NtSimulation *s, NtTimeUs *until)
+{
+    *until = 0;
+    const NtTimeUs now = sim_step_time(s,s->step);
+    NtTimeUs next = UINT64_MAX;
+    if (s->birth_count) return NT_RESULT_OK;
+    if (s->pending.used) earlier(&next,s->pending.at_us+1);
+    for (size_t i = 0; i < NT_SIM_MAX_BODIES; ++i) if (s->bodies[i].used) return NT_RESULT_OK;
+    for (uint32_t i = 0; i < NT_SIM_MAX_EMITTERS; ++i) {
+        const SimEmitter *slot = &s->emitters[i];
+        const NtSimEmitter *e = &slot->def;
+        if (!slot->used || slot->stopping) continue;
+        if (e->stop_us) earlier(&next,e->stop_us+1);
+        if (now < e->start_us) { earlier(&next,e->start_us); continue; }
+        if (e->spray_flow) return NT_RESULT_OK;
+        if (slot->scheduled < scheduled_limit(e)) {
+            if (!(e->rate > 0)) earlier(&next,count_time(s,e,slot->scheduled));
+            else if (!e->running_us || now < e->start_us+e->running_us) return NT_RESULT_OK;
+        }
+        if (e->ending != NT_SIM_ENDING_DRAIN && (e->rate == 0 || e->running_us > 0)) earlier(&next,emission_end(e));
+    }
+    if (next <= now) return NT_RESULT_OK;
+    if (sv_clamp(s->floor_wetness-s->def.o.floor.evaporation*(1.0/s->rate),0,1) != s->floor_wetness) return NT_RESULT_OK;
+    for (uint32_t id = 1; id <= NT_SIM_MAX_SURFACES; ++id) {
+        if (!s->surfaces[id].used) continue;
+        const NtSimSurface *q = &s->def.surfaces[s->surfaces[id].index];
+        NtSurfaceResponse after = s->surfaces[id].state;
+        if (q->foam) return NT_RESULT_OK;
+        const NtResult r = nt_surface_response_step(&q->response,&after,s->rate);
+        if (r) return r;
+        if (after.wetness != s->surfaces[id].state.wetness || after.heat != s->surfaces[id].state.heat) return NT_RESULT_OK;
+    }
+    size_t live = 0;
+    bool stir = false;
+    NtResult r = nt_particle_emitter_states(s->particles,NULL,0,&live);
+    if (!r && !live) r = deposits_rest(s,&next,&stir);
+    if (!r && !live && !stir && next > now) *until = next;
+    return r;
+}
+
+/* Pass over the steps of a quiet stretch, up to desired. */
+enum { QUIET_STEPS = 64 };         /* Fewer are walked: looking costs about a step. */
+static NtResult pass_quiet(NtSimulation *s, uint64_t desired)
+{
+    NtTimeUs until;
+    const NtResult r = quiet(s,&until);
+    if (r || !until) return r;
+    const NtTimeUs end = sim_step_time(s,desired);
+    const uint64_t last = until > end ? desired : (until*s->rate-1)/1000000;
+    if (last <= s->step) return NT_RESULT_OK;
+    NtParticleClock clock;
+    const NtResult read = nt_particle_emitter_clock(s->particles,&clock);
+    if (read) return read;
+    clock.step = s->step = last;
+    return nt_particle_emitter_restore(s->particles,&clock,NULL,0);
 }
 
 /* ---- Reconciliation --------------------------------------------------- */
@@ -1403,7 +1507,8 @@ NtResult nt_simulation_advance(NtSimulation *s, NtTimeUs now)
     if (now > (UINT64_MAX-1)/s->rate) return NT_RESULT_OUT_OF_RANGE;
     const uint64_t desired = ((now+1)*s->rate-1)/1000000;
     while (s->step < desired) {
-        const NtResult r = step(s,s->step+1);
+        NtResult r = step(s,s->step+1);
+        if (!r && desired-s->step >= QUIET_STEPS) r = pass_quiet(s,desired);
         if (r) return r;
     }
     if (s->pending.used && s->pending.at_us <= sim_step_time(s,s->step)) {

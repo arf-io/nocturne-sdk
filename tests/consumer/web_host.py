@@ -168,16 +168,32 @@ class Client:
             got += len(data)
         return got
 
-    def pump(self, until=lambda: False, steps=40, dt=1000, read=True):
-        for _ in range(steps):
-            self.host.step(1, dt)
-            if read:
+    def pump(self, until=None, steps=40, dt=1000, read=True):
+        """Step until something is so, in at most this many steps of dt. A busy computer can take longer than that to
+        carry bytes between the two sockets: then the host goes on with its clock standing still, so no limit of its
+        own is stretched, for up to 10 s of real time."""
+        end = None
+        while steps > 0 or (until and time.monotonic() < end):
+            self.host.step(1, dt if steps > 0 else 0)
+            steps -= 1
+            if steps <= 0 and end is None:
+                end = time.monotonic() + 10
+            if read or steps < 0:
                 time.sleep(0.002)
+            if read:
                 self.receive()
                 self.parse()
-            if until():
+            if until and until():
                 return True
-        return until()
+        return bool(until and until())
+
+    def closes(self, seconds=30):
+        """Whether this end sees the connection closed, without another step of the host: it has closed it already."""
+        end = time.monotonic() + seconds
+        while not self.closed and time.monotonic() < end:
+            self.receive()
+            time.sleep(0.002)
+        return self.closed
 
     def http(self, data, steps=20):
         """Send a request and read one HTTP response: (status, headers, body)."""
@@ -726,10 +742,7 @@ def head_deadlines_and_cookie():
         drip.receive()
         assert not silent.closed and not drip.closed
         host.step(1, 1 * SECOND)
-        time.sleep(0.01)
-        silent.receive()
-        drip.receive()
-        assert silent.closed and drip.closed, "a connection without a complete head lives 5 s at most"
+        assert silent.closes() and drip.closes(), "a connection without a complete head lives 5 s at most"
         status = status_of(host, b"GET / HTTP/1.1\r\nX: " + b"a" * 8200 + b"\r\n\r\n")[0]
         assert status == 431
         _, s = host.url()
@@ -913,8 +926,8 @@ def framing():
             act(c)
             got = c.wait_close()
             assert got == code, (name, got, code)
-            c.pump(lambda: c.closed, steps=50)
-            assert c.closed, name
+            assert host.step(1, 1000)["clients"] == 0, (name, "the host lets go of the connection with its close frame")
+            assert c.closes(), name
             c.shut()
         # An empty close is echoed empty (no code, 1005 to the client); input after a close is ignored.
         c = fresh(host)
@@ -1212,27 +1225,32 @@ def page_in_parts_and_its_deadline():
         slow = socket.socket()
         slow.connect(("127.0.0.1", host.port))
         slow.sendall(request_bytes(host.port, "/"))
+        assert accepted(host)
         slow.setblocking(False)
-        got, closed_at = 0, None
+        got, closed_at, ended = 0, None, False
         for second in range(1, 40):
             host.step(1, SECOND)
             time.sleep(0.005)
             try:
-                while True:
-                    data = slow.recv(65536)
-                    if not data:
-                        closed_at = second
-                        break
-                    got += len(data)
+                got += len(slow.recv(65536))
             except BlockingIOError:
                 pass
-            except ConnectionResetError:
-                closed_at = second
-            if closed_at:
+            if host.counters()["pending"] == 0:
+                closed_at = second      # The host has let go of it. This end sees that when the bytes arrive.
                 break
+        slow.settimeout(30)
+        try:
+            while not ended:
+                data = slow.recv(65536)
+                got += len(data)
+                ended = not data
+        except ConnectionResetError:
+            ended = True
+        except TimeoutError:
+            pass
         slow.close()
         host.call("set pending_send_limit 0")
-        assert closed_at is not None and closed_at <= 17 and got < len(page), (closed_at, got)
+        assert closed_at is not None and closed_at <= 17 and ended and got < len(page), (closed_at, ended, got)
         print(f"  a page sent in parts arrived whole; a trickling reader was cut off after {closed_at} s ({got} bytes)")
 
 

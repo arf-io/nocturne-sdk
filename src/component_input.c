@@ -126,7 +126,7 @@ static NtResult finish_callback(NtEventContext *context, NtEventReply reply, NtR
         nt_component_discard_pending_intents(context);
         return result;
     }
-    nt_tree_dirty(tree, reply.invalidate);
+    nt_tree_dirty_stock(tree, context->source.slot, reply.invalidate);
     nt_component_commit_pending_intents(context);
     return NT_RESULT_OK;
 }
@@ -369,9 +369,8 @@ static bool valid_route_reply(const NtTree *tree, NtNodeId id, NtEventPhase phas
     if (reply.focus && !focusable(tree, id)) return false;
     if (reply.capture == NT_CAPTURE_KEEP) return true;
     if (!gesture || !is_pointer(event->kind)) return false;
-    const bool owns = nt_node_same(gesture->capture, id);
-    return reply.capture == NT_CAPTURE_RELEASE ? owns :
-           gesture->pressed && (nt_node_null(gesture->capture) || owns);
+    return reply.capture == NT_CAPTURE_RELEASE ||
+           (gesture->pressed && (nt_node_null(gesture->capture) || nt_node_same(gesture->capture, id)));
 }
 
 static NtResult deliver(NtTree *tree, const NtPlacement *place, NtEventPhase phase,
@@ -383,6 +382,9 @@ static NtResult deliver(NtTree *tree, const NtPlacement *place, NtEventPhase pha
         NtEventContext context = {.tree=tree,.source=place->id,.event=event,.phase=phase};
         localize(&context, place, event);
         NtResult result = node->ops.event(node->state, &context, event, &reply);
+        /* Nothing to let go of: the press went to a component that has gone since, or the release is of a second button. */
+        if (phase == NT_EVENT_TARGET && reply.capture == NT_CAPTURE_RELEASE && !(gesture && nt_node_same(gesture->capture, place->id)))
+            reply.capture = NT_CAPTURE_KEEP;
         if (result == NT_RESULT_OK && context.failure == NT_RESULT_OK &&
             !valid_route_reply(tree, place->id, phase, event, gesture, reply))
             result = NT_RESULT_INVALID_ARGUMENT;

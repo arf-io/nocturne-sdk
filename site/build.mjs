@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build the Nocturne web site into dist-site/.
 //
-//   node site/build.mjs [sdk] [apps] [catalogue] [pages]      (default: all four)
+//   node site/build.mjs [sdk] [apps] [catalogue] [pages] [docs]   (default: the first four)
 //
 // sdk        the SDK for wasm32-wasi and the catalogue's module
 //            (tools/gallery/build.mjs wasm)
@@ -10,6 +10,8 @@
 // catalogue  the single-file catalogue and Workshop pages (tools/gallery)
 // pages      everything a browser is served: the pages, the documentation
 //            rendered from the repository's Markdown, scripts, styles
+// docs       only the documentation (pages, search index, docs.css and its
+//            scripts) into dist-site/, which needs no WebAssembly
 //
 // The result is static files with relative addresses, so it can be served
 // from any path: `python3 -m http.server -d dist-site`, or GitHub Pages.
@@ -20,6 +22,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {escapeHtml, renderMarkdown} from './markdown.mjs';
 import {highlight} from './highlight.mjs';
+import {decorateCode, searchIndex} from './docs-html.mjs';
 import {DOCS, home, appPage, docPage, docsIndex, notFound, cataloguePatch, setAssetVersions} from './pages.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,15 +79,37 @@ function colourCode(html) {
     });
 }
 
+// The documentation's own stylesheet and scripts, named by a hash of their content like the rest.
+// Returns the hashes for setAssetVersions.
+const stampOf = data => createHash('sha256').update(data).digest('hex').slice(0, 12);
+function buildDocsAssets() {
+    const theme = readFileSync(at('site', 'src', 'js', 'theme.js'), 'utf8');
+    const searchCode = readFileSync(at('site', 'src', 'js', 'docs-search.mjs'), 'utf8');
+    let script = readFileSync(at('site', 'src', 'js', 'docs.mjs'), 'utf8');
+    if (!script.includes("'./docs-search.mjs'")) throw new Error("docs.mjs no longer imports './docs-search.mjs'");
+    script = script.replaceAll("'./docs-search.mjs'", `'./docs-search.mjs?v=${stampOf(searchCode)}'`);
+    write(out('js', 'theme.js'), theme);
+    write(out('js', 'docs-search.mjs'), searchCode);
+    write(out('js', 'docs.mjs'), script);
+    copy(at('site', 'src', 'docs.css'), out('docs.css'));
+    copy(at('site', 'src', 'site.css'), out('site.css'));
+    return {css: stampOf(readFileSync(at('site', 'src', 'site.css'))), docsCss: stampOf(readFileSync(at('site', 'src', 'docs.css'))),
+            docsScript: stampOf(script), theme: stampOf(theme)};
+}
+
 function buildDocs(assets) {
+    const index = [];
     for (const group of DOCS)
         for (const page of group.pages) {
             const text = readFileSync(at(...page.source.split('/')), 'utf8');
             const rendered = renderMarkdown(text, {link: href => resolveLink(href, page.source, 2, assets)});
             page.heading = rendered.title ?? page.title;
-            write(out('docs', page.slug, 'index.html'), docPage(page, colourCode(rendered.html), rendered.headings));
+            const html = colourCode(rendered.html);
+            index.push({slug: page.slug, title: page.title, group: group.name, html});
+            write(out('docs', page.slug, 'index.html'), docPage(page, decorateCode(html), rendered.headings));
         }
     write(out('docs', 'index.html'), docsIndex());
+    write(out('docs', 'search.json'), JSON.stringify(searchIndex(index)));
 }
 
 // ---- pages ---------------------------------------------------------------
@@ -113,14 +138,22 @@ function buildPages() {
     };
     const glyphs = script(at('gallery', 'web', 'glyphs.mjs'), 'glyphs.mjs');
     const canvas = script(at('gallery', 'web', 'canvas.mjs'), 'canvas.mjs', {'glyphs.mjs': glyphs});
-    const host = script(at('site', 'src', 'js', 'host.mjs'), 'host.mjs', {'canvas.mjs': canvas});
+    const files = script(at('site', 'src', 'js', 'files.mjs'), 'files.mjs');
+    const host = script(at('site', 'src', 'js', 'host.mjs'), 'host.mjs', {'canvas.mjs': canvas, 'files.mjs': files});
+    const layers = script(at('site', 'src', 'js', 'layers.mjs'), 'layers.mjs', {'glyphs.mjs': glyphs});
+    const player = script(at('site', 'src', 'js', 'player.mjs'), 'player.mjs', {'host.mjs': host});
+    const front = script(at('site', 'src', 'js', 'front.mjs'), 'front.mjs',
+                         {'host.mjs': host, 'canvas.mjs': canvas, 'layers.mjs': layers, 'player.mjs': player});
     const downloads = script(at('site', 'src', 'js', 'downloads.mjs'), 'downloads.mjs');
-    const site = script(at('site', 'src', 'js', 'site.mjs'), 'site.mjs', {'host.mjs': host, 'downloads.mjs': downloads}, text => {
+    const heard = script(at('site', 'src', 'js', 'console.mjs'), 'console.mjs');
+    const site = script(at('site', 'src', 'js', 'site.mjs'), 'site.mjs', {'host.mjs': host, 'front.mjs': front, 'downloads.mjs': downloads, 'console.mjs': heard}, text => {
         if (!text.includes('/*VERSIONS*/{}')) throw new Error('site.mjs has no /*VERSIONS*/{} for the build to fill');
         return text.replace('/*VERSIONS*/{}', JSON.stringify(programs));
     });
-    copy(at('site', 'src', 'site.css'), out('site.css'));
-    setAssetVersions({script: site, css: stamp(readFileSync(at('site', 'src', 'site.css')))});
+    // What the front page needs before its first picture, asked for before its script has been read.
+    const ahead = {'js/glyphs.mjs': glyphs, 'js/canvas.mjs': canvas, 'js/files.mjs': files, 'js/host.mjs': host, 'js/layers.mjs': layers, 'js/player.mjs': player,
+                   'js/front.mjs': front, 'js/downloads.mjs': downloads, 'js/console.mjs': heard, 'wasm/front.wasm': programs.front};
+    setAssetVersions({script: site, ahead, ...buildDocsAssets()});
     write(out('.nojekyll'), '');
 
     const assets = new Set();
@@ -154,6 +187,14 @@ for (const step of steps.length ? steps : ['sdk', 'apps', 'catalogue', 'pages'])
     else if (step === 'apps') buildApps();
     else if (step === 'catalogue') run('node', [at('tools', 'gallery', 'build.mjs'), 'pages']);
     else if (step === 'pages') buildPages();
+    else if (step === 'docs') {
+        rmSync(out('docs'), {recursive: true, force: true});
+        setAssetVersions(buildDocsAssets());
+        const assets = new Set();
+        buildDocs(assets);
+        for (const path of assets) copy(at(...path.split('/')), out('assets', ...path.split('/')));
+        console.log('dist-site/docs written (the rest of dist-site/ is untouched)');
+    }
     else { console.error(`unknown step ${step}`); process.exit(2); }
 }
 export {escapeHtml};

@@ -16,8 +16,10 @@
  *   8. deferred work: a terminal lent to a child, a clipboard write, a
  *      window the user closed. */
 #include "nk.h"
+#include "nk_pace.h"
 #include "nk_harness.h"
 
+#include <nocturne/abi.h>
 #include <nocturne/posix_host.h>
 #include <nocturne/text.h>
 #ifdef NK_WEB_HOST
@@ -47,16 +49,21 @@ struct NkRun {
     NkRunOptions options;
     char name[128];
     bool quit, in_step, headless, reduced, glib, failed;
+    uint32_t script_buttons;            /* the buttons a script holds down */
     bool windowed;                      /* a window was asked for: no focus reports from the terminal */
     bool reopen_tty;                    /* at the end of the step: reopen the terminal without focus reports */
     bool close_gui;                     /* at the end of the step: close the window (nk_run_detach in a step) */
     uint32_t cancels;                   /* times the tree cancelled every press (nk_run_cancels) */
     int signal;
     NtTimeUs epoch, now, last_step;
+    NkPace pace;                        /* poll_loop's: when a picture is due */
+    bool moved;                         /* the last step sent the terminal a picture */
     NtCellSize size;                    /* last published */
     NtColorMode color;
     bool color_forced;
     NkOrigin last;
+    bool heard;                         /* the host being stepped had input: step_begin, step_end */
+    NtResult why;                       /* what a failed step returned */
     /* terminal */
     NtPosixHost *tty;
     NtTerminalCapabilities terminal;
@@ -85,6 +92,9 @@ struct NkRun {
 };
 
 static NkRun *current;
+/* What nk_app_reduced answers. An exhibit asks it on a thread of its own (apps/gallery/side.c), so it is not read from the
+ * run, which that thread may outlive. */
+static int reduced_now;
 static bool quit_before_open;
 
 static NtTimeUs monotonic(void)
@@ -95,13 +105,20 @@ static NtTimeUs monotonic(void)
 }
 
 NkRun *nk_run_current(void) { return current; }
+NtTimeUs nk_run_paced(const NkRun *run, NtTimeUs usual) { return run ? nk_pace_step(&run->pace, usual) : usual; }
 void nk_run_quit(NkRun *run) { if (run) run->quit = true; else quit_before_open = true; }
 bool nk_run_done(const NkRun *run) { return run->quit; }
 int nk_run_signal(const NkRun *run) { return run->signal; }
 bool nk_run_headless(const NkRun *run) { return run->headless; }
 NtCellSize nk_run_size(const NkRun *run) { return run->size; }
 bool nk_run_reduced(const NkRun *run) { return run->reduced; }
-void nk_run_set_reduced(NkRun *run, bool reduced) { run->reduced = reduced; }
+bool nk_run_reduced_now(void) { return __atomic_load_n(&reduced_now, __ATOMIC_RELAXED) != 0; }
+static void share_reduced(bool reduced) { __atomic_store_n(&reduced_now, reduced, __ATOMIC_RELAXED); }
+void nk_run_set_reduced(NkRun *run, bool reduced)
+{
+    run->reduced = reduced;
+    if (run == current) share_reduced(reduced);
+}
 NtColorMode nk_run_color_mode(const NkRun *run) { return run->color; }
 NkOrigin nk_run_last_origin(const NkRun *run) { return run->last; }
 NtTimeUs nk_run_clock(const NkRun *run) { return monotonic() - run->epoch; }
@@ -174,6 +191,18 @@ NtResult nk_run_deliver(NkRun *run, NkOrigin from, const NtEvent *event, NtByteV
     return status;
 }
 
+/* A host dispatches from inside its step, and says so only when an event is done: while one is being handled, the origin
+ * is the host whose step it is. A step with no input leaves the one before. */
+static NkOrigin step_begin(NkRun *run, NkHarnessKind kind)
+{
+    const NkOrigin before = run->last;
+    run->last = (NkOrigin){kind, 0};
+    run->heard = false;
+    return before;
+}
+
+static void step_end(NkRun *run, NkOrigin before) { if (!run->heard) run->last = before; }
+
 /* The POSIX host and the web host call these from inside their steps. */
 static NtResult reserved_from(NkRun *run, NkHarnessKind kind, const NtEvent *key, NtByteView key_text)
 {
@@ -183,6 +212,7 @@ static NtResult reserved_from(NkRun *run, NkHarnessKind kind, const NtEvent *key
 
 static NtResult after_from(NkRun *run, NkHarnessKind kind, const NtDispatchResult *dispatch)
 {
+    run->heard = true;
     run->last = (NkOrigin){kind, 0};
     return run->options.hooks.after_input ? run->options.hooks.after_input(run->options.hooks.user, run->last, dispatch) : NT_RESULT_OK;
 }
@@ -226,7 +256,7 @@ static NtResult tui_attach(NkRun *run, bool quiet)
          * terminal loses focus whenever the user clicks into the window. */
         .report_focus = !web_attached(run) && !run->windowed,
         .reserved_key = hooks->reserved_key ? tui_reserved : NULL, .reserved_context = run,
-        .after_input = hooks->after_input ? tui_after : NULL, .input_context = run,
+        .after_input = tui_after, .input_context = run,
     };
     if (nt_posix_host_open(run->options.tree, run->now, NULL, &host_options, &run->tty) != NT_RESULT_OK) {
         if (!quiet) fprintf(stderr, "%s could not open the terminal\n", run->name);
@@ -234,7 +264,10 @@ static NtResult tui_attach(NkRun *run, bool quiet)
         return NT_RESULT_TRANSPORT_FAILED;
     }
 #ifdef NK_POSIX_TUNE
-    const NtPosixHostTuning tuning = {.hover = true};
+    /* A step of one level in 255 is not seen, and in a sky or a slow fade most steps are that: without them a picture is
+     * a half to a third of the bytes. tmux throws away what it cannot pass on and then shows nothing for a tenth of a
+     * second, so it is sent less still. */
+    const NtPosixHostTuning tuning = {.hover = true, .color_tolerance = getenv("TMUX") ? 2 : 1};
     (void)nt_posix_host_tune(run->tty, &tuning);
 #endif
     announce(run, NK_HARNESS_TUI, true);
@@ -383,7 +416,7 @@ static NtResult web_open(NkRun *run, const char *serve, bool sized)
         .size = run->web_only && sized ? run->size : (NtCellSize){0, 0},
         .motion = run->reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL,
         .reserved_key = hooks->reserved_key ? web_reserved : NULL, .reserved_context = run,
-        .after_input = hooks->after_input ? web_after : NULL, .input_context = run,
+        .after_input = web_after, .input_context = run,
     };
     const NtResult opened = nt_web_host_open(run->options.tree, 0, NULL, &web_options, &run->web);
     if (opened != NT_RESULT_OK) {
@@ -416,7 +449,9 @@ static void web_close(NkRun *run)
 static NtResult web_step(NkRun *run, NtTimeUs now)
 {
     NtWebStep step;
+    const NkOrigin before = step_begin(run, NK_HARNESS_WEB);
     const NtResult stepped = nt_web_host_step(run->web, now, policy_for(run), &step);
+    step_end(run, before);
     /* Beside another driver, only that driver's failures end the application. */
     if (stepped != NT_RESULT_OK && run->web_only) return stepped;
     if (stepped != NT_RESULT_OK) {
@@ -596,7 +631,10 @@ NtResult nk_run_step(NkRun *run, NtTimeUs now)
 
     if (run->tty) {
         NtPosixStep step;
-        if ((status = nt_posix_host_step(run->tty, now, policy_for(run), &step)) != NT_RESULT_OK) {
+        const NkOrigin before = step_begin(run, NK_HARNESS_TUI);
+        status = nt_posix_host_step(run->tty, now, policy_for(run), &step);
+        step_end(run, before);
+        if (status != NT_RESULT_OK) {
             /* A failed step has closed the host. */
             nt_posix_host_destroy(run->tty);
             run->tty = NULL;
@@ -608,6 +646,7 @@ NtResult nk_run_step(NkRun *run, NtTimeUs now)
             run->quit = true;
         }
         if (step.size.columns) run->size = step.size;
+        run->moved = step.presented;
     } else if (run->gui || nk_run_lending(run)) {
         const NtMotionPolicy motion = run->reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL;
         if ((status = nt_tree_tick(run->options.tree, now, motion)) != NT_RESULT_OK) goto failed;
@@ -642,6 +681,7 @@ NtResult nk_run_step(NkRun *run, NtTimeUs now)
     return NT_RESULT_OK;
 failed:
     run->failed = true;
+    run->why = status;
     run->quit = true;
     run->in_step = false;
     return status;
@@ -726,24 +766,34 @@ static void send(NkRun *run, const NtEvent *event, const char *text)
 {
     const NtByteView view = {text, text ? strlen(text) : 0};
     const NtResult status = nk_run_deliver(run, (NkOrigin){NK_HARNESS_HEADLESS, 0}, event, view);
-    if (status != NT_RESULT_OK && (run->options.hooks.reserved_key || run->options.hooks.after_input)) {
-        fprintf(stderr, "%s: input failed: %d\n", run->name, (int)status);
+    if (status != NT_RESULT_OK) {
+        /* In a terminal the same error ends the program. */
+        fprintf(stderr, "%s: input failed: %s\n", run->name, nt_result_name(status));
         run->failed = true;
         run->quit = true;
     }
 }
 
-static void pointer_with(NkRun *run, NtEventKind kind, int x, int y, uint32_t button, uint32_t pressed, uint32_t modifiers)
+/* A script's pointer is held to what a terminal's and a window's are: a press of a button that is down already and a release of
+ * one that is not go no further, and the buttons reported down are the ones that are. */
+static void pointer_with(NkRun *run, NtEventKind kind, int x, int y, uint32_t button, uint32_t modifiers)
 {
+    if (kind == NT_EVENT_POINTER_DOWN) {
+        if (run->script_buttons & button) return;
+        run->script_buttons |= button;
+    } else if (kind == NT_EVENT_POINTER_UP) {
+        if (!(run->script_buttons & button)) return;
+        run->script_buttons &= ~button;
+    }
     NtEvent event = {.kind = kind, .at = run->now};
-    event.data.pointer = (NtPointerInput){.id = NK_POINTER_HEADLESS, .position = {x, y}, .button = button, .pressed = pressed,
+    event.data.pointer = (NtPointerInput){.id = NK_POINTER_HEADLESS, .position = {x, y}, .button = button, .pressed = run->script_buttons,
                                           .has_position = true, .modifiers = modifiers};
     send(run, &event, NULL);
 }
 
-static void pointer(NkRun *run, NtEventKind kind, int x, int y, uint32_t button, uint32_t pressed)
+static void pointer(NkRun *run, NtEventKind kind, int x, int y, uint32_t button)
 {
-    pointer_with(run, kind, x, y, button, pressed, 0);
+    pointer_with(run, kind, x, y, button, 0);
 }
 
 /* Modifier words after a step's numbers: ctrl, shift, alt; "right" uses the secondary button. */
@@ -803,7 +853,10 @@ static bool find_text(const NtFrame *frame, NtCellSize size, const char *text, i
 }
 
 /* One step per line:
- *   wait MS | key NAME [ctrl] [shift] [alt] | text WORDS... | paste TEXT | move X Y | down X Y | up X Y
+ *   wait MS: that much of the program's time, which passes as fast as it draws
+ *   sleep MS: that much of real time, for what reads the machine's own clock; the program's stands still
+ *   key NAME [ctrl] [shift] [alt] [held] | text WORDS... | paste TEXT | move X Y | up X Y
+ *   down X Y [ctrl] [shift] [alt] [right]: the button stays down, and the moves drag, until up; held: the key repeats
  *   click X Y [ctrl] [shift] [alt] [right] | drag X0 Y0 X1 Y1 [MS] [ctrl] [shift] [alt] [right]
  *   wheel X Y DY [ctrl] [shift] [alt] | size C R | dump PATH | # comment
  *   click-on [@dx=N] [@dy=N] [@n=N] [@from=X] [@to=X] [@top=Y] [@right] TEXT
@@ -817,6 +870,7 @@ static bool run_script(NkRun *run, const char *path)
     if (!file) { fprintf(stderr, "cannot read script %s\n", path); return false; }
     char line[2048];
     bool ok = true;
+    uint32_t held = 0;
     while (ok && !run->quit && fgets(line, sizeof line, file)) {
         line[strcspn(line, "\r\n")] = 0;
         char *word = line + strspn(line, " \t");
@@ -825,6 +879,11 @@ static bool run_script(NkRun *run, const char *path)
         if (*rest) { *rest++ = 0; rest += strspn(rest, " \t"); }
         int a = 0, b = 0, c = 0, d = 0, ms = 0;
         if (!strcmp(word, "wait")) ok = headless_run(run, atof(rest) / 1000.0);
+        else if (!strcmp(word, "sleep")) {
+            const long real = (long)nk_clamp(atof(rest), 0, 60000);
+            struct timespec left = {real / 1000, real % 1000 * 1000000};
+            while (nanosleep(&left, &left) && errno == EINTR) { }
+        }
         else if (!strcmp(word, "key")) {
             char name[64] = "";
             uint32_t modifiers = 0;
@@ -833,7 +892,7 @@ static bool run_script(NkRun *run, const char *path)
             if (strstr(rest, " shift")) modifiers |= NT_MOD_SHIFT;
             if (strstr(rest, " alt")) modifiers |= NT_MOD_ALT;
             NtEvent event = {.kind = NT_EVENT_KEY, .at = run->now};
-            event.data.key = (NtKeyInput){named_key(name), modifiers, NT_KEY_PRESS};
+            event.data.key = (NtKeyInput){named_key(name), modifiers, strstr(rest, " held") ? NT_KEY_REPEAT : NT_KEY_PRESS};
             const bool printable = event.data.key.key < 0x110000 && event.data.key.key >= 0x20 && !(modifiers & ~(uint32_t)NT_MOD_SHIFT);
             send(run, &event, printable ? name[1] || !strcmp(name, "space") ? (!strcmp(name, "space") ? " " : name) : name : NULL);
             ok = headless_run(run, 0.05);
@@ -858,33 +917,37 @@ static bool run_script(NkRun *run, const char *path)
             send(run, &event, NULL);
             ok = headless_run(run, 0.05);
         } else if (!strcmp(word, "move") && sscanf(rest, "%d %d", &a, &b) == 2) {
-            pointer(run, NT_EVENT_POINTER_MOVE, a, b, 0, 0);
+            pointer(run, NT_EVENT_POINTER_MOVE, a, b, 0);
             ok = headless_run(run, 0.03);
-        } else if (!strcmp(word, "down") && sscanf(rest, "%d %d", &a, &b) == 2)
-            pointer(run, NT_EVENT_POINTER_DOWN, a, b, NT_BUTTON_PRIMARY, NT_BUTTON_PRIMARY);
-        else if (!strcmp(word, "up") && sscanf(rest, "%d %d", &a, &b) == 2)
-            pointer(run, NT_EVENT_POINTER_UP, a, b, NT_BUTTON_PRIMARY, 0);
-        else if (!strcmp(word, "click") && sscanf(rest, "%d %d", &a, &b) == 2) {
+        } else if (!strcmp(word, "down") && sscanf(rest, "%d %d", &a, &b) == 2) {
             uint32_t button;
             const uint32_t modifiers = modifier_words(rest, &button);
-            pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, 0, modifiers);
-            pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, button, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, modifiers);
+            held = button;                      /* the moves until "up" drag */
+        } else if (!strcmp(word, "up") && sscanf(rest, "%d %d", &a, &b) == 2) {
+            pointer(run, NT_EVENT_POINTER_UP, a, b, held ? held : NT_BUTTON_PRIMARY);
+            held = 0;
+        } else if (!strcmp(word, "click") && sscanf(rest, "%d %d", &a, &b) == 2) {
+            uint32_t button;
+            const uint32_t modifiers = modifier_words(rest, &button);
+            pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, modifiers);
             ok = headless_run(run, 0.05);
-            pointer_with(run, NT_EVENT_POINTER_UP, a, b, button, 0, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_UP, a, b, button, modifiers);
             ok = ok && headless_run(run, 0.05);
         } else if (!strcmp(word, "drag") && sscanf(rest, "%d %d %d %d %d", &a, &b, &c, &d, &ms) >= 4) {
             uint32_t button;
             const uint32_t modifiers = modifier_words(rest, &button);
             if (ms <= 0) ms = 400;
-            pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, 0, modifiers);
-            pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, button, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, modifiers);
             const int steps = ms / 33 > 1 ? ms / 33 : 2;
             for (int i = 1; i <= steps && ok; ++i) {
                 const double t = nk_smooth((double)i / (double)steps);
-                pointer_with(run, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, button, modifiers);
+                pointer_with(run, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, modifiers);
                 ok = headless_run(run, 0.033);
             }
-            pointer_with(run, NT_EVENT_POINTER_UP, c, d, button, 0, modifiers);
+            pointer_with(run, NT_EVENT_POINTER_UP, c, d, button, modifiers);
             ok = ok && headless_run(run, 0.05);
         } else if (!strcmp(word, "wheel") && sscanf(rest, "%d %d %d", &a, &b, &c) == 3) {
             NtEvent event = {.kind = NT_EVENT_WHEEL, .at = run->now};
@@ -921,25 +984,31 @@ static bool run_script(NkRun *run, const char *path)
             if (ok && getenv("NK_SCRIPT_TRACE")) fprintf(stderr, "%s %s -> %d %d\n", word, rest, x + dx, y + dy);
             if (ok && drag) {
                 a = x + dx; b = y + dy; c = a + by_x; d = b + by_y;
-                pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, 0, 0);
-                pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, button, 0);
+                pointer_with(run, NT_EVENT_POINTER_MOVE, a, b, 0, 0);
+                pointer_with(run, NT_EVENT_POINTER_DOWN, a, b, button, 0);
                 const int steps = duration / 33 > 1 ? duration / 33 : 2;
                 for (int i = 1; i <= steps && ok; ++i) {
                     const double t = nk_smooth((double)i / (double)steps);
-                    pointer_with(run, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, button, 0);
+                    pointer_with(run, NT_EVENT_POINTER_MOVE, a + (int)((c - a) * t + 0.5), b + (int)((d - b) * t + 0.5), 0, 0);
                     ok = headless_run(run, 0.033);
                 }
-                pointer_with(run, NT_EVENT_POINTER_UP, c, d, button, 0, 0);
+                pointer_with(run, NT_EVENT_POINTER_UP, c, d, button, 0);
                 ok = ok && headless_run(run, 0.05);
             } else if (ok) {
-                pointer_with(run, NT_EVENT_POINTER_MOVE, x + dx, y + dy, 0, 0, 0);
-                pointer_with(run, NT_EVENT_POINTER_DOWN, x + dx, y + dy, button, button, 0);
+                pointer_with(run, NT_EVENT_POINTER_MOVE, x + dx, y + dy, 0, 0);
+                pointer_with(run, NT_EVENT_POINTER_DOWN, x + dx, y + dy, button, 0);
                 ok = headless_run(run, 0.05);
-                pointer_with(run, NT_EVENT_POINTER_UP, x + dx, y + dy, button, 0, 0);
+                pointer_with(run, NT_EVENT_POINTER_UP, x + dx, y + dy, button, 0);
                 ok = ok && headless_run(run, 0.05);
             }
         } else if (!strcmp(word, "dump")) {
             ok = headless_frame(run) && nk_dump_frame(nt_tree_frame(run->options.tree), run->options.matte, rest);
+        } else if (!strcmp(word, "dump-whole")) {
+            /* The moment of the dump before it, with every node painted again: no frame is run, and a publish with
+             * nothing invalidated paints the tree. A cell that differs belongs to a node that changed and was not
+             * named in an invalidation. */
+            ok = nt_tree_publish(run->options.tree, run->size) == NT_RESULT_OK &&
+                 nk_dump_frame(nt_tree_frame(run->options.tree), run->options.matte, rest);
         } else {
             fprintf(stderr, "script: unknown step '%s'\n", word);
             ok = false;
@@ -993,7 +1062,7 @@ static NtResult open_failed(NkRun *run, NtResult status)
     if (address_fd > STDERR_FILENO) close(address_fd);
     address_fd = -1;
 #endif
-    if (current == run) current = NULL;
+    if (current == run) { current = NULL; share_reduced(false); }
     free(run);
     return status;
 }
@@ -1064,6 +1133,7 @@ NtResult nk_run_open(const NkRunOptions *options, int *argc, char **argv, NkRun 
 
     run->epoch = monotonic();
     current = run;
+    share_reduced(run->reduced);
     if (run->script || run->dump || run->record) {
         run->headless = true;
         *out = run;
@@ -1126,26 +1196,44 @@ void nk_run_close(NkRun *run)
 #endif
     free_argv(run->lend_argv);
     free(run->copy_text);
-    if (current == run) current = NULL;
+    if (current == run) { current = NULL; share_reduced(false); }
     free(run);
 }
 
 /* ---- the loop -------------------------------------------------------- */
 
-static int poll_loop(NkRun *run)
+/* Wait for `due`, or until there is input. While the picture in the terminal moves, a key waits for the next one, which is
+ * never long: drawn at once, each movement of the mouse would put a picture between two others. poll counts in whole
+ * milliseconds, and what is left of the last one is slept. */
+static void wait_until(NkRun *run, NtTimeUs due)
 {
     struct pollfd fds[1 + WEB_POLL_FDS];
-    const size_t capacity = sizeof fds / sizeof *fds;
+    const size_t capacity = sizeof fds / sizeof *fds, wanted = nk_run_poll_fds(run, fds, capacity);
+    const bool beat_only = run->tty && run->moved && !web_attached(run);
+    const nfds_t n = beat_only ? 0 : (nfds_t)(wanted < capacity ? wanted : capacity);
+    for (NtTimeUs now; (now = nk_run_clock(run)) < due;) {
+        const NtTimeUs left = due - now;
+        if (left >= 1000) {
+            if (poll(fds, n, (int)(left / 1000))) return;       /* input, or a signal */
+        } else {
+            if (n && poll(fds, n, 0)) return;
+            const struct timespec rest = {.tv_nsec = (long)left * 1000};
+            if (nanosleep(&rest, NULL)) return;
+        }
+    }
+}
+
+static int poll_loop(NkRun *run)
+{
     while (!nk_run_done(run)) {
-        const NtTimeUs now = nk_run_clock(run);
-        if (nk_run_step(run, now) != NT_RESULT_OK) break;
+        const NtTimeUs began = nk_run_clock(run);
+        if (nk_run_step(run, nk_pace_at(&run->pace, began)) != NT_RESULT_OK) break;
+        nk_pace_done(&run->pace, began, nk_run_clock(run));
         NtTimeUs due = 0;
         (void)nk_run_next_deadline(run, &due);
-        const NtTimeUs after = nk_run_clock(run);
-        if (due > after) {
-            const size_t n = nk_run_poll_fds(run, fds, capacity);
-            (void)poll(fds, (nfds_t)(n < capacity ? n : capacity), (int)((due - after) / 1000));
-        }
+        /* A step that is wanted at once, and the slow ones of a run that shows nobody anything, are not on the beat. */
+        if (due > run->now && due < run->last_step + NK_IDLE_US) due = nk_pace_due(&run->pace);
+        wait_until(run, due);
     }
     return run->failed ? 1 : 0;
 }
@@ -1161,6 +1249,11 @@ int nk_run(const NkRunOptions *options, int *argc, char **argv)
     else if (run->gui) status = nk_glib_loop(run);
 #endif
     else status = poll_loop(run);
+    const NtResult why = run->why;
+    char name[sizeof run->name];
+    memcpy(name, run->name, sizeof name);
     nk_run_close(run);
+    /* Once the terminal is itself again. */
+    if (why != NT_RESULT_OK) fprintf(stderr, "%s stopped on an error: %s\n", name, nt_result_name(why));
     return status;
 }

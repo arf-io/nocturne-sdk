@@ -97,7 +97,9 @@ int nk_run_script(NkRun *run);
 /* For an application that owns its loop: the descriptors to wait on
  * (returns the total, which may exceed capacity), when the next step is
  * due, and the step itself. Time is microseconds on the run's own clock.
- * An application with a GLib loop uses nk_glib.h instead. */
+ * A window has no descriptor here: without a GLib loop, each step takes
+ * the window's pending events itself. An application with a GLib loop
+ * uses nk_glib.h instead. */
 size_t nk_run_poll_fds(const NkRun *run, struct pollfd *fds, size_t capacity);
 bool nk_run_next_deadline(const NkRun *run, NtTimeUs *out);
 NtTimeUs nk_run_clock(const NkRun *run);
@@ -117,10 +119,15 @@ void nk_run_quit(NkRun *run);
 /* The run in this process (there is at most one: the terminal is one per
  * process), or NULL. */
 NkRun *nk_run_current(void);
+/* A step of a program's own motion, usually so long, as it fits the pictures the run's terminal is given
+ * (nk_app_step). `usual` where nothing paces the run, and for no run. */
+NtTimeUs nk_run_paced(const NkRun *run, NtTimeUs usual);
 uint32_t nk_run_attached(const NkRun *run);          /* NK_HARNESS_* mask */
 uint32_t nk_run_available(void);                     /* harness kinds this build can open */
 NtCellSize nk_run_size(const NkRun *run);            /* last published size */
 bool nk_run_reduced(const NkRun *run);
+/* The same of the run there is, false without one. Any thread may ask. */
+bool nk_run_reduced_now(void);
 void nk_run_set_reduced(NkRun *run, bool reduced);
 /* What the terminal can show (TRUECOLOR without a terminal), or --color. */
 NtColorMode nk_run_color_mode(const NkRun *run);

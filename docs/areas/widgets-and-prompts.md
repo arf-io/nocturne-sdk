@@ -41,7 +41,9 @@ The [control reference](../CONTROL-REFERENCE.md) lists the keys each control ans
   beneath it. `nt_tree_set_post_process` rewrites the finished frame.
 - **Prompt flow.** Marquee (one row, the caret held on the last column) or
   grow (wrapping between `min_rows` and `max_rows`, scrolling to follow the
-  caret). `show` draws the whole text or only the part before the caret.
+  caret) or grow-words (the same, wrapping between words: a row breaks after
+  the last run of spaces that fits, the spaces hang at the end of the row,
+  and a word longer than a row breaks at a character). `show` draws the whole text or only the part before the caret.
 - **Prompt chrome.** Mixed fill, an optional frame, up to 8 anchored
   labels, a line-number gutter and a first-row mark.
 - **Caret.** Tint, glyph or glyph on space; a braille frame pattern; blink
@@ -70,7 +72,7 @@ slot its own turning hue), `bar-ink` (`nt_bar_ink`, a plot ink that
 brightens a bar toward a colour by its level as drawn) and `pulse-fill`
 (`nt_pulse_fill_hook`, a fill breathing over the node in a colour or a
 pattern material). The scene registers the four under those names as stock
-callbacks with their members as `params`; the Studio's WIDGET LOOKS shelf
+callbacks with their members as `params`; the Studio's WIDGET LOOKS group
 shows each. `examples/widget-sheet` draws its rule, digits, bars and active
 pulse with them.
 
@@ -124,7 +126,7 @@ it); `nt_prompt_material_shade` draws just the field and stars as any cell
 shade. In a scene document the `prompt` op's `look` names one, and
 `lookOptions` changes any member (`effect`, `pixels`, `layout`,
 `starDensity`, `cursor`, `captions`, ...); focus on the element reaches its input row.
-The Studio's PROMPTS shelf has a starter for each, ready to type into.
+The Studio's PROMPTS group has a starter for each, ready to type into.
 
 | `look` | What it looks like | Field | Stars | Layout |
 |---|---|---|---|---|

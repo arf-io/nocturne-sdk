@@ -2,8 +2,8 @@
 
 The C examples are built against the same install as the wheel (see the README):
 
-    python tests/compare_with_c.py --widget-sheet build/widget_sheet --model-view build/model_view \
-        --signal build/nocturne_signal
+    python tests/compare_with_c.py --widget-sheet build-widget-sheet/widget_sheet \
+        --model-view build-model-view/model_view --signal build-signal-c/nocturne_signal
 
 For every widget kind and state the Python `widget_looks.py` and the C `widget_sheet` write `x y scalar
 foreground background` for all 1920 cells of the screen with `--dump`; the model view is compared the same way

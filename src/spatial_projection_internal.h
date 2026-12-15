@@ -30,6 +30,13 @@ typedef struct NtSpatialScreenRatio {
     NtSpatialScreen numerator, denominator;
 } NtSpatialScreenRatio;
 
+/* What plain doubles, with a bound on their error, can say of a triangle under a ray. Where neither miss nor hit is set,
+ * or ranged is not, the exact arithmetic has to decide. [low, high] certainly contains the depth of the hit. */
+typedef struct NtSpatialEstimate { bool miss, hit, ranged; double low, high; } NtSpatialEstimate;
+/* The three weights and their sum in pairs of doubles, each with a bound on its error. */
+typedef struct NtSpatialPair { double high, low; } NtSpatialPair;
+typedef struct NtSpatialQuick { NtSpatialPair weight[3], divisor; double error[3], divisor_error; } NtSpatialQuick;
+
 NtResult nt_spatial_begin_projection(const NtSpatialProjection *projection, fenv_t *saved);
 static inline NtResult nt_spatial_end_projection(const fenv_t *saved, NtResult status)
 {
@@ -53,6 +60,23 @@ bool nt_spatial_nearest_weights(const NtSpatialProjection *projection, NtSpatial
                                const NtSpatialPickTriangle *triangles, const NtSpatialScreenBounds *bounds,
                                size_t count, size_t *index, NtSpatialWeights *selected,
                                NtSpatialExact *best_depth);
+NtSpatialEstimate nt_spatial_estimate(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                                      const NtVec3 view[3]);
+/* The exact weights of a triangle under a ray; false when the ray misses it. */
+bool nt_spatial_ray_weights(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                            const NtVec3 view[3], NtSpatialWeights *weights);
+/* False when the numbers are too large or too small for pairs, or the target has no plain double arithmetic. */
+bool nt_spatial_quick_weights(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                              const NtVec3 view[3], NtSpatialQuick *out);
+/* The weighted mean of a, b and c, rounded to nearest: the same double the exact weights give. False, with nothing
+ * written, when the error bound leaves more than one double possible. */
+bool nt_spatial_quick_mean(const NtSpatialQuick *quick, double a, double b, double c, double *out);
+/* Whether a screen position lies outside a triangle's bounds. */
+static inline bool nt_spatial_outside(const NtSpatialScreenBounds *bounds, NtSpatialScreen at)
+{
+    return bounds->empty || at.x < bounds->minimum.x || at.x > bounds->maximum.x ||
+           at.y < bounds->minimum.y || at.y > bounds->maximum.y;
+}
 /* The nearest hit strictly after (floor depth, floor index) in depth then
  * input order. A NULL floor is the plain nearest search. */
 bool nt_spatial_nearest_weights_after(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,

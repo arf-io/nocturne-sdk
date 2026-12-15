@@ -2,6 +2,7 @@
 
 #include "nk.h"
 #include "sj.h"
+#include "studio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,6 +68,14 @@ static int names_at(const NtJson *json, uint32_t object, const char *name, char 
     return count;
 }
 
+/* An object of a space, its channels and an alpha, all of them plain, is a colour, and is edited as one. */
+static bool color_in_parts(const Field *field)
+{
+    const Field *m = field->fields;
+    return field->kind == FIELD_OBJECT && field->field_count == 3 && !strcmp(m[0].name, "space") && m[0].kind == FIELD_CHOICE &&
+           !strcmp(m[1].name, "channels") && m[1].kind == FIELD_NUMBER && m[1].list && !strcmp(m[2].name, "alpha") && m[2].kind == FIELD_NUMBER;
+}
+
 static int read_fields(const NtJson *json, uint32_t list, Field **out)
 {
     *out = NULL;
@@ -84,6 +93,7 @@ static int read_fields(const NtJson *json, uint32_t list, Field **out)
         const uint32_t type = nt_json_field(json, at, "type");
         field->kind = type == NT_JSON_NONE ? FIELD_OTHER : kind_of(json, type);
         field->list = flag_at(json, at, "list");
+        help_plain(field->help, sizeof field->help, field_seconds(field));
         field->required = flag_at(json, at, "required");
         const uint32_t low = nt_json_field(json, at, "minimum"), high = nt_json_field(json, at, "maximum");
         if (low != NT_JSON_NONE && high != NT_JSON_NONE) {
@@ -104,6 +114,7 @@ static int read_fields(const NtJson *json, uint32_t list, Field **out)
                                                              : names_at(json, at, "choices", &field->choices);
         /* Object members and tuple positions are both fields, in order. */
         field->field_count = read_fields(json, nt_json_field(json, at, field->kind == FIELD_TUPLE ? "items" : "fields"), &field->fields);
+        if (color_in_parts(field)) { field->kind = FIELD_COLOR; field->parts_only = true; }
     }
     *out = fields;
     return n;
@@ -209,6 +220,7 @@ bool vocab_load(NtScene *scene)
             Op *op = &ops[op_count++];
             text_at(json, at, "op", op->name, sizeof op->name);
             text_at(json, at, "help", op->help, sizeof op->help);
+            help_plain(op->help, sizeof op->help, false);
             const uint32_t kind = nt_json_field(json, at, "kind");
             op->element = kind != NT_JSON_NONE && nt_json_string_equal(json, kind, "element");
             op->resource = kind != NT_JSON_NONE && nt_json_string_equal(json, kind, "resource");
@@ -237,6 +249,7 @@ bool vocab_load(NtScene *scene)
             text_at(json, at, "kind", callback->kind, sizeof callback->kind);
             text_at(json, at, "signature", callback->signature, sizeof callback->signature);
             text_at(json, at, "help", callback->help, sizeof callback->help);
+            help_plain(callback->help, sizeof callback->help, false);
             callback->parameters = flag_at(json, at, "parameters");
         }
         palettes_editable();

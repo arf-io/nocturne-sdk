@@ -55,7 +55,7 @@ NtResult catalog_register_vocabulary(NtScene *scene)
     if (!r) r = catalog_register_stage(scene);
 #endif
 #ifdef SCENE_JSON_WINDOW
-    if (!r) r = catalog_register_window(scene);
+    if (!r) r = catalog_register_window(scene, material_static);
 #endif
 #ifdef SCENE_JSON_WEATHER
     if (!r) r = catalog_register_weather(scene);

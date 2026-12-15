@@ -187,7 +187,9 @@ test('the Gallery plays on its clock and takes text and IME input', {skip: !chro
         // the page measures its own wall time, from the seek to 0 until the sample
         await page.evaluate(`nocturne.open('scene-prompt-typing').then(() => { nocturne.pause(); return nocturne.seek(0); })
                              .then(() => { window.playedAt = performance.now(); nocturne.gallery.play(); })`);
-        await new Promise(r => setTimeout(r, 1600));
+        // The script ends at 0.9 s of the scene. A busy machine takes longer for that than the clock on the wall: the page leaves
+        // out what it falls behind.
+        await page.waitFor('nocturne.gallery.scene.time > 1200000', 60000).catch(() => {});
         const live = await page.evaluate(`({time: nocturne.gallery.scene.time, next: nocturne.gallery.playback.next,
                                             steps: nocturne.gallery.playback.steps.length, wall: performance.now() - window.playedAt})`);
         const elapsed = live.wall * 1000;

@@ -16,6 +16,10 @@ import json
 import sys
 from pathlib import Path
 
+import exhibit_packs
+import components_index
+import flights
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "packs"
 VERSION = "1.0.0"
@@ -139,7 +143,7 @@ def operations():
     out.append(component(
         "equalizer", "Equalizer", "Six upright bars, each moving at its own pace.", (18, 6),
         [row("$id", gap=1, items=[{"growRows": True, "columns": {"min": 2, "max": 2, "bounded": True}}] * 6)] +
-        [el("progress", f"$id-bar{i}", "$id", vertical=True, ramp={"kind": "eighths-up"}, maximum=100,
+        [el("progress", f"$id-bar{i}", "$id", vertical=True, reversed=True, ramp={"kind": "eighths-up"}, maximum=100,
             value=rounded(wave(10, 95, 1.4 + 0.37 * i, phase=0.17 * i)),
             filled={"foreground": ACCENTS[i % 5], "background": "$deep"}, remaining={"foreground": "$deep", "background": "$deep"})
          for i in range(6)]))
@@ -322,7 +326,8 @@ def sky_view(flight=None):
     return view
 
 
-SKIES = [("linear", "Linear sky", "A slow linear sweep of the sky field."),
+SKIES = [("solid", "Solid sky", "A plain sky field of one colour."),
+         ("linear", "Linear sky", "A slow linear sweep of the sky field."),
          ("plasma", "Plasma sky", "Plasma clouds drifting behind stars."),
          ("wave", "Wave sky", "Bands of the sky field bending in a travelling wave."),
          ("caustic", "Caustic sky", "Light caught in moving water."),
@@ -338,7 +343,9 @@ WEATHERS = [("chrysanthemum", "Chrysanthemum", "Chrysanthemum"), ("pearl-bloom",
 SURFACES = [("silk-tide", "Silk tide"), ("satin-rings", "Satin rings"), ("opal-fronts", "Opal fronts"), ("interference-tide", "Interference tide")]
 
 STAGES = [("aurora", "Aurora stage"), ("concentric", "Ring stage"), ("chevrons", "Chevron stage"), ("interference", "Interference stage"),
-          ("moire", "Moire stage"), ("diamond", "Diamond stage")]
+          ("moire", "Moire stage"), ("diamond", "Diamond stage"),
+          ("solid", "Solid stage"), ("linear", "Linear stage"), ("diagonal", "Diagonal stage"), ("wave", "Wave stage"),
+          ("rotating-linear", "Turning stage")]
 
 
 def sky():
@@ -419,10 +426,11 @@ def sky():
 # ---- windows ---------------------------------------------------------------
 
 BACKGROUNDS = [("aurora", "Aurora"), ("plasma", "Plasma"), ("tunnel", "Tunnel"), ("moire", "Moire"), ("caustics", "Caustics"),
-               ("vortex", "Vortex"), ("contours", "Contours"), ("woven", "Woven"), ("wave", "Wave"), ("diamond", "Diamond")]
+               ("vortex", "Vortex"), ("contours", "Contours"), ("woven", "Woven"), ("wave", "Wave"), ("diamond", "Diamond"),
+               ("linear", "Linear"), ("double-axis", "Double axis"), ("bilinear", "Bilinear"), ("checker", "Checker")]
 
 TRANSITIONS = [("lamp-genie", "Genie"), ("portal-fold", "Portal"), ("venetian", "Venetian"), ("petal-bloom", "Petal"),
-               ("fragment-scatter", "Scatter"), ("origami", "Origami"), ("vortex-fold", "Vortex"), ("circular-iris", "Iris"),
+               ("fragment-scatter", "Scatter"), ("origami", "Origami"), ("vortex-fold", "Vortex fold"), ("circular-iris", "Iris"),
                ("shard-burst", "Shard"), ("ribbon-unfurl", "Ribbon"), ("concertina", "Concertina"), ("gravity-well", "Gravity well")]
 
 
@@ -485,7 +493,7 @@ def windows():
         params={"title": {"default": "INSPECTOR", "help": "The window's title."}}))
     op, fields, parts = starter("Screened plate")
     out.append(component("screened-plate", "Screened plate", "A plate that screens its colour over whatever lies beneath it.", (24, 6),
-                         parts + [el(op, "$id", **fields)]))
+                         parts + [el(op, "$id", **fields), el("label", "$id-caption", "$id", text="Screened plate", foreground="$bright")]))
     op, fields, _ = starter("Glass frame")
     out.append(component("glass-frame", "Glass frame", "A frame mixed over what lies beneath.", (24, 6), [el(op, "$id", **fields)]))
     out.append(component(
@@ -756,6 +764,8 @@ PACKS = [
     ("sky", "Sky and atmosphere", "Stock skies and starfields under camera flights, weathers, surface fields, stage backgrounds, particles and hazes.", sky),
     ("windows", "Windows", "Windows over stock window backgrounds, windows that arrive in stock window transitions, glass, modal layers and workspaces.", windows),
     ("motion", "Motion", "Camera flights to drop on a backdrop, a layer view or a model view; an easing set; and timelines that move titles, bars and numbers.", motion),
+    ("flights", "Camera flights", "Camera flights of many kinds, each flying a star sky on its own and able to fly a backdrop, a layer view or a model view that is already on the screen.",
+     lambda: flights.build(el, component)),
     ("interaction", "Interaction", "Buttons, lists, pickers, checkboxes and prompts wired with rules: what each one changes when it is used.", interaction),
 ]
 
@@ -774,6 +784,11 @@ def strings(value):
 def documents():
     for name, title, description, make in PACKS:
         components = make()
+        for c in components:
+            # An entry that arrives (a reveal, a transition, a text effect) is previewed once it has arrived.
+            text = json.dumps(c.get("commands", ""))
+            if "preview" not in c and any(w in text for w in ('"reveal"', '"transition"', '"effect"')) and "hidden" not in c:
+                c["preview"] = {"size": list(c["size"]), "atUs": 5000000}
         names = [c["name"] for c in components]
         assert len(names) == len(set(names)), name
         for c in components:
@@ -786,6 +801,7 @@ def documents():
         text = json.dumps(head, ensure_ascii=False)[:-1] + ',\n "components": [\n  ' + ',\n  '.join(lines) + '\n ]}\n'
         json.loads(text)
         yield OUT / f"{name}.json", text
+    yield from exhibit_packs.documents()
 
 
 def main():
@@ -802,7 +818,23 @@ def main():
     if stale:
         print("packs differ from tools/packs/make_packs.py: " + ", ".join(stale))
         return 1
-    return 0
+    faults = exhibit_packs.verify()
+    for fault in faults:
+        print("exhibit pack: " + fault)
+    # packs/components.json: arranged by components_index.py, checked against the packs and the starters here.
+    index, labels, entries = components_index.build()
+    problems = components_index.faults(index, labels, entries)
+    for problem in problems:
+        print("components index: " + problem)
+    index_path = OUT / "components.json"
+    index_text = components_index.text_of(index)
+    if check:
+        if not index_path.exists() or index_path.read_text(encoding="utf-8") != index_text:
+            print("packs/components.json differs from tools/packs/components_index.py")
+            problems.append("stale")
+    elif not problems:
+        index_path.write_text(index_text, encoding="utf-8")
+    return 1 if faults or problems else 0
 
 
 if __name__ == "__main__":

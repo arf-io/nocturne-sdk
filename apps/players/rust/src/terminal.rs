@@ -81,9 +81,11 @@ pub fn run(
         return Err(format!("could not open the terminal ({opened})"));
     }
     let host = Host(native);
-    // Hover: report pointer motion with no button held (DEC 1003).
+    // Hover: report pointer motion with no button held (DEC 1003). A colour one level from what the terminal shows is
+    // not sent while the picture moves.
     let tuning = raw::NtPosixHostTuning {
         hover: true,
+        color_tolerance: 1,
         ..Default::default()
     };
     // SAFETY: the host is open.

@@ -258,7 +258,7 @@ static NtResult draw_particles(const NtSimulation *s, NtLayerRaster *r, const Nt
         const SimEmitter *slot = emitter_of(s,p->user);
         if (!slot) continue;
         const NtSimEmitter *e = &slot->def;
-        const double age = (double)(s->step-p->born_step)/s->rate, life = p->life_steps/(double)s->rate;
+        const double age = (double)(uint32_t)(s->step-p->born_step)/s->rate, life = p->life_steps/(double)s->rate;
         double fade = sv_clamp(age/(e->birth_fade_us/1e6+.001),0,1)*sv_clamp((life-age)/(e->death_fade_us/1e6+.001),0,1)*e->alpha;
         const NtTimeUs tail = e->tail_us ? e->tail_us : 3000000;
         if (slot->stopping && e->ending == NT_SIM_ENDING_DISSOLVE)

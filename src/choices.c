@@ -326,6 +326,7 @@ NtResult nt_choice_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
     *choice = (Choice){.allocator=tree->allocator,.model=model};
     result = nt_tree_mount(tree,parent,&choice_ops,choice,mount,&choice->node);
     if (result == NT_RESULT_OK) {
+        tree->nodes[choice->node.slot].closed = true;
         nt_property_stock_table(tree, choice->node, &choice_property, 1);
         *out = choice->node;
     } else {
@@ -336,6 +337,18 @@ NtResult nt_choice_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
     return result;
 }
 
+static bool same_model(const ChoiceModel *model, const NtChoiceOptions *options)
+{
+    if (!options || options->kind != model->kind || options->count != model->count || (options->count && !options->entries) ||
+        options->selected != model->selected || options->visible_rows != model->visible_rows) return false;
+    const NtControlStyle style = options->style ? *options->style : nt_control_style_default();
+    if (!nt_control_style_same(&style,&model->style)) return false;
+    for (size_t i = 0; i < model->count; ++i)
+        if (options->entries[i].disabled != model->entries[i].disabled ||
+            !nt_bytes_same(options->entries[i].label,nt_text_bytes(model->entries[i].text))) return false;
+    return true;
+}
+
 NtResult nt_choice_configure(NtTree *tree, NtNodeId node, const NtChoiceOptions *options)
 {
     if (!tree) return NT_RESULT_INVALID_ARGUMENT;
@@ -344,6 +357,8 @@ NtResult nt_choice_configure(NtTree *tree, NtNodeId node, const NtChoiceOptions 
     NtResult result = nt_control_lookup(tree,node,&choice_ops,&state);
     if (result != NT_RESULT_OK) return result;
     Choice *choice = state;
+    /* An open select closes, so that one is configured again. */
+    if (!choice->expanded && same_model(&choice->model,options)) return NT_RESULT_OK;
     if (choice->revision == UINT64_MAX) return NT_RESULT_OUT_OF_RANGE;
     ChoiceModel next;
     tree->busy = true;
@@ -353,7 +368,7 @@ NtResult nt_choice_configure(NtTree *tree, NtNodeId node, const NtChoiceOptions 
         choice->model = next;
         choice->expanded = false;
         ++choice->revision;
-        nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+        nt_tree_dirty_stock(tree,node.slot,NT_INVALIDATE_LAYOUT);
     }
     tree->busy = false;
     return result;
@@ -383,7 +398,7 @@ NtResult nt_choice_set(NtTree *tree, NtNodeId node, size_t selected)
     if (valid != NT_RESULT_OK) return valid;
     if (choice->model.selected != selected) {
         choice->model.selected = selected;
-        nt_tree_dirty(tree,NT_INVALIDATE_PAINT);
+        nt_tree_dirty_stock(tree,node.slot,NT_INVALIDATE_PAINT);
     }
     return NT_RESULT_OK;
 }

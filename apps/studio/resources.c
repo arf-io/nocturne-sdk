@@ -39,6 +39,55 @@ const char *resource_file_field(const Op *op)
     return NULL;
 }
 
+size_t base64_bytes(const char *json)
+{
+    const size_t n = json ? strlen(json) : 0;
+    if (n < 6 || json[0] != '"') return 0;
+    /* The = at the end stand for bytes that are not there. */
+    return (n - 2) / 4 * 3 - (json[n - 2] == '=') - (json[n - 3] == '=');
+}
+
+/* Each kind of resource in plain words: what it is called, what it is, and where it is used once it is there. */
+static const struct { const char *op, *name, *what, *where; } kinds[] = {
+    {"art", "cell art", "A drawing made of characters and colours, from a file of ANSI art or typed.", "A Cell art piece shows it: choose it in the piece's art row."},
+    {"tdf-font", "TheDraw font", "An alphabet of large letters drawn in cells, read from a .tdf file.", "Lettering is written in it: + new resource, TheDraw lettering."},
+    {"tdf-text", "TheDraw lettering", "Words written in a TheDraw font.", "A Cell art piece shows it: choose it in the piece's art row."},
+    {"outline-font", "outline font", "A font of outlines, read from a .ttf or .otf file.", "Lettering is written in it: + new resource, outline lettering."},
+    {"outline-text", "outline lettering", "Words written large in an outline font.", "A Cell art piece shows it: choose it in the piece's art row."},
+    {"palette-set", "palettes", "Lists of colours, each with a name.", "A paint takes its colours from one: set the paint's kind to palette."},
+    {"paint", "paint", "A colour, a blend of colours or a pattern to fill with.", "A material is inked with it: choose it in the material's ink or fill row."},
+    {"material", "material", "How a piece is inked: one of the stock ways by name, or a paint of your own with its movement.", "A piece wears it: choose it in the piece's material row, under All options."},
+    {"frame", "cells", "A picture made of characters, each with its two colours.", "A Panel mesh shows it on its surface: choose it in the piece's source row."},
+    {"mesh", "3D shape", "A shape made of triangles, from an .obj file or typed.", "A Model shows it: choose it in the piece's mesh row."},
+    {"image", "picture", "Coloured pixels, columns by rows.", "A Model wears it: choose it in the piece's texture row."},
+};
+
+const char *resource_name(const char *op)
+{
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) if (!strcmp(kinds[i].op, op)) return kinds[i].name;
+    return op;
+}
+
+const char *resource_what(const char *op)
+{
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) if (!strcmp(kinds[i].op, op)) return kinds[i].what;
+    const Op *found = vocab_op(op);
+    return found ? found->help : "";
+}
+
+const char *resource_where(const char *op)
+{
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; ++i) if (!strcmp(kinds[i].op, op)) return kinds[i].where;
+    return "";
+}
+
+void resource_label(const char *op, char *out, size_t capacity)
+{
+    const char *name = resource_name(op);
+    if (!strcmp(name, op)) snprintf(out, capacity, "%s", op);
+    else snprintf(out, capacity, "%s (%s)", name, op);
+}
+
 bool resource_needs_file(const char *op)
 {
     const Op *found = vocab_op(op);
@@ -86,6 +135,16 @@ static void first_of(const Project *project, const char *op, char *out, size_t c
     }
 }
 
+bool resource_font(const Project *project, const char *op, char *font, size_t capacity)
+{
+    const char *needs = !strcmp(op, "tdf-text") ? "tdf-font" : !strcmp(op, "outline-text") ? "outline-font" : NULL;
+    if (!needs) return true;
+    snprintf(font, capacity, "%s", needs);
+    char held[64];
+    first_of(project, needs, held, sizeof held);
+    return held[0] != 0;
+}
+
 char *resource_seed(const Project *project, const char *op, const char *id, const char *base64, char *why, size_t capacity)
 {
     why[0] = 0;
@@ -113,7 +172,7 @@ char *resource_seed(const Project *project, const char *op, const char *id, cons
         const char *font = !strcmp(op, "tdf-text") ? "tdf-font" : "outline-font";
         first_of(project, font, other, sizeof other);
         if (!other[0]) {
-            snprintf(why, capacity, "Make a %s font first: + new resource, %s.", !strcmp(op, "tdf-text") ? "TheDraw" : "outline", font);
+            snprintf(why, capacity, "Lettering is written in a font: make the %s first.", resource_name(font));
             free(sj_take(&out));
             return NULL;
         }
@@ -126,7 +185,7 @@ char *resource_seed(const Project *project, const char *op, const char *id, cons
         sj_printf(&out, ",\"%s\":", file);
         sj_put_string(&out, base64);
     } else if (resource_needs_file(op)) {
-        snprintf(why, capacity, "A %s is made from a file: give its path.", op);
+        snprintf(why, capacity, "The %s is made from a file: give its path.", resource_name(op));
         free(sj_take(&out));
         return NULL;
     }
@@ -136,21 +195,31 @@ char *resource_seed(const Project *project, const char *op, const char *id, cons
 
 /* ---- references ------------------------------------------------------ */
 
-enum { REFS_MAX = 32 };
-typedef struct Refs { char paths[REFS_MAX][112]; int count; } Refs;
+/* Rules are the most there can be in one place: 32 of them, each with the element it hears and the one it acts on. */
+enum { REFS_MAX = 64 };
+/* kind: of the fields that count, those that name a resource or those that name an element. family: also what belongs
+ * to id, as id-text belongs to id. */
+typedef struct Refs { char paths[REFS_MAX][112]; int count; FieldKind kind; bool family; } Refs;
 
 static void ref_add(Refs *refs, const char *path)
 {
     if (refs->count < REFS_MAX) snprintf(refs->paths[refs->count++], sizeof refs->paths[0], "%s", path);
 }
 
-static bool names(const char *value, const char *id)
+/* Whether text is id, or with family belongs to it. */
+static bool is_of(const char *text, const char *id, bool family)
 {
-    char text[80];
-    return value && value[0] == '"' && sj_string(value, text, sizeof text) && !strcmp(text, id);
+    const size_t n = strlen(id);
+    return !strcmp(text, id) || (family && !strncmp(text, id, n) && text[n] == '-');
 }
 
-/* The paths under prefix in json whose resource fields name id. */
+static bool names(const Refs *refs, const char *value, const char *id)
+{
+    char text[80];
+    return value && value[0] == '"' && sj_string(value, text, sizeof text) && is_of(text, id, refs->family);
+}
+
+/* The paths under prefix in json whose fields of the kind asked for name id. */
 static void refs_in(const char *json, const Field *fields, int count, const char *prefix, const char *id, Refs *refs, int depth)
 {
     if (depth > 8) return;
@@ -160,8 +229,8 @@ static void refs_in(const char *json, const Field *fields, int count, const char
         snprintf(path, sizeof path, "%s%s%s", prefix, *prefix ? "." : "", field->name);
         char *value = sj_get(json, path);
         if (!value) continue;
-        if (field->kind == FIELD_RESOURCE && !field->list) {
-            if (names(value, id)) ref_add(refs, path);
+        if (field->kind == refs->kind && !field->list) {
+            if (names(refs, value, id)) ref_add(refs, path);
         } else if (field->list && value[0] == '[') {
             for (int k = 0; k < 4096; ++k) {
                 char item[112], at[16];
@@ -169,7 +238,7 @@ static void refs_in(const char *json, const Field *fields, int count, const char
                 char *entry = sj_get(value, at);
                 if (!entry) break;
                 snprintf(item, sizeof item, "%s.%d", path, k);
-                if (field->kind == FIELD_RESOURCE && names(entry, id)) ref_add(refs, item);
+                if (field->kind == refs->kind && names(refs, entry, id)) ref_add(refs, item);
                 else if (field->kind == FIELD_OBJECT) refs_in(json, field->fields, field->field_count, item, id, refs, depth + 1);
                 free(entry);
             }
@@ -198,7 +267,7 @@ int resource_consumers(const Project *project, const char *id, char *out, size_t
     for (int i = 0; i < project->count; ++i) {
         const Piece *piece = &project->pieces[i];
         for (int k = -1; k < piece->part_count; ++k) {
-            Refs refs = {0};
+            Refs refs = {.kind = FIELD_RESOURCE};
             char op[32], name[64];
             if (k < 0) { refs_of(piece->fields, piece->op, true, id, &refs); snprintf(name, sizeof name, "%s", piece->id); }
             else { command_op_id(piece->parts[k], op, sizeof op, name, sizeof name); refs_of(piece->parts[k], op, false, id, &refs); }
@@ -207,7 +276,7 @@ int resource_consumers(const Project *project, const char *id, char *out, size_t
         }
     }
     for (int k = 0; k < project->command_count; ++k) {
-        Refs refs = {0};
+        Refs refs = {.kind = FIELD_RESOURCE};
         char op[32], name[64];
         command_op_id(project->commands[k], op, sizeof op, name, sizeof name);
         refs_of(project->commands[k], op, false, id, &refs);
@@ -219,7 +288,7 @@ int resource_consumers(const Project *project, const char *id, char *out, size_t
 
 static void rewrite(char **json, const char *op, bool element, const char *from, const char *to)
 {
-    Refs refs = {0};
+    Refs refs = {.kind = FIELD_RESOURCE};
     refs_of(*json, op, element, from, &refs);
     char *quoted = sj_quote(to);
     for (int r = 0; r < refs.count && quoted; ++r) {
@@ -253,6 +322,117 @@ void resource_rename_in(Project *project, const char *from, const char *to)
     }
 }
 
+/* ---- a piece's name --------------------------------------------------- */
+
+/* text, which is from or belongs to it, with to in from's place; malloc'd JSON. */
+static char *renamed_id(const char *text, const char *from, const char *to)
+{
+    char next[160];
+    snprintf(next, sizeof next, "%s%s", to, text + strlen(from));
+    return sj_quote(next);
+}
+
+static void refs_renamed(char **json, const Refs *refs, const char *from, const char *to)
+{
+    for (int r = 0; r < refs->count; ++r) {
+        char text[80], *value = sj_get(*json, refs->paths[r]);
+        char *quoted = value && sj_string(value, text, sizeof text) ? renamed_id(text, from, to) : NULL;
+        char *next = quoted ? sj_set(*json, refs->paths[r], quoted) : NULL;
+        if (next) { free(*json); *json = next; }
+        free(quoted);
+        free(value);
+    }
+}
+
+/* What one command, or a piece's fields, names of from: resources that belong to it, and elements. */
+static void command_renamed(char **json, const char *op, bool element, const char *from, const char *to)
+{
+    for (int k = 0; k < 2; ++k) {
+        Refs refs = {.kind = k ? FIELD_ELEMENT : FIELD_RESOURCE, .family = true};
+        refs_of(*json, op, element, from, &refs);
+        refs_renamed(json, &refs, from, to);
+    }
+}
+
+/* Everything a piece holds that names from or belongs to it: its parts' ids and parents, what they and its fields
+ * name, and the elements of its live data and its rules. Words that only happen to say the same stay as they are. */
+static void holdings_renamed(Piece *piece, const char *from, const char *to)
+{
+    command_renamed(&piece->fields, piece->op, true, from, to);
+    for (int k = 0; k < piece->part_count; ++k) {
+        char op[32];
+        command_op_id(piece->parts[k], op, sizeof op, NULL, 0);
+        Refs refs = {.family = true};
+        static const char *const own[] = {"id", "parent"};
+        for (int i = 0; i < 2; ++i) {
+            char *value = sj_get(piece->parts[k], own[i]);
+            if (names(&refs, value, from)) ref_add(&refs, own[i]);
+            free(value);
+        }
+        refs_renamed(&piece->parts[k], &refs, from, to);
+        command_renamed(&piece->parts[k], op, false, from, to);
+    }
+    static const char *const lists[] = {"feeds", "rules", "hidden"};
+    for (int i = 0; i < 3 && piece->data; ++i) {
+        Refs refs = {.kind = FIELD_ELEMENT, .family = true};
+        refs_in(piece->data, studio_data_field(lists[i]), 1, "", from, &refs, 0);
+        refs_renamed(&piece->data, &refs, from, to);
+    }
+}
+
+void piece_rename_alone(Piece *piece, const char *to)
+{
+    char from[sizeof piece->id];
+    snprintf(from, sizeof from, "%s", piece->id);
+    holdings_renamed(piece, from, to);
+    snprintf(piece->id, sizeof piece->id, "%s", to);
+}
+
+void piece_rename_in(Project *project, int index, const char *to)
+{
+    char from[sizeof project->pieces[0].id];
+    snprintf(from, sizeof from, "%s", project->pieces[index].id);
+    for (int i = 0; i < project->count; ++i) holdings_renamed(&project->pieces[i], from, to);
+    for (int k = 0; k < project->command_count; ++k) {
+        char op[32];
+        command_op_id(project->commands[k], op, sizeof op, NULL, 0);
+        command_renamed(&project->commands[k], op, false, from, to);
+    }
+    snprintf(project->pieces[index].id, sizeof project->pieces[index].id, "%s", to);
+}
+
+bool piece_name_free(const Project *project, int index, const char *to, char *why, size_t capacity)
+{
+    const Piece *piece = &project->pieces[index];
+    if (!project_id_valid(to, sizeof piece->id)) {
+        snprintf(why, capacity, "A name is 1 to %d letters and digits, with - _ . between them.", (int)sizeof piece->id - 1);
+        return false;
+    }
+    /* A Gallery screen's feed writes to its pieces by name. */
+    if (project->feed[0]) { snprintf(why, capacity, "%s keeps its name: the live data of this Gallery screen is written to it by that name.", piece->id); return false; }
+    for (int k = 0; k < piece->part_count; ++k) {
+        char part[64];
+        command_op_id(piece->parts[k], NULL, 0, part, sizeof part);
+        if (is_of(part, piece->id, true) && strlen(part) - strlen(piece->id) + strlen(to) >= sizeof part) {
+            snprintf(why, capacity, "%s is too long a name: its parts are called after it, as %s is.", to, part);
+            return false;
+        }
+    }
+    /* What another piece is called, or a part of one; and no piece reads as a part of another. */
+    for (int i = 0; i < project->count; ++i) {
+        if (i == index) continue;
+        const char *other = project->pieces[i].id;
+        if (is_of(to, other, true) || is_of(other, to, true)) {
+            if (!strcmp(to, other)) snprintf(why, capacity, "Another piece is called %s.", to);
+            else snprintf(why, capacity, "There is a piece called %s: %s would read as a part of %s.", other, strlen(to) > strlen(other) ? to : other,
+                          strlen(to) > strlen(other) ? other : to);
+            return false;
+        }
+    }
+    if (strcmp(to, piece->id) && id_taken(project, to)) { snprintf(why, capacity, "%s is taken, by a part or a resource of this screen.", to); return false; }
+    return true;
+}
+
 /* ---- files ----------------------------------------------------------- */
 
 /* A file of at most 6 MiB: its base64 (8 MiB) fits the scene's 16 MiB
@@ -274,11 +454,21 @@ void file_path_clean(const char *path, char *full, size_t capacity)
     for (char *p = full; *p; ++p) if (p[0] == '\\' && p[1] == ' ') memmove(p, p + 1, strlen(p));
 }
 
+void file_unseen(const char *path, const char *reason, char *why, size_t capacity)
+{
+#ifdef NK_WEB_PAGE
+    (void)path; (void)reason;
+    snprintf(why, capacity, "This page cannot see files on your machine. Drop the file on the Studio, or choose it with the button at the bottom right.");
+#else
+    snprintf(why, capacity, "Cannot read %s: %s.", path, reason);
+#endif
+}
+
 unsigned char *file_bytes(const char *path, char *why, size_t capacity, size_t *count, char *full, size_t full_capacity)
 {
     file_path_clean(path, full, full_capacity);
     struct stat info;
-    if (stat(full, &info)) { snprintf(why, capacity, "Cannot read %s: %s.", full, strerror(errno)); return NULL; }
+    if (stat(full, &info)) { file_unseen(full, strerror(errno), why, capacity); return NULL; }
     if (S_ISDIR(info.st_mode)) { snprintf(why, capacity, "%s is a folder, not a file.", full); return NULL; }
     if (!S_ISREG(info.st_mode)) { snprintf(why, capacity, "%s is not a regular file.", full); return NULL; }
     if (info.st_size > FILE_LIMIT) {
@@ -333,14 +523,16 @@ char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes)
 
 void resource_select(Studio *studio, int index)
 {
+    if (index != studio->resource) studio_deeper(studio);
+    studio_show_desk(studio);
     studio->selected = -1;
     studio->part = -1;
+    studio->pending_op[0] = 0;
     studio->resource = index;
     studio->desk.focus = -1;
     studio->desk.scroll = 0;
     studio->editing = false;
     studio->key_lane = studio->key_index = -1;
-    studio->bar_shelf = false;
 }
 
 typedef struct Creation { const char *command; const Row *assign; const char *id; } Creation;
@@ -380,8 +572,8 @@ bool resource_create(Studio *studio, const char *op, const char *path, const Row
     if (assign) studio_status(studio, false, "%s made and named by %s. Edit it under RESOURCES (press Escape for the screen).", id, copy.label);
     else {
         resource_select(studio, studio->project.command_count - 1);
-        if (bytes) studio_status(studio, false, "%s made from %zu bytes. Any element that takes a %s can name it.", id, bytes, op);
-        else studio_status(studio, false, "%s made. Any element that takes a %s can name it.", id, op);
+        if (bytes) studio_status(studio, false, "%s made from %zu bytes. %s", id, bytes, resource_where(op));
+        else studio_status(studio, false, "%s made. %s", id, resource_where(op));
     }
     return true;
 }
@@ -460,7 +652,10 @@ void resource_delete(Studio *studio)
     const int n = resource_consumers(&studio->project, id, users, sizeof users);
     if (n) { studio_status(studio, true, "%s is named by %s: change %s first.", id, users, n == 1 ? "that" : "those"); return; }
     const int was = studio->resource;
-    if (stage_try(studio, apply_delete, NULL, "remove")) studio_status(studio, false, "%s removed.", id);
+    if (stage_try(studio, apply_delete, NULL, "remove")) {
+        studio_back(studio);
+        studio_status(studio, false, "%s removed.", id);
+    }
     else studio->resource = was;
 }
 
@@ -505,5 +700,5 @@ void resource_load_file(Studio *studio, const char *path)
     snprintf(row.label, sizeof row.label, "%s", field);
     const bool ok = quoted && form_set(studio, &row, quoted);
     free(quoted);
-    if (ok) studio_status(studio, false, "%zu bytes read into %s.", bytes, field);
+    if (ok) studio_status(studio, false, "%zu bytes read.", bytes);
 }

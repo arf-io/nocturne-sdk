@@ -6,9 +6,11 @@
 wait 1400
 key space
 key home
+click-on @to=12 BUILD
+wait 200
 click 8 9
 wait 400
-click-on @to=12 SHELF
+click-on @to=12 BUILD
 wait 200
 click 8 35
 wait 400
@@ -42,5 +44,6 @@ dump demo-code.cells
 key c
 wait 500
 key s ctrl
-wait 100
-key escape
+wait 200
+key enter
+wait 200

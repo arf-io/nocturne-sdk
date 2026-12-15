@@ -11,16 +11,16 @@
 #include <nocturne/scene.h>
 
 enum { LANG_C, LANG_RUST, LANG_GO, LANG_PYTHON, LANG_TYPESCRIPT, LANG_JSON, LANG_COUNT };
-enum { ROWS_MAX = 1600, KEYS_MAX = 64, LANES_MAX = 12, FORM_OPEN = 96, FORM_PAGES = 16, LIST_PAGE = 24 };
+enum { ROWS_MAX = 1600, KEYS_MAX = 64, LANES_MAX = 32, FORM_OPEN = 96, FORM_PAGES = 16, LIST_PAGE = 24 };
 
-typedef enum Drag { DRAG_NONE, DRAG_MOVE, DRAG_RESIZE, DRAG_PAN, DRAG_SCRUB, DRAG_TIME, DRAG_KEY } Drag;
+typedef enum Drag { DRAG_NONE, DRAG_MOVE, DRAG_RESIZE, DRAG_PAN, DRAG_SCRUB, DRAG_TIME, DRAG_KEY, DRAG_SLIDE, DRAG_LENGTH } Drag;
 /* A line of a form:
  *   SECTION  a heading            GROUP  an object or a tuple, folding
  *   VALUE    one editable value   SWATCHES  the story's colours under a colour
  *   PART     a part of the piece  LIST  a list's heading, with "+ add"
  *   ITEM     one row of a list, with up, down and remove
  *   ACTION   a command (All options)   NOTE  a quiet line (paging a long list) */
-typedef enum RowKind { ROW_SECTION, ROW_GROUP, ROW_VALUE, ROW_SWATCHES, ROW_PART, ROW_LIST, ROW_ITEM, ROW_ACTION, ROW_NOTE, ROW_RESOURCE } RowKind;
+typedef enum RowKind { ROW_SECTION, ROW_GROUP, ROW_VALUE, ROW_PART, ROW_LIST, ROW_ITEM, ROW_ACTION, ROW_NOTE, ROW_RESOURCE } RowKind;
 /* Rows that do more than set the value at their path:
  *   RENAME   a resource's id: renames it and every reference to it
  *   FILE     a path to read: its bytes become the resource's base64 field
@@ -42,6 +42,7 @@ typedef struct Row {
     bool data;                  /* edits the piece's data (live data, rules), not its fields */
     bool resource;              /* edits one of the screen's resources */
     RowSpecial special;
+    bool brief;                 /* without the line that says what it does */
     char color_path[112];       /* the colour a SPACE, CHANNEL, ALPHA or GAMUT row belongs to */
     int depth, part;            /* PART: which part (-1 the piece itself) */
     int item, items;            /* ITEM: its index; LIST: how many it holds */
@@ -68,7 +69,10 @@ typedef struct Form {
     int layer;
     Row rows[ROWS_MAX];
     int count, focus, scroll, visible;    /* scroll and visible count visual lines */
-    int paint_x, paint_y, paint_w;  /* where the rows were last painted */
+    bool loose;                 /* the wheel has moved the rows since this row came into focus: they stay where it left them */
+    int loose_focus;
+    int paint_x, paint_y, paint_w;  /* where the rows were last painted, in the window */
+    int paint_at;               /* paint_x in the columns the layout counts in */
     char open[FORM_OPEN][112];
     int open_count;
     char page_path[FORM_PAGES][112];
@@ -77,7 +81,59 @@ typedef struct Form {
     Segment segments[SEGMENTS_MAX];
     int segment_count, line_count;
     short row_line[ROWS_MAX], row_lines[ROWS_MAX];
+    /* Each number's track: its visual line (-1 where the row has none), its first column and its width,
+     * and the number it shows (track_known is false where there is none to show). */
+    short track_line[ROWS_MAX], track_x[ROWS_MAX], track_w[ROWS_MAX];
+    double track_value[ROWS_MAX];
+    bool track_known[ROWS_MAX];
 } Form;
+
+/* The colour picker (colorpicker.c): the row it is for, and the colour in the space of its tab, kept in full while
+ * the row is written to four places. */
+enum { COLOR_FIELD_W = 48, COLOR_FIELD_H = 24, COLOR_TRACK_W = 90, MATCHES = 10 };
+typedef struct ColorSheet {
+    NtNodeId layer, node;
+    bool want, close;
+    Row row;
+    bool hex_only;              /* the row is written #rrggbb, whatever the tab */
+    NtColor color;
+    int gamut, tab, part;
+    /* The palette that is shown on the last tab and the colour of it, the first one of the list and how many it shows. */
+    int palette, story, palette_first, palette_rows;
+    bool had;                   /* whether the row had a colour when the picker opened, and the one it had */
+    NtRgba was;
+    char *mark, *before;        /* the project as it was then (edits_mark), and what the row said */
+    bool typing;
+    char typed[96];
+    bool dragging;
+    NkHit drag_hit;
+    int drag_x, drag_y;
+    /* The samples last drawn and what they were computed for; samples counts every one computed. */
+    NtRgba field[COLOR_FIELD_W * COLOR_FIELD_H * 2], track[4][COLOR_TRACK_W * 2], field_ground, track_ground;
+    NtColor field_color, track_color;
+    int field_w, field_rows, track_w;
+    unsigned samples, paints;
+    /* The colours that go with match_of; of them one that was taken, which leaves them as they are. */
+    NtColor match_of, match_took, match[MATCHES];
+    NtRgba match_shown[MATCHES];
+    double match_far;           /* how far the text colour is from it, 1 to 21 */
+    int match_at;
+    bool match_known, match_kept, match_grey;
+    NkHits hits;
+} ColorSheet;
+
+/* A number's track (slider.c): over its limits when they are near enough to show (ranged), otherwise on from the
+ * value it has, the middle of the track, by `cell` for each cell. key is what one press of an arrow adds. */
+typedef struct Slide { bool whole, limited, ranged; double low, high, key, cell; } Slide;
+Slide slide_of(bool whole, bool limited, double low, double high, double value);
+/* One press of an arrow: with Shift ten times as far, with Alt a tenth (a whole number by one at least). */
+double slide_key(const Slide *slide, uint32_t modifiers);
+/* The cell of a track this wide the knob is in. */
+int slide_knob(const Slide *slide, double value, int width);
+/* The value at a cell; from is the value the drag began with. */
+double slide_value(const Slide *slide, double from, int cell, int width);
+/* One line. knob is the cell it is drawn in, or -1 for none; set says the value is the person's, not a default. */
+void slide_paint(const NkInk *ink, int x, int y, int width, const Slide *slide, int knob, bool set, bool focus);
 
 enum { LAYER_BASICS, LAYER_LAYOUT, LAYER_STYLE, LAYER_MOTION, LAYER_DATA, LAYER_INTERACTION, LAYER_COUNT };
 extern const char *const layer_names[LAYER_COUNT];
@@ -92,6 +148,23 @@ typedef struct Lane {
     int count;
     Row row;
 } Lane;
+
+/* A name being typed. all: the whole of it is selected, so typing replaces it. */
+typedef struct NameEdit { char text[200]; bool all; } NameEdit;
+
+/* A number of the selected piece that is a wave: it has no keys, and moves all the same. */
+typedef struct Wave { char path[112]; double seconds; } Wave;
+
+/* The list of the screen's pieces under the bar, the sheet with all of them, and the name being typed. seen and
+ * sheet_seen are the selection each was last brought to. */
+typedef struct PieceList {
+    int scroll, seen, sheet_scroll, sheet_seen, sheet_rows;
+    bool naming;
+    char name[48];
+    bool want, close;
+    NtNodeId layer, node;
+    NkHits hits;
+} PieceList;
 
 typedef struct Studio {
     NtTree *tree;
@@ -110,7 +183,6 @@ typedef struct Studio {
     bool file_given;            /* opened from a file named on the command line: saved there, not in the library */
     char library_file[100];     /* its file in the library, once saved there */
     char library_message[120];  /* the next commit's verb, when it is not "Save" */
-    bool share_asked;
 
     /* The stage: the project as a live scene, with its live data running. */
     NtScene *scene;
@@ -120,9 +192,15 @@ typedef struct Studio {
     const NtFrame *frame;
     bool rebuild;
     char scene_error[220];
+    char dropped[400];          /* what the scene dropped while it was built: timed commands refused when they fell due */
+    char dropped_told[1600];    /* those told already, a line each, until the design changes */
+    uint64_t scene_design;      /* the design the scene was built from, as a number */
+    bool scene_stuck;           /* the scene's time could not go on to stuck_at, which was told */
+    double stuck_at;
     double playhead, scene_seconds;
     bool playing, interact;
     bool key_used;   /* the screen being tried out used the last key itself */
+    bool escape_taken;          /* and that key was Escape: the next one comes back to the design */
     NtTimeUs play_from_wall;
     double play_from;
 
@@ -167,8 +245,18 @@ typedef struct Studio {
     unsigned shelf_folded;      /* one bit per group, in shelf order */
     bool editing;
     char edit[600];
+    size_t edit_at;             /* where the caret is in it, in bytes */
+    bool edit_all, edit_touched;    /* all of it is chosen; something was typed or taken out */
     double scrub_from;
     int scrub_x;
+    /* The number being dragged, on its value (scrub) or on its track (slide), as it was when the drag began: the
+     * rows are built again while it moves. */
+    Row drag_row;
+    Slide slide;
+    double slide_from;
+    int slide_x, slide_w, slide_cell;
+    /* Edits made while this is on are one step of undo, recorded by edits_release. */
+    bool holding, held;
 
     /* The timeline. Its length is typed (click it) or stepped with the
      * arrows while it has focus; natural is the screen's natural loop. */
@@ -176,24 +264,26 @@ typedef struct Studio {
     int lane_count, key_lane, key_index;
     bool length_focus, length_typing;
     char length_text[16];
+    int length_x, length_w;     /* the track of its length, as last painted (no width: there was no room) */
     double natural;
 
     /* Modal layers over the Studio: the options sheet and the pickers. They
      * are pushed and removed between frames (the tree is busy during input). */
     NtNodeId stack, options_layer, options_node, picker_layer, picker_node, samples_layer, samples_node;
-    NtNodeId library_layer, library_node, question_layer, question_node, packs_layer, packs_node;
+    NtNodeId library_layer, library_node, packs_layer, packs_node;
     bool want_packs, close_packs;
     int packs_focus, packs_scroll;
     char packs_filter[40];
     bool want_options, want_picker, close_options, close_picker, want_samples, close_samples;
-    bool want_library, close_library, want_question, close_question;
-    int samples_focus, library_focus, library_version, question_focus;
+    bool want_library, close_library;
+    int samples_focus, library_focus, library_version;
     bool library_in_history;
     Row picker_row;             /* the value being picked */
     /* Which of its options the component takes as things stand (tried when the picker opened), and why not. */
     bool picker_refused[320];
     char picker_why[320][96];
     Form *picker_form;
+    ColorSheet colors;
     int picker_x, picker_y, picker_focus, picker_scroll;
     char picker_filter[40];
     NkHits options_hits, picker_hits;
@@ -202,11 +292,11 @@ typedef struct Studio {
     bool sheet_open, help_open;
     /* The first line the help shows, and how many lie beyond what it can show (set when it is drawn). */
     int help_scroll, help_beyond;
-    int language, code_scroll;
+    int language, code_scroll, code_width, code_rows, code_last;
     char *code;
     bool code_stale;
 
-    char status[220];
+    char status[600];
     NtTimeUs status_at;
     bool status_bad;
 
@@ -224,31 +314,147 @@ typedef struct Studio {
     NtNodeId leave_layer, leave_node;
     bool want_leave, close_leave, leave_from_sheet;
     int leave_kind, leave_index, leave_focus;
-    char leave_path[1024], leave_hash[16];
+    char leave_path[1024], leave_hash[64];
     NkHits leave_hits;
     int menu_focus;
     char import_path[1024], import_error[300];
     int import_scroll;
+
+    /* Saving (save.c). What the last save of this screen did: its time, for the words by the name, and whether
+     * the Save button is still lit by it. */
+    char saved_time[12];
+    NtTimeUs saved_at;
+    bool save_lit, save_failed;
+    /* The Save sheet. copy: "save as"; goes_on: the question about unsaved changes waits under it. */
+    NtNodeId save_layer, save_node;
+    bool want_save, close_save, save_copy, save_goes_on, save_taken;
+    NameEdit save_name;
+    int save_focus, save_share;
+    char save_error[160];
+    NkHits save_hits;
+    char library_name[64];      /* the name its library file was last saved under: another one moves the file */
+    /* The screen's name being typed, at the top of the window. */
+    bool naming;
+    NameEdit name;
+    /* The desk's edit is of a name, wholly selected: typing replaces it. */
+    bool bar_back;              /* the tab to go back to when the piece or resource on the desk is let go of */
+    /* Opening a screen. The press that opened one, or asked about it, and where: the second press of a double click there
+     * does nothing, on whatever came up under it. The name is lit for a moment after. */
+    NtTimeUs press_at, opened_at;
+    NtCellPoint press_cell;
+    bool pressed, opened_lit;
+    /* Where the desk was before it turned to a part or a resource, innermost last, and how far the screen's own rows were
+     * scrolled before a piece was selected: Escape goes back there. */
+    struct Under { char piece[64], resource[64]; int part, focus, scroll; bool shelf; } under[8];
+    int under_count, screen_scroll;
+    /* As it was when the button went down, for a drag that Escape takes back. drag_state: the whole screen, for the drags
+     * that change it step by step. */
+    char *drag_state;
+    int drag_box[4];
+    double drag_playhead;
+    bool drag_playing, drag_unsaved, drag_edited;
+    /* The lists of the sheets: how far they are scrolled, and the library row the pointer is over (-1: none) and since when. */
+    int samples_scroll, library_scroll, library_hover;
+    NtTimeUs library_hover_at;
+    PieceList pieces;
+    /* The timeline's rows: the lanes, then the waves; the first one shown, and the row of the desk last brought to view. */
+    Wave waves[LANES_MAX];
+    int wave_count, lane_scroll, lane_seen;
 } Studio;
 
+/* timeline.c: how many rows of a window h rows tall it takes; the time of a column of it, the roundest there is in that cell. */
+int timeline_height(const Studio *studio, int h);
+double timeline_time_at(const Studio *studio, int x);
+/* What K does: key the number in focus at the playhead, or with no row in focus the place of the piece; again removes it. */
+void key_here(Studio *studio);
+void key_remove(Studio *studio, int lane, int key);
+/* A press on a lane's name puts the focus on its row of the desk; the count beside the ruler shows the next lanes. */
+void timeline_lane_press(Studio *studio, int lane);
+int timeline_hit_lane(void);
+
+/* pieces.c: the pieces in their order, the front one first. */
+enum { DESK_FIRST = 1 };    /* the first row of a piece's details that takes the focus: x, under its heading */
+/* How much of a bar h rows tall the list takes; it is painted at the bar's foot, and adds its hits by these ids. */
+int pieces_height(const Studio *studio, int h);
+void pieces_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h, int hit_row, int hit_all, int hit_area);
+/* Select the next piece down the list (1), or up it (-1), from the last to the first again. */
+void pieces_step(Studio *studio, int down);
+/* Move into the details of the selected piece. */
+void pieces_details(Studio *studio);
+void pieces_sheet_open(Studio *studio);
+NtResult pieces_sheet_paint(const void *state, NtPaintContext *paint, NtCellSize assigned);
+NtResult pieces_sheet_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply);
+/* Name the selected piece: Enter keeps what is typed, and so does a click elsewhere. */
+void piece_naming_begin(Studio *studio);
+void piece_naming_end(Studio *studio, bool keep);
+bool piece_naming_key(Studio *studio, const NtEvent *event);
+void piece_naming_text(Studio *studio, const char *text, size_t count);
+/* The selected piece's name, or the one being typed, in w cells; the cells used. */
+int piece_name_paint(const Studio *studio, const NkInk *ink, int x, int y, int w, NtRgba fg);
+/* studio.c: select a piece (-1 none); put the focus on a row of the desk; a key pressed with the focus on the stage. */
+void studio_select(Studio *studio, int index);
+void studio_placed(Studio *studio, int before, int scroll, bool shelf);      /* the desk shows the piece just placed; what it showed before */
+void studio_desk_focus(Studio *studio, int row);
+void studio_stage_key(Studio *studio, const NtEvent *event);
+
 /* library.c: saved screens, kept in a Git repository in a terminal. */
-typedef struct LibraryEntry { char file[100], name[64], saved[32], message[120]; } LibraryEntry;
-typedef struct LibraryVersion { char hash[16], date[32], message[120]; } LibraryVersion;
+typedef struct LibraryEntry { char file[100], name[64], saved[32], message[120]; bool known, gone; } LibraryEntry;
+/* file: what the screen's file was called then. */
+typedef struct LibraryVersion { char hash[16], date[32], message[120], file[100]; } LibraryVersion;
 void library_set(const char *directory);
 const char *library_path(void);
 /* Whether a file is in the library (by its real path). */
 bool library_holds(const char *path);
 bool library_save(struct Studio *studio);
 bool library_open(struct Studio *studio, const char *file);
-int library_list(LibraryEntry *entries, int capacity);
+/* Every screen of the library, newest first, on the heap: those index.json lists, then any other design in the folder. */
+LibraryEntry *library_list(int *count);
+/* What its last commit says, and whether the file is there: asked once, when its row is first drawn. */
+void library_detail(LibraryEntry *entry);
+/* Its file and its place in the list go; the Git history keeps what was there. */
+bool library_delete(struct Studio *studio, const char *file);
 /* -1 where there is no Git (a page). */
 int library_history(const char *file, LibraryVersion *versions, int capacity);
 bool library_restore(struct Studio *studio, const char *file, const char *hash);
 bool library_has_remote(void);
 void library_push(struct Studio *studio);
 void library_share(struct Studio *studio);
-/* The answer to "May this screen be shown in the public Gallery?": yes, no or later. */
+/* The answer to "Show it in the public Gallery?", yes or no, recorded with the screen. */
 void library_answer(struct Studio *studio, const char *answer);
+/* That answer and today's date, put on the open screen; its next save keeps them. */
+void library_mark(struct Studio *studio, const char *answer);
+/* Whether the library holds another screen's file under the one this name would take. */
+bool library_has(const struct Studio *studio, const char *name);
+
+/* save.c: a screen's name, and saving it. */
+/* What was typed as the name a screen can have (the spaces at its ends dropped); false, with why, when it cannot be one. */
+bool name_read(const char *typed, char *name, size_t capacity, char *why, size_t why_capacity);
+void name_edit_start(NameEdit *edit, const char *name);
+void name_edit_text(NameEdit *edit, const char *text, size_t count);
+/* True when it used the key. */
+bool name_edit_key(NameEdit *edit, const NtEvent *event);
+void name_edit_paint(const NkInk *ink, int x, int y, int w, const NameEdit *edit, bool focused);
+/* Save was asked for: written at once when the screen has a file, else the Save sheet opens. */
+void studio_save_asked(struct Studio *studio);
+void studio_save_as(struct Studio *studio);
+/* Ctrl+S from inside a sheet. True when the event was that. */
+bool studio_save_key(struct Studio *studio, const NtEvent *event);
+/* "Save, then go on" for a screen with no file: opens the Save sheet, which goes on once it has saved. False when the
+ * screen has a file and can be saved as it is. */
+bool studio_save_first(struct Studio *studio);
+/* The screen called what was typed: a change like any other, which Undo takes back. False, with why on the status line,
+ * when it cannot be called that. */
+bool studio_rename(struct Studio *studio, const char *typed);
+/* Typing the name at the top: begun, and ended as Enter ends it. False when what was typed was refused. */
+void naming_start(struct Studio *studio);
+bool naming_keep(struct Studio *studio);
+/* A save was tried: record how it went. And forget it, when another screen is opened. */
+void studio_saved(struct Studio *studio, bool ok);
+void studio_save_forget(struct Studio *studio);
+/* The words by the screen's name that say whether it is saved, and their colour. */
+void studio_word(const struct Studio *studio, char *out, size_t capacity, NtRgba *color);
+void save_sheet_check(struct Studio *studio);
+extern const NtComponentOps save_ops;
 
 /* resources.c: the screen's own resources (paints, materials, palettes, fonts, images, art...). */
 bool command_is_resource(const char *command);
@@ -264,6 +470,22 @@ void resource_new_id(const Project *project, const char *op, char *out, size_t c
 int resource_consumers(const Project *project, const char *id, char *out, size_t capacity);
 /* Give a resource a new id, and every field that names it. */
 void resource_rename_in(Project *project, const char *from, const char *to);
+/* How many bytes a base64 string of a document holds, quotes and all. */
+size_t base64_bytes(const char *json);
+/* A kind of resource for a person: its name ("picture"), what it is, where one is used, and its name with the scene's
+ * ("picture (image)"). */
+const char *resource_name(const char *op);
+const char *resource_what(const char *op);
+const char *resource_where(const char *op);
+void resource_label(const char *op, char *out, size_t capacity);
+/* Whether the font a lettering is written in is there: false, with the kind of font to make first, when the screen has
+ * none. True for every other kind. */
+bool resource_font(const Project *project, const char *op, char *font, size_t capacity);
+/* A piece under a new id, with its parts and what they name: alone (a copy), or wherever the screen names it too. */
+void piece_rename_alone(Piece *piece, const char *to);
+void piece_rename_in(Project *project, int index, const char *to);
+/* Whether the piece may be called to, or why not. */
+bool piece_name_free(const Project *project, int index, const char *to, char *why, size_t capacity);
 /* A file as base64; malloc'd, or NULL with why. */
 char *file_base64(const char *path, char *why, size_t capacity, size_t *bytes);
 /* The bytes of a file of at most 6 MiB (full: the cleaned path), or NULL and why. */
@@ -311,14 +533,55 @@ bool color_rgba(const char *json, NtRgba *out);
 /* What a person typed: "#rrggbb[aa]", "rrggbb", or "oklch 0.7 0.12 250 [alpha]" (commas and parentheses allowed); malloc'd JSON or NULL. */
 char *color_typed(const char *typed, bool hex_only);
 void color_label(const char *json, char *out, size_t capacity);
+/* A colour as color_typed takes it: "#rrggbb", or its space and channels, and alpha where it is not 1. */
+void color_words(const char *json, char *out, size_t capacity);
 const char *color_space_name(int space);
 int color_space_index(const char *name);
 int color_channel_count(int space);
 /* The fields the parts of a colour are edited with. */
-const Field *color_space_field(bool hex_only);
+const Field *color_space_field(const Field *of);
 const Field *color_channel_field(int space, int channel);
 const Field *color_alpha_field(void);
 const Field *color_gamut_field(void);
+
+/* grids.c: a resource of columns by rows: an image, a frame, a drawing made of cells. The name of its list, or NULL for another kind; its size;
+ * the most one side may be beside the other; and its size changed with the list cut or filled to fit, in one step, with
+ * what was done in said. */
+const char *grid_list(const char *op);
+bool grid_size(const char *command, int *columns, int *rows);
+int grid_room(int other);
+bool grid_fit(char **command, const char *op, int columns, int rows, char *said, size_t capacity);
+
+/* words.c: what an option is called on the desk, and its help without the names of functions. A time the scene counts in
+ * microseconds is shown and typed in seconds ("4", "4 s", "250 ms", "900 us"). */
+void field_label(const Field *field, char *out, size_t capacity);
+void path_words(const char *path, char *out, size_t capacity);      /* "emitter.startUs" as "emitter start" */
+void help_plain(char *help, size_t capacity, bool seconds);
+bool field_seconds(const Field *field);
+void seconds_text(double us, char *out, size_t capacity);
+bool seconds_read(const char *text, double *us);
+
+/* typing.c: a value being typed on a row of a form. Start chooses all of text; take puts text in at the caret, its line
+ * ends as spaces unless lines; key moves the caret, takes out, chooses all and copies: true when it used the key. */
+void typing_start(Studio *studio, Form *form, const char *text);
+void typing_take(Studio *studio, const char *bytes, size_t count, bool lines);
+bool typing_key(Studio *studio, const NtEvent *event);
+void text_drop_last(char *text);    /* its last character */
+/* A field of one line typed at its end: a filter, a path, a length. Key copies it, cuts it and clears it (Ctrl+C, Ctrl+X,
+ * Ctrl+U): true when it did. Take puts in what fits of what was typed or pasted, whole characters, on one line. */
+bool field_key(Studio *studio, const NtEvent *event, char *text);
+void field_take(char *text, size_t size, const char *bytes, size_t count);
+/* Text to the clipboard, with what it is said in the status line; false where the window has none. */
+bool studio_copy(Studio *studio, const char *text, const char *what);
+/* form.c: takes what is being typed, as Enter does: true when it was taken, or nothing was typed. What the row refuses
+ * stays in it, being typed still, when stay says so. */
+bool form_commit(Studio *studio, bool stay);
+/* form.c: the value of the row in focus to the clipboard, as it is typed: false when no row is in focus. */
+bool form_copy(Studio *studio, const Form *form);
+/* form.c: copied, and taken out as Backspace takes it out: a list's entry goes, a value goes back to its default. */
+bool form_cut(Studio *studio, Form *form);
+/* form.c: pasted text, into what is being typed or over the row in focus: false when neither takes it. */
+bool form_paste(Studio *studio, Form *form, const char *bytes, size_t count);
 
 /* studio.c: a piece's cells as drawn at the playhead (keyed geometry sampled). */
 void piece_box(const Studio *studio, const Piece *piece, int box[4]);
@@ -329,11 +592,36 @@ void stage_rebuild(Studio *studio);
 void stage_pin_clock(bool pinned);
 void stage_update(Studio *studio, NtTimeUs now);
 bool stage_command(Studio *studio, const char *json);
+/* Tell what the running screen could not do between two moments, from the scene's own words for it, at the bottom. */
+void stage_tell(Studio *studio, const char *error, double from, double to, bool stopped);
 /* Whether a project's scene takes it, built fresh and advanced to seconds (the live stage is left alone). */
 bool stage_accepts(const Project *project, double seconds, char *why, size_t capacity);
 /* Try an edit: apply() changes the project; if the scene refuses the result the project is restored. */
+/* What the scene said when it refused something, for a person: without the number of the command it was in, and the place
+ * only when it is not what was being changed. */
+void scene_words(const char *error, const char *what, char *out, size_t capacity);
 bool stage_try(Studio *studio, void (*apply)(Studio *studio, void *context), void *context, const char *what);
 void studio_status(Studio *studio, bool bad, const char *format, ...);
+/* The project has changed: a step of undo, and work to save. */
+void edit_record(Studio *studio);
+/* From a hold to its release every edit is one step of undo: a drag is one change, however many values it passes. */
+void edits_hold(Studio *studio);
+void edits_release(Studio *studio);
+/* The project as last recorded, to come back to; malloc'd. */
+char *edits_mark(const Studio *studio);
+/* Whether the project is as it was at a mark, and back to it, as undo goes back: redo brings the edits again. */
+bool edits_at(const Studio *studio, const char *mark);
+void edits_back(Studio *studio, const char *mark);
+void studio_undo(Studio *studio, bool redo);
+/* Stops the playhead where it is: a keyed value is set at it, and a drag while it runs would leave a key at every step. */
+void studio_hold_still(Studio *studio);
+
+/* colorpicker.c: opens on a row that holds a colour. */
+void colors_open(Studio *studio, const Row *row);
+void colors_free(ColorSheet *colors);
+void colors_undo(Studio *studio, bool redo);
+NtResult colors_paint(const void *state, NtPaintContext *paint, NtCellSize assigned);
+NtResult colors_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply);
 
 /* form.c: the desk and the options sheet. */
 void form_build(Studio *studio, Form *form);
@@ -346,12 +634,23 @@ void form_value_text(Studio *studio, const Form *form, const Row *row, int index
 /* The desk: the selection's name and its form. */
 void desk_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h);
 /* A press on a form's hit (see form_hit); x is the window column. */
-void form_press(Studio *studio, Form *form, int data, int x, bool secondary);
+void form_press(Studio *studio, Form *form, int data, int x, int y, bool secondary);
 bool form_key(Studio *studio, Form *form, const NtEvent *event);
 /* Turn the focused number into a wave over time, or a wave back into a number. */
 void form_wave(Studio *studio, Form *form);
-void form_text(Studio *studio, const char *text);
+void form_text(Studio *studio, const char *bytes, size_t count);
+/* Keeps what is being typed in a row, as Enter does. */
+void form_keep(Studio *studio);
 void form_scrub(Studio *studio, int x);
+/* The 16 colours of a story as its palette has them, and what each is called; the count. */
+int story_colors(int story, NtRgba out[16], const char *names[16]);
+/* studio.c: gives the screen a story, the Studio with it and the pieces placed from then on, and says so. */
+void studio_take_story(Studio *studio, int story);
+/* A drag along a number's track; x is the window column. */
+void form_slide(Studio *studio, int x);
+/* Whether a row is a number with a track, and that track for a value. */
+bool row_slides(const Row *row);
+Slide row_slide(const Studio *studio, const Row *row, double value);
 void form_release(Studio *studio, int x);
 void form_wheel(Studio *studio, Form *form, int row, int dy);
 /* Set a row's value (NULL: back to its default); false when the scene refused it. */
@@ -384,15 +683,39 @@ void form_pick(Studio *studio, const Row *row, const char *json);
 /* The functions of the top bar. A window under 140 columns cannot show a button for each, so there the bar
  * has a menu button, and the menu lists every one of them with what it does and its key. */
 enum { BUTTON_LIBRARY, BUTTON_SAMPLES, BUTTON_SAVE, BUTTON_EXPORT, BUTTON_CODE, BUTTON_HELP, BUTTON_PACKS, BUTTON_IMPORT,
-       BUTTON_COUNT, BUTTON_MENU = BUTTON_COUNT };
+       BUTTON_COUNT, BUTTON_MENU = BUTTON_COUNT, BUTTON_SAVE_AS };
 /* What a person can ask for that puts the open screen away, or ends the session. */
-enum { LEAVE_SAMPLE = 1, LEAVE_LIBRARY, LEAVE_RESTORE, LEAVE_SHARE, LEAVE_IMPORT, LEAVE_QUIT };
+enum { LEAVE_SAMPLE = 1, LEAVE_LIBRARY, LEAVE_RESTORE, LEAVE_SHARE, LEAVE_IMPORT, LEAVE_QUIT, LEAVE_DELETE, LEAVE_EXPORT };
+/* A question of its own, over whatever is open: delete this library file, or export where something is already. */
+void studio_ask(Studio *studio, int kind, const char *path);
+void studio_export_to(Studio *studio, const char *directory);
+/* The first folder name with a number after it that nothing has. */
+void studio_export_beside(const char *directory, char *out, size_t capacity);
+/* Why a file that is not there cannot be read: on a page, that a path on the person's machine means nothing to it. */
+void file_unseen(const char *path, const char *reason, char *why, size_t capacity);
+/* A file for the desk: into the row in use when that asks for one, or into any row that does. */
+bool form_take_file(Studio *studio, const char *path, bool in_use);
+/* Whether the message at the bottom is still shown: a long one stays as long as it takes to read. */
+bool status_fresh(const Studio *studio, NtTimeUs now);
+/* The message at the bottom, in as many rows as it needs. */
+void status_lines(const NkInk *ink, const char *text, NtRgba color);
+/* Text at the end of a line being typed: whole characters, nothing that is not one; and the last one taken back. */
+void line_add(char *line, size_t capacity, const char *text, size_t count);
+void line_back(char *line);
+/* Whether a path names a Studio design (.json), which import opens as it is. */
+bool studio_design_path(const char *path);
 /* Does it at once when the person has changed nothing since the screen was opened, imported or saved.
  * Otherwise asks first: save and go on, go on without saving, or stay; nothing is put away until the answer. `index` is the sample's, `path` the library file or
  * the program to import, `hash` the version to restore; `from_sheet` says the import sheet asked, which shows
  * the import's own refusal. Returns whether it was done at once. */
 bool studio_leave(Studio *studio, int kind, int index, const char *path, const char *hash, bool from_sheet);
+/* Does what studio_leave held back: the answer was to go on. */
+void studio_leave_go(Studio *studio);
 void studio_function(Studio *studio, int function);
+/* Another screen was opened: nothing selected or half done, and the left bar on the screen's own tab, its name first. */
+void studio_show_screen(Studio *studio);
+/* The desk is about to show a piece or a resource: the left bar turns to it, and remembers the tab it was on. */
+void studio_show_desk(Studio *studio);
 void menu_open(Studio *studio);
 
 /* layers.c: the options sheet and the pickers, on the SDK's modal stack. */
@@ -406,6 +729,8 @@ void import_sheet_open(Studio *studio);
 void picker_open(Studio *studio, Form *form, const Row *row, int x, int y);
 
 /* timeline.c */
+/* Keeps the length being typed, as Enter does. */
+void timeline_keep(Studio *studio);
 void lanes_build(Studio *studio);
 void timeline_paint(Studio *studio, const NkInk *ink, int x, int y, int w, int h);
 bool lane_read(const char *json, Lane *lane);
@@ -429,6 +754,10 @@ int timeline_hit_key(void);
 int timeline_hit_play(void);
 int timeline_hit_loop(void);
 int timeline_hit_natural(void);
+int timeline_hit_length(void);
+/* A press on the track of the length, and a drag along it; x is the window column. */
+void timeline_length_press(Studio *studio, int x);
+void timeline_length_slide(Studio *studio, int x);
 /* Set the timeline's length (the person chose it); keys past a shorter end are kept. */
 void timeline_length(Studio *studio, double seconds);
 /* After an edit: a screen whose length nobody chose follows its natural loop, up to 60 s. */
@@ -444,6 +773,8 @@ typedef struct PackItem {
     bool standalone, own;       /* placed on its own; from the person's own pack */
 } PackItem;
 bool packs_load(void);
+/* What of the packs could not be taken, in words, or NULL. */
+const char *packs_trouble(void);
 /* Every pack the Studio has (shipped and the person's own), registered in a scene. */
 void packs_register(NtScene *scene);
 void packs_free(void);
@@ -504,6 +835,11 @@ bool studio_mount(Studio *studio, NtNodeId parent);
 void studio_frame(Studio *studio, NtTimeUs now, NtCellSize size);
 bool studio_save(Studio *studio);
 bool studio_open(Studio *studio, const char *path);
+/* A background just placed, and selected, goes beneath every piece that is not one (always: whatever it is); whether
+ * it went beneath any. */
+bool studio_settle_background(Studio *studio, bool always);
+/* Whether the screen holds as many pieces as it can; then the line at the bottom says what was not done, and why. */
+bool studio_full(Studio *studio, const char *what);
 /* Cells of a rectangle of the stage's frame that show something (main.c). */
 int drawn_cells(const Studio *studio, int x0, int y0, int w, int h);
 /* submission.c (not in the page): check a screen offered to the Gallery, write what may be published of it into
@@ -513,6 +849,34 @@ int submission_check(Studio *studio, const char *path, const char *preview);
 int sample_count(void);
 bool sample_info(int index, char *slug, size_t slug_size, char *name, size_t name_size, char *note, size_t note_size);
 int sample_find(const char *slug);
+/* ---- Escape (escape.c) ---- */
+/* Leaves the innermost thing a person is in, and only that. Every handler gives its Escape to this. */
+void studio_escape(Studio *studio, const NtEvent *event);
+/* What the line at the bottom says the next Escape does; NULL where nothing is open, or where its window says it. */
+const char *studio_escape_says(const Studio *studio);
+/* Try the screen out, or design it again. */
+void studio_use_screen(Studio *studio, bool use);
+/* With NK_SCRIPT_TRACE set, prints what a person is in when it changed. */
+void studio_states_trace(const Studio *studio);
+/* The desk is about to turn to a part or a resource of what it shows, and back to where it was before that. */
+void studio_deeper(Studio *studio);
+void studio_back(Studio *studio);
+void studio_deselect(Studio *studio);
+void studio_row_leave(Studio *studio);
+/* The answers that change nothing: the Save sheet cancelled, and the question about unsaved work answered with stay. */
+void save_cancel(Studio *studio);
+void leave_stay(Studio *studio);
+/* A drag begins, before anything of it is done; and is taken back, the button still down. */
+void studio_drag_start(Studio *studio, int drag);
+void studio_drag_cancel(Studio *studio);
+/* A key for the screen being used: whether it used it. */
+bool studio_forward_key(Studio *studio, const NtEvent *event);
+
+/* Another screen is open: lights its name for a moment. */
+void studio_opened(Studio *studio);
+/* A press in a sheet that opens something, and whether a press is only the second half of that one. */
+void studio_press(Studio *studio, NtCellPoint at);
+bool studio_press_again(const Studio *studio, NtCellPoint at);
 bool studio_open_sample(Studio *studio, int index);
 
 #endif

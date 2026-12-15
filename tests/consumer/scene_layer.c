@@ -365,12 +365,12 @@ static void reset(void)
 static void chunks(void)
 {
     const char *failing = "[{\"op\":\"define\",\"path\":\"/n\",\"value\":0},{\"op\":\"define\",\"path\":\"/d\",\"value\":1},"
-                          "{\"op\":\"schedule\",\"id\":1,\"atUs\":2500000,\"command\":{\"op\":\"set\",\"path\":\"/n\","
-                          "\"expression\":{\"divide\":[1,{\"path\":\"/d\"}]}}},{\"op\":\"set\",\"path\":\"/d\",\"value\":0}]";
+                          "{\"op\":\"trigger\",\"id\":1,\"source\":\"/n\",\"threshold\":-1,\"debounceMs\":2500,\"commands\":[{\"op\":\"set\",\"path\":\"/n\","
+                          "\"expression\":{\"divide\":[1,{\"path\":\"/d\"}]}}]},{\"op\":\"set\",\"path\":\"/d\",\"value\":0}]";
     NtScene *whole = fresh(NULL), *chunked = fresh(&(NtSceneOptions){.advance_chunk_steps = 240});
     ok(whole,failing);
     ok(chunked,failing);
-    /* Whole: the failing step at 2.5 s rolls the entire advance back. */
+    /* Whole: the rule that fails at 2.5 s rolls the entire advance back. */
     CHECK(nt_scene_advance(whole,3000000,NT_MOTION_FULL) != NT_RESULT_OK);
     CHECK(nt_scene_time(whole) == 0);
     /* Chunked: steps 1..240 committed, so the clock stands at step 240, 2 s. */
@@ -380,8 +380,8 @@ static void chunks(void)
     CHECK(strstr(info,"\"step\":240"));
     free(info);
     /* Without a failure both end at the same place. */
-    ok(whole,"{\"op\":\"cancel-schedule\",\"id\":1}");
-    ok(chunked,"{\"op\":\"cancel-schedule\",\"id\":1}");
+    ok(whole,"{\"op\":\"remove-trigger\",\"id\":1}");
+    ok(chunked,"{\"op\":\"remove-trigger\",\"id\":1}");
     CHECK(nt_scene_advance(whole,3000000,NT_MOTION_FULL) == NT_RESULT_OK);
     CHECK(nt_scene_advance(chunked,3000000,NT_MOTION_FULL) == NT_RESULT_OK);
     char *a = text_of(whole,1), *b = text_of(chunked,1);

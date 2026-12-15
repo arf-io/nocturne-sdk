@@ -9,7 +9,7 @@ project(NocturneApps LANGUAGES C)
 # becomes NAME.wasm with the page as its host (kit/nk_web.c, site/).
 #   cmake -S apps -B build-site/apps -DCMAKE_TOOLCHAIN_FILE=tools/wasi/toolchain.cmake \
 #         -DCMAKE_PREFIX_PATH=build-gallery/install-wasi -DCMAKE_BUILD_TYPE=Release
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS graph spatial simulation)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS graph spatial simulation)
 set(NK_WEB_PAGE OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set(NK_WEB_PAGE ON)
@@ -105,6 +105,37 @@ if(NOT NK_WEB_PAGE)
                              $<TARGET_FILE:nk-probe> $<TARGET_FILE:nocturne-gallery>)
             set_tests_properties(kit_window PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
         endif()
+    endif()
+endif()
+
+# Pictures come evenly, whatever each one takes.
+if(NOT NK_WEB_PAGE)
+    add_executable(nk_pace_test kit/test/pace.c)
+    target_link_libraries(nk_pace_test PRIVATE nocturne_kit)
+    nocturne_app_target(nk_pace_test)
+    add_test(NAME kit_pace COMMAND nk_pace_test)
+endif()
+
+# A scene of which one node was painted is not counted as kept.
+if(NOT NK_WEB_PAGE)
+    add_executable(nk_kept_test kit/test/kept.c)
+    target_link_libraries(nk_kept_test PRIVATE nocturne_kit)
+    nocturne_app_target(nk_kept_test)
+    add_test(NAME kit_kept COMMAND nk_kept_test)
+endif()
+
+# Every node a program changes is named when it invalidates: the frame it shows
+# is the one painting every node gives (kit_whole).
+if(NOT NK_WEB_PAGE)
+    add_executable(nk_whole_test kit/test/whole_app.c)
+    target_link_libraries(nk_whole_test PRIVATE nocturne_kit)
+    nocturne_app_target(nk_whole_test)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME kit_whole
+                 COMMAND Python3::Interpreter -I ${CMAKE_CURRENT_SOURCE_DIR}/kit/test/whole.py
+                         $<TARGET_FILE:nk_whole_test> $<TARGET_FILE:nocturne-front> $<TARGET_FILE:nocturne-gallery>
+                         $<TARGET_FILE:nocturne-studio> $<TARGET_FILE:nocturne-play>)
+        set_tests_properties(kit_whole PROPERTIES TIMEOUT 600)
     endif()
 endif()
 

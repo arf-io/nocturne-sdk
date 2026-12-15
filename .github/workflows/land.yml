@@ -3,7 +3,7 @@ name: land
 # A publication from the private repository lands here. It arrives as a pull request from a publish/ branch whose
 # one commit is already the merge, made on top of main in the one identity. When the checks pass on it and the
 # owner approves this job's deployment to public-main, main moves to that commit: nothing is squashed or rebased,
-# and no commit is made here. The release workflow then tags the version, as for any push to main.
+# and no commit is made here. The release workflow then tags that commit and publishes what these checks built.
 on:
   workflow_run:
     workflows: [checks]

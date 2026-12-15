@@ -341,15 +341,17 @@ NtResult nt_sky_field_color(void *user, const NtBackdropView *view, double p, Nt
     if (!e->palette_ready || e->palette_time != view->time) {
         const double t = view->time / 1e6;
         for (int i = 0; i < 256; i++) {
-            const uint32_t c = oklch((int32_t)((.32 + .13 * nt_table_sin(i * 360.0 / 256)) * 1e6), 50000,
-                                     (int32_t)((220 + i * 1.1 + t * 4) * 1000));
+            double hue = 220 + i * 1.1 + t * 4;
+            if (hue > 36000) hue -= 360 * floor(hue / 360);   /* oklch takes no more: after two and a half hours. */
+            const uint32_t c = oklch((int32_t)((.32 + .13 * nt_table_sin(i * 360.0 / 256)) * 1e6), 50000, (int32_t)(hue * 1000));
             e->palette[i] = mix(e->background, c, .42);
         }
         e->palette_time = view->time;
         e->palette_ready = true;
     }
-    int ix = (int)(p * 63 + 128);
-    ix = ((ix % 256) + 256) % 256;
+    double at = p * 63 + 128;
+    if (at > 1e9 || at < -1e9) at -= 256 * floor(at / 256);
+    const int ix = ((int)at % 256 + 256) % 256;
     *out = rgb(e->palette[ix]);
     return NT_RESULT_OK;
 }

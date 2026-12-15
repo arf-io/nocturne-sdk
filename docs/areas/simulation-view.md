@@ -21,7 +21,16 @@ restored. In a scene document it is the `simulation-view` element.
 ## Options
 
 - **Steps.** 120 steps a second by default; the view advances to the
-  tree's time, whole or in pieces, with the same result.
+  tree's time, whole or in pieces, with the same result. When nothing
+  flies, floats, foams, dries or cools and no birth, ending or expiry is
+  due, the steps up to the next of those are passed over together, so a
+  view that has come to rest can be left for years or jump over them. A
+  view with floating bodies, foam, or an emitter that never ends runs every
+  step of a jump, 10.4 million for a day: in the example scenes that is
+  from 5 microseconds a step (`surface-flow`) to 4 milliseconds
+  (`surface-foam`), a minute to many hours for a day passed over at once,
+  also when the view is added to a scene that is a day old. An emitter by `rate` stops after a thousand million
+  births.
 - **Redefinition.** `nt_simulation_set` replaces the definition and keeps
   every element whose id is unchanged; `nt_simulation_set_at` schedules the
   change for a later time.
@@ -61,7 +70,7 @@ cmp resumed.tsv straight.tsv && cmp resumed.json straight.json && echo identical
 
 | Test | What it checks |
 |---|---|
-| `simulation_view` ([`tests/consumer/simulation_view.c`](../../tests/consumer/simulation_view.c)) | Two views in one tree drawing as they do alone; one advance equal to many; redefinition keeping state by id and timed redefinition landing at its time; captures restoring exactly and refusing corrupt ones; programs and hooks; history that cannot be rewritten; a full particle pool |
+| `simulation_view` ([`tests/consumer/simulation_view.c`](../../tests/consumer/simulation_view.c)) | Two views in one tree drawing as they do alone; one advance equal to many; steps with nothing to do passed over without changing the result, over ten years; redefinition keeping state by id and timed redefinition landing at its time; captures restoring exactly and refusing corrupt ones; programs and hooks; history that cannot be rewritten; a full particle pool |
 | `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | A scene transaction that fails after realizing a simulation view leaves the frame and snapshot byte-identical |
 | `deposits`, `particle_tiles`, `particle_program` | The deposit store: caps, tiles, slots, retention, the expiry hook, captures |
 | [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The seven `surface-*.json` documents render the same cells as `surface_flow_float` at 0.5, 1.5 and 3 s |

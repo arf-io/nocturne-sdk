@@ -33,6 +33,11 @@ option on `NtModelViewOptions`:
 cmake -S . -B build && cmake --build build && cmake --install build --prefix "$PWD/install"
 cmake -S examples/model-view -B build-model -DCMAKE_PREFIX_PATH="$PWD/install"
 cmake --build build-model
+```
+
+With an OBJ file of yours as `model.obj`:
+
+```sh
 build-model/model_view model.obj --animate 10
 build-model/model_view model.obj --draw wire --size 100x40
 ```
@@ -44,13 +49,15 @@ surfaces.
 ## Draw modes
 
 A torus knot of 384 vertex-coloured quads at 900 ms in faces, wire,
-both and points. `tools/scenes/write_documents.py` writes the knot to
-`build-scenes/knot.obj`.
+both and points.
 
 ![A torus knot in the four draw modes: faces, wire, faces with wire, and points](../../docs/gallery/model-view-modes.png)
 
+The first line writes the knot:
+
 ```sh
-build-model/model_view build-scenes/knot.obj --size 48x24 --draw points --time 900 --turn 0.6
+PYTHONPATH=tools/scenes python3 -c 'import write_documents; print(write_documents.knot_obj())' > knot.obj
+build-model/model_view knot.obj --size 48x24 --draw points --time 900 --turn 0.6
 ```
 
 [Spatial and 3D](../../docs/areas/spatial.md) describes the SDK side.

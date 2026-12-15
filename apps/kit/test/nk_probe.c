@@ -2,7 +2,7 @@
  *
  *   nk-probe --log FILE [--steps N] [--fixture] [--final PATH] [--copy TEXT] [--url URL]
  *            [--lend 'SHELL COMMAND'] [--lend-from tui|gui|headless] [--lend-at STEP | --lend-on-press]
- *            [--glib] [--attach-gui-at STEP] [--detach-on-x] [kit flags]
+ *            [--glib | --own-loop] [--attach-gui-at STEP] [--detach-on-x] [kit flags]
  *   nk-probe --available
  *
  * One focusable component asks for an update on every tick and repaints; a
@@ -19,7 +19,10 @@
  * the last published frame as cells after the run closes. --available
  * prints the harness kinds this build can open (nk_run_available).
  * --glib runs under a GLib main loop whatever the harnesses (as an
- * application with its own GLib loop does), --attach-gui-at opens a window
+ * application with its own GLib loop does), --own-loop steps the run from
+ * a loop of the probe's own, with nk_run_step, nk_run_next_deadline and
+ * nk_run_poll_fds (as an application with a loop and no GLib does),
+ * --attach-gui-at opens a window
  * at that step, and --detach-on-x closes the window from the reserved-key
  * hook when x is pressed in it. --lend-on-press lends the terminal at the
  * step in which the component has had a pointer press, in place of a
@@ -28,10 +31,9 @@
  * Used by test_run.py and window.py. */
 #include "nk.h"
 #include "nk_run.h"
-#ifdef NK_HAVE_GTK
 #include "nk_harness.h"
-#endif
 
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -44,7 +46,7 @@ static struct {
     unsigned steps, ticks, publishes, limit, lend_at, attach_gui_at;
     const char *copy, *url, *lend;
     NkHarnessKind lend_from;
-    bool lent, done, fixture, glib, detach_on_x, lend_on_press, pressed;
+    bool lent, done, fixture, glib, own_loop, detach_on_x, lend_on_press, pressed;
     NtTree *tree;
     NtNodeId node;
     NtTimeUs first, last;       /* the run's clock at the first and the last step */
@@ -245,6 +247,30 @@ static bool same(const struct sigaction *a, const struct sigaction *b)
     return a->sa_handler == b->sa_handler && (a->sa_flags & flags) == (b->sa_flags & flags);
 }
 
+/* What an application that owns its loop, and has no GLib loop, does: step
+ * the run, then wait on its descriptors until the next step is due. */
+static int own_loop(const NkRunOptions *options, int *argc, char **argv)
+{
+    NkRun *run = NULL;
+    const NtResult opened = nk_run_open(options, argc, argv, &run);
+    if (opened != NT_RESULT_OK) return opened == NT_RESULT_INVALID_ARGUMENT ? 2 : 1;
+    struct pollfd fds[16];
+    const size_t capacity = sizeof fds / sizeof *fds;
+    while (!nk_run_done(run)) {
+        if (nk_run_step(run, nk_run_clock(run)) != NT_RESULT_OK) break;
+        NtTimeUs due = 0;
+        (void)nk_run_next_deadline(run, &due);
+        const NtTimeUs after = nk_run_clock(run);
+        if (due > after) {
+            const size_t n = nk_run_poll_fds(run, fds, capacity);
+            (void)poll(fds, (nfds_t)(n < capacity ? n : capacity), (int)((due - after) / 1000));
+        }
+    }
+    const int status = nk_run_failed(run) ? 1 : 0;
+    nk_run_close(run);
+    return status;
+}
+
 int main(int argc, char **argv)
 {
     const char *log = NULL, *final = NULL;
@@ -271,6 +297,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--lend-on-press")) probe.lend_on_press = true;
         else if (!strcmp(argv[i], "--attach-gui-at") && value) probe.attach_gui_at = (unsigned)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--glib")) probe.glib = true;
+        else if (!strcmp(argv[i], "--own-loop")) probe.own_loop = true;
         else if (!strcmp(argv[i], "--detach-on-x")) probe.detach_on_x = true;
         else if (!strcmp(argv[i], "--lend-from") && value) {
             const char *k = argv[++i];
@@ -309,7 +336,8 @@ int main(int argc, char **argv)
         }
     } else
 #endif
-    status = nk_run(&options, &argc, argv);
+    if (probe.own_loop) status = own_loop(&options, &argc, argv);
+    else status = nk_run(&options, &argc, argv);
     for (int i = 0; i < 6; ++i) sigaction(watched[i], NULL, &after_run[i]);
     bool unchanged = true;
     for (int i = 0; i < 6; ++i)

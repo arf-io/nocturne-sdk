@@ -6,7 +6,7 @@
  * schedules, events and the batch transaction, with their conditions and
  * transaction semantics. */
 
-#define LIMIT_EXACT 9007199254740991.0
+#define LIMIT_EXACT ((double)SCENE_LAST_US)
 
 static NtResult fail(NtSceneContext *c, const char *at, const char *message) { return nt_scene_context_fail(c, at, message); }
 
@@ -84,11 +84,12 @@ static bool payload_ok(const NtJson *j, uint32_t at)
 
 /* ---- writes through bindings ---- */
 
-static NtResult write_number(NtScene *s, Model *m, uint32_t slot, double value)
+/* clock: the value came from a formula that reads a clock, and may pass +-1e12. */
+static NtResult write_number(NtScene *s, Model *m, uint32_t slot, double value, bool clock)
 {
     const double old = nt_store_number(m->store, slot);
-    NtResult r = nt_store_set_number(m->store, slot, value);
-    if (!r && (r = scene_bind_write(s, m, slot))) nt_store_set_number(m->store, slot, old);
+    NtResult r = clock ? nt_store_set_clock(m->store, slot, value) : nt_store_set_number(m->store, slot, value);
+    if (!r && (r = scene_bind_write(s, m, slot))) nt_store_set_clock(m->store, slot, old);
     return r;
 }
 
@@ -123,8 +124,8 @@ NtResult scene_evaluate_values(NtScene *s, Model *m)
 static NtResult run_commands(NtScene *s, Model *m, const NtJson *list, const char *at)
 {
     if (!list) return NT_RESULT_OK;
-    const bool deferred = s->deferred, dirty = s->dirty_values;
-    s->deferred = true;
+    const bool deferred = s->deferred, dirty = s->dirty_values, in_trigger = s->in_trigger;
+    s->deferred = s->in_trigger = true;
     NtResult r = NT_RESULT_OK;
     uint32_t k = 0;
     for (uint32_t item = nt_json_first(list, 0); item != NT_JSON_NONE && !r; item = nt_json_after(list, 0, item), k++) {
@@ -134,25 +135,28 @@ static NtResult run_commands(NtScene *s, Model *m, const NtJson *list, const cha
     }
     s->deferred = deferred;
     s->dirty_values = dirty;
+    s->in_trigger = in_trigger;
     return r;
 }
 
 /* Every rule reads the same pre-tick values, in stable slot order. Actions
- * write the live values; there are no cascades within a tick. */
+ * write the live values; there are no cascades within a tick. The copy of
+ * the values is taken when the first rule fires: until then the live ones
+ * are the pre-tick ones. */
 NtResult scene_values_tick(NtScene *s, Model *m)
 {
-    NtStore *before;
-    NtResult r = nt_store_clone(m->store, &before);
-    if (r) return r;
+    const NtStore *before = m->store;
+    NtStore *copy = NULL;
     NtJsonWriter *w = NULL;
-    r = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w);
+    NtResult r = NT_RESULT_OK;
+    bool changed = false;
+    uint64_t next = UINT64_MAX;
     Model *saved = s->eval;
     s->eval = m;
     for (uint32_t i = 0; i < s->options.triggers && !r; i++) {
         Trigger *t = &m->triggers[i];
         if (!t->used) continue;
         char at[48];
-        snprintf(at, sizeof at, "trigger %d", t->id);
         const Intent *candidate = NULL;
         uint64_t event = 0;
         if (t->event[0])
@@ -165,16 +169,21 @@ NtResult scene_values_tick(NtScene *s, Model *m)
             }
         NtExpressionIntent view, *intent = NULL;
         if (candidate) { intent_view(candidate, &view); intent = &view; }
+        const bool last_truth = t->last_truth, pending = t->pending;
+        const uint64_t pending_intent = t->pending_intent;
         bool truth;
         if (t->guard) {
             if (t->event[0] && !candidate) truth = false;
             else {
+                if (!w && (r = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w))) break;
                 nt_json_writer_reset(w);
+                snprintf(at, sizeof at, "trigger %d", t->id);
                 if (nt_expression_evaluate(t->guard, before, intent, scene_host(s), w)) { r = scene_fail(s, at, "Guard expression failed"); break; }
                 const NtByteView v = nt_json_writer_view(w);
                 if (v.count == 4 && !memcmp(v.data, "true", 4)) truth = true;
                 else if (v.count == 5 && !memcmp(v.data, "false", 5)) truth = false;
                 else { r = scene_fail(s, at, "Guard expression must be boolean"); break; }
+                if (nt_expression_moves(t->guard)) changed = true;
             }
         } else truth = nt_condition_evaluate(t->condition, before, intent);
         if (t->event[0]) {
@@ -189,40 +198,49 @@ NtResult scene_values_tick(NtScene *s, Model *m)
         } else {
             const bool edge = t->edge == 0 ? truth && !t->last_truth : t->edge == 1 ? !truth && t->last_truth :
                               t->edge == 2 ? truth != t->last_truth : truth && !t->pending;
-            if (edge) { t->pending = true; t->pending_us = m->time; t->pending_truth = truth; }
+            if (edge) { t->pending = true; t->pending_us = m->time; t->pending_truth = truth; changed = true; }
             if (t->pending && truth != t->pending_truth) t->pending = false;
         }
         t->last_truth = truth;
+        if (truth != last_truth || t->pending != pending || t->pending_intent != pending_intent) changed = true;
         if (!(t->pending && m->time - t->pending_us >= t->debounce_us &&
-              (!t->has_fired || m->time - t->last_fire_us >= t->cooldown_us))) continue;
+              (!t->has_fired || m->time - t->last_fire_us >= t->cooldown_us))) {
+            if (t->pending) {
+                const uint64_t held = t->pending_us + t->debounce_us, rested = t->has_fired ? t->last_fire_us + t->cooldown_us : 0;
+                const uint64_t due = held > rested ? held : rested;
+                if (due < next) next = due;
+            }
+            continue;
+        }
+        changed = true;
+        snprintf(at, sizeof at, "trigger %d", t->id);
+        if (!copy && (t->target >= 0 || t->commands)) {
+            if ((r = nt_store_clone(m->store, &copy))) break;
+            before = copy;
+        }
         if (t->from_intent && (!candidate || candidate->id != t->pending_intent)) { r = scene_fail(s, at, "Intent value unavailable"); break; }
-        if (t->fire_count == 0xffffffffu) { r = scene_fail(s, at, "Fire count exhausted"); break; }
         if (t->target >= 0) {
             const uint32_t target = (uint32_t)t->target;
-            if (t->data) {
-                if (nt_store_kind(m->store, target) != NT_DATA_NUMBER) {
-                    nt_json_writer_reset(w);
-                    if (nt_expression_evaluate(t->data, before, intent, scene_host(s), w) || write_result(s, m, target, w)) {
-                        r = scene_fail(s, at, "Trigger target rejected; transaction rolled back");
-                        break;
-                    }
-                } else {
-                    double operand;
-                    if (nt_expression_number(t->data, before, intent, scene_host(s), &operand)) {
-                        r = scene_fail(s, at, "Trigger target rejected; transaction rolled back");
-                        break;
-                    }
-                    const double next = t->action ? nt_store_number(m->store, target) + operand : operand;
-                    if ((r = write_number(s, m, target, next))) { scene_fail(s, at, "Trigger target rejected; transaction rolled back"); break; }
-                }
-            } else {
-                double operand = t->from_intent ? candidate->value : t->value;
-                if (t->formula && nt_expression_number(t->formula, before, intent, scene_host(s), &operand)) {
+            if (t->data && nt_store_kind(m->store, target) != NT_DATA_NUMBER) {
+                if (!w && (r = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w))) break;
+                nt_json_writer_reset(w);
+                if (nt_expression_evaluate(t->data, before, intent, scene_host(s), w) || write_result(s, m, target, w)) {
                     r = scene_fail(s, at, "Trigger target rejected; transaction rolled back");
                     break;
                 }
-                const double next = t->action ? nt_store_number(m->store, target) + operand : operand;
-                if ((r = write_number(s, m, target, next))) { scene_fail(s, at, "Trigger target rejected; transaction rolled back"); break; }
+            } else {
+                const NtExpression *formula = t->data ? t->data : t->formula;
+                double operand = t->from_intent ? candidate->value : t->value;
+                if (formula && nt_expression_number(formula, before, intent, scene_host(s), &operand)) {
+                    r = scene_fail(s, at, "Trigger target rejected; transaction rolled back");
+                    break;
+                }
+                const double old = nt_store_number(m->store, target), value = t->action ? old + operand : operand;
+                const bool clock = nt_expression_wide(formula, before) || (t->action && (old > NT_DATA_NUMBER_LIMIT || old < -NT_DATA_NUMBER_LIMIT));
+                if ((r = write_number(s, m, target, value, clock))) {
+                    scene_fail(s, at, "Trigger target rejected; transaction rolled back");
+                    break;
+                }
             }
         }
         t->has_fired = true;
@@ -232,9 +250,10 @@ NtResult scene_values_tick(NtScene *s, Model *m)
         if (t->event[0]) { t->last_intent = t->pending_intent; t->pending_intent = 0; }
         if (t->commands && (r = run_commands(s, m, t->commands, at))) break;
     }
+    s->next_change = changed ? m->time : next;
     s->eval = saved;
     nt_json_writer_destroy(w);
-    nt_store_destroy(before);
+    nt_store_destroy(copy);
     return r;
 }
 
@@ -249,6 +268,27 @@ static bool schedulable(NtScene *s, const NtJson *j, uint32_t token)
     return found && !(found->flags & NT_SCENE_OP_TOP_LEVEL);
 }
 
+/* Try a due command on a copy of the model. One that is refused is noted
+ * and dropped, so that the time can pass it. */
+static NtResult try_scheduled(NtScene *s, Model *m, const NtJson *j, const char *at, bool *dropped)
+{
+    NtResult r = NT_RESULT_OK;
+    if (!j || !schedulable(s, j, 0)) r = scene_fail(s, at, "Scheduled transaction rejected");
+    else r = scene_probe(s, m, j, 0, at);
+    if (!r || r == NT_RESULT_ALLOCATION_FAILED) return r;
+    if (!s->error[0]) scene_fail(s, at, "Transaction failed");
+    char message[SCENE_ERROR_BYTES] = "";
+    if (strncmp(s->error, at, strlen(at))) snprintf(message, sizeof message, "%s: ", at);
+    const size_t used = strlen(message);
+    snprintf(message + used, sizeof message - used, "%s", s->error);
+    scene_note(s->refused, message);
+    s->error[0] = 0;
+    *dropped = true;
+    return NT_RESULT_OK;
+}
+
+/* Run the commands that are due. One that fails fails the transaction, which
+ * nt_scene_advance then runs again with s->careful set. */
 NtResult scene_run_scheduled(NtScene *s, Model *m)
 {
     for (uint32_t count = 0; count < s->options.schedules; count++) {
@@ -264,11 +304,16 @@ NtResult scene_run_scheduled(NtScene *s, Model *m)
         NtJson *j;
         char at[48];
         snprintf(at, sizeof at, "schedule %d", p->id);
-        if (nt_json_parse(nt_allocator_arg(&s->allocator), (NtByteView){p->command, p->length}, NULL, &j, NULL) ||
-            !schedulable(s, j, 0)) return scene_fail(s, at, "Scheduled transaction rejected; cancel it or repair its target");
+        s->due_ran = true;
+        NtResult r = nt_json_parse(nt_allocator_arg(&s->allocator), (NtByteView){p->command, p->length}, NULL, &j, NULL);
+        if (r == NT_RESULT_ALLOCATION_FAILED) return r;
+        if (r) j = NULL;
         const uint64_t previous = s->executing_pending;
+        bool dropped = false;
         s->executing_pending = (uint64_t)p->id;
-        const NtResult r = scene_run(s, m, j, 0, at, true);
+        r = s->careful ? try_scheduled(s, m, j, at, &dropped) : NT_RESULT_OK;
+        if (!r && !dropped)
+            r = j && schedulable(s, j, 0) ? scene_run(s, m, j, 0, at, true) : scene_fail(s, at, "Scheduled transaction rejected");
         s->executing_pending = previous;
         nt_json_destroy(j);
         if (r) return r;
@@ -523,7 +568,7 @@ static NtResult op_set(NtSceneContext *c, const NtSceneArgs *a, void *user)
         if (expression) {
             NtExpression *e = NULL;
             NtJsonWriter *w = NULL;
-            r = nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, ej, et, scene_host(s), &e);
+            r = scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, ej, et, &e);
             if (!r) r = nt_json_writer_create(alloc, 0, &w);
             if (!r) r = nt_expression_evaluate(e, m->store, intent, scene_host(s), w);
             if (!r) r = write_result(s, m, slot, w);
@@ -537,11 +582,11 @@ static NtResult op_set(NtSceneContext *c, const NtSceneArgs *a, void *user)
         if (expression) {
             NtExpression *e = NULL;
             bool ok = false;
-            if (!nt_expression_compile(alloc, m->store, NT_EXPRESSION_NUMERIC, ej, et, scene_host(s), &e))
+            if (!scene_expression_compile(s, m->store, NT_EXPRESSION_NUMERIC, ej, et, &e))
                 ok = !nt_expression_number(e, m->store, intent, scene_host(s), &v);
             nt_expression_destroy(e);
             e = NULL;
-            if (!ok && !nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, ej, et, scene_host(s), &e))
+            if (!ok && !scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, ej, et, &e))
                 ok = !nt_expression_number(e, m->store, intent, scene_host(s), &v);
             nt_expression_destroy(e);
             if (!ok) { s->eval = saved; return fail(c, "expression", "Invalid numeric expression or retained intention"); }
@@ -553,7 +598,7 @@ static NtResult op_set(NtSceneContext *c, const NtSceneArgs *a, void *user)
             v = value->number;
         }
         s->eval = saved;
-        if (write_number(s, m, slot, v)) return fail(c, "value", "Bound value rejected");
+        if (write_number(s, m, slot, v, !value)) return fail(c, "value", "Bound value rejected");
     }
     if ((r = scene_evaluate_values(s, m))) return fail(c, NULL, "Trigger target rejected; transaction rolled back");
     return NT_RESULT_OK;
@@ -652,7 +697,7 @@ static NtResult register_trigger(NtSceneContext *c, const NtSceneArgs *a, int fo
     NtResult r = NT_RESULT_OK;
     if (guard) {
         if (scalar_fields) return fail(c, NULL, "Choose guard expression OR scalar source");
-        if (nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, gj, gt, scene_host(s), &t.guard))
+        if (scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, gj, gt, &t.guard))
             return fail(c, "whenExpression", "Invalid retained guard expression");
     } else if (when) {
         if (scalar_fields) { scene_trigger_clear(&t); return fail(c, NULL, "Choose a condition tree OR scalar source configuration"); }
@@ -713,15 +758,15 @@ static NtResult register_trigger(NtSceneContext *c, const NtSceneArgs *a, int fo
     }
     if (t.target >= 0 && nt_store_kind(m->store, (uint32_t)t.target) != NT_DATA_NUMBER) {
         if (!expression || t.action) { scene_trigger_clear(&t); return fail(c, NULL, "Typed trigger requires an expression and set action"); }
-        if (nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, xj, xt, scene_host(s), &t.data)) {
+        if (scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, xj, xt, &t.data)) {
             scene_trigger_clear(&t);
             return fail(c, "expression", "Invalid retained typed expression");
         }
         if (nt_expression_uses_intent(t.data) && !t.event[0]) { scene_trigger_clear(&t); return fail(c, "expression", "Intention formula requires an event path"); }
     } else if (expression) {
-        if (nt_expression_compile(alloc, m->store, NT_EXPRESSION_NUMERIC, xj, xt, scene_host(s), &t.formula)) {
+        if (scene_expression_compile(s, m->store, NT_EXPRESSION_NUMERIC, xj, xt, &t.formula)) {
             t.formula = NULL;
-            if (nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, xj, xt, scene_host(s), &t.data)) {
+            if (scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, xj, xt, &t.data)) {
                 scene_trigger_clear(&t);
                 return fail(c, "expression", "Invalid retained numeric or conditional expression");
             }
@@ -846,6 +891,8 @@ static NtResult op_batch(NtSceneContext *c, const NtSceneArgs *a, void *user)
     uint32_t token;
     const NtJsonToken *list = token_of(a, "commands", &j, &token);
     if (!list || list->type != NT_JSON_ARRAY || list->count > 64) return fail(c, "commands", "Batch requires at most 64 commands");
+    char unless[SCENE_ID_BYTES + 1];
+    if (text_of(a, "unless", unless, sizeof unless) && (scene_element(m, unless) || (s->in_trigger && scene_awaits(m, unless)))) return NT_RESULT_OK;
     const bool deferred = s->deferred, dirty = s->dirty_values;
     s->deferred = true;
     s->dirty_values = false;
@@ -939,7 +986,7 @@ static const NtSceneField text_input_fields[] = {
     IN_FLD("text", NT_SCENE_STRING, NT_SCENE_REQUIRED, 0, 0, NULL, "UTF-8, at most 512 bytes a command."),
 };
 static const NtSceneField time_fields[] = {
-    IN_FLD("us", NT_SCENE_INTEGER, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 0, 86400000000.0, NULL, "The scene time to advance to, in microseconds; never earlier than now."),
+    IN_FLD("us", NT_SCENE_INTEGER, NT_SCENE_REQUIRED | NT_SCENE_BOUNDED, 0, LIMIT_EXACT, NULL, "The scene time to advance to, in microseconds; never earlier than now."),
     IN_FLD("motion", NT_SCENE_CHOICE, 0, 0, 0, "full reduced", "Whether animations play or show their settled state, for a person who asked for less motion; absent is full."),
 };
 
@@ -1193,7 +1240,7 @@ static NtResult op_style_rule(NtSceneContext *c, const NtSceneArgs *a, void *use
     const bool when = token_of(a, "when", &wj, &wt) != NULL, guard = token_of(a, "whenExpression", &gj, &gt) != NULL;
     if (when && guard) return fail(c, NULL, "Choose condition tree OR typed appearance guard");
     if (when && nt_condition_compile(alloc, m->store, wj, wt, &r.when)) return fail(c, "when", "Invalid appearance condition tree");
-    if (guard && (nt_expression_compile(alloc, m->store, NT_EXPRESSION_DATA, gj, gt, scene_host(s), &r.guard) ||
+    if (guard && (scene_expression_compile(s, m->store, NT_EXPRESSION_DATA, gj, gt, &r.guard) ||
                   nt_expression_uses_intent(r.guard))) {
         scene_style_clear(&r);
         return fail(c, "whenExpression", "Invalid typed appearance guard; event payloads require trigger routing");
@@ -1305,7 +1352,7 @@ NtResult scene_trigger_restore(NtScene *s, Model *m, const NtJson *j, uint32_t r
         !flag(j, record, "pendingTruth", &pending_truth) || !flag(j, record, "hasFired", &fired) ||
         !count(j, record, "pendingUs", (double)m->time, &pending_us) || !count(j, record, "lastFireUs", (double)m->time, &last_fire) ||
         !count(j, record, "pendingIntent", LIMIT_EXACT, &pending_intent) || !count(j, record, "lastIntent", LIMIT_EXACT, &last_intent) ||
-        !count(j, record, "fireCount", 4294967295.0, &fires) || conditions == NT_JSON_NONE ||
+        !count(j, record, "fireCount", LIMIT_EXACT, &fires) || conditions == NT_JSON_NONE ||
         nt_json_token(j, conditions)->type != NT_JSON_ARRAY)
         return scene_fail(s, "$.triggers", "Invalid trigger record");
     for (uint32_t i = 0; i < s->options.triggers; i++) {
@@ -1336,7 +1383,7 @@ NtResult scene_trigger_restore(NtScene *s, Model *m, const NtJson *j, uint32_t r
     t->last_fire_us = last_fire;
     t->pending_intent = pending_intent;
     t->last_intent = last_intent;
-    t->fire_count = (uint32_t)fires;
+    t->fire_count = fires;
     return NT_RESULT_OK;
 }
 
@@ -1351,7 +1398,7 @@ void scene_write_triggers(NtScene *s, const Model *m, NtJsonWriter *w)
         nt_json_write_key(w, "conditionNodes"); nt_json_write_integer(w, t->guard ? 1 : (int64_t)nt_condition_nodes(t->condition));
         nt_json_write_key(w, "truth"); nt_json_write_bool(w, t->last_truth);
         nt_json_write_key(w, "pending"); nt_json_write_bool(w, t->pending);
-        nt_json_write_key(w, "fireCount"); nt_json_write_integer(w, t->fire_count);
+        nt_json_write_key(w, "fireCount"); nt_json_write_integer(w, (int64_t)t->fire_count);
         nt_json_write_key(w, "lastFireUs"); nt_json_write_integer(w, (int64_t)t->last_fire_us);
         nt_json_write_key(w, "event"); nt_json_write_text(w, t->event);
         nt_json_write_key(w, "lastIntent"); nt_json_write_integer(w, (int64_t)t->last_intent);
@@ -1417,7 +1464,7 @@ static const NtSceneField id_fields[] = {
 };
 static const NtSceneField schedule_fields[] = {
     F("id", NT_SCENE_INTEGER, R | B, 0, 65535, NULL, "Nonzero schedule identity, unique among pending ones."),
-    F("atUs", NT_SCENE_INTEGER, R | B, 0, 86400000000.0, NULL, "Absolute scene time, not before now; runs at the first step at or after it."),
+    F("atUs", NT_SCENE_INTEGER, R | B, 0, LIMIT_EXACT, NULL, "Absolute scene time, not before now; runs at the first step at or after it."),
     F("command", NT_SCENE_JSON, R, 0, 0, NULL, "One command object (batch allowed), validated against the current state now."),
 };
 static const NtSceneField cancel_fields[] = {
@@ -1425,6 +1472,7 @@ static const NtSceneField cancel_fields[] = {
 };
 static const NtSceneField batch_fields[] = {
     F("commands", NT_SCENE_JSON, R, 0, 0, NULL, "At most 64 command objects, run with one value tick at the end."),
+    F("unless", NT_SCENE_STRING, B, 1, 63, NULL, "An element id: nothing runs while the scene has that element."),
 };
 static const NtSceneField emit_fields[] = {
     F("event", NT_SCENE_STRING, R | B, 1, 127, NULL, "Event path: /segment/... of A-Z a-z 0-9 _ - . ."),
@@ -1458,10 +1506,10 @@ static const NtSceneField style_rule_fields[] = {
     F("whenExpression", NT_SCENE_JSON, 0, 0, 0, NULL, "Boolean data expression guard."),
 };
 static const NtSceneField remove_fields[] = {
-    F("id", NT_SCENE_ELEMENT, R, 0, 0, NULL, "Element to remove with its descendants."),
+    F("id", NT_SCENE_ELEMENT, R, 0, 0, NULL, "Element to remove with its descendants. In a rule's commands, one that is gone already changes nothing."),
 };
 static const NtSceneField focus_fields[] = {
-    F("id", NT_SCENE_ELEMENT, R, 0, 0, NULL, "Element to focus at the next render."),
+    F("id", NT_SCENE_ELEMENT, R, 0, 0, NULL, "Element to focus at the next render. In a rule's commands, one that is gone changes nothing."),
 };
 static const NtSceneField remove_resource_fields[] = {
     F("id", NT_SCENE_STRING, R, 0, 0, NULL, "Resource to remove; no element or resource may still name it."),
@@ -1481,7 +1529,7 @@ NtResult scene_register_values(NtScene *s)
          .flags = NT_SCENE_OP_TOP_LEVEL, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
         {.name = "cancel-schedule", .help = "Cancel a pending command.", .kind = NT_SCENE_OP_COMMAND, .fields = cancel_fields, .field_count = 1, .check = NULL, .apply = op_cancel, .user = NULL,
          .flags = NT_SCENE_OP_TOP_LEVEL, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
-        {.name = "batch", .help = "Run commands with one deferred value tick.", .kind = NT_SCENE_OP_COMMAND, .fields = batch_fields, .field_count = 1, .check = NULL, .apply = op_batch, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
+        {.name = "batch", .help = "Run commands with one deferred value tick.", .kind = NT_SCENE_OP_COMMAND, .fields = batch_fields, .field_count = 2, .check = NULL, .apply = op_batch, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
         {.name = "emit-intent", .help = "Deliver a host event to event rules, then run one value tick.", .kind = NT_SCENE_OP_COMMAND, .fields = emit_fields, .field_count = 3,
          .check = NULL, .apply = op_emit, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},
         {.name = "ack-intent", .help = "Retire a delivered event.", .kind = NT_SCENE_OP_COMMAND, .fields = ack_fields, .field_count = 1, .check = NULL, .apply = op_ack, .user = NULL, .flags = 0, .realizes = NULL, .save = NULL, .load = NULL, .collect = NULL},

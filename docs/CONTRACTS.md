@@ -401,7 +401,8 @@ empty. A shrink that would keep only the leading cell drops the whole
 glyph and any background attached by direct glyph storage. In-bounds
 background contributions made independently through a surface survive.
 Allocation or bounds failure preserves the previous frame and outstanding
-glyph views.
+glyph views. A paint callback cannot resize the frame its tree is painting
+into: another size is `NT_RESULT_WRONG_PHASE`.
 
 ## Offscreen surfaces, clipping and layers
 
@@ -863,6 +864,12 @@ journal. A successful change of limit keeps the newest available undo
 records first, then the nearest redo records that fit. It preserves the
 current text and selection. An allocation failure or capacity overflow
 leaves the previous limit and records intact.
+
+The editors a scene creates (the `prompt` and `editor` ops) set the limit
+to 256 records. The journal's table is one pointer per record, allocated
+with the editor; each record holds only the bytes of its edit. A `draft`
+and a restored snapshot replace the document and start the journal again,
+and a snapshot does not hold it.
 
 Each successful byte-changing edit records the exact removed and inserted
 bytes and both carets before and after the edit. An undo or redo restores
@@ -1499,7 +1506,19 @@ in the same colors takes fewer bytes than the move, it rewrites the gap
 instead. Foreground and background are set only when they change, and
 each is set separately. A change in either half of a wide glyph rewrites
 the whole glyph. Any change in a column's layout rewrites every slot that
-covers it, so the terminal never keeps an orphaned half.
+covers it, so the terminal never keeps an orphaned half. A space shows no
+foreground, so a foreground that changes under one writes nothing.
+
+`nt_ansi_diff_set_tolerance` lets a color be as far from the cell's own as
+so many levels of 255 in each channel, where that saves a write. A cell
+that is that near to what it shows already is left, and a cell that is
+written takes the color that is set already if that is as near. The
+distance is measured from the cell's own color each time, so it does not
+add up from frame to frame. Zero, as created, shows every color exactly,
+and more than `NT_ANSI_TOLERANCE_LIMIT` (8) is `INVALID_ARGUMENT`. It
+applies in truecolor only. `nt_ansi_diff_held` counts the columns that are
+shown within the tolerance and not exactly. The next present after the
+tolerance is set to zero writes them.
 
 The whole frame goes to the write callback in one call. With
 `synchronized`, the call is bracketed by DEC 2026 (`ESC[?2026h` …
@@ -2595,7 +2614,11 @@ capabilities. Close disables any-motion tracking in place of button
 tracking. Every tune call makes the next frame a full in-place repaint, so
 call it after anything else drew on the terminal. A failed tracking-mode
 write returns `TRANSPORT_FAILED` and keeps the previous tuning, and close
-then disables both tracking modes. If a frame write fails partway through a
+then disables both tracking modes. `color_tolerance` is the differential
+presenter's tolerance while the picture moves. In a slow change of many
+cells most steps are of one level, so a tolerance of 1 sends a half to a
+third of the bytes. A step that finds nothing to draw a quarter of a second
+after the last frame writes the exact colors. If a frame write fails partway through a
 synchronized frame, close first ends synchronized output.
 `nt_posix_host_present_stats` reports the presenter totals in either mode,
 until destroy.
@@ -3236,7 +3259,8 @@ splat panel (TEXEL) at a visibility in [0, 1]; the record borrows the
 transition. Below a visibility of 0.001 a mesh draws nothing, at 0 a splat
 draws nothing, and at 1 every NATIVE and SOURCE transition draws exactly the
 frame of its kind's dissolve. The place and shade callbacks are public so a
-caller can wrap them.
+caller can wrap them. Meshes and splats draw a cluster whole and at its
+width; a wide glyph that has room for only one of its two cells is left out.
 
 `<nocturne/window_background.h>` builds the window palette, a plain record,
 from validated options, and gives 15 stock backgrounds and glass as cell
@@ -4107,8 +4131,14 @@ self-intersecting or degenerate one becomes a fan from its first vertex.
 `nt_spatial_mesh_decode_obj_with` and `strict_polygons` reject all three
 with `INVALID_ARGUMENT` instead. A vertex written as `v x y z r g b`
 keeps its color. Channels run from 0 to 1, or from 0 to 255 in a file
-where any channel exceeds one. Comments, CRLF, object and group
-labels, and material and smoothing directives are accepted. The caller
+where any channel exceeds one. A single fourth number is the weight a
+curve would use and is passed over. Lines end in LF, CRLF or CR, a
+backslash at the end of a line carries its statement on to the next, and a
+UTF-8 byte order mark at the start is passed over. Comments, object and
+group labels, material, smoothing and display directives, and loose points
+and edges are accepted and draw nothing. Curves and surfaces are rejected
+with `UNSUPPORTED_CAPABILITY`, because the model would be drawn without
+them. The caller
 supplies material and texture choices. Decoding reads only the supplied
 bytes. Unsupported geometry records report `UNSUPPORTED_CAPABILITY`.
 

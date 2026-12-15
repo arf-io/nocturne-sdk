@@ -64,6 +64,6 @@ Workshop the same documents play in the WebAssembly module, and a
 | `catalog_flight` ([`catalog/tests/flight.c`](../../catalog/tests/flight.c)) | The flight's translation: one step of each kind with the extra yaw, pitch and roll, loops and `repeat` give the poses of the hand-written `NtFlightPlan`, bit for bit; and the rules the check keeps (step ranges, one plan, no second flight, no default-profile flight) |
 
 Run them with `node tools/gallery/build.mjs native wasm pages` and then
-`node --test gallery/test/`. `catalog_flight` builds from the catalog's own
+`node --test gallery/test/*.test.mjs`. `catalog_flight` builds from the catalog's own
 CMake project against an installed SDK:
 `cmake -S catalog -B build-catalog -DCMAKE_PREFIX_PATH=<install> && cmake --build build-catalog --target catalog_flight_test && ctest --test-dir build-catalog`.

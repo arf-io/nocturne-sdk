@@ -46,8 +46,8 @@ typedef enum NtTextTransitionProfile { NT_TEXT_TRANSITION_SCATTERED, NT_TEXT_TRA
  *                 hue 13 degrees a code point plus 12 degrees a second of
  *                 start_us + elapsed, plus the pose hue); mix rounding is
  *                 WEIGHTED with HALF_BLOCKS flatten. A SEQUENCED run is laid
- *                 out by code point, wrapping at the screen's columns less
- *                 ten (at least ten) with three rows a wrap, and drawn only
+ *                 out in one row by columns, wrapping at the screen's columns
+ *                 less ten (at least ten) with three rows a wrap, and drawn only
  *                 from row 5 to the eighth row from the screen's bottom; its
  *                 trails are middle dots drawn rising before the glyph. A
  *                 screen with a zero side neither wraps nor clips. The ink
@@ -140,7 +140,10 @@ NtResult nt_text_transition_find(const char *name, size_t *index);
 typedef struct NtTextTransition NtTextTransition;
 /* One run of a transition over a text (UTF-8, at most 65536 code points),
  * which must be the text of the layout it paints. Options are copied, the
- * alphabet included; NULL options are stock. */
+ * alphabet included; NULL options are stock. A cluster is drawn whole. The
+ * marks and letters that stand in for it are as wide as it is: a wide
+ * cluster takes the alphabet's wide entries, or shows itself where there
+ * are none, and leaves no trail of dots. */
 NtResult nt_text_transition_create(const NtAllocator *allocator, const char *name, uint32_t seed, NtByteView text,
                                    const NtTextTransitionOptions *options, NtTextTransition **out);
 void nt_text_transition_destroy(NtTextTransition *transition);

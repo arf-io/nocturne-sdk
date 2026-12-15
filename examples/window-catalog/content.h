@@ -23,7 +23,14 @@ int content_render(NtFrame *screen, const char *effect, const ContentStep *steps
 
 /* The source camera of generated windows: horizontal field of view in
  * degrees, cell aspect two, near and far planes. */
-typedef struct ContentCamera { Vec3 position; double yaw, pitch, roll, fov, near_plane, far_plane; } ContentCamera;
+typedef struct ContentCamera {
+    Vec3 position;
+    double yaw, pitch, roll, fov, near_plane, far_plane;
+    bool scene;                 /* The scene's camera instead, as the sky has it: fov spans the height. */
+    bool orthographic;          /* Parallel rays; span world units across the width. */
+    double span;
+    int32_t rows;               /* Rows the scene's camera projects into; 0 is the screen's. */
+} ContentCamera;
 
 /* A generated window's transition: a stock window transition by name, its
  * size in world units, its parameters and shape (rectangle to wave). */

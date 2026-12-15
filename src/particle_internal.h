@@ -35,4 +35,8 @@ NtResult nt_particle_evaluate(const NtParticleEmitter *emitter, uint64_t id, NtP
                               bool preserve_cell, NtParticleSample *out, bool *alive);
 uint32_t nt_particle_trail_count(NtParticleAge age, NtParticleTrailOptions trail);
 
+/* Steps since born_step, which holds the low 32 bits of a step: exact for any
+ * particle, whose life is a 32-bit count, however long the emitter has run. */
+static inline uint32_t nt_particle_steps(uint64_t step, uint32_t born_step) { return (uint32_t)(step-born_step); }
+
 #endif

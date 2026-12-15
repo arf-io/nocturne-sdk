@@ -1,10 +1,13 @@
 name: release
 
+# A landing is a release. When the land workflow has moved main, this tags that commit and publishes the archives
+# and the website its pull request's checks built and tested: the same commit is not built or checked again.
+# Started by hand, it finishes a release that stopped part-way; what is already published is left as it is.
 on:
   workflow_run:
-    workflows: [checks]
+    workflows: [land]
     types: [completed]
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   actions: read
@@ -16,19 +19,33 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.release.outputs.version }}
+      commit: ${{ steps.checks.outputs.commit }}
+      run: ${{ steps.checks.outputs.run }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
           fetch-depth: 0
+      - name: Find the checks that passed on this commit
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=pull_request&status=success&per_page=100" \
+            --jq "[.workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and (.head_branch | startswith(\"publish/\")))] | first | .id // empty")
+          [ -n "$run" ] || { echo "no publication's checks passed on $commit: nothing is released"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.checks.outputs.run }}
           pattern: sdk-*
           merge-multiple: true
           path: release
@@ -77,7 +94,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ needs.publish.outputs.run }}
           name: site
           path: site
       - uses: actions/checkout@v4
@@ -87,7 +104,7 @@ jobs:
       - name: Publish the site to GitHub Pages
         env:
           VERSION: ${{ needs.publish.outputs.version }}
-          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          COMMIT: ${{ needs.publish.outputs.commit }}
         run: |
           set -euo pipefail
           test -f site/index.html && test -f site/.nojekyll

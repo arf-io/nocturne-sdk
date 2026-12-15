@@ -208,6 +208,34 @@ static NtResult flat_scalar(void *user, const NtBackdropView *view, NtBackdropSa
     return NT_RESULT_OK;
 }
 
+/* The fields' hue turns once in 90 s, for as long as a screen is up: the same
+ * colours come back after hours, days and ten years. */
+static void long_run(void)
+{
+    static const uint64_t turns[] = {1, 100, 1000, 384000, 3504000};
+    NtSky *sky;
+    OK(nt_sky_create(NULL, "caustic", NULL, &sky));
+    NtBackdropView view = base_view;
+    int off = 0, kinds = 0;
+    for (int i = 0; i < 256; ++i) {
+        NtRgba first, later, last = {0};
+        view.time = 60000000;
+        OK(nt_sky_field_color(sky, &view, i / 63.0, &first));
+        for (size_t k = 0; k < sizeof turns / sizeof *turns; ++k) {
+            view.time = 60000000 + turns[k] * 90000000;
+            OK(nt_sky_field_color(sky, &view, i / 63.0, &later));
+            off += abs(first.red - later.red) > 1 || abs(first.green - later.green) > 1 || abs(first.blue - later.blue) > 1;
+        }
+        kinds += memcmp(&last, &first, sizeof last) != 0;
+        /* A field value that has grown for a hundred years still picks a colour. */
+        OK(nt_sky_field_color(sky, &view, i / 63.0 + 256.0 * 1000000, &later));
+        OK(nt_sky_field_color(sky, &view, i / 63.0, &first));
+        off += memcmp(&first, &later, sizeof first) != 0;
+    }
+    CHECK(!off && kinds > 200);
+    nt_sky_destroy(sky);
+}
+
 static void replaceable(void)
 {
     NtSky *sky;
@@ -671,6 +699,7 @@ int main(void)
     fields();
     stars();
     haze();
+    long_run();
     replaceable();
     refusals();
     variants();

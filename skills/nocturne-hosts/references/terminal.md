@@ -130,7 +130,8 @@ while (!quit) {
 `examples/field-log/main.c` (`wait_input`) waits on the tree's next update
 and the input deadline, and at most 50 ms "to observe resize".
 `gallery/native/main.c` waits 16 ms while playing and 250 ms when idle.
-`apps/kit/nk_app.c` runs at about 60 frames a second.
+`apps/kit/nk_run.c` waits for the next beat (`apps/kit/nk_pace.h`), sixty a
+second where the pictures can keep it.
 
 ## Presentation and tuning
 
@@ -143,13 +144,24 @@ terminal that supports it shows whole frames. `nt_posix_host_tune(host,
   one write);
 - `unsynchronized = true`: no DEC 2026 brackets;
 - `hover = true`: report pointer motion with no button held (`?1003`
-  instead of `?1002`), when `capabilities.pointer` is set.
+  instead of `?1002`), when `capabilities.pointer` is set;
+- `color_tolerance = 1`: while the picture moves, leave a cell that is one
+  level of 255 from what it shows. A sky or a slow fade is then a half to a
+  third of the bytes. The exact colors are written once nothing has been
+  drawn for a quarter of a second. At most 8; zero is exact.
 
 Every call also makes the next frame a full repaint; call it after anything
 else wrote to the terminal. `nt_posix_host_present_stats` gives the frames,
 bytes and changed cells written since open. Below the host, the same
-machinery is public: `NtAnsiDiff` with `nt_ansi_diff_present` in
-`present.h`.
+machinery is public: `NtAnsiDiff` with `nt_ansi_diff_present` and
+`nt_ansi_diff_set_tolerance` in `present.h`.
+
+Call the host on an even beat, sixty times a second or a whole fraction of
+it. Where a picture takes longer than that to draw or to write, use every
+second or third sixtieth for all of them: pictures that come after 16, 40
+and 16 ms are seen to stop and go, and ones that come every 33 ms are not.
+Inside tmux keep the bytes low. It drops what it cannot pass on to its
+client and then shows nothing for a tenth of a second.
 
 ## Leaving: every way out
 

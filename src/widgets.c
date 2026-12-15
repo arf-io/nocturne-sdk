@@ -372,6 +372,12 @@ static NtResult copy_widget(const NtAllocator *allocator, const NtComponentOps *
     return NT_RESULT_OK;
 }
 
+/* A rule's glyphs follow its ticks; a panel's shade is the application's. */
+static bool closed_widget(const NtComponentOps *ops, const WidgetStyle *style)
+{
+    return ops == &label_ops || ops == &rule_ops || (ops == &nt_panel_ops && !style->panel.background.shade);
+}
+
 static NtResult mount_widget(NtTree *tree, NtNodeId parent, NtMountOptions options,
                              const NtComponentOps *ops, WidgetStyle style,
                              NtByteView label_text, NtNodeId *out)
@@ -391,7 +397,18 @@ static NtResult mount_widget(NtTree *tree, NtNodeId parent, NtMountOptions optio
     if (result != NT_RESULT_OK) return result;
     result = nt_tree_mount(tree,parent,ops,state,options,out);
     if (result != NT_RESULT_OK) dispose_widget(state);
+    else tree->nodes[out->slot].closed = closed_widget(ops,&style);
     return result;
+}
+
+static bool same_label(const WidgetState *now, const NtLabelStyle *style, NtByteView text)
+{
+    const NtLabelStyle *a = &now->style.label;
+    const NtByteView held = now->text ? nt_text_bytes(now->text) : (NtByteView){0};
+    return a->width.ambiguous == style->width.ambiguous && a->width.emoji == style->width.emoji && a->wrap == style->wrap &&
+        a->align == style->align && a->direction == style->direction && a->tab_stop == style->tab_stop &&
+        a->ellipsis == style->ellipsis && !memcmp(&a->color,&style->color,sizeof(a->color)) && held.count == text.count &&
+        (!text.count || !memcmp(held.data,text.data,text.count));
 }
 
 static NtResult set_widget(NtTree *tree, NtNodeId node, const NtComponentOps *ops,
@@ -403,14 +420,16 @@ static NtResult set_widget(NtTree *tree, NtNodeId node, const NtComponentOps *op
     if (result != NT_RESULT_OK) return result;
     NtNode *mount = &tree->nodes[node.slot];
     if (mount->ops.measure != ops->measure) return NT_RESULT_INVALID_ARGUMENT;
+    if (ops == &label_ops && same_label(mount->state,&style.label,label_text)) return NT_RESULT_OK;
     tree->busy = true;
     WidgetState *state;
     result = copy_widget(&tree->allocator,ops,style,label_text,&state);
     if (result == NT_RESULT_OK) {
         WidgetState *old = mount->state;
         mount->state = state;
+        mount->closed = closed_widget(ops,&style);
         mount->updated = false; /* A new pattern step reschedules on the next tick. */
-        nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+        nt_tree_dirty_stock(tree,node.slot,NT_INVALIDATE_LAYOUT);
         dispose_widget(old);
     }
     tree->busy = false;

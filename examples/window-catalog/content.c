@@ -8,6 +8,7 @@
 #include "content.h"
 #include "look_math.h"
 #include "palette.h"
+#include "panel.h"
 #include "ui.h"
 
 #include <nocturne/canvas.h>
@@ -99,13 +100,17 @@ static double series_tan(double r)
     return sine / cosine;
 }
 
-typedef struct Camera { Vec3 position, right, up, forward; double fov, near_plane, far_plane; NtCellSize screen; } Camera;
+typedef struct Camera { Vec3 position, right, up, forward; double fov, near_plane, far_plane; NtCellSize screen; bool scene; NtWeatherView view; } Camera;
 
 /* The source basis: radian series of the angles, reflected across world Z. */
 static Camera source_camera(const ContentCamera *from, NtCellSize screen)
 {
     Camera c = {.position = from->position, .fov = from->fov, .near_plane = from->near_plane, .far_plane = from->far_plane,
-                .screen = screen};
+                .screen = screen, .scene = from->scene || from->orthographic, .view = scene_camera_view(from, screen)};
+    if (c.scene) {
+        look_basis(from->yaw, from->pitch, from->roll, &c.right, &c.up, &c.forward);
+        return c;
+    }
     const double rad = LOOK_PI / 180;
     const double cy = look_source_cos(from->yaw * rad), sy = look_source_sin(from->yaw * rad);
     const double cp = look_source_cos(from->pitch * rad), sp = look_source_sin(from->pitch * rad);
@@ -119,6 +124,16 @@ static Camera source_camera(const ContentCamera *from, NtCellSize screen)
 
 static bool project(const Camera *c, Vec3 point, double *x, double *y, double *z)
 {
+    if (c->scene) {
+        bool visible = false;
+        NtVec3 at;
+        if (nt_weather_view_project(&c->view, NT_WEATHER_TRIG_TABLE, (NtVec3){point.x, point.y, point.z}, &visible, &at) || !visible)
+            return false;
+        *x = at.x / 2;
+        *y = at.y / 4;
+        *z = at.z;
+        return true;
+    }
     const Vec3 d = v3_sub(point, c->position);
     *z = v3_dot(d, c->forward);
     if (*z < c->near_plane || *z > c->far_plane) return false;
@@ -310,7 +325,9 @@ NtResult content_draw_window(const UiTarget *target, const ContentView *view, co
     const double t = window->maximized;
     if (t > 0) {
         /* Maximized: toward a camera-facing rectangle 34 ahead, 90% of the view wide. */
-        const double width = 2 * 34 * series_tan(camera->fov * LOOK_PI / 360) * .9;
+        double width = 2 * 34 * series_tan(camera->fov * LOOK_PI / 360) * .9;
+        if (view->camera.orthographic) width = view->camera.span * .9;
+        else if (camera->scene) width *= screen.columns / (2.0 * camera->view.viewport_rows);
         const double height = width * ((double)screen.rows - 17) * 2 / screen.columns;
         const Vec3 target_point = v3_add(camera->position, v3_scale(camera->forward, 34));
         pose.position = v3_add(v3_scale(pose.position, 1 - t), v3_scale(target_point, t));
@@ -353,6 +370,9 @@ NtResult content_draw_window(const UiTarget *target, const ContentView *view, co
     if (r == NT_RESULT_OK)
         r = nt_window_transition_mesh(transition, vis, texture, (NtCellRect){{0, 0}, {tw, th}},
                                       (NtCellRect){{0, 9}, {screen.columns, limit - 9}}, &panel);
+    ScenePlace place = {.transition = transition, .view = camera->view, .position = pose.position, .visibility = vis,
+                        .alpha = window->opacity, .source = true};
+    if (r == NT_RESULT_OK && camera->scene) scene_place(&place, pose.yaw, pose.pitch, pose.roll, &panel);
     NtMeshDepth depth = {.values = view->depth, .count = (size_t)screen.columns * screen.rows, .tolerance = .001};
     if (r == NT_RESULT_OK) r = ui_meshes(target, &panel, 1, &depth);
     nt_window_transition_destroy(transition);
@@ -379,8 +399,11 @@ static NtResult draw_reader(NtFrame *screen)
     if (r == NT_RESULT_OK)
         r = stock_frame(&trees[2], (NtCellSize){(uint32_t)inner, (uint32_t)(page_rows - title_rows - 1)}, &body, NULL);
     if (r == NT_RESULT_OK) r = stock_frame(&trees[3], (NtCellSize){(uint32_t)inner, 1}, &footer, NULL);
+    NtSurfaceView root;
+    const UiTarget target = {.view = &root};
+    if (r == NT_RESULT_OK) r = nt_surface_root(screen, &root);
     if (r == NT_RESULT_OK)
-        r = ui_overlay(screen, (NtCellRect){{1, 1}, {(uint32_t)width, (uint32_t)height}}, nt_tree_frame(trees[0]), NULL, 1, 1);
+        r = ui_overlay(&target, (NtCellRect){{1, 1}, {(uint32_t)width, (uint32_t)height}}, nt_tree_frame(trees[0]), NULL, 1, 1);
     if (r == NT_RESULT_OK) r = ui_glyphs(screen, (NtCellPoint){2, 2}, nt_tree_frame(trees[1]), 1);
     if (r == NT_RESULT_OK) r = ui_glyphs(screen, (NtCellPoint){2, (int32_t)(2 + title_rows + 1)}, nt_tree_frame(trees[2]), 1);
     if (r == NT_RESULT_OK) r = ui_glyphs(screen, (NtCellPoint){2, height}, nt_tree_frame(trees[3]), 1);

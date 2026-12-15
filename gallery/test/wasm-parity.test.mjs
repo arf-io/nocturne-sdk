@@ -2,7 +2,7 @@
 // native scene-json runner does: same document, same sample time, same dump
 // style, compared on every cell's x, y, scalar, fg and bg.
 //
-//   node --test gallery/test/
+//   node --test gallery/test/*.test.mjs
 //
 // NOCTURNE_GALLERY_WASM: the module (default build-gallery/wasm/nocturne.wasm)
 // SCENE_JSON_DIR: the native runners (default build-scene), built from

@@ -297,6 +297,40 @@ static void warp(void)
     printf("window background warp: the starfield flies (%zu star glyphs at 2.5 s) over the field\n", stars);
 }
 
+/* A background has no seam: across the line where an angle starts again the colour is the same, at any length of the
+ * gradient. The colours repeat after the whole palette, so a step of the field by that much shows nothing. */
+static void seamless(void)
+{
+    static const double screens[] = {.1, .2, .3, .75, 1, 2.5};
+    size_t pairs = 0;
+    for (size_t i = 0; i < nt_window_background_count(); ++i)
+        for (size_t k = 0; k < sizeof screens / sizeof *screens; ++k)
+            for (int variant = 0; variant < 2; ++variant) {
+                NtWindowBackgroundInfo info;
+                NtWindowBackground *b;
+                const NtWindowBackgroundOptions o = {.set = NT_WINDOW_BACKGROUND_SET_SCREENS | NT_WINDOW_BACKGROUND_SET_ANGLE | NT_WINDOW_BACKGROUND_SET_ROTATION |
+                                                            NT_WINDOW_BACKGROUND_SET_AXIS_PITCH | NT_WINDOW_BACKGROUND_SET_SECOND_AXIS,
+                                                     .gradient_screens = screens[k], .variant = (NtWindowBackgroundVariant)variant};
+                OK(nt_window_background_info(i, &info));
+                OK(nt_window_background_create(NULL, info.name, &o, &b));
+                for (double x = .02; x < .48; x += .02) {
+                    double above, below;
+                    OK(nt_window_background_field(b, x, .5 + 1e-9, 1700000, &above));
+                    OK(nt_window_background_field(b, x, .5 - 1e-9, 1700000, &below));
+                    const double round = nt_window_background_palette(b)->stop_total, step = fabs(above - below) / round, part = fabs(step - floor(step + .5));
+                    NtRgba over, under;
+                    OK(nt_window_palette_color_at(nt_window_background_palette(b), above, &over));
+                    OK(nt_window_palette_color_at(nt_window_background_palette(b), below, &under));
+                    CHECK(abs(over.red - under.red) < 4 && abs(over.green - under.green) < 4 && abs(over.blue - under.blue) < 4);
+                    if (part > 1e-5) fprintf(stderr, "%s at %.2f, %.2f screens: a step of %g\n", info.name, x, screens[k], step);
+                    CHECK(part <= 1e-5);
+                    ++pairs;
+                }
+                nt_window_background_destroy(b);
+            }
+    printf("window background: no seam in any style (%zu places)\n", pairs);
+}
+
 /* ---- the scene fields ---- */
 
 static NtResult command(NtScene *scene, const char *json) { return nt_scene_command(scene, (NtByteView){json, strlen(json)}); }
@@ -421,6 +455,15 @@ static void scene_fields(void)
     nt_window_background_destroy(b);
     nt_scene_destroy(scene);
     CHECK(frames == count * 3 + 1 + 3);
+    /* "none" draws no star: neither the ones in the background's cells nor the ones that fly past. */
+    scene = scene_of("{\"op\":\"backdrop\",\"id\":\"sky\",\"windowBackground\":\"aurora\",\"windowBackgroundOptions\":{\"sampling\":\"half\",\"stars\":\"none\"}}");
+    for (NtTimeUs t = 1; scene && t < 4000000; t += 400000) {
+        const NtFrame *f = NULL;
+        OK(nt_scene_advance(scene, t, NT_MOTION_FULL));
+        OK(nt_scene_render(scene, (NtCellSize){80, 24}, &f));
+        CHECK(glyph_cells(f, 0x2580, 0x2580) == 80 * 24);
+    }
+    nt_scene_destroy(scene);
     /* Refusals. */
     OK(nt_scene_create(NULL, NULL, &scene));
     OK(nt_scene_register_stock(scene));
@@ -496,6 +539,7 @@ int main(void)
     backgrounds();
     glass();
     warp();
+    seamless();
     scene_fields();
     if (failures) fprintf(stderr, "%d failures\n", failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

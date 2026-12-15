@@ -67,7 +67,8 @@ NtResult nt_payload_resolve(const NtJson *json, uint32_t root, const char *path,
  * remap convert. DATA adds literals of any type, {"literal"}, typed paths
  * with "pointer", concat and or not equal if array object lessThan
  * lessOrEqual greaterThan greaterOrEqual, and numeric operators over data.
- * DATA sources are bounded like a payload. Every intermediate number must
+ * DATA sources are bounded like a payload, without the leaves the host takes:
+ * those are the host's to bound. Every intermediate number must
  * stay within +-1e12; any failure fails the whole evaluation. Only "if"
  * evaluates lazily: every other operator evaluates all operands in order. */
 typedef enum NtExpressionLanguage { NT_EXPRESSION_NUMERIC, NT_EXPRESSION_DATA } NtExpressionLanguage;

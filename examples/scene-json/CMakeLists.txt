@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(NocturneSceneJson LANGUAGES C)
 
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph)
-find_package(Nocturne 2.1 CONFIG OPTIONAL_COMPONENTS simulation)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS spatial graph)
+find_package(Nocturne 2.2 CONFIG OPTIONAL_COMPONENTS simulation)
 
 # One runner source. Each stream's formulas come from that stream's example
 # sources; examples whose sources define the same helper names cannot link
@@ -29,7 +29,7 @@ scene_runner(scene_json SCENE_JSON_CORE
              streams/stage.c ../stage-sheet/stage_scene.c ${CAMERA_SKY})
 set(WINDOW_CATALOG ../window-catalog/look_math.c ../window-catalog/palette.c
     ../window-catalog/atlas.c ../window-catalog/ui.c ../window-catalog/content.c
-    ../window-catalog/atelier.c ../window-catalog/application.c)
+    ../window-catalog/panel.c ../window-catalog/atelier.c ../window-catalog/application.c)
 scene_runner(scene_json_window SCENE_JSON_WINDOW streams/window.c ${WINDOW_CATALOG})
 # The sky glue compiles camera-sky's sky.c itself, and its camera math joins it.
 scene_runner(scene_json_sky SCENE_JSON_SKY streams/sky.c ../camera-sky/source/look_math.c)

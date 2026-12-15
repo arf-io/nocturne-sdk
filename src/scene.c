@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "nt_math.h"
 #include "component_internal.h"
+#include "text_effect_internal.h"
 
 enum { STOCK_STEPS = 120, STOCK_VALUES = 64, STOCK_TRIGGERS = 32, STOCK_SCHEDULES = 32, STOCK_INTENTS = 64,
        STOCK_ELEMENTS = 4096, STOCK_ITEMS = 4096 };
@@ -38,6 +39,12 @@ NtResult scene_fail(NtScene *scene, const char *at, const char *message)
 {
     if (!scene->error[0]) snprintf(scene->error, sizeof scene->error, "%s: %s", at && at[0] ? at : "$", message);
     return NT_RESULT_INVALID_ARGUMENT;
+}
+
+void scene_note(char list[SCENE_ERROR_BYTES], const char *message)
+{
+    const size_t used = strlen(list);
+    if (message[0]) snprintf(list + used, SCENE_ERROR_BYTES - used, "%s%s", used ? "; " : "", message);
 }
 
 const char *nt_scene_error(const NtScene *scene) { return scene ? scene->error : ""; }
@@ -173,6 +180,72 @@ static void element_destroy(NtScene *s, Element *e)
     nt_heap_free(&s->allocator, e);
 }
 
+static void kept_clear(NtScene *s, Kept *k)
+{
+    nt_heap_free(&s->allocator, k->id);
+    nt_heap_free(&s->allocator, k->parent);
+    nt_heap_free(&s->allocator, k->command);
+    *k = (Kept){NULL, NULL, NULL, false};
+}
+
+/* What is kept for an element: the values set on it or, shown, the command
+ * that makes it. */
+static Kept *kept_find(const Model *m, const char *id, bool shown)
+{
+    for (size_t i = 0; i < m->kept_count; i++) if (!m->kept[i].parent == !shown && !strcmp(m->kept[i].id, id)) return &m->kept[i];
+    return NULL;
+}
+
+bool scene_awaits(const Model *m, const char *id) { return kept_find(m, id, true) != NULL; }
+
+/* Put a record in the place of the one it follows, or at the end. Takes the
+ * command, which it frees when it fails. */
+static NtResult kept_put(NtScene *s, Model *m, const char *id, const char *parent, char *command)
+{
+    Kept next = {dup(s, id), dup(s, parent), command, false}, *at = kept_find(m, id, parent != NULL);
+    if (next.id && next.command && (!parent || next.parent)) {
+        if (at) kept_clear(s, at);
+        else {
+            Kept *grown = (Kept *)nt_heap_resize(&s->allocator, m->kept, (m->kept_count + 1) * sizeof *grown);
+            if (grown) {
+                m->kept = grown;
+                at = &m->kept[m->kept_count++];
+            }
+        }
+        if (at) {
+            *at = next;
+            return NT_RESULT_OK;
+        }
+    }
+    kept_clear(s, &next);
+    return NT_RESULT_ALLOCATION_FAILED;
+}
+
+/* Take a record out of the model; the caller clears it. */
+static Kept kept_take(Model *m, Kept *k)
+{
+    const Kept taken = *k;
+    const size_t at = (size_t)(k - m->kept);
+    memmove(k, k + 1, (m->kept_count - at - 1) * sizeof *k);
+    m->kept_count--;
+    return taken;
+}
+
+/* A rule hides a part that waits for its page: it waits no longer, and
+ * neither do the parts inside it. */
+static void kept_hide(NtScene *s, Model *m, const char *id)
+{
+    Kept *k = kept_find(m, id, true);
+    if (!k) return;
+    Kept gone = kept_take(m, k);
+    for (size_t i = 0; i < m->kept_count;) {
+        if (!m->kept[i].parent || strcmp(m->kept[i].parent, gone.id)) { i++; continue; }
+        kept_hide(s, m, m->kept[i].id);
+        i = 0;
+    }
+    kept_clear(s, &gone);
+}
+
 void scene_model_destroy(NtScene *s, Model *m)
 {
     if (!m) return;
@@ -186,6 +259,8 @@ void scene_model_destroy(NtScene *s, Model *m)
     if (m->pending) for (uint32_t i = 0; i < s->options.schedules; i++) nt_heap_free(&s->allocator, m->pending[i].command);
     if (m->intents) for (uint32_t i = 0; i < s->options.intents; i++) nt_json_destroy(m->intents[i].payload);
     if (m->styles) for (uint32_t i = 0; i < s->options.style_rules; i++) scene_style_clear(&m->styles[i]);
+    for (size_t i = 0; i < m->kept_count; i++) kept_clear(s, &m->kept[i]);
+    nt_heap_free(&s->allocator, m->kept);
     nt_heap_free(&s->allocator, m->styles);
     nt_heap_free(&s->allocator, m->triggers);
     nt_heap_free(&s->allocator, m->pending);
@@ -239,6 +314,8 @@ NtResult scene_model_clone(NtScene *s, const Model *src, Model **out)
     if (!m) return NT_RESULT_ALLOCATION_FAILED;
     *m = *src;
     m->store = NULL;
+    m->kept = NULL;
+    m->kept_count = 0;
     m->meta = NULL;
     m->meta_count = 0;
     m->triggers = (Trigger *)nt_heap_zalloc(&s->allocator, s->options.triggers * sizeof *m->triggers);
@@ -304,6 +381,10 @@ NtResult scene_model_clone(NtScene *s, const Model *src, Model **out)
             if (instances_share(s, &from->instances, &to->instances)) r = NT_RESULT_ALLOCATION_FAILED;
             m->resource_count = i + 1;
         }
+    }
+    for (size_t i = 0; i < src->kept_count && !r; i++) {
+        const Kept *k = &src->kept[i];
+        if (!(r = kept_put(s, m, k->id, k->parent, dup(s, k->command)))) m->kept[i].refused = k->refused;
     }
     if (r) { scene_model_destroy(s, m); return r; }
     *out = m;
@@ -417,6 +498,7 @@ NtResult nt_scene_register(NtScene *scene, const NtSceneOp *op)
     if (!e->name) return NT_RESULT_ALLOCATION_FAILED;
     e->op = *op;
     e->op.name = e->name;
+    e->stock = scene->own_registration > 0;
     scene->op_count++;
     return NT_RESULT_OK;
 }
@@ -452,6 +534,33 @@ const NtSceneCallback *nt_scene_find_callback(const NtScene *scene, const char *
 {
     const CallbackEntry *e = scene && name ? find_callback(scene, name) : NULL;
     return e ? &e->callback : NULL;
+}
+
+/* A callback an element is about to use. One outside the stock set may draw from what the scene cannot see, so from
+ * then on every render paints, as every render did before a scene kept its unchanged frame. */
+static const NtSceneCallback *use_callback(NtScene *s, const char *name)
+{
+    const CallbackEntry *e = find_callback(s, name);
+    if (e && !e->stock) s->foreign = true;
+    return e ? &e->callback : NULL;
+}
+
+/* The same for an operation about to run: the stock set's own is known to invalidate what it changes. */
+static void use_op(NtScene *s, const OpEntry *op)
+{
+    if (!op->stock) s->foreign = true;
+}
+
+/* Around the scene's own work on its tree: the nodes mounted and paint hooks set inside are the scene's. Any other
+ * (an application working on nt_scene_tree itself) shows as a difference at the next render. */
+static void own_begin(NtScene *s)
+{
+    if (!s->own_depth++) s->own_from = s->tree->parts;
+}
+
+static void own_end(NtScene *s)
+{
+    if (!--s->own_depth) s->own_parts += s->tree->parts - s->own_from;
 }
 
 /* A callback field: a name, or {"callback": name, "params": JSON}. */
@@ -667,8 +776,8 @@ static NtResult validate_moving_color(Validate *v, const NtJson *j, uint32_t tok
         const uint32_t value = item != NT_JSON_NONE ? item : alpha;
         if (value != NT_JSON_NONE && is_expression(j, value)) {
             NtExpression *e;
-            if (nt_expression_compile(nt_allocator_arg(&s->allocator), v->model->store, NT_EXPRESSION_DATA, j,
-                                      nt_json_field(j, value, "expression"), scene_host(s), &e))
+            if (scene_expression_compile(s, v->model->store, NT_EXPRESSION_DATA, j,
+                                      nt_json_field(j, value, "expression"), &e))
                 return scene_fail(s, at, "Invalid expression");
             nt_expression_destroy(e);
         } else if (value != NT_JSON_NONE && nt_json_token(j, value)->type != NT_JSON_NUMBER)
@@ -723,8 +832,8 @@ static NtResult validate_scalar(Validate *v, const NtSceneField *f, const NtJson
         return t->type == NT_JSON_STRING && glyph_of(j, token, &g) ? NT_RESULT_OK : scene_fail(s, at, "Invalid glyph");
     }
     case NT_SCENE_ELEMENT:
-        if (nt_json_string(j, token, text, sizeof text, NULL) || !scene_element(v->model, text))
-            return scene_fail(s, at, "Unknown element");
+        if (nt_json_string(j, token, text, sizeof text, NULL) ||
+            (!scene_element(v->model, text) && !(s->awaited && !strcmp(s->awaited, text)))) return scene_fail(s, at, "Unknown element");
         return NT_RESULT_OK;
     case NT_SCENE_PATH:
         if (nt_json_string(j, token, text, sizeof text, NULL) || text[0] != '/') return scene_fail(s, at, "Absolute value path required");
@@ -735,8 +844,7 @@ static NtResult validate_scalar(Validate *v, const NtSceneField *f, const NtJson
         return validate_object(v, f->fields, f->field_count, NULL, 0, j, token, at, false, true);
     case NT_SCENE_EXPRESSION: {
         NtExpression *e;
-        if (nt_expression_compile(nt_allocator_arg(&s->allocator), v->model->store, NT_EXPRESSION_DATA, j, token,
-                                  scene_host(s), &e)) return scene_fail(s, at, "Invalid expression");
+        if (scene_expression_compile(s, v->model->store, NT_EXPRESSION_DATA, j, token, &e)) return scene_fail(s, at, "Invalid expression");
         nt_expression_destroy(e);
         return NT_RESULT_OK;
     }
@@ -805,8 +913,8 @@ static NtResult validate_field(Validate *v, const NtSceneField *f, const NtJson 
     if (t->type == NT_JSON_NULL && (f->flags & NT_SCENE_NULLABLE)) return NT_RESULT_OK;
     if (is_expression(j, token) && (v->dynamic || (f->flags & NT_SCENE_DYNAMIC))) {
         NtExpression *e;
-        if (nt_expression_compile(nt_allocator_arg(&s->allocator), v->model->store, NT_EXPRESSION_DATA, j,
-                                  nt_json_field(j, token, "expression"), scene_host(s), &e))
+        if (scene_expression_compile(s, v->model->store, NT_EXPRESSION_DATA, j,
+                                  nt_json_field(j, token, "expression"), &e))
             return scene_fail(s, at, "Invalid expression");
         nt_expression_destroy(e);
         v->found = true;
@@ -896,8 +1004,8 @@ static NtResult resolve_channel(Resolve *r, const NtJson *j, uint32_t token)
     NtScene *s = r->scene;
     if (!is_expression(j, token)) return nt_json_write_raw(r->out, nt_json_span(j, token));
     NtExpression *e;
-    if (nt_expression_compile(nt_allocator_arg(&s->allocator), r->model->store, NT_EXPRESSION_DATA, j,
-                              nt_json_field(j, token, "expression"), scene_host(s), &e))
+    if (scene_expression_compile(s, r->model->store, NT_EXPRESSION_DATA, j,
+                              nt_json_field(j, token, "expression"), &e))
         return scene_fail(s, r->at, "Expression no longer compiles");
     NtJsonWriter *w;
     NtResult result = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w);
@@ -941,8 +1049,8 @@ static NtResult resolve_value(Resolve *r, const NtSceneField *f, const NtJson *j
     NtScene *s = r->scene;
     if (is_expression(j, token) && (r->element || (f->flags & NT_SCENE_DYNAMIC))) {
         NtExpression *e;
-        if (nt_expression_compile(nt_allocator_arg(&s->allocator), r->model->store, NT_EXPRESSION_DATA, j,
-                                  nt_json_field(j, token, "expression"), scene_host(s), &e))
+        if (scene_expression_compile(s, r->model->store, NT_EXPRESSION_DATA, j,
+                                  nt_json_field(j, token, "expression"), &e))
             return scene_fail(s, r->at, "Expression no longer compiles");
         NtJsonWriter *w;
         NtResult result = nt_json_writer_create(nt_allocator_arg(&s->allocator), 0, &w);
@@ -1055,6 +1163,12 @@ static NtResult resolve_object(Resolve *r, const NtSceneField *fields, size_t co
 
 /* ---- argument views ---- */
 
+/* An op reads its texts without a result to look at, so one that could not be read is asked about afterwards. */
+static NtResult args_read(NtScene *s, const NtSceneArgs *a, const char *at)
+{
+    return a->text_refused ? scene_fail(s, at, "Out of memory for a text") : NT_RESULT_OK;
+}
+
 static void args_release(NtSceneArgs *a)
 {
     for (size_t i = 0; i < a->text_count; i++) nt_heap_free(&a->scene->allocator, a->texts[i]);
@@ -1138,13 +1252,17 @@ NtByteView nt_scene_text(NtSceneArg arg)
     if (a->text_count == a->text_capacity) {
         const size_t next = a->text_capacity ? a->text_capacity * 2 : 8;
         void **grown = (void **)nt_heap_resize(&a->scene->allocator, a->texts, next * sizeof *grown);
-        if (!grown) return (NtByteView){"", 0};
+        if (!grown) {
+            a->text_refused = true;
+            return (NtByteView){"", 0};
+        }
         a->texts = grown;
         a->text_capacity = next;
     }
     const size_t cap = t->end - t->start + 1;
     char *buffer = (char *)nt_heap_alloc(&a->scene->allocator, cap);
     size_t n;
+    if (!buffer) a->text_refused = true;
     if (!buffer || nt_json_string(a->json, arg.token, buffer, cap, &n)) {
         nt_heap_free(&a->scene->allocator, buffer);
         return (NtByteView){"", 0};
@@ -1326,7 +1444,7 @@ const NtSceneCallback *nt_scene_context_callback(NtSceneContext *c, NtSceneArg a
 {
     char name[96];
     if (!c || !arg_token(arg) || !callback_name(arg.args->json, arg.token, name, sizeof name, NULL)) return NULL;
-    return nt_scene_find_callback(c->scene, name);
+    return use_callback(c->scene, name);
 }
 
 static NtResult instantiate(NtScene *s, Instances *into, const NtSceneArgs *element, const NtSceneCallback *cb,
@@ -1354,7 +1472,7 @@ NtResult nt_scene_context_instance(NtSceneContext *c, NtSceneArg arg, const NtSc
     uint32_t params;
     if (!c || !instance || !arg_token(arg) || !callback_name(arg.args->json, arg.token, name, sizeof name, &params))
         return NT_RESULT_INVALID_ARGUMENT;
-    const NtSceneCallback *cb = nt_scene_find_callback(c->scene, name);
+    const NtSceneCallback *cb = use_callback(c->scene, name);
     if (!cb) return nt_scene_context_fail(c, arg.field ? arg.field->name : NULL, "Unknown callback");
     if (callback) *callback = cb;
     const NtResult r = instantiate(c->scene, c->instances, c->args, cb, arg.args->json, params, instance);
@@ -1428,12 +1546,115 @@ NtResult nt_scene_name_node(NtScene *scene, NtNodeId node, const char *name)
 
 /* ---- running commands ---- */
 
+/* Whether a field of a command names an element the scene does not have. */
+static bool lacks(const Model *m, const NtJson *j, uint32_t token, const char *field)
+{
+    char id[SCENE_ID_BYTES + 1];
+    const uint32_t at = nt_json_field(j, token, field);
+    return at != NT_JSON_NONE && nt_json_token(j, at)->type == NT_JSON_STRING &&
+           !nt_json_string(j, at, id, sizeof id, NULL) && scene_text_valid_id(id) && !scene_element(m, id);
+}
+
+static bool rooted(const Model *m)
+{
+    for (size_t i = 0; i < m->element_count; i++) if (!m->elements[i]->parent) return true;
+    return false;
+}
+
+/* Keep what a rule says of an element that is not there, the last value of
+ * each field: values for a hidden part or, with a parent, a part shown
+ * inside a page that is hidden. */
+static NtResult keep(NtScene *s, Model *m, const char *id, const char *parent, const NtJson *j, uint32_t token, const char *at)
+{
+    const Kept *k = kept_find(m, id, parent != NULL);
+    if (!k && m->kept_count / 2 >= s->options.elements) return scene_fail(s, at, "Element capacity reached");
+    NtJson *old = NULL;
+    const NtResult r = k ? parse(s, (NtByteView){k->command, strlen(k->command)}, &old) : NT_RESULT_OK;
+    if (r) return r;
+    char op[96], was[96] = "";
+    nt_json_string(j, nt_json_field(j, token, "op"), op, sizeof op, NULL);
+    if (old) nt_json_string(old, nt_json_field(old, 0, "op"), was, sizeof was, NULL);
+    NtJsonWriter *w = s->scratch;
+    nt_json_writer_reset(w);
+    nt_json_write_begin(w, '{');
+    for (int pass = strcmp(op, was) ? 1 : 0; pass < 2; pass++) {
+        const NtJson *from = pass ? j : old;
+        const uint32_t top = pass ? token : 0;
+        for (uint32_t key = nt_json_first(from, top); key != NT_JSON_NONE; key = nt_json_after(from, top, key)) {
+            char name[96];
+            nt_json_string(from, key, name, sizeof name, NULL);
+            if (!pass && nt_json_field(j, token, name) != NT_JSON_NONE) continue;
+            nt_json_write_key(w, name);
+            nt_json_write_raw(w, nt_json_span(from, key + 1));
+        }
+    }
+    nt_json_write_end(w);
+    nt_json_destroy(old);
+    if (nt_json_writer_status(w)) return scene_fail(s, at, "Element arguments too large");
+    const NtByteView text = nt_json_writer_view(w);
+    return kept_put(s, m, id, parent, nt_heap_strndup(&s->allocator, text.data, text.count));
+}
+
+static NtResult run_element(NtScene *s, Model *m, const OpEntry *op, const NtJson *j, uint32_t token, const char *at);
+
+/* Run what was kept for an element, unless the element refused it before,
+ * or e, the element as made, is another one under the same id. */
+static NtResult kept_run(NtScene *s, Model *m, const Kept *k, const Element *e)
+{
+    if (k->refused) return NT_RESULT_OK;
+    NtJson *j;
+    NtResult r = parse(s, (NtByteView){k->command, strlen(k->command)}, &j);
+    if (r) return r;
+    char name[96], at[SCENE_ID_BYTES + 16];
+    snprintf(at, sizeof at, "element %s", k->id);
+    const OpEntry *op = nt_json_string(j, nt_json_field(j, 0, "op"), name, sizeof name, NULL) ? NULL : find_op(s, name);
+    if (op && (!e || !strcmp(e->op, op->name))) r = run_element(s, m, op, j, 0, at);
+    nt_json_destroy(j);
+    return r;
+}
+
+/* Make the parts that were shown while their page was hidden, once the
+ * commands that show the page have all run. */
+static NtResult kept_settle(NtScene *s, Model *m)
+{
+    NtResult r = NT_RESULT_OK;
+    for (size_t i = 0; i < m->kept_count && !r;) {
+        if (!m->kept[i].parent || !scene_element(m, m->kept[i].parent)) { i++; continue; }
+        if (m->kept[i].refused) kept_hide(s, m, m->kept[i].id);
+        else {
+            Kept k = kept_take(m, &m->kept[i]);
+            r = kept_run(s, m, &k, NULL);
+            kept_clear(s, &k);
+        }
+        i = 0;
+    }
+    return r;
+}
+
+/* Whether a command colors a panel anew by a material that fills, and says
+ * nothing of the panel's own fill: an earlier fill would lie over it. */
+static bool fills_anew(const Model *m, const OpEntry *op, const NtJson *j, uint32_t token)
+{
+    const uint32_t at = nt_json_field(j, token, "material");
+    char id[SCENE_ID_BYTES + 1];
+    if (strcmp(op->name, "panel") || at == NT_JSON_NONE || nt_json_token(j, at)->type != NT_JSON_STRING ||
+        nt_json_string(j, at, id, sizeof id, NULL))
+        return false;
+    const Resource *r = find_resource(m, id);
+    return r && r->args && !strcmp(r->op, "material") && nt_json_field(r->args, 0, "fill") != NT_JSON_NONE;
+}
+
 static NtResult run_element(NtScene *s, Model *m, const OpEntry *op, const NtJson *j, uint32_t token, const char *at)
 {
+    char id[SCENE_ID_BYTES + 1], parent[SCENE_ID_BYTES + 1] = "";
+    /* A rule shows a part inside a page that is hidden: it waits for the page. */
+    const bool waits = s->in_trigger && lacks(m, j, token, "parent") && lacks(m, j, token, "id");
+    if (waits) nt_json_string(j, nt_json_field(j, token, "parent"), parent, sizeof parent, NULL);
+    s->awaited = waits ? parent : NULL;
     Validate v = {s, m, true, false};
     NtResult r = validate_object(&v, op->op.fields, op->op.field_count, common_fields, COMMON_COUNT, j, token, at, true, false);
+    s->awaited = NULL;
     if (r) return r;
-    char id[SCENE_ID_BYTES + 1], parent[SCENE_ID_BYTES + 1] = "";
     char where[SCENE_ERROR_BYTES];
     snprintf(where, sizeof where, "%s.id", at);
     if (nt_json_field(j, token, "id") == NT_JSON_NONE) return scene_fail(s, where, "Required field missing");
@@ -1446,6 +1667,12 @@ static NtResult run_element(NtScene *s, Model *m, const OpEntry *op, const NtJso
     const uint32_t parent_at = nt_json_field(j, token, "parent");
     if (parent_at != NT_JSON_NONE) nt_json_string(j, parent_at, parent, sizeof parent, NULL);
     Element *e = scene_element(m, id);
+    /* A scene has one root. Where it is there, an element without a parent
+     * that the scene does not have is a hidden part: a rule that sets a value
+     * of it sets it for when it is shown. */
+    if (!e && s->in_trigger && parent_at == NT_JSON_NONE && rooted(m)) return keep(s, m, id, NULL, j, token, at);
+    if (waits && strcmp(parent, id)) return keep(s, m, id, parent, j, token, at);
+    const bool made = !e;
     /* Merge the command's members over the authored ones. */
     NtJsonWriter *w = s->scratch;
     nt_json_writer_reset(w);
@@ -1454,10 +1681,11 @@ static NtResult run_element(NtScene *s, Model *m, const OpEntry *op, const NtJso
         if (strcmp(e->op, op->name)) return scene_fail(s, where, "Element exists with another op");
         if (parent_at != NT_JSON_NONE && strcmp(parent, e->parent ? e->parent : ""))
             return scene_fail(s, at, "An element's parent cannot change");
+        const bool anew = fills_anew(m, op, j, token);
         for (uint32_t key = nt_json_first(e->args, 0); key != NT_JSON_NONE; key = nt_json_after(e->args, 0, key)) {
             char name[96];
             nt_json_string(e->args, key, name, sizeof name, NULL);
-            if (nt_json_field(j, token, name) != NT_JSON_NONE) continue;
+            if (nt_json_field(j, token, name) != NT_JSON_NONE || (anew && !strcmp(name, "fill"))) continue;
             nt_json_write_key(w, name);
             nt_json_write_raw(w, nt_json_span(e->args, key + 1));
         }
@@ -1511,6 +1739,15 @@ static NtResult run_element(NtScene *s, Model *m, const OpEntry *op, const NtJso
     if (role_at != NT_JSON_NONE && nt_json_token(merged, role_at)->type == NT_JSON_STRING) nt_json_string(merged, role_at, role, sizeof role, NULL);
     nt_heap_free(&s->allocator, e->role);
     e->role = role[0] ? dup(s, role) : NULL;
+    for (int shown = 1; made && shown >= 0; shown--) {
+        Kept *kept = kept_find(m, id, shown);
+        if (!kept) continue;
+        Kept k = kept_take(m, kept);
+        /* The part is there: only the values set on it are still to come. */
+        if (!shown) r = kept_run(s, m, &k, e);
+        kept_clear(s, &k);
+        if (r) return r;
+    }
     return NT_RESULT_OK;
 }
 
@@ -1605,11 +1842,15 @@ static NtResult run_resource(NtScene *s, Model *m, const OpEntry *op, const NtJs
     if (!r) r = parse(s, nt_json_writer_view(w), &normal);
     nt_json_writer_destroy(w);
     if (r) return r;
-    NtSceneArgs args = {s, normal, 0, op->op.fields, op->op.field_count, NULL, 0, 0};
+    NtSceneArgs args = {s, normal, 0, op->op.fields, op->op.field_count, NULL, 0, 0, false};
     Instances made = {NULL, 0};
     NtSceneContext context = {s, m, at, NULL, {0}, &args, false, &made, NULL, true};
+    use_op(s, op);
+    own_begin(s);
     if (op->op.check) r = op->op.check(&context, &args, op->op.user);
     if (!r) r = op->op.apply(&context, &args, op->op.user);
+    if (!r) r = args_read(s, &args, at);
+    own_end(s);
     args_release(&args);
     if (!r && !context.provided) r = scene_fail(s, at, "Resource op provided no object");
     if (r) {
@@ -1675,6 +1916,16 @@ NtResult scene_run(NtScene *s, Model *m, const NtJson *j, uint32_t token, const 
     const OpEntry *op = find_op(s, name);
     if (!op) return scene_fail(s, where, "Unknown operation");
     if (nested && (op->op.flags & NT_SCENE_OP_TOP_LEVEL)) return scene_fail(s, where, "Operation cannot be nested");
+    /* A rule that hides a part which is hidden already changes nothing, and
+     * neither does a scheduled command whose part is gone when it falls due. */
+    if ((s->in_trigger || s->executing_pending) && !strcmp(name, "remove") && lacks(m, j, token, "id") &&
+        nt_json_token(j, token)->count == 2) {
+        nt_json_string(j, nt_json_field(j, token, "id"), name, sizeof name, NULL);
+        if (s->in_trigger) kept_hide(s, m, name);
+        return NT_RESULT_OK;
+    }
+    /* A hidden part takes no focus. */
+    if (s->in_trigger && !strcmp(name, "focus") && lacks(m, j, token, "id") && nt_json_token(j, token)->count == 2) return NT_RESULT_OK;
     s->depth++;
     NtResult r;
     if (op->op.kind == NT_SCENE_OP_ELEMENT) r = run_element(s, m, op, j, token, at);
@@ -1692,12 +1943,16 @@ NtResult scene_run(NtScene *s, Model *m, const NtJson *j, uint32_t token, const 
         if (!r) r = parse(s, nt_json_writer_view(w), &normal);
         nt_json_writer_destroy(w);
         if (!r) {
-            NtSceneArgs args = {s, normal, 0, op->op.fields, op->op.field_count, NULL, 0, 0};
+            NtSceneArgs args = {s, normal, 0, op->op.fields, op->op.field_count, NULL, 0, 0, false};
             /* Ops also see the command as written: fallbacks are additions. */
             args.json = normal;
             NtSceneContext context = {s, m, at, NULL, {0}, &args, false, NULL, NULL, false};
+            use_op(s, op);
+            own_begin(s);
             if (op->op.check) r = op->op.check(&context, &args, op->op.user);
             if (!r) r = op->op.apply(&context, &args, op->op.user);
+            if (!r) r = args_read(s, &args, at);
+            own_end(s);
             args_release(&args);
         }
         nt_json_destroy(normal);
@@ -1903,7 +2158,13 @@ static NtResult property_value(NtScene *s, NtNodeId node, const NtSceneField *f,
         v.as.i64 = (int64_t)t->number;
         break;
     case NT_VALUE_U64:
-        if (t->type != NT_JSON_NUMBER || t->number < 0 || t->number != (double)(uint64_t)t->number) return NT_RESULT_INVALID_ARGUMENT;
+        /* write_value writes "none", the largest number, as -1; older snapshots hold it as 2 to the 64th. */
+        if (t->type == NT_JSON_NUMBER && (t->number == -1.0 || t->number == 18446744073709551616.0)) {
+            v.as.u64 = UINT64_MAX;
+            break;
+        }
+        if (t->type != NT_JSON_NUMBER || t->number < 0 || t->number >= 18446744073709551616.0 ||
+            t->number != (double)(uint64_t)t->number) return NT_RESULT_INVALID_ARGUMENT;
         v.as.u64 = (uint64_t)t->number;
         break;
     case NT_VALUE_REAL:
@@ -2035,7 +2296,17 @@ static char *keep_live(NtScene *s, const OpEntry *op, const Element *e, const ch
     return out;
 }
 
+static NtResult realize_parts(NtScene *s, Model *m, Element *e, const char *resolved);
+
 static NtResult realize(NtScene *s, Model *m, Element *e, const char *resolved)
+{
+    own_begin(s);
+    const NtResult r = realize_parts(s, m, e, resolved);
+    own_end(s);
+    return r;
+}
+
+static NtResult realize_parts(NtScene *s, Model *m, Element *e, const char *resolved)
 {
     const OpEntry *op = find_op(s, e->op);
     NtJson *json;
@@ -2045,11 +2316,12 @@ static NtResult realize(NtScene *s, Model *m, Element *e, const char *resolved)
     if (r) return r;
     char at[SCENE_ERROR_BYTES];
     snprintf(at, sizeof at, "element %s", e->id);
-    NtSceneArgs args = {s, json, 0, op->op.fields, op->op.field_count, NULL, 0, 0};
+    NtSceneArgs args = {s, json, 0, op->op.fields, op->op.field_count, NULL, 0, 0, false};
     Instances made = {NULL, 0};
     NtSceneContext context = {s, m, at, e, parent_node(s, m, e), &args, false, &made, NULL, false};
     if (e->fresh) e->node = (NtNodeId){0};
     const NtNodeId before = e->node;
+    use_op(s, op);
     r = op->op.apply(&context, &args, op->op.user);
     if (!r && (e->fresh || !node_alive(s, e->node))) r = scene_fail(s, at, "Element op did not bind a node");
     NtMountOptions mount;
@@ -2066,7 +2338,7 @@ static NtResult realize(NtScene *s, Model *m, Element *e, const char *resolved)
         uint32_t params = NT_JSON_NONE;
         const NtSceneArg h = nt_scene_get(&args, "paintHook");
         if (nt_scene_present(h)) callback_name(json, h.token, hook, sizeof hook, &params);
-        const NtSceneCallback *cb = hook[0] ? nt_scene_find_callback(s, hook) : NULL;
+        const NtSceneCallback *cb = hook[0] ? use_callback(s, hook) : NULL;
         NtPaintHook installed = cb ? cb->paint : (NtPaintHook){0};
         const NtSceneArg material = nt_scene_get(&args, "material");
         if (hook[0] && !cb) r = scene_fail(s, at, "Paint hook is no longer registered");
@@ -2075,13 +2347,18 @@ static NtResult realize(NtScene *s, Model *m, Element *e, const char *resolved)
             r = scene_fail(s, at, "Paint hook rejected its parameters");
         else if (nt_scene_present(material)) {
             if (!(r = scene_material_hook(&context, material, &installed))) r = nt_tree_set_paint_hook(s->tree, e->node, &installed);
-        } else r = nt_tree_set_paint_hook(s->tree, e->node, cb ? &installed : NULL);
+        } else if (cb || s->tree->nodes[e->node.slot].hooked || !s->tree->nodes[e->node.slot].closed) {
+            /* Setting a hook, or none, paints every node. A closed node's setter has named what it changed, so one
+             * without a hook to take off is left at that. */
+            r = nt_tree_set_paint_hook(s->tree, e->node, cb ? &installed : NULL);
+        }
         if (r) scene_fail(s, at, "Paint hook rejected");
         else {
             nt_heap_free(&s->allocator, e->hook);
             e->hook = hook[0] ? dup(s, hook) : NULL;
         }
     }
+    if (!r) r = args_read(s, &args, at);
     if (!r) {
         scene_instances_drop(s, &e->instances);
         e->instances = made;
@@ -2247,9 +2524,22 @@ static NtResult finish_fresh(NtScene *s, Model *trial)
     return NT_RESULT_OK;
 }
 
+/* What is kept for a hidden part can be something the part refuses once it
+ * is made. The change that shows the part then fails, with the reason, and
+ * the next one that shows it leaves that out. */
+static void kept_refused(NtScene *s)
+{
+    for (size_t i = 0; i < s->model->kept_count; i++) {
+        char at[SCENE_ID_BYTES + 16];
+        const int n = snprintf(at, sizeof at, "element %s", s->model->kept[i].id);
+        if (!strncmp(s->error, at, (size_t)n) && (s->error[n] == ':' || s->error[n] == '.')) s->model->kept[i].refused = true;
+    }
+}
+
 /* Commit or roll back a trial. */
 static NtResult finish(NtScene *s, Model *trial, NtResult r)
 {
+    if (!r) r = kept_settle(s, trial);
     if (!r && trial->fresh_tree) return finish_fresh(s, trial);
     char saved[SCENE_ERROR_BYTES];
     if (!r) r = scene_styles_tick(s, trial);
@@ -2260,6 +2550,7 @@ static NtResult finish(NtScene *s, Model *trial, NtResult r)
         if (commands) restore_tree(s, s->model, trial);
         memcpy(s->error, saved, sizeof saved);
         if (!s->error[0]) scene_fail(s, "$", "Transaction failed");
+        kept_refused(s);
         scene_model_destroy(s, trial);
         s->trial = NULL;
         return r;
@@ -2310,10 +2601,15 @@ NtResult nt_scene_command(NtScene *scene, NtByteView text)
     r = finish(scene, t, r);
     /* Input and time commands run once their transaction has committed. */
     const size_t pending = scene->input_count;
+    char refused[SCENE_ERROR_BYTES] = "";
     scene->input_count = 0;
     for (size_t i = 0; !r && i < pending; i++) {
         SceneInput *in = &scene->inputs[i];
-        if (in->time) { r = nt_scene_advance(scene, in->now, in->motion); continue; }
+        if (in->time) {
+            r = nt_scene_advance(scene, in->now, in->motion);
+            if (!r) scene_note(refused, scene->error);
+            continue;
+        }
         NtDispatchResult routed;
         NtByteView text = {in->text, in->text_bytes};
         in->event.at = scene->model->time;
@@ -2324,15 +2620,75 @@ NtResult nt_scene_command(NtScene *scene, NtByteView text)
         r = nt_scene_dispatch(scene, &in->event, text, NULL, &routed);
         if (r && !scene->error[0]) scene_fail(scene, "$", "The input was refused");
     }
+    if (refused[0]) {
+        if (!r) scene->error[0] = 0;
+        scene_note(scene->error, refused);
+    }
     return r;
 }
 
 /* ---- clock, input ---- */
 
+/* floor(((us + 1) * hz - 1) / 1e6), by whole seconds so that no product
+ * outgrows 64 bits: the step the time us falls in. */
 static uint64_t step_at(const NtScene *s, uint64_t us)
 {
+    const uint64_t hz = s->options.steps_per_second, seconds = (us + 1) / 1000000, rest = (us + 1) % 1000000;
+    return rest ? seconds * hz + (rest * hz - 1) / 1000000 : seconds * hz - 1;
+}
+
+/* floor(step * 1e6 / hz): the time step runs at. */
+static uint64_t step_time(const NtScene *s, uint64_t step)
+{
     const uint64_t hz = s->options.steps_per_second;
-    return ((us + 1) * hz - 1) / 1000000;
+    return step / hz * 1000000 + step % hz * 1000000 / hz;
+}
+
+/* How many of the steps after this one, up to desired, would find nothing to
+ * do: no command is due and no rule can change before the last of them. */
+static uint64_t quiet_steps(const NtScene *s, const Model *m, uint64_t desired)
+{
+    uint64_t next = s->next_change;
+    for (uint32_t i = 0; i < s->options.schedules; i++)
+        if (m->pending[i].used && m->pending[i].at_us < next) next = m->pending[i].at_us;
+    if (next <= m->time) return 0;
+    if (next > SCENE_LAST_US) return desired - m->step;
+    const uint64_t last = step_at(s, next - 1);
+    return (last < desired ? last : desired) - m->step;
+}
+
+/* An advance made of chunks commits after each of them. The commits in a
+ * quiet stretch can be one, when no element or style guard follows the time. */
+static bool still(const NtScene *s, const Model *m)
+{
+    for (size_t i = 0; i < m->element_count; i++) if (m->elements[i]->dynamic || m->elements[i]->dirty) return false;
+    for (uint32_t i = 0; i < s->options.style_rules; i++) if (m->styles[i].used && nt_expression_moves(m->styles[i].guard)) return false;
+    return true;
+}
+
+/* With no value or component work to commit, advancing changes just the
+ * clock. A node removed directly from the borrowed tree still needs sync. */
+static bool clock_only(NtScene *scene)
+{
+    Model *model = scene->model;
+    if (scene_styles_any(scene, model)) return false;
+    for (uint32_t i = 0; i < scene->options.triggers; ++i)
+        if (model->triggers[i].used) return false;
+    for (uint32_t i = 0; i < scene->options.schedules; ++i)
+        if (model->pending[i].used) return false;
+    for (size_t i = 0; i < model->element_count; ++i) {
+        const Element *element = model->elements[i];
+        if (element->dynamic || element->dirty || element->fresh || !node_alive(scene, element->node))
+            return false;
+    }
+    return true;
+}
+
+/* The result of an advance, with the due commands it dropped on the way. */
+static NtResult told(NtScene *s, const char *refused, NtResult r)
+{
+    scene_note(s->error, refused);
+    return r;
 }
 
 NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion)
@@ -2343,19 +2699,43 @@ NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion)
         scene_fail(scene, "$", "Time must be monotonic; restore a snapshot to seek backward");
         return NT_RESULT_OUT_OF_RANGE;
     }
-    if (now > 86400000000ull) return NT_RESULT_OUT_OF_RANGE;
+    if (now > SCENE_LAST_US) return NT_RESULT_OUT_OF_RANGE;
     const uint64_t desired = step_at(scene, now);
+    if (!scene->trial && clock_only(scene)) {
+        scene->error[0] = 0;
+        scene->motion = motion;
+        scene->model->time = now;
+        scene->model->step = desired;
+        if (nt_tree_tick(scene->tree, now, motion))
+            return scene_fail(scene, "$", "Tree tick failed"), NT_RESULT_CALLBACK_FAILED;
+        return NT_RESULT_OK;
+    }
     const uint32_t chunk = scene->options.advance_chunk_steps;
     bool committed = false;
+    char refused[SCENE_ERROR_BYTES] = "";
+    scene->careful = false;
     for (;;) {
         Model *t;
+        scene->due_ran = false;
+        scene->refused[0] = 0;
         NtResult r = begin(scene, &t);
+        if (r) scene_note(scene->error, refused);
         if (r) return r;
-        for (uint64_t budget = chunk ? chunk : UINT64_MAX; !r && t->step < desired && budget; budget--) {
+        uint64_t budget = chunk ? chunk : UINT64_MAX;
+        while (!r && t->step < desired && budget) {
             t->step++;
-            t->time = t->step * 1000000 / scene->options.steps_per_second;
+            budget--;
+            t->time = step_time(scene, t->step);
             r = scene_run_scheduled(scene, t);
             if (!r) r = scene_values_tick(scene, t);
+            if (r) break;
+            uint64_t quiet = quiet_steps(scene, t, desired);
+            if (quiet > budget) {
+                quiet = committed && still(scene, t) ? budget + (quiet - budget) / chunk * chunk : budget;
+                budget = 0;
+            } else budget -= quiet;
+            t->step += quiet;
+            t->time = step_time(scene, t->step);
         }
         const bool done = t->step >= desired;
         if (!r && done) {
@@ -2364,6 +2744,12 @@ NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion)
         }
         scene->motion = motion;
         r = finish(scene, t, r);
+        if (r && scene->due_ran && !scene->careful && r != NT_RESULT_ALLOCATION_FAILED) {
+            /* A due command may be what failed: run these steps again and
+             * drop the ones that are refused. */
+            scene->careful = true;
+            continue;
+        }
         if (r) {
             /* Chunks committed before the failure stand. */
             if (committed) {
@@ -2372,13 +2758,15 @@ NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion)
                 nt_tree_tick(scene->tree, scene->model->time, motion);
                 memcpy(scene->error, saved, sizeof saved);
             }
-            return r;
+            return told(scene, refused, r);
         }
+        scene_note(refused, scene->refused);
+        scene->careful = false;
         committed = true;
         if (done) break;
     }
-    if (nt_tree_tick(scene->tree, now, motion)) return scene_fail(scene, "$", "Tree tick failed"), NT_RESULT_CALLBACK_FAILED;
-    return NT_RESULT_OK;
+    if (nt_tree_tick(scene->tree, now, motion)) return scene_fail(scene, "$", "Tree tick failed"), told(scene, refused, NT_RESULT_CALLBACK_FAILED);
+    return told(scene, refused, NT_RESULT_OK);
 }
 
 NtTimeUs nt_scene_time(const NtScene *scene) { return scene ? scene->model->time : 0; }
@@ -2398,6 +2786,15 @@ static NtResult focus_element(NtTree *tree, NtNodeId node)
 NtResult nt_scene_render(NtScene *scene, NtCellSize size, const NtFrame **out)
 {
     if (!scene || !out) return NT_RESULT_INVALID_ARGUMENT;
+    /* Nothing changed since the last frame: it is still the scene's frame, so it is not painted again. A scene with
+     * operation or callback from outside the stock set in use is painted every time, as it always was. */
+    if (scene->tree->parts != scene->own_parts) scene->foreign = true;
+    if (!scene->focus[0] && !scene->foreign && nt_tree_current(scene->tree, size)) {
+        *out = nt_tree_frame(scene->tree);
+        return NT_RESULT_OK;
+    }
+    /* Painted whole: an invalidation that names one node says nothing about the others such a scene may have changed. */
+    if (scene->foreign) nt_tree_dirty(scene->tree, NT_INVALIDATE_PAINT);
     NtResult r = nt_tree_publish(scene->tree, size);
     if (!r && scene->focus[0]) {
         /* A restored focus needs published geometry, then a repaint. */
@@ -2571,20 +2968,25 @@ static const char *const property_names[] = {"", "text", "value", "checked", "se
  * leaves, so any number a document holds can move without a callback. */
 enum { TRACK_KEYS = 64 };
 
-static bool member_number(const NtJson *j, uint32_t object, const char *name, double fallback, double *out)
+static bool member_bounded(const NtJson *j, uint32_t object, const char *name, double fallback, double limit, double *out)
 {
     const uint32_t at = nt_json_field(j, object, name);
     if (at == NT_JSON_NONE) { *out = fallback; return true; }
     const NtJsonToken *t = nt_json_token(j, at);
-    if (t->type != NT_JSON_NUMBER || !(t->number >= -NT_DATA_NUMBER_LIMIT && t->number <= NT_DATA_NUMBER_LIMIT)) return false;
+    if (t->type != NT_JSON_NUMBER || !(t->number >= -limit && t->number <= limit)) return false;
     *out = t->number;
     return true;
+}
+
+static bool member_number(const NtJson *j, uint32_t object, const char *name, double fallback, double *out)
+{
+    return member_bounded(j, object, name, fallback, NT_DATA_NUMBER_LIMIT, out);
 }
 
 static bool member_time(const NtJson *j, uint32_t object, const char *name, uint64_t *out)
 {
     double value;
-    if (!member_number(j, object, name, 0, &value) || value < 0 || value != (double)(uint64_t)value) return false;
+    if (!member_bounded(j, object, name, 0, (double)SCENE_LAST_US, &value) || value < 0 || value != (double)(uint64_t)value) return false;
     *out = (uint64_t)value;
     return true;
 }
@@ -2668,6 +3070,7 @@ static NtResult host_compile(void *context, const NtJson *j, uint32_t token, boo
         if (nt_json_token(j, token)->count != 1 || !choice_index("us ms s", j, time, &unit)) return NT_RESULT_INVALID_ARGUMENT;
         *claimed = *numeric = true;
         *ref = unit;
+        s->reads |= NT_EXPRESSION_CLOCK;
         return NT_RESULT_OK;
     }
     const uint32_t track = nt_json_field(j, token, "track"), wave = nt_json_field(j, token, "wave");
@@ -2679,6 +3082,7 @@ static NtResult host_compile(void *context, const NtJson *j, uint32_t token, boo
         if (r != NT_RESULT_OK) return r;
         *claimed = *numeric = true;
         *ref = track != NT_JSON_NONE ? 128 : 129;
+        s->reads |= NT_EXPRESSION_MOTION;
         return NT_RESULT_OK;
     }
     if (element == NT_JSON_NONE) return NT_RESULT_OK;
@@ -2696,20 +3100,23 @@ static NtResult host_compile(void *context, const NtJson *j, uint32_t token, boo
     return NT_RESULT_OK;
 }
 
+/* The leaves that follow the clock, as numbers. */
+static bool host_sample(void *context, const NtJson *j, uint32_t token, uint64_t ref, double *out)
+{
+    const NtTimeUs now = current((NtScene *)context)->time;
+    static const double scale[] = {1, 1000, 1000000};
+    if (ref < 3) { *out = ref ? (double)now / scale[ref] : (double)now; return true; }
+    if (ref == 128) return track_sample(j, nt_json_field(j, token, "track"), now, out) == NT_RESULT_OK;
+    return ref == 129 && wave_sample(j, nt_json_field(j, token, "wave"), now, out) == NT_RESULT_OK;
+}
+
 static NtResult host_evaluate(void *context, const NtJson *j, uint32_t token, uint64_t ref, NtJsonWriter *out)
 {
     NtScene *s = (NtScene *)context;
     Model *m = current(s);
-    if (ref < 3) {
-        static const double scale[] = {1, 1000, 1000000};
-        return nt_json_write_number(out, ref ? (double)m->time / scale[ref] : (double)m->time);
-    }
-    if (ref == 128 || ref == 129) {
-        double value;
-        const NtResult r = ref == 128 ? track_sample(j, nt_json_field(j, token, "track"), m->time, &value)
-                                      : wave_sample(j, nt_json_field(j, token, "wave"), m->time, &value);
-        return r != NT_RESULT_OK ? r : nt_json_write_number(out, value);
-    }
+    double number;
+    if (ref < 3 || ref == 128 || ref == 129)
+        return host_sample(context, j, token, ref, &number) ? nt_json_write_number(out, number) : NT_RESULT_INVALID_ARGUMENT;
     char id[SCENE_ID_BYTES + 1], name[96];
     if (nt_json_string(j, nt_json_field(j, token, "element"), id, sizeof id, NULL)) return NT_RESULT_INVALID_ARGUMENT;
     const Element *e = scene_element(m, id);
@@ -2744,6 +3151,15 @@ static NtResult host_evaluate(void *context, const NtJson *j, uint32_t token, ui
 }
 
 const NtExpressionHost *scene_host(NtScene *s) { return &s->host; }
+
+NtResult scene_expression_compile(NtScene *s, const NtStore *store, NtExpressionLanguage language, const NtJson *json,
+                                  uint32_t token, NtExpression **out)
+{
+    s->reads = 0;
+    const NtResult r = nt_expression_compile(nt_allocator_arg(&s->allocator), store, language, json, token, &s->host, out);
+    if (!r) nt_expression_mark(*out, s->reads, host_sample);
+    return r;
+}
 
 /* ---- lifecycle ---- */
 
@@ -2801,12 +3217,15 @@ NtTree *nt_scene_tree(NtScene *scene) { return scene ? scene->tree : NULL; }
 NtResult nt_scene_register_stock(NtScene *scene)
 {
     if (!scene) return NT_RESULT_INVALID_ARGUMENT;
+    ++scene->own_registration;
     NtResult r = scene_register_values(scene);
     if (!r) r = scene_register_place(scene);
     if (!r) r = scene_register_components(scene);
     if (!r) r = scene_register_assets(scene);
     if (!r) r = scene_register_views(scene);
-    return r ? r : scene_register_formulas(scene);
+    if (!r) r = scene_register_formulas(scene);
+    --scene->own_registration;
+    return r;
 }
 
 /* ---- descriptions ---- */
@@ -2824,7 +3243,8 @@ static void write_binding(const ValueMeta *meta, NtJsonWriter *w)
     nt_json_write_end(w);
 }
 
-static void write_elements(const Model *m, NtJsonWriter *w, bool realized)
+/* tree: the tree of a realized model, for what its nodes say of themselves; NULL writes the model alone. */
+static void write_elements(const Model *m, const NtTree *tree, NtJsonWriter *w)
 {
     nt_json_write_begin(w, '[');
     for (size_t i = 0; i < m->element_count; i++) {
@@ -2836,12 +3256,18 @@ static void write_elements(const Model *m, NtJsonWriter *w, bool realized)
         nt_json_write_text(w, e->op);
         nt_json_write_key(w, "args");
         nt_json_write_raw(w, nt_json_text(e->args));
-        if (realized) {
+        if (tree) {
             nt_json_write_key(w, "resolved");
             if (e->realized) nt_json_write_raw(w, (NtByteView){e->realized, strlen(e->realized)});
             else nt_json_write_null(w);
             nt_json_write_key(w, "dynamic");
             nt_json_write_bool(w, e->dynamic);
+            NtTimeUs ends;
+            if (e->realized && !strcmp(e->op, "text-effect") && !nt_text_effect_view_ends_(tree, e->node, &ends) &&
+                ends <= SCENE_LAST_US) {
+                nt_json_write_key(w, "endsUs");
+                nt_json_write_integer(w, (int64_t)ends);
+            }
         } else {
             nt_json_write_key(w, "order");
             nt_json_write_integer(w, (int64_t)e->order);
@@ -2862,7 +3288,7 @@ NtResult nt_scene_info(NtScene *scene, NtJsonWriter *w)
     nt_json_write_key(w, "step");
     nt_json_write_integer(w, (int64_t)m->step);
     nt_json_write_key(w, "elements");
-    write_elements(m, w, true);
+    write_elements(m, scene->tree, w);
     nt_json_write_key(w, "resources");
     nt_json_write_begin(w, '[');
     for (size_t i = 0; i < m->resource_count; i++) {
@@ -3114,18 +3540,7 @@ static void capture_live(NtScene *s, const Model *m, NtJsonWriter *w)
             if (!f->property || nt_tree_property_get(s->tree, (NtPropertyRef){.node = e->node, .id = f->property}, &v)) continue;
             if (!open) { nt_json_write_key(w, e->id); nt_json_write_begin(w, '{'); open = true; }
             nt_json_write_key(w, f->name);
-            char text[16];
-            switch (v.kind) {
-            case NT_VALUE_BOOL: nt_json_write_bool(w, v.as.flag); break;
-            case NT_VALUE_I64: nt_json_write_number(w, (double)v.as.i64); break;
-            case NT_VALUE_U64: nt_json_write_number(w, (double)v.as.u64); break;
-            case NT_VALUE_REAL: nt_json_write_number(w, v.as.real); break;
-            case NT_VALUE_TEXT: nt_json_write_string(w, v.as.text); break;
-            case NT_VALUE_RGBA:
-                snprintf(text, sizeof text, "#%02x%02x%02x%02x", v.as.rgba.red, v.as.rgba.green, v.as.rgba.blue, v.as.rgba.alpha);
-                nt_json_write_text(w, text);
-                break;
-            }
+            write_value(w, v);
         }
         if (open) nt_json_write_end(w);
     }
@@ -3261,6 +3676,13 @@ NtResult nt_scene_snapshot(NtScene *scene, NtJsonWriter *w)
         nt_json_write_end(w);
     }
     nt_json_write_end(w);
+    if (m->kept_count) {
+        nt_json_write_key(w, "hidden");
+        nt_json_write_begin(w, '[');
+        for (size_t i = 0; i < m->kept_count; i++)
+            nt_json_write_raw(w, (NtByteView){m->kept[i].command, strlen(m->kept[i].command)});
+        nt_json_write_end(w);
+    }
     nt_json_write_key(w, "intents");
     nt_json_write_begin(w, '[');
     for (uint32_t i = 0; i < scene->options.intents; i++) {
@@ -3291,7 +3713,7 @@ NtResult nt_scene_snapshot(NtScene *scene, NtJsonWriter *w)
     }
     nt_json_write_end(w);
     nt_json_write_key(w, "elements");
-    write_elements(m, w, false);
+    write_elements(m, NULL, w);
     nt_json_write_key(w, "styleRules");
     scene_write_styles(scene, m, w, true);
     nt_json_write_key(w, "live");
@@ -3315,7 +3737,7 @@ static NtResult restore_model(NtScene *s, const NtJson *j, Model *m)
     if (!nt_json_string_equal(j, nt_json_field(j, root, "format"), "nocturne-scene-snapshot")) return scene_fail(s, "$.format", "Not a scene snapshot");
     uint64_t version, time, step, next_intent, next_sequence, next_order;
     if (!uint_of(j, root, "version", 1, &version) || version != 1) return scene_fail(s, "$.version", "Unsupported snapshot version");
-    if (!uint_of(j, root, "timeUs", 86400000000ull, &time) || !uint_of(j, root, "step", UINT32_MAX, &step) ||
+    if (!uint_of(j, root, "timeUs", SCENE_LAST_US, &time) || !uint_of(j, root, "step", SCENE_LAST_US, &step) ||
         !uint_of(j, root, "nextIntent", 9007199254740991ull, &next_intent) ||
         !uint_of(j, root, "nextSequence", 9007199254740991ull, &next_sequence) ||
         !uint_of(j, root, "nextOrder", 9007199254740991ull, &next_order))
@@ -3347,8 +3769,12 @@ static NtResult restore_model(NtScene *s, const NtJson *j, Model *m)
         size_t kind;
         const uint32_t type = nt_json_field(j, item, "type"), value = nt_json_field(j, item, "value");
         if (nt_json_string(j, nt_json_field(j, item, "path"), path, sizeof path, NULL) || type == NT_JSON_NONE ||
-            !choice_index("number boolean string json", j, type, &kind) || value == NT_JSON_NONE ||
-            nt_store_define(m->store, path, (NtDataKind)kind, nt_json_span(j, value), &index) || index != slot)
+            !choice_index("number boolean string json", j, type, &kind) || value == NT_JSON_NONE)
+            return scene_fail(s, where, "Invalid value record");
+        /* A number a clock's formula wrote may be beyond what define takes. */
+        const bool number = kind == NT_DATA_NUMBER && nt_json_token(j, value)->type == NT_JSON_NUMBER;
+        if (nt_store_define(m->store, path, (NtDataKind)kind, number ? (NtByteView){0} : nt_json_span(j, value), &index) ||
+            index != slot || (number && nt_store_set_clock(m->store, slot, nt_json_token(j, value)->number)))
             return scene_fail(s, where, "Invalid value record");
         if (slot >= m->meta_count) {
             ValueMeta *grown = (ValueMeta *)nt_heap_resize(&s->allocator, m->meta, (slot + 1) * sizeof *grown);
@@ -3484,7 +3910,7 @@ static NtResult restore_model(NtScene *s, const NtJson *j, Model *m)
         uint64_t index, id, at, sequence;
         const uint32_t command = nt_json_field(j, item, "command");
         if (!uint_of(j, item, "slot", s->options.schedules - 1, &index) || m->pending[index].used ||
-            !uint_of(j, item, "id", 65535, &id) || !id || !uint_of(j, item, "atUs", 86400000000ull, &at) ||
+            !uint_of(j, item, "id", 65535, &id) || !id || !uint_of(j, item, "atUs", SCENE_LAST_US, &at) ||
             !uint_of(j, item, "sequence", next_sequence, &sequence) || !nt_json_token(j, command) ||
             nt_json_token(j, command)->type != NT_JSON_OBJECT) return scene_fail(s, "$.pending", "Invalid scheduled command");
         for (uint32_t i = 0; i < s->options.schedules; i++)
@@ -3499,6 +3925,22 @@ static NtResult restore_model(NtScene *s, const NtJson *j, Model *m)
         p->sequence = sequence;
         p->length = text.count;
     }
+    /* Values for hidden parts; a snapshot without any does not name them. */
+    const uint32_t hidden = nt_json_field(j, root, "hidden");
+    if (hidden != NT_JSON_NONE && nt_json_token(j, hidden)->type != NT_JSON_ARRAY) return scene_fail(s, "$.hidden", "Invalid hidden values");
+    for (uint32_t item = hidden == NT_JSON_NONE ? hidden : nt_json_first(j, hidden); item != NT_JSON_NONE; item = nt_json_after(j, hidden, item)) {
+        char name[96], id[SCENE_ID_BYTES + 1];
+        const bool object = nt_json_token(j, item)->type == NT_JSON_OBJECT;
+        const uint32_t op_at = object ? nt_json_field(j, item, "op") : NT_JSON_NONE;
+        const OpEntry *op = op_at == NT_JSON_NONE || nt_json_string(j, op_at, name, sizeof name, NULL) ? NULL : find_op(s, name);
+        if (!op || op->op.kind != NT_SCENE_OP_ELEMENT || !lacks(m, j, item, "id") ||
+            (nt_json_field(j, item, "parent") != NT_JSON_NONE && !lacks(m, j, item, "parent"))) return scene_fail(s, "$.hidden", "Invalid hidden values");
+        nt_json_string(j, nt_json_field(j, item, "id"), id, sizeof id, NULL);
+        char parent[SCENE_ID_BYTES + 1] = "";
+        if (nt_json_field(j, item, "parent") != NT_JSON_NONE) nt_json_string(j, nt_json_field(j, item, "parent"), parent, sizeof parent, NULL);
+        const NtResult r = keep(s, m, id, parent[0] ? parent : NULL, j, item, "$.hidden");
+        if (r) return r;
+    }
     const uint32_t intents = nt_json_field(j, root, "intents");
     if (!nt_json_token(j, intents) || nt_json_token(j, intents)->type != NT_JSON_ARRAY) return scene_fail(s, "$.intents", "Invalid intents");
     for (uint32_t item = nt_json_first(j, intents); item != NT_JSON_NONE; item = nt_json_after(j, intents, item)) {
@@ -3509,7 +3951,7 @@ static NtResult restore_model(NtScene *s, const NtJson *j, Model *m)
                           *action = nt_json_token(j, nt_json_field(j, item, "actionId"));
         if (!uint_of(j, item, "slot", s->options.intents - 1, &index) || m->intents[index].used ||
             !uint_of(j, item, "id", next_intent ? next_intent - 1 : 0, &id) || !id ||
-            !uint_of(j, item, "atUs", time, &at) || !uint_of(j, item, "messageSequence", UINT32_MAX, &sequence) ||
+            !uint_of(j, item, "atUs", time, &at) || !uint_of(j, item, "messageSequence", SCENE_LAST_US, &sequence) ||
             !value || value->type != NT_JSON_NUMBER || !message || message->type != NT_JSON_NUMBER || !action ||
             action->type != NT_JSON_NUMBER || nt_json_string(j, nt_json_field(j, item, "event"), event, sizeof event, NULL) ||
             !scene_event_path(event)) return scene_fail(s, "$.intents", "Invalid intent");

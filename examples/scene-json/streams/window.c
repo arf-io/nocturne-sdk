@@ -19,15 +19,22 @@
  * beneath the node, as the example's window pass does: the windows in
  * the order given (far to near) into one depth buffer, the dock, then the
  * theatre toolbar. Params: camera {position, yaw, pitch, roll, fov, near,
- * far}; promptTop; windows [{effect, shape, width, height, overshoot,
+ * far, orthographic, span, rows}; promptTop; windows [{effect, shape, width, height, overshoot,
  * bend, scatter, anchorX, anchorY, folds, seed, position, yaw, pitch,
  * roll, opacity, visibility and maximize as [from, to, durationUs, atUs]
  * (smoothstep on the paint clock), title, text, label, accentHue, palette
  * {colors, stopWidths, background, ink, lightness, chroma, brightness,
  * hueOffset, feather, textLightness, textChroma, lockLightness},
- * waveform (128)}]; dock (titles) and dockPage; toolbar {left, custom,
+ * waveform (128), scene (bool: in the camera of the sky, whose field of
+ * view spans the height)}]; dock (titles) and dockPage; toolbar {left, custom,
  * order (four of close minimize maximize background as 0..3), glyphs
  * (four scalars), width, height, columns}.
+ * A window without generated content is {panel {ink, border (none, rounded,
+ * square, double or heavy), padding, toolColumns, minColumns, maxColumns,
+ * glass (the faces' share of the opacity), whole and gone (the share of its
+ * size at which the panel is whole, and gone), meshColumns, meshRows},
+ * polygon ([u, v] points)} with the members above: glass in the scene's
+ * camera and a readable panel over it.
  * An Atelier window is {atelier: true, id, effect, shape, width, height,
  * overshoot, bend, scatter, seed, position, yaw, pitch, roll, alpha,
  * order, visibility, maximize, fade and body tweens, title, selected,
@@ -45,6 +52,7 @@
 #undef main
 
 #include "../../window-catalog/application.h"
+#include "../../window-catalog/panel.h"
 
 #include <float.h>
 
@@ -172,7 +180,8 @@ typedef struct SceneWindow {
     const char *effect;             /* The SDK's name string. */
     Tween visibility, maximize;
     double order, depth;
-    bool undrawn;
+    bool plain, scene;              /* Without generated content; in the scene's camera. */
+    PanelWindow panel;
     char *title, *text, *label;
     Palette palette;
     double waveform[128];
@@ -313,6 +322,42 @@ static void read_palette(const NtJson *j, uint32_t p, PaletteReading *out)
 
 static uint32_t packed_rgb(NtRgba c) { return ((uint32_t)c.red << 16) | ((uint32_t)c.green << 8) | c.blue; }
 
+static void read_polygon(const NtJson *j, uint32_t at, SceneWindow *w, size_t *points)
+{
+    const uint32_t polygon = nt_json_field(j, at, "polygon");
+    *points = 0;
+    for (uint32_t i = polygon != NT_JSON_NONE ? nt_json_first(j, polygon) : NT_JSON_NONE; i != NT_JSON_NONE && *points < 32;
+         i = nt_json_after(j, polygon, i), ++*points) {
+        const uint32_t u = nt_json_first(j, i);
+        w->polygon[*points][0] = nt_json_token(j, u)->number;
+        w->polygon[*points][1] = nt_json_token(j, nt_json_after(j, i, u))->number;
+    }
+}
+
+/* A window without generated content: the parts it shares with the others are in w->content. */
+static void read_panel(const NtJson *j, uint32_t at, uint32_t panel, SceneWindow *w)
+{
+    static const char *const borders[] = {"none", "square", "rounded", "double", "heavy"};
+    static const NtBorderStyle styles[] = {NT_BORDER_SQUARE, NT_BORDER_SQUARE, NT_BORDER_ROUNDED, NT_BORDER_DOUBLE, NT_BORDER_HEAVY};
+    char border[16];
+    param_text(j, panel, "border", border, sizeof border);
+    size_t style = 2;
+    for (size_t k = 0; k < sizeof borders / sizeof *borders; k++) if (!strcmp(border, borders[k])) style = k;
+    w->plain = true;
+    size_t points;
+    read_polygon(j, at, w, &points);
+    w->panel = (PanelWindow){
+        .window = w->content.window, .polygon = (const double (*)[2])w->polygon, .polygon_count = points,
+        .position = w->content.position, .yaw = w->content.yaw, .pitch = w->content.pitch, .roll = w->content.roll,
+        .glass = w->content.opacity * json_number(j, panel, "glass", 1), .mesh_columns = (int)json_number(j, panel, "meshColumns", 12),
+        .mesh_rows = (int)json_number(j, panel, "meshRows", 8),
+        .panel = {.title = w->title, .text = w->text, .ink = (uint32_t)json_number(j, panel, "ink", 0x7cc3b8), .framed = style > 0,
+                  .border = styles[style], .padding = (int)json_number(j, panel, "padding", 1),
+                  .tool_columns = (int)json_number(j, panel, "toolColumns", 3), .min_columns = (int)json_number(j, panel, "minColumns", 30),
+                  .max_columns = (int)json_number(j, panel, "maxColumns", 78), .opacity = w->content.opacity,
+                  .whole = json_number(j, panel, "whole", 1), .gone = json_number(j, panel, "gone", .22)}};
+}
+
 static NtResult read_atelier(const NtJson *j, uint32_t at, SceneWindow *w)
 {
     PaletteReading config;
@@ -334,14 +379,8 @@ static NtResult read_atelier(const NtJson *j, uint32_t at, SceneWindow *w)
                                 .tool_width = (uint32_t)json_number(j, chrome, "toolWidth", 6),
                                 .tool_height = (uint32_t)json_number(j, chrome, "toolHeight", 2)};
     for (int k = 0; k < 4; k++) { w->chrome.order[k] = (int)order[k]; w->chrome.glyphs[k] = (uint32_t)glyphs[k]; }
-    size_t points = 0;
-    const uint32_t polygon = nt_json_field(j, at, "polygon");
-    for (uint32_t i = polygon != NT_JSON_NONE ? nt_json_first(j, polygon) : NT_JSON_NONE; i != NT_JSON_NONE && points < 32;
-         i = nt_json_after(j, polygon, i), points++) {
-        const uint32_t u = nt_json_first(j, i);
-        w->polygon[points][0] = nt_json_token(j, u)->number;
-        w->polygon[points][1] = nt_json_token(j, nt_json_after(j, i, u))->number;
-    }
+    size_t points;
+    read_polygon(j, at, w, &points);
     double position[3] = {0, 0, 0};
     json_numbers(j, at, "position", position, 3);
     w->studio = (AtelierWindow){
@@ -363,7 +402,6 @@ static NtResult read_window(const NtJson *j, uint32_t at, SceneWindow *w)
 {
     char name[64];
     w->visibility = json_tween(j, at, "visibility", 1);
-    if ((w->undrawn = json_flag(j, at, "undrawn"))) return NT_RESULT_OK;
     w->effect = transition_name(param_text(j, at, "effect", name, sizeof name));
     if (!w->effect) return NT_RESULT_INVALID_ARGUMENT;
     if ((w->atelier = json_flag(j, at, "atelier"))) return read_atelier(j, at, w);
@@ -392,6 +430,9 @@ static NtResult read_window(const NtJson *j, uint32_t at, SceneWindow *w)
         .title = w->title, .text = w->text, .label = w->label, .palette = &w->palette,
         .background = packed_rgb(w->palette.background), .ink = packed_rgb(w->palette.ink),
         .accent = palette_ink(&w->palette, json_number(j, at, "accentHue", 180)), .waveform = w->waveform};
+    w->scene = json_flag(j, at, "scene");
+    const uint32_t panel = nt_json_field(j, at, "panel");
+    if (panel != NT_JSON_NONE) read_panel(j, at, panel, w);
     return NT_RESULT_OK;
 }
 
@@ -407,7 +448,8 @@ static NtResult make_scene(void *user, const NtSceneArgs *element, const NtJson 
     s->camera = (ContentCamera){{position[0], position[1], position[2]}, json_number(params, camera, "yaw", 0),
                                 json_number(params, camera, "pitch", -8), json_number(params, camera, "roll", 0),
                                 json_number(params, camera, "fov", 65), json_number(params, camera, "near", .15),
-                                json_number(params, camera, "far", 500)};
+                                json_number(params, camera, "far", 500), .orthographic = json_flag(params, camera, "orthographic"),
+                                .span = json_number(params, camera, "span", 65), .rows = (int32_t)json_number(params, camera, "rows", 0)};
     s->prompt_top = (int32_t)json_number(params, at, "promptTop", 0);
     s->dock_page = (int)json_number(params, at, "dockPage", 0);
     NtResult r = NT_RESULT_OK;
@@ -423,7 +465,7 @@ static NtResult make_scene(void *user, const NtSceneArgs *element, const NtJson 
     for (size_t i = 1; !r && i < s->count; i++)
         for (size_t k = i; k > 0; k--) {
             const SceneWindow *a = &s->windows[k - 1], *b = &s->windows[k];
-            if (a->undrawn || b->undrawn || a->depth > b->depth || (a->depth == b->depth && a->order <= b->order)) break;
+            if (a->depth > b->depth || (a->depth == b->depth && a->order <= b->order)) break;
             const SceneWindow swap = s->windows[k];
             s->windows[k] = s->windows[k - 1];
             s->windows[k - 1] = swap;
@@ -519,19 +561,24 @@ static NtResult paint_scene(void *user, NtPaintContext *paint, NtCellSize size)
         s->app.now = clock;
     }
     const UiTarget target = {.paint = paint, .now = now};
-    const ContentView view = {.screen = size, .camera = s->camera, .clock_ms = (double)clock / 1000.0, .depth = s->depth};
+    ContentView view = {.screen = size, .camera = s->camera, .clock_ms = (double)clock / 1000.0, .depth = s->depth};
     const AtelierView studio = {.screen = size, .camera = s->camera, .exact = s->exact, .now = clock};
     NtResult r = s->application ? application_backdrop(&target, &s->app, size) : NT_RESULT_OK;
     for (size_t i = 0; !r && i < s->count; i++) {
         SceneWindow *w = &s->windows[i];
-        /* A window this renderer was not given to draw must not show. */
-        if (w->undrawn) { if (tween_at(&w->visibility, now) >= .002) r = NT_RESULT_UNSUPPORTED_CAPABILITY; continue; }
         if (w->atelier) {
             w->studio.visibility = tween_at(&w->visibility, clock);
             w->studio.maximize = tween_at(&w->maximize, clock);
             w->studio.fade = tween_at(&w->fade, clock);
             w->studio.body = tween_at(&w->body, clock);
             r = atelier_draw_window(&target, &studio, &w->studio);
+            continue;
+        }
+        view.camera.scene = w->scene || w->plain;
+        if (w->plain) {
+            w->panel.visibility = tween_at(&w->visibility, now);
+            w->panel.maximized = tween_at(&w->maximize, now);
+            r = panel_draw_window(&target, &view, s->prompt_top > 0 && s->prompt_top < (int32_t)size.rows ? s->prompt_top : (int)size.rows, &w->panel);
             continue;
         }
         w->content.visibility = tween_at(&w->visibility, clock);

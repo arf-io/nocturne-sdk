@@ -22,14 +22,16 @@ typedef struct Live {
     NtTimeUs interval;
     int count, line_count, color_count;
     bool round, restart;
+    bool on_change;               /* restart only where the value is not the one written before */
     char *lines[FEED_LINES], *colors[FEED_LINES];
     /* state */
     uint32_t seed, random;
     NtTimeUs next, last;
     bool started;
     double value, values[FEED_HISTORY];
-    int tick;
+    uint64_t tick;                /* writes so far */
     char *recent[FEED_HISTORY];   /* log: the lines written, newest first */
+    char *written;                /* on_change: the value the scene took last, as JSON */
 } Live;
 
 struct NtSceneFeeds {
@@ -124,11 +126,19 @@ static bool strings_of(NtSceneFeeds *feeds, const NtJson *json, uint32_t at, con
     return true;
 }
 
+/* What an entry wrote: gone with it, and when time goes back. */
+static void forget(NtSceneFeeds *feeds, Live *f)
+{
+    for (int k = 0; k < FEED_HISTORY; ++k) { nt_heap_free(&feeds->allocator, f->recent[k]); f->recent[k] = NULL; }
+    nt_heap_free(&feeds->allocator, f->written);
+    f->written = NULL;
+}
+
 static void free_lines(NtSceneFeeds *feeds, Live *f)
 {
     for (int k = 0; k < f->line_count; ++k) nt_heap_free(&feeds->allocator, f->lines[k]);
     for (int k = 0; k < f->color_count; ++k) nt_heap_free(&feeds->allocator, f->colors[k]);
-    for (int k = 0; k < FEED_HISTORY; ++k) { nt_heap_free(&feeds->allocator, f->recent[k]); f->recent[k] = NULL; }
+    forget(feeds, f);
 }
 
 static bool read_entry(NtSceneFeeds *feeds, const NtJson *json, uint32_t at, Live *f, size_t position)
@@ -158,7 +168,9 @@ static bool read_entry(NtSceneFeeds *feeds, const NtJson *json, uint32_t at, Liv
     if (f->count < 1) f->count = 1;
     if (f->count > FEED_HISTORY) f->count = FEED_HISTORY;
     f->seed = (uint32_t)seed;
-    if (!flag_of(json, at, "round", &f->round) || !flag_of(json, at, "restart", &f->restart)) return false;
+    const uint32_t restart = nt_json_field(json, at, "restart");
+    f->on_change = restart != NT_JSON_NONE && nt_json_token(json, restart)->type == NT_JSON_STRING && nt_json_string_equal(json, restart, "change");
+    if (!flag_of(json, at, "round", &f->round) || (!f->on_change && !flag_of(json, at, "restart", &f->restart))) return false;
     if (!strings_of(feeds, json, at, "lines", f->lines, &f->line_count) ||
         !strings_of(feeds, json, at, "colors", f->colors, &f->color_count))
         return false;
@@ -334,6 +346,7 @@ static NtResult send(NtSceneFeeds *feeds, Live *f, NtScene *scene, NtTimeUs now)
     puts_(&out, ",");
     string(&out, f->field);
     puts_(&out, ":");
+    const size_t value_at = out.count;
     char line[FEED_LINE_BYTES];
     switch (f->source) {
     case WALK:
@@ -351,7 +364,7 @@ static NtResult send(NtSceneFeeds *feeds, Live *f, NtScene *scene, NtTimeUs now)
         puts_(&out, "[");
         for (int k = 0; k < f->count; ++k) {
             puts_(&out, k ? ",{\"x\":" : "{\"x\":");
-            number(&out, (double)(f->tick + k));
+            number(&out, (double)(f->tick + (uint64_t)k));
             puts_(&out, ",\"y\":");
             number(&out, f->values[k]);
             puts_(&out, "}");
@@ -378,7 +391,7 @@ static NtResult send(NtSceneFeeds *feeds, Live *f, NtScene *scene, NtTimeUs now)
         number(&out, f->value);
         break;
     case CYCLE:
-        string(&out, f->line_count ? f->lines[f->tick % f->line_count] : "");
+        string(&out, f->line_count ? f->lines[f->tick % (uint64_t)f->line_count] : "");
         break;
     case LOG: {
         const int lines = f->tick ? 1 : f->count;
@@ -417,7 +430,7 @@ static NtResult send(NtSceneFeeds *feeds, Live *f, NtScene *scene, NtTimeUs now)
         puts_(&out, "[{\"id\":");
         number(&out, (double)(f->tick + 1));
         puts_(&out, ",\"text\":");
-        if (f->line_count) fill(f, f->lines[f->tick % f->line_count], line, sizeof line);
+        if (f->line_count) fill(f, f->lines[f->tick % (uint64_t)f->line_count], line, sizeof line);
         else line[0] = 0;
         string(&out, line);
         snprintf(head, sizeof head, ",\"mode\":\"%s\",\"durationUs\":%lld}]", f->mode[0] ? f->mode : "fade",
@@ -436,16 +449,29 @@ static NtResult send(NtSceneFeeds *feeds, Live *f, NtScene *scene, NtTimeUs now)
         break;
     }
     }
-    if (f->restart) {
+    /* The value as written, kept for the next one to be compared with. */
+    char *value = NULL;
+    bool changed = false;
+    if (f->on_change && !out.failed) {
+        changed = !f->written || strlen(f->written) != out.count - value_at || memcmp(f->written, out.text + value_at, out.count - value_at);
+        if (changed && !(value = nt_heap_strndup(&feeds->allocator, out.text + value_at, out.count - value_at))) out.failed = true;
+    }
+    if (f->restart || changed) {
         char start[48];
         snprintf(start, sizeof start, ",\"startUs\":%lld", (long long)now);
         puts_(&out, start);
     }
     puts_(&out, "}");
     ++f->tick;
-    if (out.failed) { nt_heap_free(&feeds->allocator, out.text); return NT_RESULT_ALLOCATION_FAILED; }
+    if (out.failed) { nt_heap_free(&feeds->allocator, out.text); nt_heap_free(&feeds->allocator, value); return NT_RESULT_ALLOCATION_FAILED; }
     const NtResult r = nt_scene_command(scene, (NtByteView){out.text, out.count});
     nt_heap_free(&feeds->allocator, out.text);
+    if (changed) {
+        /* Refused (the element is hidden, say), the value was not shown: the next one starts. */
+        nt_heap_free(&feeds->allocator, f->written);
+        f->written = r == NT_RESULT_OK ? value : NULL;
+        if (r != NT_RESULT_OK) nt_heap_free(&feeds->allocator, value);
+    }
     return r;
 }
 
@@ -460,12 +486,14 @@ NtResult nt_scene_feeds_run(NtSceneFeeds *feeds, NtScene *scene, NtTimeUs now)
             /* Time went back: start over, the same way. */
             f->started = false;
             f->tick = 0;
-            for (int k = 0; k < FEED_HISTORY; ++k) { nt_heap_free(&feeds->allocator, f->recent[k]); f->recent[k] = NULL; }
+            forget(feeds, f);
         }
         if (!f->started) { f->started = true; f->random = f->seed * 2654435761u + 1u; f->next = now; }
         f->last = now;
         if (now < f->next) continue;
-        f->next = now + f->interval;
+        /* The slots stay on the interval's grid however late a frame comes, and the ones a long
+         * frame passed are dropped, not written in a burst. */
+        f->next += ((now - f->next) / f->interval + 1) * f->interval;
         const NtResult r = send(feeds, f, scene, now);
         if (r != NT_RESULT_OK && status == NT_RESULT_OK) {
             status = r;

@@ -22,6 +22,8 @@
 #define COLOR(n, help) FLD(n, NT_SCENE_COLOR, 0, 0, 0, NULL, NULL, help)
 #define CHOICE(n, ch, help) FLD(n, NT_SCENE_CHOICE, 0, 0, 0, ch, NULL, help)
 #define US 86400000000.0
+/* A time on the tree's clock, not a duration: up to the latest scene time, 2^53 - 1 us. */
+#define CLOCK 9007199254740991.0
 #define COUNT(t) (sizeof t / sizeof *t)
 enum { B = NT_SCENE_BOUNDED };
 /* A member the row cannot do without. */
@@ -78,13 +80,13 @@ static const NtSceneField surface_fields[] = {
     BOOL("water", NULL), OBJ("waterOptions", water_fields, NULL), INT("flow", 0, 65535, NULL), INT("flowStage", 0, 7, NULL),
     NUM("referenceFlux", NULL),
 };
-static const NtSceneField change_fields[] = {INT("atUs", 0, US, NULL), NUM("width", NULL), NUM("speed", NULL)};
+static const NtSceneField change_fields[] = {INT("atUs", 0, CLOCK, NULL), NUM("width", NULL), NUM("speed", NULL)};
 static const NtSceneField thickness_fields[] = {
     NEED_INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), NUM("width", NULL), NUM("speed", NULL), NUM("maximumDepth", NULL),
     CHOICE("arithmetic", "exact binary64", NULL), VEC("direction", NULL), LST("changes", change_fields, 0, NT_SIM_MAX_CHANGES, NULL),
 };
 static const NtSceneField stage_fields[] = {INT("transitUs", 0, US, NULL), INT("residenceUs", 0, US, NULL)};
-static const NtSceneField rate_fields[] = {INT("atUs", 0, US, NULL), NUM("rate", NULL)};
+static const NtSceneField rate_fields[] = {INT("atUs", 0, CLOCK, NULL), NUM("rate", NULL)};
 static const NtSceneField flow_fields[] = {
     NEED_INT("id", 1, 65535, NULL), LST("stages", stage_fields, 0, NT_FLOW_MAX_STAGES - 1, NULL),
     LST("rates", rate_fields, 0, NT_SIM_MAX_RATES, "Each rate holds from atUs to the next."), CHOICE("method", METHODS, NULL),
@@ -92,7 +94,7 @@ static const NtSceneField flow_fields[] = {
 };
 static const NtSceneField sink_fields[] = {
     NEED_INT("surface", 1, NT_SIM_MAX_SURFACES, NULL), NEED_INT("flow", 1, 65535, NULL), NEED_NUM("fraction", NULL), NEED_NUM("capacity", NULL),
-    INT("evaporationUs", 0, US, NULL), INT("createdUs", 0, US, NULL),
+    INT("evaporationUs", 0, US, NULL), INT("createdUs", 0, CLOCK, NULL),
 };
 static const NtSceneField hull_fields[] = {
     TUP("vertices", xyz, NT_SCENE_LIST, 4, NT_HULL_MAX_VERTICES, NULL),
@@ -107,7 +109,7 @@ static const NtSceneField body_fields[] = {
 static const NtSceneField emitter_fields[] = {
     NEED_INT("id", 1, 65535, NULL), INT("seed", 0, 4294967295.0, NULL),
     CHOICE("shape", "box point sphere disc line ellipsoid", NULL), INT("count", 0, 1000000, NULL), INT("cycles", 0, 10000, NULL),
-    NUM("rate", "Births a second, instead of count."), BOOL("jitter", NULL), INT("startUs", 0, US, NULL),
+    NUM("rate", "Births a second, instead of count."), BOOL("jitter", NULL), INT("startUs", 0, CLOCK, NULL),
     INT("runningUs", 0, US, NULL), INT("gapUs", 0, US, NULL), INT("lifeMinUs", 0, US, NULL), INT("lifeMaxUs", 0, US, NULL),
     VEC("position", NULL), VEC("extent", NULL), VEC("velocity", NULL), VEC("spread", NULL), VEC("gravity", NULL), VEC("wind", NULL),
     VEC("windVariation", NULL), VEC("shapeWeights", NULL), NUM("drag", NULL), NUM("sizeMin", NULL), NUM("sizeMax", NULL),
@@ -116,8 +118,8 @@ static const NtSceneField emitter_fields[] = {
     BOOL("collision", NULL), BOOL("floor", NULL), BOOL("wets", NULL), BOOL("heats", NULL), BOOL("deposit", NULL),
     FLD("colliders", NT_SCENE_INTEGER, B | NT_SCENE_LIST, 1, NT_SIM_MAX_SURFACES, NULL, NULL, "Surface ids."),
     CHOICE("contact", "settle rest splash", NULL), INT("splashSteps", 0, 1000000, NULL),
-    CHOICE("ending", "drain settle dissolve gust quench disperse", NULL), INT("tailUs", 0, US, NULL), INT("stopUs", 0, US, NULL),
-    INT("sprayFlow", 0, 65535, NULL), NUM("sprayFraction", NULL), NUM("particleVolume", NULL), INT("sprayUs", 0, US, NULL),
+    CHOICE("ending", "drain settle dissolve gust quench disperse", NULL), INT("tailUs", 0, US, NULL), INT("stopUs", 0, CLOCK, NULL),
+    INT("sprayFlow", 0, 65535, NULL), NUM("sprayFraction", NULL), NUM("particleVolume", NULL), INT("sprayUs", 0, CLOCK, NULL),
     NUM("alpha", NULL), INT("birthFadeUs", 0, US, NULL), INT("deathFadeUs", 0, US, NULL), INT("trailUs", 0, US, NULL),
     COLOR("color", NULL), CHOICE("sampling", SAMPLINGS, NULL),
     CBK("painter", "simulation-emitter", "Provider of the emitter's paint and particle hooks."),

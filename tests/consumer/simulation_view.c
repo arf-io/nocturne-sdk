@@ -210,6 +210,54 @@ static bool same_state(const NtSimulation *x, const NtSimulation *y)
     return same;
 }
 
+/* Steps that find nothing to do are passed over: a simulation that waits for
+ * a late emitter, a redefinition and its deposits' end is the same whether it
+ * is walked or jumps, and a jump over years ends. */
+static void quiet_stretches(void)
+{
+    const NtTimeUs second = 1000000, year = (NtTimeUs)365*86400*second;
+    static Scene s, later;
+    pond(&s,false);
+    s.surfaces[0].foam = false;
+    s.o.body_count = 0;
+    s.o.floor.deposits.retention_us = 9*second;
+    s.o.floor.evaporation = .2;
+    s.emitters[0].cycles = 3;
+    s.emitters[0].gap_us = 11*second;
+    s.emitters[0].ending = NT_SIM_ENDING_DISSOLVE;
+    s.emitters[1].start_us = 55*second;
+    s.emitters[1].ending = NT_SIM_ENDING_SETTLE;
+    s.emitters[2].stop_us = 70*second;
+    later = s;
+    later.o.emitters = later.emitters;
+    later.o.surfaces = later.surfaces;
+    later.o.floor.restitution = .4;
+    later.emitters[2].start_us = 100*second;
+    later.emitters[2].stop_us = 0;
+    NtSimulation *walked, *jumped;
+    OK(nt_simulation_create(NULL,&s.o,&walked));
+    OK(nt_simulation_create(NULL,&s.o,&jumped));
+    OK(nt_simulation_set_at(walked,&later.o,90*second+1234));
+    OK(nt_simulation_set_at(jumped,&later.o,90*second+1234));
+    static const unsigned stops[] = {2,8,19,33,54,56,64,89,91,99,104,300};
+    NtTimeUs now = 0;
+    for (size_t k = 0; k < sizeof stops/sizeof *stops; ++k) {
+        const NtTimeUs to = stops[k]*second+k*777;
+        for (; now < to; now = now+100000 < to ? now+100000 : to) OK(nt_simulation_advance(walked,now));
+        OK(nt_simulation_advance(walked,to));
+        OK(nt_simulation_advance(jumped,to));
+        CHECK(same_state(walked,jumped));
+    }
+    uint64_t step;
+    NtTimeUs at;
+    OK(nt_simulation_advance(jumped,400*86400*second));
+    OK(nt_simulation_advance(jumped,10*year));
+    OK(nt_simulation_clock(jumped,&step,&at));
+    CHECK(step == 10*year/second*120 && at == 10*year);
+    nt_simulation_destroy(walked);
+    nt_simulation_destroy(jumped);
+}
+
 /* Redefinition keeps what persists by id; a timed one lands at its step. */
 static void redefinition(void)
 {
@@ -1090,6 +1138,7 @@ static void document_environment(void)
 int main(void)
 {
     two_views();
+    quiet_stretches();
     redefinition();
     captures();
     programs();

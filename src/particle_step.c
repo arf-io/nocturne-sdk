@@ -48,7 +48,7 @@ static void quantize(NtParticleState *state, const NtParticleStepping *stepping)
 
 static NtTimeUs step_time(uint64_t step, uint32_t rate)
 {
-    return step*1000000/rate;
+    return step/rate*1000000+step%rate*1000000/rate;
 }
 
 /* A settled particle becomes the deposit program->settle describes. */
@@ -68,7 +68,8 @@ static NtResult settle(NtParticleEmitter *emitter, const NtParticleContext *cont
     return nt_deposits_add(emitter->options.stepping.deposits,&deposit,&shape,context->now,&outcome,NULL);
 }
 
-static NtResult run_step(NtParticleEmitter *emitter)
+/* live: whether a particle is left. */
+static NtResult run_step(NtParticleEmitter *emitter, bool *live)
 {
     const NtParticleEmitterOptions *options = &emitter->options;
     const NtParticleProgram *program = options->program;
@@ -102,11 +103,11 @@ static NtResult run_step(NtParticleEmitter *emitter)
     for (uint32_t slot = 0; slot < options->capacity; ++slot) {
         if (!emitter->used[slot]) continue;
         NtParticleState *state = &emitter->states[slot];
-        if (step-state->born_step >= state->life_steps) {
+        if (nt_particle_steps(step,state->born_step) >= state->life_steps) {
             emitter->used[slot] = false;
             continue;
         }
-        if (!program->integrate) continue;
+        if (!program->integrate) { *live = true; continue; }
         bool alive = true;
         state->settled = false;
         const NtResult result = program->integrate(program->context,&context,state,&alive);
@@ -120,6 +121,7 @@ static NtResult run_step(NtParticleEmitter *emitter)
             continue;
         }
         quantize(state,&options->stepping);
+        *live = true;
     }
     return NT_RESULT_OK;
 }
@@ -132,8 +134,11 @@ NtResult nt_particle_emitter_advance(NtParticleEmitter *emitter, NtTimeUs now)
     if (now > (UINT64_MAX-1)/rate) return NT_RESULT_OUT_OF_RANGE;
     const uint64_t desired = ((now+1)*rate-1)/1000000;
     while (emitter->step < desired) {
-        const NtResult result = run_step(emitter);
+        bool live = false;
+        const NtResult result = run_step(emitter,&live);
         if (result != NT_RESULT_OK) return result;
+        /* Nothing lives and nothing more is born: the steps left do nothing. */
+        if (!live && emitter->exhausted) emitter->step = desired;
     }
     return NT_RESULT_OK;
 }

@@ -50,7 +50,7 @@ static const double ZOOM_MIN = 0.5, ZOOM_MAX = 2.6, FIELD = 0.62;
 /* Painting the model costs milliseconds per frame (the raster is exact), so
  * the self-driven orbit is sent at this cadence; the user's own input is
  * always sent at once. */
-static const NtTimeUs ORBIT_STEP_US = 66000;
+static const NtTimeUs ORBIT_STEP_US = 33000;
 
 static double clamp(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -237,7 +237,7 @@ static void reset(Orrery *o)
     o->az_target = HOME_AZ + 2.0 * PI * floor((o->az - HOME_AZ) / (2.0 * PI) + 0.5);
     o->el_target = HOME_EL;
     o->zoom_target = HOME_ZOOM;
-    o->spin = true;
+    o->spin = !nk_app_reduced();
     o->style = STYLE_SOLID;
 }
 
@@ -396,7 +396,8 @@ static void feed(Exhibit *exhibit, NtTimeUs now)
 {
     Orrery *o = exhibit->data;
     if (!o) return;
-    const double dt = o->last_frame ? clamp((double)(now - o->last_frame) / 1e6, 0.001, 0.1) : 0.016;
+    if (!o->sent_any && nk_app_reduced()) o->spin = false;      /* less motion is asked for: the model stands until it is turned */
+    const double dt = o->last_frame ? clamp((double)(now - o->last_frame) / 1e6, 0.001, 1.0) : 0.016;
     o->last_frame = now;
 
     if (o->spin && !o->dragging) o->phase += 0.26 * dt;
@@ -414,7 +415,7 @@ static void feed(Exhibit *exhibit, NtTimeUs now)
     const bool easing = fabs(o->az_target - o->az) > 1e-3 || fabs(o->el_target - o->el) > 1e-3 || fabs(o->zoom_target - o->zoom) > 1e-3;
     const bool changed = !o->sent_any || o->style != o->sent_style || fabs(azimuth - o->sent_az) > 1e-4 ||
                          fabs(elevation - o->sent_el) > 1e-4 || fabs(distance - o->sent_distance) > 1e-4;
-    if (changed && (easing || !o->sent_any || o->style != o->sent_style || now - o->last_sent >= ORBIT_STEP_US)) {
+    if (changed && (easing || !o->sent_any || o->style != o->sent_style || now - o->last_sent >= nk_app_step(ORBIT_STEP_US))) {
         /* Solid reads best in half blocks, which keep the shading across the
          * tube; lines and points are finest in braille. */
         static const char *const draws[STYLE_COUNT] = {"faces", "wire", "points"};

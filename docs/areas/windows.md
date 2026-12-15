@@ -82,6 +82,10 @@ draws the mesh or splat the transition fills at that visibility.
   ribbon-unspool trim the texels on the window's edge, and portal-fold,
   orbital-bloom, venetian and ribbon-unfurl show the window whole at any
   visibility above 0.
+- **Accents, wide characters and emoji.** A cluster is drawn whole and at its
+  width. A wide one moves or vanishes as one: where a fold, a squeeze, the
+  edge of the shape or the viewport leaves room for one of its two cells,
+  both show their background only.
 - **Replacing parts.** The mesh's place and shade, and the splat's, are
   public functions with the transition as context: wrap them to move or
   recolour what they produce, or call `nt_window_transition_point` and
@@ -155,7 +159,7 @@ sizes its own grid, so the item's `columns`, `rows` and `seam` belong to
                                    "camera": {"position": [0, 12, 48], "pitch": -9}}}]}
 ```
 
-The Studio's WINDOWS shelf has five of them ready to place.
+The Studio's WINDOWS group has five of them ready to place.
 
 ## Stock backgrounds, palette and glass
 
@@ -232,7 +236,7 @@ background. The spatial `backdrop` op takes `windowBackground` and
  "backgroundOptions": {"sampling": "braille", "palette": {"colors": ["#647795", "#af88bb", "#69a9a5"], "hueOffset": 20}}}
 ```
 
-The Studio's WINDOWS shelf has four backgrounds, the warp and a glass pane
+The Studio's WINDOWS group has four backgrounds, the warp and a glass pane
 after its transitions.
 
 ## Options

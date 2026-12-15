@@ -136,7 +136,8 @@ static NtResult collect(const NtParticleEmitter *emitter, NtTimeUs now, NtPartic
             if (!emitter->used[slot]) continue;
             const NtParticleState *state = &emitter->states[slot];
             const uint32_t rate = emitter->options.stepping.rate;
-            const NtTimeUs born = (NtTimeUs)state->born_step*1000000/rate;
+            const uint64_t birth = emitter->step-nt_particle_steps(emitter->step,state->born_step);
+            const NtTimeUs born = birth/rate*1000000+birth%rate*1000000/rate;
             const NtParticleSample sample = {.id=state->ordinal,.born_us=born,.age_us=now > born ? now-born : 0,
                 .lifetime_us=(NtTimeUs)state->life_steps*1000000/rate,
                 .position={state->position[0],state->position[1]},.velocity={state->velocity[0],state->velocity[1]},

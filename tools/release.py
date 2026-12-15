@@ -63,7 +63,8 @@ HISTORY = [('docs/BINDINGS.md', '## Moving to 2.0.0'),
            ('tests/consumer/camera_flight_golden.c', '* Nocturne-v2.0.2 (commit a96e0d8d); rebuilt that way against a later SDK')]
 
 # Files that are built, generated or third-party: the version found in them is not a place to keep.
-SKIPPED = ('bindings/typescript/dist/', 'bindings/go/raw_api.inc', 'bindings/typescript/native/raw_api.inc')
+# The design documents speak of versions past and to come; they are not part of a release.
+SKIPPED = ('docs/design/', 'bindings/typescript/dist/', 'bindings/go/raw_api.inc', 'bindings/typescript/native/raw_api.inc')
 
 
 def read(path):

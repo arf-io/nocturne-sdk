@@ -82,7 +82,9 @@ these.
   every render, and at `exposure_us` earlier for trails, so a mounted
   backdrop flies without per-frame work by the application. With no
   cadence given, a backdrop that flies or twinkles repaints 30 times a
-  second, and reduced motion holds it where it was.
+  second, and reduced motion holds it where it was. In a scene document a
+  `model-view` flies the same plan through a mesh
+  ([spatial](spatial.md#options)).
 
 ## The example
 

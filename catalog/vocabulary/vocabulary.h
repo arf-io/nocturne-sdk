@@ -23,6 +23,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/* The latest scene time, 2^53 - 1 us: absolute times go up to it. */
+#define CATALOG_LAST_US 9007199254740991.0
+
 enum {
     CATALOG_SINGLETON = 1u << 0,   /* no id: one record named after the op */
     CATALOG_NO_RECORD = 1u << 1,   /* a command only: nothing is kept */
@@ -47,10 +50,10 @@ NtResult catalog_register_world(NtScene *scene);
 /* The family glue, each compiled in its example family (see CMakeLists). */
 NtResult catalog_register_core(NtScene *scene);
 NtResult catalog_register_weather(NtScene *scene);
-NtResult catalog_register_window(NtScene *scene);
 NtResult catalog_register_sky(NtScene *scene);
 typedef NtResult (*CatalogMaterialStatic)(NtSceneContext *context, int id, const char *path, uint32_t *rgb, double *alpha);
 NtResult catalog_register_float(NtScene *scene, CatalogMaterialStatic material_static);
+NtResult catalog_register_window(NtScene *scene, CatalogMaterialStatic material_static);
 NtResult catalog_register_text(NtScene *scene);     /* glue/text.c, core family */
 NtResult catalog_register_assets(NtScene *scene, CatalogMaterialStatic *material_static);
 NtResult catalog_register_prompt(NtScene *scene);   /* glue/prompt.c, core family */

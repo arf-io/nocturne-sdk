@@ -109,8 +109,8 @@ class Terminal:
         self.drain_display()
         return bytes(self.display[mark:])
 
-    def tune(self, present_mode=0, unsynchronized=0, any_motion=0, **expected):
-        os.write(self.commands, f"t {present_mode} {unsynchronized} {any_motion}\n".encode())
+    def tune(self, present_mode=0, unsynchronized=0, any_motion=0, tolerance=0, **expected):
+        os.write(self.commands, f"t {present_mode} {unsynchronized} {any_motion} {tolerance}\n".encode())
         return self.expect(**({"result": 0} | expected))
 
     def step(self, now, data=b"", **expected):
@@ -181,10 +181,10 @@ def normal(executable):
         assert resized.startswith(SYNC_BEGIN + b"\x1b[1H\x1b[0m") and resized.endswith(SYNC_END), resized
         assert b"\x1b[2J" not in resized, resized
         mark = tty.mark()
-        # The clocked repaint changes one glyph: one cell, addressed, in the colours it needs.
-        color = b"\x1b[38;2;125;220;80;48;2;15;10;8m"
-        tty.step(100010, resized=0, presented=1, updates=2, last_cells=1, last_bytes=52)
-        assert tty.output_since(mark) == SYNC_BEGIN + b"\x1b[1H" + color + b"B" + SYNC_END
+        # The clocked repaint changes one glyph: one cell, addressed, in the colours it needs. The spaces after the
+        # first letter were sent without a foreground, so the letter's is still set.
+        tty.step(100010, resized=0, presented=1, updates=2, last_cells=1, last_bytes=36)
+        assert tty.output_since(mark) == SYNC_BEGIN + b"\x1b[1H\x1b[48;2;15;10;8mB" + SYNC_END
         tty.step(100011, PRESS, downs=2, capture=1)
         os.write(tty.commands, b"q\n")
         tty.expect(result=0, capture=0, cancels=1, focus_losses=1)
@@ -229,6 +229,31 @@ def tune_repaint(executable):
         tty.expect(result=0)
         tty.finish()
         print("PASS tune: the next frame after tuning is a full in-place repaint")
+
+
+def color_tolerance(executable):
+    """A color that moves by one level is let be, and put right once the picture has rested a quarter of a second."""
+    for tolerance in (0, 1):
+        with Terminal(executable, "fades") as tty:
+            tty.tune(0, 0, 0, tolerance)
+            tty.initialize()
+            mark = tty.mark()
+            tty.step(100010, presented=1, updates=2, frames=2, last_cells=0 if tolerance else 1)
+            written = tty.output_since(mark)
+            assert (written == b"") if tolerance else (b"38;2;126;220;80" in written), written
+            mark = tty.mark()
+            tty.step(350009, presented=0, frames=2)
+            assert tty.output_since(mark) == b""
+            if tolerance:
+                tty.step(350010, presented=1, updates=2, frames=3, last_cells=1)
+                assert b"38;2;126;220;80" in tty.output_since(mark)
+            mark = tty.mark()
+            tty.step(900000, presented=0)
+            assert tty.output_since(mark) == b""
+            os.write(tty.commands, b"q\n")
+            tty.expect(result=0)
+            tty.finish()
+    print("PASS color tolerance: a step of one level is not written while the picture moves, and is once it rests")
 
 
 def hover(executable):
@@ -319,6 +344,7 @@ if __name__ == "__main__":
     normal(executable)
     full_presentation(executable)
     tune_repaint(executable)
+    color_tolerance(executable)
     hover(executable)
     controlling_alias(executable, "input")
     controlling_alias(executable, "output")

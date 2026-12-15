@@ -963,8 +963,15 @@ static NtResult place_rule(NtSceneContext *c, Expansion *x, uint32_t rule, int n
         nt_json_write_key(w, "id"); nt_json_write_text(w, target_id);
         nt_json_write_end(w);
     } else if (!strcmp(action, "show")) {
+        nt_json_write_begin(w, '{');
+        nt_json_write_key(w, "op"); nt_json_write_text(w, "batch");
+        nt_json_write_key(w, "unless"); nt_json_write_text(w, target_id);
+        nt_json_write_key(w, "commands");
+        nt_json_write_begin(w, '[');
         for (uint32_t cmd = nt_json_first(j, commands); cmd != NT_JSON_NONE && !r; cmd = nt_json_after(j, commands, cmd))
             if (command_within(j, x->component, cmd, target)) r = write_command(x, w, cmd, NULL);
+        nt_json_write_end(w);
+        nt_json_write_end(w);
     } else {
         /* set: the target's command with the field (a member of its top-level option, for a dotted path) replaced. */
         char top[128];

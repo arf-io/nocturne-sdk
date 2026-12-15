@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(NocturneTerminalHost LANGUAGES C)
 
 # cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/nocturne-install
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS posix_host)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS posix_host)
 
 add_executable(terminal_host host.c)
 target_link_libraries(terminal_host PRIVATE Nocturne::posix_host)

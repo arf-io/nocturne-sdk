@@ -358,7 +358,7 @@ static NtResult event_press(void *value, NtEventContext *context, const NtEvent 
     const NtResult result = nt_control_emit(context,kind,next);
     if (result != NT_RESULT_OK) {
         /* A failed release still retires the pressed visual. */
-        if (event->kind == NT_EVENT_POINTER_UP) nt_tree_dirty((NtTree *)state->node.tree,NT_INVALIDATE_PAINT);
+        if (event->kind == NT_EVENT_POINTER_UP) nt_tree_dirty_stock((NtTree *)state->node.tree,state->node.slot,NT_INVALIDATE_PAINT);
         return result;
     }
     state->value = next;
@@ -421,6 +421,7 @@ static NtResult mount_press(NtTree *tree, NtNodeId parent, NtMountOptions mount,
         tree->busy = false;
         return result;
     }
+    tree->nodes[state->node.slot].closed = true;
     if (kind != BUTTON)
         nt_property_stock_table(tree, state->node,
                                     kind == ITEM ? &item_property : &checkbox_property, 1);
@@ -457,7 +458,7 @@ static NtResult set_press(NtTree *tree, NtNodeId node, PressKind kind, bool valu
     const NtResult result = press_state(tree,node,kind,&state);
     if (result == NT_RESULT_OK && state->value != value) {
         state->value = value;
-        nt_tree_dirty(tree,NT_INVALIDATE_PAINT);
+        nt_tree_dirty_stock(tree,node.slot,NT_INVALIDATE_PAINT);
     }
     return result;
 }
@@ -480,6 +481,14 @@ NtResult nt_checkbox_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
     return mount_press(tree,parent,mount,label,style,CHECKBOX,checked,out);
 }
 
+bool nt_control_style_same(const NtControlStyle *a, const NtControlStyle *b)
+{
+    return nt_cell_style_same(a->normal,b->normal) && nt_cell_style_same(a->focused,b->focused) &&
+        nt_cell_style_same(a->engaged,b->engaged) && a->width.ambiguous == b->width.ambiguous &&
+        a->width.emoji == b->width.emoji && a->custom_marks == b->custom_marks && a->wrap == b->wrap &&
+        !memcmp(&a->marks,&b->marks,sizeof(a->marks));
+}
+
 /* Replace label and style in place: the node, its focus, its value and a
  * press in progress are kept. */
 static NtResult configure_press(NtTree *tree, NtNodeId node, PressKind kind, NtByteView label,
@@ -492,6 +501,7 @@ static NtResult configure_press(NtTree *tree, NtNodeId node, PressKind kind, NtB
     if (result != NT_RESULT_OK) return result;
     const NtControlStyle colors = style ? *style : nt_control_style_default();
     if (!nt_control_style_valid(colors)) return NT_RESULT_INVALID_ARGUMENT;
+    if (nt_bytes_same(nt_text_bytes(state->label),label) && nt_control_style_same(&state->style,&colors)) return NT_RESULT_OK;
     NtText *text;
     tree->busy = true;
     result = nt_text_create(nt_control_allocator(&state->allocator),label,&text);
@@ -499,7 +509,7 @@ static NtResult configure_press(NtTree *tree, NtNodeId node, PressKind kind, NtB
         nt_text_destroy(state->label);
         state->label = text;
         state->style = colors;
-        nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
+        nt_tree_dirty_stock(tree,node.slot,NT_INVALIDATE_LAYOUT);
     }
     tree->busy = false;
     return result;

@@ -225,10 +225,13 @@ class App:
             print(f"{self.title}: could not open the terminal", file=sys.stderr)
             tree.close()
             return 1
+        # Placed and focused before any input is read: what is typed before the first picture reaches the screen.
+        if lib.nt_tree_publish(tree._handle(), {"columns": self.columns, "rows": self.rows}) == lib.NT_RESULT_OK:
+            tree.set_focus(stage)
         status = 0
         epoch = time.monotonic_ns() // 1000
         try:
-            lib.nt_posix_host_tune(host[0], ffi.new("NtPosixHostTuning *", {"hover": True}))
+            lib.nt_posix_host_tune(host[0], ffi.new("NtPosixHostTuning *", {"hover": True, "color_tolerance": 1}))
             policy = ffi.new("NtDispatchPolicy *", {"traverse_focus": False})
             step = ffi.new("NtPosixStep *")
             deadline = time.perf_counter()

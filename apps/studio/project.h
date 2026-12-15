@@ -100,8 +100,6 @@ bool piece_set_parts(Piece *piece, const char *array);
 bool piece_add_part(Piece *piece, const char *command);
 /* The parts as a JSON array; malloc'd. */
 char *piece_parts_json(const Piece *piece);
-/* Give a piece a new id, renaming its parts and every reference to them. */
-void piece_rename(Piece *piece, const char *id);
 
 /* The period after which every looping track and wave of the screen
  * repeats, in seconds: the least common multiple of their periods (to the
@@ -123,9 +121,13 @@ char *project_save(const Project *project);
 bool project_load(Project *project, const char *json, char *error, size_t capacity);
 /* The live data of the screen as <nocturne/scene_feed.h> reads it: a JSON array. */
 char *project_feeds(const Project *project);
+/* What the rule compiled to trigger number does, in words; false when there is none. */
+bool project_rule_words(const Project *project, int number, char *words, size_t capacity);
 
 /* The compiled scene: the array of commands, and the whole document. */
 char *project_steps(const Project *project);
+/* The same as Studios up to 2.1.1 wrote it, to know a program they exported by; malloc'd. */
+char *project_steps_earlier(const Project *project);
 char *project_document(const Project *project);
 /* The commands that place one piece: its slot and the element itself. */
 char *piece_steps(const Piece *piece);

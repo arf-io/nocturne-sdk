@@ -1,4 +1,4 @@
-add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c library.c timeline.c codegen.c project.c vocab.c sj.c resources.c colors.c relations.c packs.c examples.c fonts.c import.c)
+add_executable(nocturne-studio main.c studio.c stage.c form.c layers.c pieces.c library.c timeline.c codegen.c project.c vocab.c sj.c resources.c colors.c relations.c packs.c examples.c fonts.c import.c save.c escape.c slider.c typing.c words.c grids.c colorpicker.c)
 target_link_libraries(nocturne-studio PRIVATE nocturne_kit nocturne_exhibits Nocturne::graph Nocturne::simulation)
 nocturne_app_program(nocturne-studio)
 if(NK_WEB_PAGE)
@@ -16,23 +16,52 @@ nocturne_embed(nocturne-studio embedded_nocturne_app_ts ${CMAKE_CURRENT_SOURCE_D
 nocturne_embed(nocturne-studio embedded_starters_json ${CMAKE_CURRENT_SOURCE_DIR}/starters.json)
 # The names (only) of the tdfiglet collection's font files, for the Studio's searchable list.
 nocturne_embed(nocturne-studio embedded_tdfiglet_fonts ${CMAKE_CURRENT_SOURCE_DIR}/tdfiglet-fonts.txt)
+nocturne_embed(nocturne-studio embedded_palettes_json ${CMAKE_CURRENT_SOURCE_DIR}/../../palettes/nocturne.json)
 nocturne_embed(nocturne-studio embedded_samples_json ${CMAKE_CURRENT_SOURCE_DIR}/samples.json)
 # The component packs that ship with the SDK (docs/PACKS.md).
-foreach(pack operations writing sky windows motion interaction)
-    nocturne_embed(nocturne-studio embedded_pack_${pack} ${CMAKE_CURRENT_SOURCE_DIR}/../../packs/${pack}.json)
+# The list is every file of packs/ that says it is a pack (its index of components is not one): these first, then the
+# others by name.
+set(packs ${CMAKE_CURRENT_SOURCE_DIR}/../../packs)
+file(GLOB pack_files CONFIGURE_DEPENDS RELATIVE ${packs} ${packs}/*.json)
+set(pack_first operations.json writing.json sky.json windows.json motion.json interaction.json flights.json)
+list(SORT pack_files)
+list(REMOVE_ITEM pack_files ${pack_first})
+set(pack_declared "")
+set(pack_listed "")
+foreach(pack_file ${pack_first} ${pack_files})
+    set(pack_format "")
+    if(EXISTS ${packs}/${pack_file})
+        file(STRINGS ${packs}/${pack_file} pack_format LIMIT_COUNT 1 REGEX "nocturne[.]pack[.]v1")
+    endif()
+    if(pack_format)
+        get_filename_component(pack ${pack_file} NAME_WE)
+        nocturne_embed(nocturne-studio embedded_pack_${pack} ${packs}/${pack_file})
+        string(APPEND pack_declared "extern const char embedded_pack_${pack}[];\n")
+        string(APPEND pack_listed "    embedded_pack_${pack},\n")
+    endif()
 endforeach()
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/embed/packs_list.c "${pack_declared}extern const char *const embedded_packs[];\nconst char *const embedded_packs[] = {\n${pack_listed}    0\n};\n")
+target_sources(nocturne-studio PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/embed/packs_list.c)
 target_include_directories(nocturne-studio PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../players/c)
 
 # Each test is test/NAME.script run in a fresh directory (HOME and
 # XDG_DATA_HOME inside it), then checked by test/run.py.
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
-    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction library demo logs inkin resources materials submission readable choices published packs pack_sheet examples gallery_sample menu unsaved desk_keys help)
+    set(studio_tests select_cover keyed_select big_screen layout starters every_kind fields editors timeline interaction pages restart library demo logs inkin resources materials submission readable choices published packs pack_sheet examples gallery_sample menu unsaved desk_keys help save_sheet screen_name one_press escape nothing_lost dropped code_view command_line numbers colors colors_idle few_colors typing copying pack_broken pictures wheel matches)
     foreach(test ${studio_tests})
         add_test(NAME studio_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                          --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
         # The limit that counts is run.py's, which knows how busy the machine is. This one only stops a run.py
         # that itself hangs, so it is above anything run.py allows on a machine that is not overcommitted.
+        set_tests_properties(studio_${test} PROPERTIES TIMEOUT 3600)
+    endforeach()
+    # The stage, the layers and the timeline: what a session there leaves, and what the Studio says of it.
+    foreach(test off_screen many_keys backgrounds full_screen using layers layers_low step_pieces name_piece keying lanes_low
+    say_it long_words colour_story palettes next_steps refusals)
+        add_test(NAME studio_${test}
+                 COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
+                         --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
         set_tests_properties(studio_${test} PROPERTIES TIMEOUT 3600)
     endforeach()
     # The six samples, exported, built against the installed SDK and run without a terminal.
@@ -135,7 +164,7 @@ if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
     add_test(NAME studio_import_scale
              COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --studio $<TARGET_FILE:nocturne-studio>
                      --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test import_scale ${studio_sanitized})
-    # Its per-import wall-clock limits assume an uncontended test process.
+    # It counts the time of the processes it started, so nothing else of it may run beside it.
     set_tests_properties(studio_import_scale PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE)
     # The Operations sample and a screen made by a script, exported, built and run headless in
     # each language: the frame must be the Studio's own, cell for cell. A language whose

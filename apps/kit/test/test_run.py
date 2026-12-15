@@ -24,8 +24,9 @@ failures = []
 AVAILABLE = subprocess.run([PROBE, "--available"], capture_output=True, text=True).stdout.split()
 
 
-def run(args, timeout=30, tty=True, keys=b"", key_after=0.5):
-    """Run the probe; return (exit status, terminal bytes, log text)."""
+def run(args, timeout=30, tty=True, keys=b"", key_after=0.5, key_gap=0):
+    """Run the probe; return (exit status, terminal bytes, log text). The keys are typed at once, or so many seconds
+    apart, from a moment after the program first writes: what is typed before it has the terminal is lost."""
     with tempfile.TemporaryDirectory() as tmp:
         log = os.path.join(tmp, "probe.log")
         env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8", LANG="C.UTF-8")
@@ -43,12 +44,17 @@ def run(args, timeout=30, tty=True, keys=b"", key_after=0.5):
         os.close(slave)
         out = bytearray()
         start = time.monotonic()
-        sent = not keys
+        sent = 0
+        opened = None
         while True:
-            if not sent and time.monotonic() - start > key_after:
-                os.write(master, keys)
-                sent = True
-            ready, _, _ = select.select([master], [], [], 0.05)
+            if out and opened is None:
+                opened = time.monotonic()
+            since = time.monotonic() - opened - key_after if opened is not None else -1
+            due = len(keys) if not key_gap else min(int(since / key_gap) + 1, len(keys))
+            if since > 0 and due > sent:
+                os.write(master, keys[sent:due])
+                sent = due
+            ready, _, _ = select.select([master], [], [], key_gap or 0.05)
             if ready:
                 try:
                     chunk = os.read(master, 65536)
@@ -91,6 +97,13 @@ check("terminal: 600 steps, 600 ticks, 600 publishes", status == 0 and s.get("st
 check("terminal run leaves signal dispositions as found", s.get("signals") == "unchanged", repr(s))
 check("terminal run attaches and detaches the terminal once", log.count("attach tui") == 1 and log.count("detach tui") == 1, log)
 check("the terminal reports focus when nothing mirrors it", b"\x1b[?1004h" in out, repr(out[:200]))
+
+# Pictures that move keep their beat whatever is typed: 180 of them take three seconds, and each key gets there. A busy
+# machine takes longer, never less.
+status, out, log = run(["--tui", "--steps", "180"], timeout=60, keys=b"a" * 300, key_gap=0.005)
+s = summary(log)
+check("pictures come no closer together for what is typed", status == 0 and int(s.get("span_us", 0)) >= 2950000, repr(s))
+check("every key typed meanwhile arrives", log.count("event text=a") == 300, str(log.count("event text=a")))
 
 # No flag: the terminal, as before.
 status, out, log = run(["--steps", "30"])

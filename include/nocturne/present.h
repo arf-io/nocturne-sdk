@@ -47,7 +47,8 @@ NtResult nt_ansi_present(void *context, const NtFrame *frame, NtTimeUs now);
 
 /* A differential presenter. It remembers what the terminal shows and writes
  * only the cells that changed, each resolved exactly as nt_ansi_present
- * resolves it, so the terminal ends up showing the same cells. It owns the
+ * resolves it, so the terminal ends up showing the same cells. A space is
+ * sent without a foreground, which nobody sees. It owns the
  * frame rectangle from the terminal origin and never clears the display:
  * content outside the rectangle is left as it is. The caller serializes
  * access; the differ borrows nothing between calls. */
@@ -70,6 +71,18 @@ void nt_ansi_diff_invalidate(NtAnsiDiff *diff);
  * one call. Any failure leaves the statistics unchanged and makes the next present a full repaint. */
 NtResult nt_ansi_diff_present(NtAnsiDiff *diff, const NtAnsiPresenter *presenter, const NtFrame *frame,
                               bool synchronized);
+/* How far a color may be from the cell's own, in levels of 255 in each channel, where that saves a
+ * write: a cell that is that near to what it shows already is left, and one that is written takes the
+ * color that is set already if that is as near. Zero, as created, shows every color exactly; more than
+ * NT_ANSI_TOLERANCE_LIMIT is INVALID_ARGUMENT. It is measured from the cell's own color each time, so it
+ * does not add up from frame to frame. In a slow change of many cells most steps are of one level, and a
+ * tolerance of 1, which nobody sees, sends a half to a third of the bytes. Truecolor only. The next
+ * present after it is set to zero writes the cells that are not exact. */
+enum { NT_ANSI_TOLERANCE_LIMIT = 8 };
+NtResult nt_ansi_diff_set_tolerance(NtAnsiDiff *diff, uint8_t levels);
+/* Columns the terminal shows within the tolerance and not exactly; zero before the first present and
+ * after an invalidation. */
+size_t nt_ansi_diff_held(const NtAnsiDiff *diff);
 NtAnsiDiffStats nt_ansi_diff_stats(const NtAnsiDiff *diff);
 
 #ifdef __cplusplus

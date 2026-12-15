@@ -34,7 +34,7 @@ static void source(cairo_t *cr, uint32_t c)
 }
 
 /* The pen's colour as cairo's source, for what is drawn through cairo and not written directly. */
-static void sync(cairo_t *cr)
+static void sync_cairo_source(cairo_t *cr)
 {
     cairo_set_source_rgb(cr, (pen.color >> 16 & 255) / 255.0, (pen.color >> 8 & 255) / 255.0, (pen.color & 255) / 255.0);
 }
@@ -43,7 +43,7 @@ static void sync(cairo_t *cr)
 static void fill(cairo_t *cr, double x, double y, double w, double h)
 {
     if (!pen.direct) {
-        sync(cr);
+        sync_cairo_source(cr);
         cairo_rectangle(cr, x, y, w, h);
         cairo_fill(cr);
         return;
@@ -169,7 +169,7 @@ static void arc_corner(cairo_t *cr, uint32_t cp, double x, double y, double w, d
     const double r = (w < h ? w : h) / 2;
     const double to_x = cp == 0x256d || cp == 0x2570 ? x + w : x, to_y = cp == 0x256d || cp == 0x256e ? y + h : y;
     const double sx = to_x > cx ? 1 : -1, sy = to_y > cy ? 1 : -1;
-    sync(cr);
+    sync_cairo_source(cr);
     cairo_save(cr);
     cairo_set_line_width(cr, t);
     cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
@@ -184,7 +184,7 @@ static void arc_corner(cairo_t *cr, uint32_t cp, double x, double y, double w, d
 
 static void diagonal(cairo_t *cr, uint32_t cp, double x, double y, double w, double h)
 {
-    sync(cr);
+    sync_cairo_source(cr);
     cairo_save(cr);
     cairo_set_line_width(cr, max2(1, round(w / 9)));
     if (cp != 0x2572) { cairo_move_to(cr, x + w, y); cairo_line_to(cr, x, y + h); }
@@ -405,7 +405,7 @@ static void render_band(NtGtkHost *g, cairo_t *cr, int width, int top, int botto
         }
         PangoRectangle ink, logical;
         pango_layout_get_pixel_extents(layout, &ink, &logical);
-        sync(cr);
+        sync_cairo_source(cr);
         cairo_save(cr);
         cairo_rectangle(cr, left, ctop, right - left, cbottom - ctop);
         cairo_clip(cr);

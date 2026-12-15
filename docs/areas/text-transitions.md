@@ -55,8 +55,13 @@ pose transform, the trails, flattened ink, rounding and mix rules.
   settled cell. `SOURCE` lets `glyph-fall` and `ash-type` travel away from
   their cells whether they reveal or hide. `SOURCE_PAINT` stamps glyphs at
   absolute, floored cells with an ink that drifts around a hue wheel, lays a
-  sequenced run out by code point within `screen` and clips it to the
+  sequenced run out by columns within `screen` and clips it to the
   screen's middle rows.
+- **Accents, wide characters and emoji.** A cluster is always drawn whole: a
+  letter keeps its combining marks and a family or a flag stays one picture.
+  The marks and alphabet letters that stand in for a cluster are as wide as
+  it is. A wide cluster takes the wide entries of `alphabet`, and shows
+  itself where there are none (the stock alphabet has none).
 - **Replacing parts.** `ink_at` replaces the ink of every pose; it receives
   the code point, the clock, the pose hue and the model, with the stock ink
   already filled in. The transform and schedule hook are public functions,
@@ -112,6 +117,15 @@ element's `layout.columns.max` is the width, `position` the origin,
 `foreground` the ink and `startUs` the clock. `transition` replaces
 `effect`; a command with both is refused.
 
+`durationUs` is the time of one cluster. Clusters start one after another
+and `variation` makes some slower, so the run is over later. The scene's
+info gives that time as the element's `endsUs`: from then on the words are
+settled (or gone, when the phase hides them). A host that stops drawing a
+text must wait for it. With `staggerUs`, `jitterUs` and `variation` at zero
+the run ends at `startUs + delayUs + durationUs`. Glyphs travel to their
+places and are drawn anywhere in the element's bounds on the way;
+`distance` and `scatter` at zero keep them close.
+
 ```json
 {"op": "text-effect", "id": "title", "text": "Nocturne Ink 2030",
  "layout": {"columns": {"max": 60, "bounded": true}, "wrap": "cluster"},
@@ -119,7 +133,7 @@ element's `layout.columns.max` is the width, `position` the origin,
  "transition": "comet-stitch", "transitionOptions": {"trailLength": 8, "seed": 7}}
 ```
 
-The Studio's TRANSITIONS shelf has six of them ready to place.
+The Studio's TRANSITIONS group has six of them ready to place.
 
 ## Options of an effect of your own
 

@@ -31,6 +31,16 @@ including projection, picking, meshes, rasterization and surfaces.
   speed; a light in world or view space; sampling mode and averaging rule;
   extra depth-tested lines and points; translucency layers; and a `shade`
   callback that recolours or discards each fragment.
+- **A model view that flies.** In a scene document, `model-view` takes a
+  `flight`: the same [flight plan](camera.md) a backdrop's `view.camera`
+  takes, in the mesh's units, starting at `flightStartUs`. The camera can
+  pass over, beside and through the mesh. The flight takes the place of
+  `azimuth`, `elevation`, `distance` and `turnPerSecond`; set to `null` it
+  gives them back. `customCamera` with a flight is refused. `fieldOfView`,
+  `orthographic` and `frameUs` apply as they do without one, reduced motion
+  holds the camera where it was, and a script that does not repeat stops
+  asking for frames when it ends. `NtModelViewOptions` has no such member:
+  from C, set the camera with `custom_camera`, or use the document.
 - **Depth rule.** Which depth is nearer, how a fragment mixes (the stock
   compositor or an integer ratio rule), an opacity with any denominator, a
   threshold below which translucent fragments leave the depth unchanged,
@@ -72,7 +82,7 @@ the reason, such as `OBJ line 5: a face names a vertex, texture coordinate
 or normal the file has not defined`. In the Studio, select a Model and type
 a path into its "from an OBJ file" row, or drag an `.obj` file onto the
 terminal (which pastes its path): the file becomes the Model's mesh and the
-camera fits it (`distance` zero). On the web page, choose "open a model" or
+camera fits it (`distance` zero). On the web page, choose "open a file" or
 drop the file on the Studio. Files up to 6 MiB are taken, because the
 screen carries the file in its scene document as base64. Drawing time
 grows with the faces: on an Apple M1 Max a 51,200-face sphere (a 3.4 MiB
@@ -89,6 +99,7 @@ a 3,072-face sphere 0.05 s.
 | `layer_raster` ([`tests/consumer/layer_raster.c`](../../tests/consumer/layer_raster.c)) | Fragments, custom resolve rules, background reads, the nearest fragment for picking, painting into a tree and projection |
 | `model_view` ([`tests/consumer/model_view.c`](../../tests/consumer/model_view.c)) | The mounted model view's modes, camera and hits |
 | `scene_model_view` ([`tests/consumer/scene_model_view.c`](../../tests/consumer/scene_model_view.c)) | The model-view op's ranges, a refused OBJ's line and reason, an exporter's file (CRLF, groups, vt, vn, negative indices, quads), and `distance` zero fitting a model far from the origin |
+| `scene_model_flight` ([`tests/consumer/scene_model_flight.c`](../../tests/consumer/scene_model_flight.c)) | A model view's flight draws, at six times in four draw modes and both projections, what a fixed camera draws at the pose a backdrop receives from the same flight; what it replaces and gives back, its refusals, reduced motion, cadence and snapshots |
 | `studio_models` (`apps/studio/test/run.py --test models`) | A cube and a 3,072-face sphere read into Models through the desk row and a pasted path, six bad files refused with their reason, the saved project and every export carrying the meshes, and the exported C program drawing the Studio's frame |
 | `spatial_surface` ([`tests/consumer/spatial_surface.c`](../../tests/consumer/spatial_surface.c)) | Surface poses, motion and swept contact |
 | [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | `model-view-knot.json` renders the same cells as `model_view` on the same OBJ at 0, 0.9 and 1.8 s |

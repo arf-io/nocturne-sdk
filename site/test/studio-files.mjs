@@ -84,6 +84,33 @@ async function control(page, letter) {
     await page.key('keyUp', {key: letter, code: `Key${letter.toUpperCase()}`, modifiers: 2, windowsVirtualKeyCode: code});
 }
 
+async function press(page, key, code, number, text) {
+    await page.key('keyDown', {key, code, windowsVirtualKeyCode: number, ...(text ? {text} : {})});
+    await page.key('keyUp', {key, code, windowsVirtualKeyCode: number});
+}
+const enter = page => press(page, 'Enter', 'Enter', 13), escape = page => press(page, 'Escape', 'Escape', 27);
+async function type(page, words) {
+    for (const c of words) await press(page, c, /[a-z]/i.test(c) ? `Key${c.toUpperCase()}` : 'Space', c.toUpperCase().charCodeAt(0), c);
+}
+// A click with the pointer on the last place these words are drawn whole in the rows from..to, as a person makes it:
+// the press and the release apart. Whole means no letter beside them: the sky is drawn behind the bar, so what stands
+// next to a button is a blank, a star or a half cell.
+async function clickOn(page, words, from = 0, to = 1000) {
+    const at = JSON.parse(await page.evaluate(`(() => { const stage = document.querySelector('.stage'), f = stage.stage.app.kept, box = stage.querySelector('canvas').getBoundingClientRect();
+        let found = null; const want = ${JSON.stringify(words)}, letter = c => c !== undefined && /[\\w-]/.test(c);
+        for (let y = ${from}; y < Math.min(f.rows, ${to}); y++) { let line = '';
+            for (let x = 0; x < f.columns; x++) { const c = f.cells[(y * f.columns + x) * 4]; line += c >= 32 && c < 0x10000 ? String.fromCharCode(c) : ' '; }
+            let x = line.lastIndexOf(want);
+            while (x >= 0 && (letter(line[x - 1]) || letter(line[x + want.length]))) x = x ? line.lastIndexOf(want, x - 1) : -1;
+            if (x >= 0) found = [x + want.length / 2, y + 0.5]; }
+        return JSON.stringify(found && [box.left + found[0] * box.width / f.columns, box.top + found[1] * box.height / f.rows]); })()`) ?? 'null');
+    if (!at) return false;
+    await page.mouse('mousePressed', at[0], at[1]);
+    await wait(120);
+    await page.mouse('mouseReleased', at[0], at[1]);
+    return true;
+}
+
 const pageErrors = page => page.logs.filter(l => /^(exception|error)/.test(l) || / 404 /.test(l));
 
 // Keep what the page makes a download of, and the names of the downloads it starts.
@@ -140,12 +167,15 @@ const cube = ['# a cube', 'mtllib cube.mtl', 'o Cube',
 ].join('\r\n') + '\r\n';
 const broken = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 9\n';
 
+// What the frame says; the sky behind the Studio is upper half blocks and braille stars, read as blanks.
 const screenText = `(() => { const f = document.querySelector('.stage').stage.app.kept; if (!f) return '';
     const rows = []; for (let y = 0; y < f.rows; y++) { let line = '';
-        for (let x = 0; x < f.columns; x++) { const c = f.cells[(y * f.columns + x) * 4]; line += c >= 32 ? String.fromCodePoint(c) : ' '; }
+        for (let x = 0; x < f.columns; x++) { const c = f.cells[(y * f.columns + x) * 4]; line += c >= 32 && c !== 0x2580 && (c < 0x2800 || c > 0x28ff) ? String.fromCodePoint(c) : ' '; }
         rows.push(line); } return rows.join('\\n'); })()`;
 const drop = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}));
     document.querySelector('.stage').dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true})); return true; })()`;
+const pickBytes = (name, bytes) => `(() => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([${[...bytes]}])], ${JSON.stringify(name)}));
+    const input = document.getElementById('model-file'); input.files = dt.files; input.dispatchEvent(new Event('change')); return true; })()`;
 const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}));
     const input = document.getElementById('model-file'); input.files = dt.files; input.dispatchEvent(new Event('change')); return true; })()`;
 
@@ -184,8 +214,7 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     // Saved, the screen goes to the library in IndexedDB with its model, too large for localStorage or not.
     await control(page, 's');
     await wait(800);
-    await page.key('keyDown', {key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-    await page.key('keyUp', {key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await enter(page);      /* the name it has */
     await wait(800);
     const saved = await page.evaluate(`new Promise(resolve => { const r = indexedDB.open('nocturne-files', 1);
         r.onsuccess = () => { const g = r.result.transaction('files').objectStore('files').get('/library/untitled.nocturne.json');
@@ -235,8 +264,9 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     const csp = await page.evaluate(`document.querySelector('meta[http-equiv="Content-Security-Policy"]').content`);
     const connect = /connect-src ([^;]*)/.exec(csp ?? '')?.[1];
     expect(connect === "'self' https://raw.githubusercontent.com", `programs: connect-src is ${connect}`);
-    const accept = await page.evaluate(`document.getElementById('model-file').accept`);
-    expect(accept === '.obj,.c,.h,.rs,.go,.py,.ts,.mts,.tsx', `programs: the picker takes ${accept}`);
+    // The button hides no file: a row of the desk may ask for one of any kind, and the Studio says what it cannot use.
+    const button = await page.evaluate(`(() => { const i = document.getElementById('model-file'); return [i.accept, i.closest('label').textContent.trim()]; })()`);
+    expect(button[0] === '' && button[1] === 'open a file', `programs: the button "${button[1]}" takes only ${button[0]}`);
     await page.evaluate(drop('hello.py', fixture('hello.py')));
     await wait(1500);
     // The page opened on the model of the last visit, on a screen that is not saved: the Studio asks before it puts that away.
@@ -266,6 +296,36 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     shown = await page.evaluate(screenText);
     expect(/W H A T   I T   R E A D/.test(shown) && /line 24: the text of label `level` is computed/.test(shown), 'programs: the import sheet does not list what it read');
     await page.screenshot(join(out, 'program-sheet.png'));
+    // A path typed into the sheet is one on the person's machine, which no page can see: it says what to do instead.
+    for (const letter of '/home/me/a.c') {
+        if (letter === '/') await press(page, '/', 'Slash', 191, '/');
+        else if (letter === '.') await press(page, '.', 'Period', 190, '.');
+        else await type(page, letter);
+    }
+    await enter(page);
+    await wait(800);
+    shown = (await page.evaluate(screenText)).replace(/\s+/g, ' ');
+    expect(/This page cannot see files on your machine\. Drop the file/.test(shown) && !/No such file/.test(shown), `programs: a path the page cannot see is not explained:\n${shown}`);
+    await escape(page);
+    await wait(400);
+    // A file of another kind is not swallowed: the Studio names it, and says where it could go.
+    await page.evaluate(drop('notes.xyz', 'nothing the Studio knows'));
+    await wait(1200);
+    shown = (await page.evaluate(screenText)).replace(/\s+/g, ' ');
+    expect(/notes\.xyz was not used\./.test(shown), `programs: a dropped file that nothing takes is swallowed without a word:\n${shown}`);
+    // One chosen with the button goes the same way: a TheDraw font becomes a font of the screen.
+    await page.evaluate(pickBytes('harbour.tdf', tdfFont('Harbour')));
+    await wait(1200);
+    shown = (await page.evaluate(screenText)).replace(/\s+/g, ' ');
+    expect(await told(page, /tdffont1 made from 257 bytes/, shown), `programs: a font chosen with the button was not read:\n${shown}`);
+    // Escape leaves the code view.
+    const code = async () => /\blanguage\b/.test(await page.evaluate(screenText));      // the words at its foot
+    await press(page, 'c', 'KeyC', 67, 'c');
+    await wait(1200);
+    expect(await code(), 'programs: c did not open the code view');
+    await escape(page);
+    await wait(1200);
+    expect(!await code(), 'programs: Escape did not leave the code view');
     const outside = page.logs.filter(l => l.startsWith('request:') && !l.includes('127.0.0.1'));
     expect(!outside.length, `programs: requests left the page: ${outside.join(' | ')}`);
     expect(!pageErrors(page).length, `programs: page errors ${pageErrors(page).join(' | ')}`);
@@ -304,21 +364,131 @@ const pick = (name, text) => `(() => { const dt = new DataTransfer(); dt.items.a
     await page.close();
 }
 
-// save: Ctrl+S offers the screen alone, under its name in the library, and starts no download; the row leaves by itself.
+// clipboard: the browser's own copy and paste keys, with the Studio's rows. Ctrl+C on the row of a label's text puts
+// the text on the clipboard, Ctrl+V over it takes what is there, Ctrl+X takes it out, and no key leaves the page.
+{
+    await browser.send('Browser.grantPermissions', {origin: base.slice(0, -1), permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite']});
+    const page = await studio();
+    await page.evaluate(watch);
+    await page.call('Emulation.setFocusEmulationEnabled', {enabled: true});
+    await page.evaluate(`(async () => { const app = document.querySelector('.stage').stage.app;
+        app.key(47, 0, '/'); app.text('Label', false); app.key(0x110001, 0, ''); return true; })()`);
+    await wait(1500);
+    // The place of some words on the desk, in the page's pixels.
+    const place = words => `(() => { const at = document.querySelector('.stage'), f = at.stage.app.kept, box = at.querySelector('canvas').getBoundingClientRect();
+        const words = [...${JSON.stringify(words)}].map(c => c.codePointAt(0));
+        for (let y = 0; y < f.rows; y++) for (let x = 0; x < 40; x++)
+            if (words.every((c, i) => f.cells[(y * f.columns + x + i) * 4] === c))
+                return {x: box.x + (x + 1.5) * box.width / f.columns, y: box.y + (y + 0.5) * box.height / f.rows};
+        return null; })()`;
+    const clipboard = () => page.evaluate(`navigator.clipboard.readText()`);
+    const enter = async () => { for (const type of ['keyDown', 'keyUp']) await page.key(type, {key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13}); await wait(500); };
+    const row = await page.evaluate(place('A quiet line'));
+    expect(row, `clipboard: the label's text is not on the desk: ${await page.evaluate(screenText)}`);
+    if (row) {
+        await page.mouse('mousePressed', row.x, row.y);
+        await page.mouse('mouseReleased', row.x, row.y);
+        await wait(300);
+        await control(page, 'c');
+        await wait(500);
+        expect(await clipboard() === 'A quiet line', `clipboard: Ctrl+C left ${JSON.stringify(await clipboard())} on it`);
+        await page.evaluate(`navigator.clipboard.writeText('From outside')`);
+        // What the browser does with Ctrl+V once the page has let the key go by: a paste.
+        await page.key('rawKeyDown', {key: 'v', code: 'KeyV', modifiers: 2, windowsVirtualKeyCode: 86, commands: ['paste']});
+        await page.key('keyUp', {key: 'v', code: 'KeyV', modifiers: 2, windowsVirtualKeyCode: 86});
+        await wait(500);
+        await enter();
+        const shown = await page.evaluate(screenText);
+        expect(/From outside/.test(shown), `clipboard: Ctrl+V did not put it on the row:\n${shown}`);
+        await control(page, 'x');
+        await wait(500);
+        expect(await clipboard() === 'From outside' && !/From outside/.test(await page.evaluate(screenText)), 'clipboard: Ctrl+X did not take the text out');
+    }
+    await page.screenshot(join(out, 'clipboard.png'));
+    expect(!pageErrors(page).length, `clipboard: page errors ${pageErrors(page).join(' | ')}`);
+    console.log('clipboard: copied, pasted and cut with the browser\'s own keys');
+    await page.close();
+}
+
+// save: the Save button opens a sheet that asks the screen's name, and Escape there keeps nothing. Saved, the screen is
+// offered alone, under its name in the library, and no download starts; the row leaves by itself. Pressed again, Save
+// writes at once, asks nothing, and the time by the name says so: the Studio answers every press.
 {
     const page = await studio();
     await page.evaluate(hold);
-    await control(page, 's');
+    const top = async () => (await page.evaluate(screenText)).split('\n').slice(0, 3).join('\n');
+    const time = words => /saved (\d\d:\d\d:\d\d)/.exec(words)?.[1];
+    expect(/not saved yet/.test(await top()), `save: a new screen does not say that it is not saved: ${await top()}`);
+    expect(await clickOn(page, 'save', 0, 2), 'save: there is no Save button');
+    await wait(800);
+    let shown = await page.evaluate(screenText);
+    expect(/S A V E /.test(shown) && /this browser/.test(shown) && /Show it in the public Gallery\?/.test(shown), 'save: the Save button did not open the sheet');
+    await page.screenshot(join(out, 'save-sheet.png'));
+    await escape(page);
+    await wait(800);
+    expect(!/S A V E /.test(await page.evaluate(screenText)) && /not saved yet/.test(await top()) && !(await rows(page)).length, 'save: Escape in the sheet kept something, or left it open');
+    await clickOn(page, 'save', 0, 2);
+    await wait(800);
+    await type(page, 'harbour lights');
+    await wait(400);
+    shown = await page.evaluate(screenText);
+    expect(/name +harbour lights/.test(shown), 'save: typing did not replace the name in the sheet');
+    await enter(page);
     await page.waitFor(`document.querySelector('#tray a')`, 20000).catch(() => {});
     const offered = await rows(page);
-    expect(offered.length === 1 && /^untitled(-\d+)?\.nocturne\.json$/.test(offered[0].name), `save: the tray holds ${JSON.stringify(offered)}`);
+    expect(offered.length === 1 && offered[0].name === 'harbour-lights.nocturne.json', `save: the tray holds ${JSON.stringify(offered)}`);
     expect(!(await started(page)).length, `save: a download started: ${await started(page)}`);
-    if (offered.length) expect(JSON.parse(await held(page)).name !== undefined, 'save: the file offered is not a project');
+    if (offered.length) expect(JSON.parse(await held(page)).name === 'harbour lights', 'save: the file offered is not the project under its new name');
     await page.screenshot(join(out, 'save.png'));
+    const first = time(await top());
+    expect(first && /harbour lights/.test(await top()), `save: the top bar does not say it is saved: ${await top()}`);
     await page.waitFor(`!document.querySelector('#tray > div')`, 40000).catch(() => {});
     expect(!(await rows(page)).length, 'save: the row does not leave by itself');
+    // Again, and once more: no sheet, no question, a later time each time.
+    for (const which of ['second', 'third']) {
+        const before = time(await top());
+        await wait(1200);
+        expect(await clickOn(page, 'save', 0, 2), `save: no Save button for the ${which} save`);
+        await wait(800);
+        shown = await page.evaluate(screenText);
+        expect(!/S A V E /.test(shown) && !/Gallery\?/.test(shown), `save: the ${which} save asked something`);
+        expect(time(await top()) && time(await top()) !== before, `save: the ${which} save did not show: ${before}, then ${time(await top())}`);
+    }
+    // Renamed at the top of the window, the screen's file moves at the next save, in what this browser keeps as well:
+    // the old name is gone from there, and the library lists one screen of it.
+    const kept = () => page.evaluate(`new Promise(resolve => { const r = indexedDB.open('nocturne-files', 1);
+        r.onsuccess = () => { const store = r.result.transaction('files').objectStore('files'), keys = store.getAllKeys(), index = store.get('/library/index.json');
+            index.onsuccess = () => resolve(JSON.stringify({files: keys.result.filter(key => key.startsWith('/library/harbour')),
+                listed: JSON.parse(new TextDecoder().decode(index.result ?? new Uint8Array())).filter(entry => /harbour/.test(entry.file)).map(entry => [entry.file, entry.name])})); }; })`).then(JSON.parse);
+    expect((await kept()).files.join() === '/library/harbour-lights.nocturne.json', `rename: before it the browser keeps ${JSON.stringify(await kept())}`);
+    expect(await clickOn(page, 'harbour lights', 0, 2), 'rename: the name is not at the top');
+    await wait(500);
+    await type(page, 'harbour master');
+    await enter(page);
+    await wait(500);
+    expect(/harbour master/.test(await top()) && /changes not saved/.test(await top()), `rename: the top bar says ${await top()}`);
+    await clickOn(page, 'save', 0, 2);
+    await wait(1500);
+    expect(JSON.stringify(await kept()) === JSON.stringify({files: ['/library/harbour-master.nocturne.json'], listed: [['harbour-master.nocturne.json', 'harbour master']]}),
+           `rename: after it the browser keeps ${JSON.stringify(await kept())}`);
+    await page.screenshot(join(out, 'renamed.png'));
+    // And the Studio still answers everything else.
+    await clickOn(page, 'samples', 0, 2);
+    await wait(800);
+    expect(/S A M P L E S/.test(await page.evaluate(screenText)), 'save: after three saves the samples did not open');
     expect(!pageErrors(page).length, `save: page errors ${pageErrors(page).join(' | ')}`);
-    console.log(`save: ${offered.map(o => o.name).join()} offered, and gone by itself`);
+    console.log(`save: ${offered.map(o => o.name).join()} offered, and gone by itself; three saves by the button each answered`);
+    await page.close();
+}
+{
+    // A page opened later has the screen under its new name, and no other.
+    const page = await studio();
+    await control(page, 'l');
+    await wait(1200);
+    const shown = await page.evaluate(screenText);
+    expect(/L I B R A R Y/.test(shown) && /harbour master/.test(shown) && !/harbour lights/.test(shown), 'rename: after a reload the library does not list the screen under its new name alone');
+    expect(!pageErrors(page).length, `rename: page errors ${pageErrors(page).join(' | ')}`);
+    console.log('rename: the file moved in this browser too, and stayed moved after a reload');
     await page.close();
 }
 

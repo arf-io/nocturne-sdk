@@ -1652,7 +1652,7 @@ static NtResult sim_emitter_check(NtSceneContext *c, const NtSceneArgs *a)
     if (!r) r = range(c, a, "farFadeDistance", 0, 10000, false, "Invalid distance: farFadeDistance");
     if (!r) r = range(c, a, "seed", 0, 4294967295.0, true, "Seed uint32");
     if (!r) r = range(c, a, "runningTimeMs", 0, 86400000000.0 / 1000, false, "Invalid duration: runningTimeMs");
-    if (!r) r = range(c, a, "startTimeUs", (double)nt_scene_context_time(c), 86400000000.0, true, "Emitter cannot be scheduled in the past");
+    if (!r) r = range(c, a, "startTimeUs", (double)nt_scene_context_time(c), CATALOG_LAST_US, true, "Emitter cannot be scheduled in the past");
     if (!r) r = range(c, a, "lifetimeMinMs", 1, 3600000, false, "Lifetime bounds");
     if (!r) r = range(c, a, "lifetimeMaxMs", 1, 3600000, false, "Lifetime bounds");
     if (!r) r = vector_range(c, a, "position", -16000, 16000);
@@ -1709,7 +1709,7 @@ static NtResult sim_emitter_check(NtSceneContext *c, const NtSceneArgs *a)
     if (nt_scene_present(weights) && !(nt_scene_number(nt_scene_item(weights, 0)) + nt_scene_number(nt_scene_item(weights, 1)) +
                                        nt_scene_number(nt_scene_item(weights, 2)) > 0))
         return nt_scene_context_fail(c, NULL, "Positive shape weight required");
-    if (start + (running + gap) * (cycles - 1) + running > 86400000000.0) return nt_scene_context_fail(c, NULL, "Emission exceeds scene clock range");
+    if (start + (running + gap) * (cycles - 1) + running > CATALOG_LAST_US) return nt_scene_context_fail(c, NULL, "Emission exceeds scene clock range");
     const NtSceneArg end_style = nt_scene_get(a, "endStyle");
     if (nt_scene_present(end_style) && nt_scene_text(end_style).count == 6 && !memcmp(nt_scene_text(end_style).data, "quench", 6) &&
         algorithm != CINDER && algorithm != BURST && algorithm != NOVA)

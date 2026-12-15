@@ -103,6 +103,50 @@ static int ownership_and_models(void)
     return 0;
 }
 
+/* Files as other programs write them: the same two triangles each time. */
+static int written_by_other_programs(void)
+{
+#define CORNERS "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n"
+    static const struct { const char *what, *text; } files[] = {
+        {"as it is", CORNERS "f 1 2 3 4\n"},
+        {"a byte order mark", "\xef\xbb\xbf" CORNERS "f 1 2 3 4\n"},
+        {"a byte order mark before a comment", "\xef\xbb\xbf# made on Windows\r\n" CORNERS "f 1 2 3 4\r\n"},
+        {"lines that end in a return alone", "v 0 0 0\rv 1 0 0\rv 1 1 0\rv 0 1 0\rf 1 2 3 4\r"},
+        {"a statement carried on", CORNERS "f 1 2 \\\n 3 4\n"},
+        {"one carried on right after a number, on Windows", CORNERS "f 1 2\\\r\n3 4\r\n"},
+        {"one carried on twice", CORNERS "f 1 \\\n2 \\\n3 4"},
+        {"a comment that ends in a backslash", "# C:\\models\\\n" CORNERS "f 1 2 3 4\n"},
+        {"loose edges and points", CORNERS "l 1 2 3\np 4\nf 1 2 3 4\n"},
+        {"a weight after each corner", "v 0 0 0 1.0\nv 1 0 0 1\nv 1 1 0 2.5\nv 0 1 0 1\nf 1 2 3 4\n"},
+        {"how it should be rendered", "mg off\nbevel on\nc_interp off\nd_interp off\nlod 2\nshadow_obj a.obj\ntrace_obj a.obj\n"
+                                      "maplib a.map\nusemap off\n" CORNERS "f 1 2 3 4\n"},
+    };
+#undef CORNERS
+    for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
+        NtSpatialMesh *mesh = NULL;
+        NtSpatialMeshData data;
+        if (nt_spatial_mesh_decode_obj(NULL,(NtByteView){files[i].text,strlen(files[i].text)},&mesh) != NT_RESULT_OK) {
+            fprintf(stderr,"spatial mesh: a file with %s was refused\n",files[i].what);
+            return 1;
+        }
+        OK(nt_spatial_mesh_data(mesh,&data));
+        const bool same = data.vertex_count == 4 && data.face_count == 2 && !data.vertex_colors &&
+                          data.vertices[0].position.x == 0 && data.vertices[1].position.x == 1 &&
+                          data.vertices[2].position.x == 1 && data.vertices[2].position.y == 1 &&
+                          data.vertices[3].position.x == 0 && data.vertices[3].position.y == 1;
+        if (!same) fprintf(stderr,"spatial mesh: a file with %s was not read as it is\n",files[i].what);
+        nt_spatial_mesh_destroy(mesh);
+        if (!same) return 1;
+    }
+    /* What is left out would be missed: a curve, a surface, half a colour. */
+    NtSpatialMesh *none = NULL;
+    CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 3\nsurf 0 1 0 1 1 2 3"),&none)
+          == NT_RESULT_UNSUPPORTED_CAPABILITY && !none);
+    CHECK(nt_spatial_mesh_decode_obj(NULL,BYTES("v 0 0 0 .5 .5\nv 1 0 0\nv 1 1 0\nf 1 2 3"),&none)
+          == NT_RESULT_INVALID_ARGUMENT && !none);
+    return 0;
+}
+
 static const NtSpatialRasterOptions options = {
     .projection={.kind=NT_SPATIAL_PERSPECTIVE,.half_width=1,.half_height=1,.near_depth=1,.far_depth=8},
     .samples={3,3}, .background={4,8,16,255}
@@ -427,6 +471,6 @@ static int allocation_rollback(void)
 
 int main(void)
 {
-    return ownership_and_models() || rasterization() || closed_clip_contact() || exact_grid_center() ||
+    return ownership_and_models() || written_by_other_programs() || rasterization() || closed_clip_contact() || exact_grid_center() ||
         mounted_paint_and_hit() || translucent_composition() || allocation_rollback();
 }

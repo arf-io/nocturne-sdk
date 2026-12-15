@@ -31,7 +31,9 @@ be snapshotted and restored in another process. The full reference is
 - **Callbacks.** Formulas stay in C: a host registers named callbacks with
   per-use parameters, and a document refers to them by name.
 - **Advance.** All or nothing by default; `NtSceneOptions.advance_chunk_steps`
-  commits the advance in chunks.
+  commits the advance in chunks. A scene may run for 285 years (2^53 - 1
+  microseconds), and a jump over a long time costs what changes in it, not
+  its steps ([Values, rules and the clock](../SCENE.md#values-rules-and-the-clock)).
 
 ## The example
 
@@ -70,6 +72,7 @@ cmp resumed.tsv straight.tsv && echo identical
 | `scene_layer` ([`tests/consumer/scene_layer.c`](../../tests/consumer/scene_layer.c)) | Setters, tuples, resources, reset, chunked advance, pointer states, editor snapshots and keys, host intents, callback instances, focus rollback, reading authored fields |
 | `scene_motion`, `scene_mix_choices` | Keyframe tracks and waves moving element fields on the scene clock; every mix and flatten name rendered and checked against the rule it names |
 | `scene_feed` ([`tests/consumer/scene_feed.c`](../../tests/consumer/scene_feed.c)) | Every live-data source, `follow` reading a checkbox, the clock in a given zone, restarting when time goes back, refused lists, and the three stock formulas |
+| `scene_long_run` ([`tests/consumer/scene_long_run.c`](../../tests/consumer/scene_long_run.c)) | A dashboard with waves, a track, a feed and rules drawing the same cells on day 1, 400 and 3650 as on its first; saving and restoring there; the last scene time and what is refused after it; formulas that read the clock; a jump in chunks; a feed after a pause |
 | `scene_vocabulary` ([`tests/consumer/scene_vocabulary.c`](../../tests/consumer/scene_vocabulary.c)) | Every public mount function has an op, and help lists every op and field |
 | [`tools/scenes/check_documents.py`](../../tools/scenes/check_documents.py) | The 38 widget documents against `widget_sheet` and the 52 scene documents against their C examples, cell by cell |
 

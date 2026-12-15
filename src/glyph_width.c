@@ -101,6 +101,12 @@ NtResult nt_glyph_measure(NtByteView glyph, NtWidthPolicy policy, NtGlyphMetrics
 {
     if (!out || !glyph.count || !valid_choice(policy.ambiguous) || !valid_choice(policy.emoji))
         return NT_RESULT_INVALID_ARGUMENT;
+    /* Some of the box drawing and block elements are as wide as the policy says ambiguous ones are. */
+    const size_t plain = glyph.data ? nt_plain_glyph(glyph, 0) : 0;
+    if (plain == glyph.count && (plain == 1 || policy.ambiguous == NT_WIDTH_ONE)) {
+        *out = (NtGlyphMetrics){ .presentation = NT_GLYPH_PRESENTATION_TEXT, .columns = 1 };
+        return NT_RESULT_OK;
+    }
     NtGraphemeIterator iterator;
     NtResult result = nt_grapheme_iterator_init(&iterator, glyph);
     if (result != NT_RESULT_OK) return result;

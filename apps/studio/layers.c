@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { HIT_TAB = 300, HIT_OPTION, HIT_CLOSE, HIT_INSIDE };
+enum { HIT_TAB = 300, HIT_OPTION, HIT_CLOSE, HIT_INSIDE, HIT_DELETE };
 
 /* ---- measure and layout shared by both layers ------------------------ */
 
@@ -28,6 +28,26 @@ static NtResult no_layout(const void *state, NtLayoutContext *context, NtCellSiz
 {
     (void)state; (void)context; (void)assigned;
     return NT_RESULT_OK;
+}
+
+/* What just happened, over the glass a sheet lays on the Studio: without this an answer given while a sheet is open,
+ * a save's above all, could not be read until it was closed. */
+static void sheet_status(const Studio *studio, const NkInk *ink)
+{
+    if (!status_fresh(studio, ink->now)) return;
+    const NkStory *s = nk_now();
+    nk_clear(ink, 0, nk_h(ink) - 1, nk_w(ink), 1, s->ink);
+    status_lines(ink, studio->status, studio->status_bad ? s->bad : s->text);
+}
+
+/* How far a list of so many lines is scrolled in a room of so many: as it was, or just as far as its focus needs. Moving
+ * the pointer over what is shown never moves the list under it. */
+static int list_follow(int scroll, int focus, int height, int room, int lines)
+{
+    if (focus + height > scroll + room) scroll = focus + height - room;
+    if (focus < scroll) scroll = focus;
+    if (scroll > lines - room) scroll = lines - room;
+    return scroll < 0 ? 0 : scroll;
 }
 
 /* ---- the All options sheet ------------------------------------------- */
@@ -106,8 +126,10 @@ static NtResult options_paint(const void *state, NtPaintContext *paint, NtCellSi
     form_paint(studio, form, &ink, sx + 1, sy + 5, sw - 2, sh - 8, &studio->options_hits, sw >= 100);
     const NkType hint = {.fg = s->faint, .max = sw - 6};
     nk_type(&ink, sx + 3, sy + sh - 2,
-            sw >= 100 ? "tab: next layer \xc2\xb7 enter: edit or open \xc2\xb7 drag or arrows: change a number \xc2\xb7 + adds a row \xc2\xb7 delete: back to default \xc2\xb7 esc: close"
+            sw >= 131 ? "tab: next layer \xc2\xb7 enter: edit or open \xc2\xb7 drag or arrows: change a number \xc2\xb7 + adds a row \xc2\xb7 delete: back to default \xc2\xb7 esc: close"
+            : sw >= 103 ? "tab: next layer \xc2\xb7 enter: edit or open \xc2\xb7 drag or arrows: a number \xc2\xb7 + adds \xc2\xb7 delete: default \xc2\xb7 esc"
                       : "tab: next layer \xc2\xb7 enter: edit \xc2\xb7 delete: default \xc2\xb7 esc: close", &hint);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -137,9 +159,16 @@ static NtResult options_event(void *state, NtEventContext *context, const NtEven
         if (event->data.key.state == NT_KEY_RELEASE) break;
         const uint32_t code = event->data.key.key;
         const bool editing = studio->editing && studio->edit_form == form;
-        if ((event->data.key.modifiers & NT_MOD_CONTROL) && (code == 'q' || code == 'c')) { (void)studio_leave(studio, LEAVE_QUIT, 0, NULL, NULL, false); break; }
-        if ((event->data.key.modifiers & NT_MOD_CONTROL) && code == 's') { studio_save(studio); break; }
-        if (code == NT_KEY_ESCAPE && !editing) { studio->close_options = true; break; }
+        const bool control = (event->data.key.modifiers & NT_MOD_CONTROL) != 0;
+        if (control && code == 'c' && !editing && form_copy(studio, form)) break;
+        if (control && code == 'x' && !editing) { (void)form_cut(studio, form); break; }
+        if (control && (code == 'q' || (code == 'c' && !editing))) {
+            (void)form_commit(studio, false);
+            (void)studio_leave(studio, LEAVE_QUIT, 0, NULL, NULL, false);
+            break;
+        }
+        if (control && code == 's') { studio_save_asked(studio); break; }
+        if (code == NT_KEY_ESCAPE) { studio_escape(studio, event); break; }
         if (code == NT_KEY_TAB && !editing) { next_layer(studio, (event->data.key.modifiers & NT_MOD_SHIFT) ? -1 : 1); break; }
         form_key(studio, form, event);
         /* While editing, and for the key that starts an edit, the character comes as text. */
@@ -147,30 +176,37 @@ static NtResult options_event(void *state, NtEventContext *context, const NtEven
         break;
     }
     case NT_EVENT_TEXT:
-        if (studio->editing && studio->edit_form == form) {
-            char text[64];
-            const size_t n = event->data.text.count < sizeof text - 1 ? event->data.text.count : sizeof text - 1;
-            memcpy(text, event->data.text.data, n);
-            text[n] = 0;
-            form_text(studio, text);
-        }
+        if (studio->editing && studio->edit_form == form) form_text(studio, event->data.text.data, event->data.text.count);
+        break;
+    case NT_EVENT_PASTE:
+        if (!form_paste(studio, form, event->data.text.data, event->data.text.count)) studio_status(studio, false, "Choose a value first: a paste goes into it.");
         break;
     case NT_EVENT_POINTER_DOWN: {
         if (!positioned) break;
         reply->capture = NT_CAPTURE_TAKE;
         const NkHit *hit = nk_hits_at(&studio->options_hits, at.x, at.y);
-        if (studio->editing && studio->edit_form == form && (!hit || hit->id != form_hit())) studio->editing = false;
+        if (studio->editing && studio->edit_form == form && (!hit || hit->id != form_hit())) (void)form_commit(studio, false);
         if (!hit || hit->id == HIT_CLOSE) { studio->close_options = true; break; }
         if (hit->id == HIT_TAB) { form->layer = hit->data; form->focus = -1; form->scroll = 0; }
-        else if (hit->id == form_hit()) form_press(studio, form, hit->data, at.x, (event->data.pointer.button & NT_BUTTON_SECONDARY) != 0);
+        else if (hit->id == form_hit()) form_press(studio, form, hit->data, at.x, at.y, (event->data.pointer.button & NT_BUTTON_SECONDARY) != 0);
         break;
     }
     case NT_EVENT_POINTER_MOVE:
         if (studio->drag == DRAG_SCRUB && studio->scrub_form == form && positioned) form_scrub(studio, at.x);
+        else if (studio->drag == DRAG_SLIDE && studio->scrub_form == form && positioned) form_slide(studio, at.x);
         break;
     case NT_EVENT_POINTER_UP:
         reply->capture = NT_CAPTURE_RELEASE;
         if (studio->drag == DRAG_SCRUB && studio->scrub_form == form) { studio->drag = DRAG_NONE; form_release(studio, at.x); }
+        else if (studio->drag == DRAG_SLIDE) {
+            if (studio->scrub_form == form && positioned) form_slide(studio, at.x);
+            studio->drag = DRAG_NONE;
+            edits_release(studio);
+        }
+        break;
+    case NT_EVENT_POINTER_CANCEL: case NT_EVENT_HOST_CANCEL:
+        if (studio->drag == DRAG_SCRUB || studio->drag == DRAG_SLIDE) studio->drag = DRAG_NONE;
+        edits_release(studio);
         break;
     case NT_EVENT_WHEEL: {
         if (!positioned) break;
@@ -296,7 +332,7 @@ static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSiz
     }
     if (!n) {
         const NkType quiet = {.fg = s->dim, .max = bw - 4};
-        nk_type(&ink, bx + 2, by + 3, "Nothing by that name.", &quiet);
+        nk_type(&ink, bx + 2, by + 3, bw < 26 ? "No such name." : "Nothing by that name.", &quiet);
     }
     /* What the focused option is, in two lines. */
     char help[240];
@@ -310,6 +346,7 @@ static NtResult picker_paint(const void *state, NtPaintContext *paint, NtCellSiz
     free(current);
     /* How many values the element does not take as it stands, said on the frame. */
     if (withheld) nk_text(&ink, bx + 2, by + bh - 1, note, s->dim);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -333,29 +370,25 @@ static NtResult picker_event(void *state, NtEventContext *context, const NtEvent
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
+    if (studio_save_key(studio, event)) return NT_RESULT_OK;
     switch (event->kind) {
     case NT_EVENT_KEY: {
         if (event->data.key.state == NT_KEY_RELEASE) break;
         const uint32_t code = event->data.key.key;
-        if (code == NT_KEY_ESCAPE) studio->close_picker = true;
+        if (code == NT_KEY_ESCAPE) studio_escape(studio, event);
         else if (code == NT_KEY_UP) --studio->picker_focus;
         else if (code == NT_KEY_DOWN) ++studio->picker_focus;
         else if (code == NT_KEY_ENTER) pick(studio, studio->picker_focus);
+        else if (field_key(studio, event, studio->picker_filter)) studio->picker_focus = 0;
         else if (code == NT_KEY_BACKSPACE) {
-            size_t n = strlen(studio->picker_filter);
-            if (n) studio->picker_filter[n - 1] = 0;
+            text_drop_last(studio->picker_filter);
         } else if (nk_key_types(event)) reply->consume = false;   /* its text filters */
         break;
     }
-    case NT_EVENT_TEXT: {
-        const size_t n = strlen(studio->picker_filter), add = event->data.text.count;
-        if (n + add + 1 < sizeof studio->picker_filter) {
-            memcpy(studio->picker_filter + n, event->data.text.data, add);
-            studio->picker_filter[n + add] = 0;
-            studio->picker_focus = 0;
-        }
+    case NT_EVENT_TEXT: case NT_EVENT_PASTE:
+        field_take(studio->picker_filter, sizeof studio->picker_filter, event->data.text.data, event->data.text.count);
+        studio->picker_focus = 0;
         break;
-    }
     case NT_EVENT_POINTER_DOWN: {
         if (!positioned) break;
         const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
@@ -375,6 +408,7 @@ static NtResult picker_event(void *state, NtEventContext *context, const NtEvent
     return NT_RESULT_OK;
 }
 
+static const NtComponentOps colors_ops = {.measure = fill_measure, .layout = no_layout, .paint = colors_paint, .event = colors_event};
 static const NtComponentOps picker_ops = {.measure = fill_measure, .layout = no_layout, .paint = picker_paint, .event = picker_event};
 
 /* ---- the samples ----------------------------------------------------- */
@@ -403,9 +437,8 @@ static NtResult samples_paint(const void *state, NtPaintContext *paint, NtCellSi
     const int gallery = sample_count() - example_count();
     const int room = sh - 5, step = (n + 1) * 2 <= room ? 2 : 1;
     const int lines = (n + 1) * step;
-    int first_line = 0;
     const int focus_line = (studio->samples_focus + (studio->samples_focus >= gallery)) * step;
-    if (lines > room && focus_line >= room) first_line = focus_line - room + step;
+    const int first_line = studio->samples_scroll = list_follow(studio->samples_scroll, focus_line, step, room, lines);
     for (int i = 0; i < n; ++i) {
         char slug[48], name[64], note[1024];
         if (!sample_info(i, slug, sizeof slug, name, sizeof name, note, sizeof note)) continue;
@@ -432,8 +465,9 @@ static NtResult samples_paint(const void *state, NtPaintContext *paint, NtCellSi
             p += k;
             while (*p == ' ') ++p;
         }
-        nk_textf(&ink, nx, sy + sh - 2, s->dim, "enter opens it \xc2\xb7 --sample %s", slug);
+        nk_textf(&ink, nx, sy + sh - 2, s->dim, "click or enter opens it \xc2\xb7 --sample %s", slug);
     }
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -445,18 +479,23 @@ static NtResult samples_event(void *state, NtEventContext *context, const NtEven
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
+    if (studio_save_key(studio, event)) return NT_RESULT_OK;
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
-        if (code == NT_KEY_ESCAPE) studio->close_samples = true;
+        if (code == NT_KEY_ESCAPE) studio_escape(studio, event);
         else if (code == NT_KEY_UP) --studio->samples_focus;
         else if (code == NT_KEY_DOWN) ++studio->samples_focus;
-        else if (code == NT_KEY_ENTER) { (void)studio_leave(studio, LEAVE_SAMPLE, studio->samples_focus, NULL, NULL, false); studio->close_samples = true; }
+        else if (code == NT_KEY_ENTER) (void)studio_leave(studio, LEAVE_SAMPLE, studio->samples_focus, NULL, NULL, false);
+    } else if (event->kind == NT_EVENT_POINTER_MOVE && positioned) {
+        const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
+        if (hit && hit->id == HIT_OPTION) studio->samples_focus = hit->data;
     } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
         const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
         if (!hit) studio->close_samples = true;
         else if (hit->id == HIT_OPTION) {
-            if (studio->samples_focus == hit->data) { (void)studio_leave(studio, LEAVE_SAMPLE, hit->data, NULL, NULL, false); studio->close_samples = true; }
-            else studio->samples_focus = hit->data;
+            studio_press(studio, at);
+            studio->samples_focus = hit->data;
+            (void)studio_leave(studio, LEAVE_SAMPLE, hit->data, NULL, NULL, false);
         }
     }
     return NT_RESULT_OK;
@@ -474,6 +513,7 @@ static const struct { int function; const char *name, *does, *key; } menu_rows[]
     {BUTTON_LIBRARY, "library", "your saved screens and their history", "ctrl+l"},
     {BUTTON_SAMPLES, "samples", "complete screens to open and take apart", "ctrl+o"},
     {BUTTON_SAVE, "save", "keep this screen in the library", "ctrl+s"},
+    {BUTTON_SAVE_AS, "save as", "keep it under another name, as a screen of its own", ""},
     {BUTTON_EXPORT, "export", "write this screen as a program in five languages", "ctrl+e"},
     {BUTTON_CODE, "code", "the program this screen is, as you change it", "c"},
     {BUTTON_HELP, "help", "every key and what it does", "?"},
@@ -511,6 +551,7 @@ static NtResult menu_paint(const void *state, NtPaintContext *paint, NtCellSize 
         nk_hits_add(&studio->picker_hits, &ink, sx + 1, ry, sw - 2, 1, HIT_OPTION, i);
     }
     nk_text(&ink, sx + 3, sy + sh - 2, "click one, or arrows and enter \xc2\xb7 escape closes", s->text);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -522,10 +563,12 @@ static NtResult menu_event(void *state, NtEventContext *context, const NtEvent *
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
+    if (studio_save_key(studio, event)) { studio->close_menu = true; return NT_RESULT_OK; }
     int run = -1;
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
-        if (code == NT_KEY_ESCAPE || code == 'm') studio->close_menu = true;
+        if (code == NT_KEY_ESCAPE) studio_escape(studio, event);
+        else if (code == 'm') studio->close_menu = true;
         else if (code == NT_KEY_UP) studio->menu_focus = (studio->menu_focus + MENU_ROWS - 1) % MENU_ROWS;
         else if (code == NT_KEY_DOWN) studio->menu_focus = (studio->menu_focus + 1) % MENU_ROWS;
         else if (code == NT_KEY_ENTER) run = studio->menu_focus;
@@ -589,6 +632,47 @@ static void wrap_into(Wrapped *out, const char *text, int width, bool lead)
     }
 }
 
+bool status_fresh(const Studio *studio, NtTimeUs now)
+{
+    const size_t said = strlen(studio->status);
+    return said && now - studio->status_at < 6000000 + (said > 100 ? (NtTimeUs)(said - 100) * 50000 : 0);
+}
+
+void status_lines(const NkInk *ink, const char *text, NtRgba color)
+{
+    static Wrapped said;
+    const int w = nk_w(ink), h = nk_h(ink);
+    said.count = 0;
+    wrap_into(&said, text, w > 26 ? w - 6 : 20, false);
+    const int most = h > 6 ? h - 4 : 1, rows = said.count < most ? said.count : most;
+    if (rows > 1) nk_clear(ink, 0, h - rows, w, rows, nk_now()->ink);
+    for (int k = 0; k < rows; ++k) {
+        const int end = nk_text(ink, 3, h - rows + k, said.text[k], color);
+        if (k == rows - 1 && said.count > rows) nk_text(ink, 3 + end, h - rows + k, "\xe2\x80\xa6", color);
+    }
+}
+
+void line_back(char *line)
+{
+    size_t n = strlen(line);
+    while (n > 0 && ((unsigned char)line[n - 1] & 0xc0) == 0x80) --n;
+    if (n > 0) --n;
+    line[n] = 0;
+}
+
+void line_add(char *line, size_t capacity, const char *text, size_t count)
+{
+    size_t length = strlen(line);
+    for (size_t i = 0; i < count;) {
+        size_t step = 1;
+        while (i + step < count && ((unsigned char)text[i + step] & 0xc0) == 0x80) ++step;
+        if (length + step + 1 > capacity) break;
+        if ((unsigned char)text[i] >= 32 && text[i] != 127) { memcpy(line + length, text + i, step); length += step; }
+        i += step;
+    }
+    line[length] = 0;
+}
+
 static NtResult import_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
 {
     Studio *studio = (Studio *)state;
@@ -604,7 +688,7 @@ static NtResult import_paint(const void *state, NtPaintContext *paint, NtCellSiz
     nk_frame(&ink, sx, sy, sw, sh, &frame);
     const int title = nk_spaced(&ink, sx + 3, sy + 1, "IMPORT", s->dim);
     const NkType sub = {.fg = s->faint, .max = sw - title - 9};
-    nk_type(&ink, sx + 6 + title, sy + 1, sw >= 100 ? "a program in C, Rust, Go, Python or TypeScript, read without running it" : "a program, read without running it", &sub);
+    nk_type(&ink, sx + 6 + title, sy + 1, sw >= 100 ? "a design file, or a program in C, Rust, Go, Python or TypeScript, read without running it" : "a design, or a program, not run", &sub);
     /* The path, as typed. */
     nk_text(&ink, sx + 3, sy + 3, "path \xe2\x80\xba", s->dim);
     const int fx = sx + 10, fw = sx + sw - 3 - fx;
@@ -615,11 +699,16 @@ static NtResult import_paint(const void *state, NtPaintContext *paint, NtCellSiz
     if (cx < fx + fw) nk_fill(&ink, cx, sy + 3, 1, 1, nk_alpha(s->c, 0.9));
     static Wrapped notes;
     notes.count = 0;
-    wrap_into(&notes, "enter reads it \xc2\xb7 a file dropped on the Studio is read too: .c .h .rs .go .py .ts .mts .tsx", tw, false);
+    wrap_into(&notes, "enter reads it \xc2\xb7 a file dropped on the Studio is read too: .json .c .h .rs .go .py .ts .mts .tsx", tw, false);
     if (studio->import_error[0]) wrap_into(&notes, studio->import_error, tw, true);
+    else if (studio->import_report) {
+        char opened[260];
+        snprintf(opened, sizeof opened, "%.200s is open as a new screen, under this sheet. Escape shows it.", studio->import_file);
+        wrap_into(&notes, opened, tw, true);
+    }
     int y = sy + 5;
     for (int k = 0; k < notes.count && y < sy + sh - 4; ++k, ++y)
-        nk_text(&ink, sx + 3, y, notes.text[k], k && studio->import_error[0] ? s->bad : s->faint);
+        nk_text(&ink, sx + 3, y, notes.text[k], !k ? s->faint : studio->import_error[0] ? s->bad : s->bright);
     /* What the last import read, and each thing it could not, by line: wrapped, never cut. */
     const int top = y + 1, room = sy + sh - 2 - (top + 1);
     nk_spaced(&ink, sx + 3, top, studio->import_report ? "WHAT IT READ" : "NOTHING IMPORTED YET", s->faint);
@@ -635,15 +724,8 @@ static NtResult import_paint(const void *state, NtPaintContext *paint, NtCellSiz
     }
     if (total > room) nk_textf(&ink, sx + sw - 22, sy + sh - 1, s->dim, " %d-%d of %d \xe2\x86\x91\xe2\x86\x93 ", studio->import_scroll + 1,
                                studio->import_scroll + room < total ? studio->import_scroll + room : total, total);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
-}
-
-static void import_take(Studio *studio, const char *text, size_t count)
-{
-    size_t length = strlen(studio->import_path);
-    for (size_t i = 0; i < count && length + 1 < sizeof studio->import_path; ++i)
-        if (text[i] != '\n' && text[i] != '\r') studio->import_path[length++] = text[i];
-    studio->import_path[length] = 0;
 }
 
 static NtResult import_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -654,23 +736,22 @@ static NtResult import_event(void *state, NtEventContext *context, const NtEvent
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
+    if (studio_save_key(studio, event)) return NT_RESULT_OK;
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
         const size_t length = strlen(studio->import_path);
-        if (code == NT_KEY_ESCAPE) studio->close_import = true;
+        if (code == NT_KEY_ESCAPE) studio_escape(studio, event);
+        else if (field_key(studio, event, studio->import_path)) {}
         else if (code == NT_KEY_UP) --studio->import_scroll;
         else if (code == NT_KEY_DOWN) ++studio->import_scroll;
-        else if (code == NT_KEY_BACKSPACE) { if (length) studio->import_path[length - 1] = 0; }
+        else if (code == NT_KEY_BACKSPACE) line_back(studio->import_path);
         else if (code == NT_KEY_ENTER && length) {
             char full[1024];
             file_path_clean(studio->import_path, full, sizeof full);
             (void)studio_leave(studio, LEAVE_IMPORT, 0, full, NULL, true);
-        } else if (code >= 32 && code < 127 && !(event->data.key.modifiers & (NT_MOD_CONTROL | NT_MOD_ALT))) {
-            const char c = (char)code;
-            import_take(studio, &c, 1);
-        }
+        } else if (nk_key_types(event)) reply->consume = false;       /* the letter follows as text, whatever alphabet it is of */
     } else if (event->kind == NT_EVENT_TEXT || event->kind == NT_EVENT_PASTE) {
-        import_take(studio, event->data.text.data, event->data.text.count);
+        line_add(studio->import_path, sizeof studio->import_path, event->data.text.data, event->data.text.count);
     } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
         if (!nk_hits_at(&studio->picker_hits, at.x, at.y)) studio->close_import = true;
     } else if (event->kind == NT_EVENT_WHEEL) studio->import_scroll += event->data.wheel.dy > 0 ? 3 : -3;
@@ -714,12 +795,22 @@ static bool pack_item_holds_words(const PackItem *item, const char *filter)
 
 /* The components the filter shows: those holding the filter as typed, in
  * pack order, then those holding its words in another order. */
-static int packs_matches(Studio *studio, int *indexes, int capacity)
+static int packs_matches(Studio *studio, const int **out)
 {
+    /* As many as there are. */
+    static int *indexes, room;
+    const int count = pack_item_count();
+    *out = indexes;
+    if (count > room) {
+        int *grown = realloc(indexes, (size_t)count * sizeof *grown);
+        if (!grown) return 0;
+        *out = indexes = grown;
+        room = count;
+    }
     int n = 0;
     const char *filter = studio->packs_filter;
     for (int pass = 0; pass < (filter[0] ? 2 : 1); ++pass)
-        for (int i = 0; i < pack_item_count() && n < capacity; ++i) {
+        for (int i = 0; i < count; ++i) {
             const PackItem *item = pack_item(i);
             const bool whole = !filter[0] || pack_item_holds(item, filter);
             if (pass ? whole || !pack_item_holds_words(item, filter) : !whole) continue;
@@ -744,19 +835,27 @@ static NtResult packs_paint(const void *state, NtPaintContext *paint, NtCellSize
     const int title = nk_spaced(&ink, sx + 3, sy + 1, "PACKS", s->dim);
     char line[240];
     snprintf(line, sizeof line, "%d ready components with their motion, palette colours and rules. Type to filter.", pack_item_count());
-    const NkType sub = {.fg = s->faint, .max = sw - title - 9};
-    nk_type(&ink, sx + 6 + title, sy + 1, line, &sub);
-    static int indexes[1024];
-    const int n = packs_matches(studio, indexes, 1024);
+    /* What could not be taken is said where the count is. */
+    const char *trouble = packs_trouble();
+    const NkType sub = {.fg = trouble ? s->bad : s->faint, .max = sw - title - 9};
+    nk_type(&ink, sx + 6 + title, sy + 1, trouble ? trouble : line, &sub);
+    const int *indexes;
+    const int n = packs_matches(studio, &indexes);
     if (studio->packs_focus >= n) studio->packs_focus = n - 1;
     if (studio->packs_focus < 0) studio->packs_focus = 0;
     const int list_w = sw / 3 > 40 ? 40 : sw / 3 > 24 ? sw / 3 : 24, list_y = sy + 3, list_h = sh - 5;
     /* The filter line, then the list with each pack's title over its components. */
     nk_textf(&ink, sx + 3, list_y, studio->packs_filter[0] ? s->text : s->faint, "\xe2\x8c\x95 %s", studio->packs_filter[0] ? studio->packs_filter : "type to filter");
-    static int row_item[2048];
+    static int *row_item, room;
+    if (n * 2 > room) {     /* a pack's title above an entry, at most */
+        int *grown = realloc(row_item, (size_t)n * 2 * sizeof *grown);
+        if (!grown) return NT_RESULT_ALLOCATION_FAILED;
+        row_item = grown;
+        room = n * 2;
+    }
     int rows = 0, focus_row = 0;
     const char *pack = "";
-    for (int k = 0; k < n && rows < 2046; ++k) {
+    for (int k = 0; k < n; ++k) {
         const PackItem *item = pack_item(indexes[k]);
         if (strcmp(pack, item->pack)) { pack = item->pack; row_item[rows++] = -1 - indexes[k]; }
         if (k == studio->packs_focus) focus_row = rows;
@@ -829,6 +928,7 @@ static NtResult packs_paint(const void *state, NtPaintContext *paint, NtCellSize
              applies ? "applies it to the selection" : item->standalone ? "places it" : "applies it to a selected piece",
              applies && item->standalone ? " \xc2\xb7 tab places it on its own" : "");
     nk_type(&ink, dx, sy + sh - 2, line, &quiet);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -838,36 +938,33 @@ static NtResult packs_event(void *state, NtEventContext *context, const NtEvent 
     if (nt_event_phase(context) != NT_EVENT_TARGET) return NT_RESULT_OK;
     reply->invalidate = NT_INVALIDATE_PAINT;
     reply->consume = true;
-    static int indexes[1024];
-    const int n = packs_matches(studio, indexes, 1024);
+    const int *indexes;
+    const int n = packs_matches(studio, &indexes);
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
-        const size_t length = strlen(studio->packs_filter);
-        if (code == NT_KEY_ESCAPE) {
-            if (length) studio->packs_filter[0] = 0;
-            else studio->close_packs = true;
-        } else if (code == NT_KEY_UP) --studio->packs_focus;
+        if (code == NT_KEY_ESCAPE) studio_escape(studio, event);
+        else if (field_key(studio, event, studio->packs_filter)) studio->packs_focus = 0;
+        else if (code == NT_KEY_UP) --studio->packs_focus;
         else if (code == NT_KEY_DOWN) ++studio->packs_focus;
         else if (code == NT_KEY_PAGE_UP) studio->packs_focus -= 10;
         else if (code == NT_KEY_PAGE_DOWN) studio->packs_focus += 10;
-        else if (code == NT_KEY_BACKSPACE) { if (length) studio->packs_filter[length - 1] = 0; studio->packs_focus = 0; }
+        else if (code == NT_KEY_BACKSPACE) { line_back(studio->packs_filter); studio->packs_focus = 0; }
         else if (code == NT_KEY_ENTER || code == NT_KEY_TAB) {
             /* Enter applies it to the selection when the selection takes it (a flight onto a backdrop); Tab places it on its own. */
             const PackItem *item = n ? pack_item(indexes[studio->packs_focus]) : NULL;
             const bool chosen = studio->selected >= 0 && studio->selected < studio->project.count;
             const bool apply = code == NT_KEY_ENTER && item && chosen && pack_applies(item, studio->project.pieces[studio->selected].op);
             if (item && pack_place(studio, indexes[studio->packs_focus], apply)) studio->close_packs = true;
-        } else if (code == 's' && (!length || (event->data.key.modifiers & NT_MOD_CONTROL))) {
+        } else if (code == 's' && (event->data.key.modifiers & NT_MOD_CONTROL)) {
             char message[400];
             const bool saved = pack_save_selection(studio, message, sizeof message);
             studio_status(studio, !saved, "%s", message);
-        } else if (code >= 32 && code < 127 && length + 1 < sizeof studio->packs_filter) {
-            studio->packs_filter[length] = (char)code;
-            studio->packs_filter[length + 1] = 0;
-            studio->packs_focus = 0;
-        }
+        } else if (nk_key_types(event)) reply->consume = false;
+    } else if (event->kind == NT_EVENT_TEXT || event->kind == NT_EVENT_PASTE) {
+        line_add(studio->packs_filter, sizeof studio->packs_filter, event->data.text.data, event->data.text.count);
+        studio->packs_focus = 0;
     } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
         const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
         if (!hit) studio->close_packs = true;
@@ -889,27 +986,45 @@ void packs_open_filtered(Studio *studio, const char *filter)
     snprintf(studio->packs_filter, sizeof studio->packs_filter, "%s", filter ? filter : "");
 }
 
+static int clampi(int value, int low, int high) { return value > high ? (high < low ? low : high) : value < low ? low : value; }
+
 /* ---- the library ----------------------------------------------------- */
 
-static LibraryEntry entries[128];
+static LibraryEntry *entries;
 static int entry_count;
-static LibraryVersion versions[40];
-static int version_count, versions_for = -1;
+static LibraryVersion versions[200];
+static int version_count, versions_for = -1, version_scroll;
+static int library_rows = 1;       /* how many screens show at once */
 
 static void library_refresh(Studio *studio)
 {
-    entry_count = library_list(entries, 128);
+    free(entries);
+    entries = library_list(&entry_count);
     if (studio->library_focus >= entry_count) studio->library_focus = entry_count - 1;
     if (studio->library_focus < 0) studio->library_focus = 0;
+    studio->library_hover = -1;
     versions_for = -1;
+}
+
+/* Which rows of a longer list show, on the frame under it. */
+static void list_place(const NkInk *ink, int x, int y, int first, int shown, int total)
+{
+    if (total > shown) nk_textf(ink, x, y, nk_now()->text, " %d-%d of %d \xe2\x86\x91\xe2\x86\x93 ", first + 1, first + shown < total ? first + shown : total, total);
+}
+
+/* The row under the pointer is the one the keys go on from. */
+static void library_settle(Studio *studio)
+{
+    if (studio->library_hover >= 0 && studio->library_hover < entry_count) studio->library_focus = studio->library_hover;
+    studio->library_hover = -1;
 }
 
 static void library_versions(Studio *studio)
 {
     if (versions_for == studio->library_focus) return;
     versions_for = studio->library_focus;
-    version_count = studio->library_focus < entry_count ? library_history(entries[studio->library_focus].file, versions, 40) : 0;
-    studio->library_version = 0;
+    version_count = studio->library_focus < entry_count ? library_history(entries[studio->library_focus].file, versions, (int)(sizeof versions / sizeof versions[0])) : 0;
+    studio->library_version = version_scroll = 0;
 }
 
 static NtResult library_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
@@ -928,32 +1043,59 @@ static NtResult library_paint(const void *state, NtPaintContext *paint, NtCellSi
     const int title = nk_spaced(&ink, sx + 3, sy + 1, "LIBRARY", s->dim);
     const NkType where = {.fg = s->faint, .max = sw - title - 9};
     nk_type(&ink, sx + 6 + title, sy + 1, library_path(), &where);
+    /* The row under the pointer is lit at once. Its history is read when the pointer rests there: one crossed on the way
+     * to the history on the right leaves that as it is, and asks Git nothing. */
+    if (studio->library_hover >= 0 && studio->library_hover != studio->library_focus && ink.now - studio->library_hover_at > 250000) {
+        studio->library_focus = studio->library_hover;
+        studio->library_in_history = false;
+    }
     library_versions(studio);
+    const int lit = studio->library_hover >= 0 ? studio->library_hover : studio->library_focus;
+    const bool in_list = studio->library_hover >= 0 || !studio->library_in_history;
     const int list_w = sw * 2 / 5, hx = sx + list_w + 3, hw = sx + sw - 2 - hx;
+    if (studio->file_given) {
+        const char *slash = strrchr(studio->file, '/');
+        char line[300];
+        snprintf(line, sizeof line, "%.120s is open, a file outside this library. \"save as\" in the menu keeps it here too.", slash ? slash + 1 : studio->file);
+        const NkType outside = {.fg = s->warn, .max = sw - 6};
+        nk_type(&ink, sx + 3, sy + 2, line, &outside);
+    }
     nk_text(&ink, sx + 3, sy + 3, "SCREENS", !studio->library_in_history ? s->c : s->faint);
     nk_text(&ink, hx, sy + 3, "HISTORY", studio->library_in_history ? s->c : s->faint);
     if (!entry_count) {
-        const NkType quiet = {.fg = s->dim, .max = list_w - 2};
-        nk_type(&ink, sx + 3, sy + 5, "Nothing saved yet. Ctrl+S saves the screen here.", &quiet);
+        char lines[4][240];
+        const int n = help_lines("Nothing saved yet. Ctrl+S saves the screen here.", list_w - 2, lines, 4);
+        for (int k = 0; k < n; ++k) nk_text(&ink, sx + 3, sy + 5 + k, lines[k], s->text);
     }
-    for (int i = 0; i < entry_count && sy + 5 + i * 2 < sy + sh - 3; ++i) {
-        const int ry = sy + 5 + i * 2;
-        const bool focus = i == studio->library_focus;
-        if (focus) nk_fill(&ink, sx + 1, ry, list_w, 2, nk_alpha(!studio->library_in_history ? s->c : s->raised, 0.9));
-        const NtRgba fg = focus && !studio->library_in_history ? s->ink : s->text;
-        const NkType name = {.fg = fg, .max = list_w - 20};
+    const bool narrow = list_w < 44;       /* the name has the first row to itself, and the time the second */
+    const int room = sh - 8 > 2 ? sh - 8 : 2, shown = library_rows = room / 2;
+    studio->library_scroll = list_follow(studio->library_scroll, studio->library_focus, 1, shown, entry_count);
+    list_place(&ink, sx + 3, sy + sh - 1, studio->library_scroll, shown, entry_count);
+    for (int i = studio->library_scroll; i < entry_count && i < studio->library_scroll + shown; ++i) {
+        const int ry = sy + 5 + (i - studio->library_scroll) * 2;
+        const bool focus = i == lit;
+        library_detail(&entries[i]);
+        if (focus) nk_fill(&ink, sx + 1, ry, list_w, 2, nk_alpha(in_list ? s->c : s->raised, 0.9));
+        const NtRgba fg = focus && in_list ? s->ink : s->text;
+        const NkType name = {.fg = fg, .max = narrow ? list_w - 3 : list_w - 20};
         nk_type(&ink, sx + 3, ry, entries[i].name, &name);
-        nk_text(&ink, sx + list_w - 17, ry, entries[i].saved, focus && !studio->library_in_history ? s->ink : s->dim);
-        const NkType message = {.fg = focus && !studio->library_in_history ? s->ink : s->faint, .max = list_w - 4};
-        nk_type(&ink, sx + 3, ry + 1, entries[i].message[0] ? entries[i].message : entries[i].file, &message);
+        if (!narrow) nk_text(&ink, sx + list_w - 17, ry, entries[i].saved, focus && in_list ? s->ink : s->dim);
+        const NkType message = {.fg = focus && in_list ? s->ink : entries[i].gone ? s->warn : s->faint, .max = list_w - (focus ? 12 : 4)};
+        nk_type(&ink, sx + 3, ry + 1, narrow && !entries[i].gone && entries[i].saved[0] ? entries[i].saved : entries[i].message[0] ? entries[i].message : entries[i].file, &message);
         nk_hits_add(&studio->picker_hits, &ink, sx + 1, ry, list_w, 2, HIT_OPTION, i);
+        if (focus) {
+            nk_text(&ink, sx + list_w - 7, ry + 1, "delete", in_list ? s->ink : s->text);
+            nk_hits_add(&studio->picker_hits, &ink, sx + list_w - 8, ry + 1, 8, 1, HIT_DELETE, i);
+        }
     }
     if (version_count < 0) {
         const NkType quiet = {.fg = s->dim, .max = hw};
         nk_type(&ink, hx, sy + 5, "Earlier versions need Git, which a page does not have.", &quiet);
     }
-    for (int k = 0; k < version_count && sy + 5 + k < sy + sh - 3; ++k) {
-        const int ry = sy + 5 + k;
+    version_scroll = list_follow(version_scroll, studio->library_version, 1, room, version_count);
+    list_place(&ink, hx, sy + sh - 1, version_scroll, room, version_count);
+    for (int k = version_scroll; k < version_count && k < version_scroll + room; ++k) {
+        const int ry = sy + 5 + k - version_scroll;
         const bool focus = studio->library_in_history && k == studio->library_version;
         if (focus) nk_fill(&ink, hx - 1, ry, hw + 1, 1, nk_alpha(s->c, 0.9));
         const NkType line = {.fg = focus ? s->ink : s->text, .max = hw - 28};
@@ -963,11 +1105,11 @@ static NtResult library_paint(const void *state, NtPaintContext *paint, NtCellSi
         nk_hits_add(&studio->picker_hits, &ink, hx - 1, ry, hw + 1, 1, HIT_TAB, k);
     }
     char hint[300];
-    snprintf(hint, sizeof hint, "enter: %s \xc2\xb7 tab: %s \xc2\xb7 s: share%s \xc2\xb7 esc: close",
-             studio->library_in_history ? "restore this version" : "open", studio->library_in_history ? "screens" : "history",
-             library_has_remote() ? " \xc2\xb7 p: push" : "");
+    if (studio->library_in_history) snprintf(hint, sizeof hint, "enter: restore this version \xc2\xb7 tab: screens \xc2\xb7 esc: close");
+    else snprintf(hint, sizeof hint, "enter: open \xc2\xb7 tab: history \xc2\xb7 del: delete \xc2\xb7 s: share \xc2\xb7 esc: close%s", library_has_remote() ? " \xc2\xb7 p: push" : "");
     const NkType quiet = {.fg = s->faint, .max = sw - 6};
     nk_type(&ink, sx + 3, sy + sh - 2, hint, &quiet);
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
 }
 
@@ -978,7 +1120,14 @@ static void library_enter(Studio *studio)
     if (studio->library_in_history) {
         if (studio->library_version < version_count) (void)studio_leave(studio, LEAVE_RESTORE, 0, entry.file, versions[studio->library_version].hash, false);
     } else (void)studio_leave(studio, LEAVE_LIBRARY, 0, entry.file, NULL, false);
-    studio->close_library = true;
+}
+
+static void library_ask_delete(Studio *studio, int index)
+{
+    if (studio->library_in_history || index < 0 || index >= entry_count) return;
+    studio->library_focus = index;
+    snprintf(studio->leave_hash, sizeof studio->leave_hash, "%s", entries[index].name);
+    studio_ask(studio, LEAVE_DELETE, entries[index].file);
 }
 
 static NtResult library_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -989,10 +1138,13 @@ static NtResult library_event(void *state, NtEventContext *context, const NtEven
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
+    if (studio_save_key(studio, event)) return NT_RESULT_OK;
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
-        if (code == NT_KEY_ESCAPE) studio->close_library = true;
-        else if (code == NT_KEY_TAB) studio->library_in_history = !studio->library_in_history && version_count > 0;
+        if (code == NT_KEY_ESCAPE) { studio_escape(studio, event); return NT_RESULT_OK; }
+        library_settle(studio);
+        if (code == NT_KEY_TAB) library_versions(studio);
+        if (code == NT_KEY_TAB) studio->library_in_history = !studio->library_in_history && version_count > 0;
         else if (code == NT_KEY_UP || code == NT_KEY_DOWN) {
             const int d = code == NT_KEY_UP ? -1 : 1;
             if (studio->library_in_history) {
@@ -1004,7 +1156,13 @@ static NtResult library_event(void *state, NtEventContext *context, const NtEven
                 if (studio->library_focus < 0) studio->library_focus = 0;
                 if (studio->library_focus >= entry_count) studio->library_focus = entry_count - 1;
             }
+        } else if (code == NT_KEY_PAGE_UP || code == NT_KEY_PAGE_DOWN || code == NT_KEY_HOME || code == NT_KEY_END) {
+            const bool history = studio->library_in_history;
+            const int total = history ? version_count : entry_count, page = history ? library_rows * 2 : library_rows;
+            int *at_row = history ? &studio->library_version : &studio->library_focus;
+            *at_row = clampi(code == NT_KEY_HOME ? 0 : code == NT_KEY_END ? total - 1 : *at_row + (code == NT_KEY_PAGE_UP ? -page : page), 0, total - 1);
         } else if (code == NT_KEY_ENTER) library_enter(studio);
+        else if (code == NT_KEY_DELETE || code == NT_KEY_BACKSPACE) library_ask_delete(studio, studio->library_focus);
         else if (code == 'p') library_push(studio);
         else if (code == 's') {
             /* Sharing another screen opens it first, which puts the open one away. */
@@ -1015,16 +1173,35 @@ static NtResult library_event(void *state, NtEventContext *context, const NtEven
                 library_refresh(studio);
             }
         }
+    } else if (event->kind == NT_EVENT_POINTER_MOVE && positioned) {
+        const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
+        const int over = hit && (hit->id == HIT_OPTION || hit->id == HIT_DELETE) ? hit->data : -1;
+        if (over != studio->library_hover) { studio->library_hover = over; studio->library_hover_at = studio->now; }
     } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
         const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
         if (!hit) studio->close_library = true;
         else if (hit->id == HIT_OPTION) {
-            if (!studio->library_in_history && studio->library_focus == hit->data) library_enter(studio);
-            else { studio->library_focus = hit->data; studio->library_in_history = false; }
+            /* One press opens a screen. An earlier version takes two: the first says which, the second restores it. */
+            studio_press(studio, at);
+            studio->library_focus = hit->data;
+            studio->library_hover = -1;
+            studio->library_in_history = false;
+            library_enter(studio);
+        } else if (hit->id == HIT_DELETE) {
+            studio_press(studio, at);
+            studio->library_hover = -1;
+            studio->library_in_history = false;
+            library_ask_delete(studio, hit->data);
         } else if (hit->id == HIT_TAB) {
             if (studio->library_in_history && studio->library_version == hit->data) library_enter(studio);
             else { studio->library_version = hit->data; studio->library_in_history = true; }
         }
+    } else if (event->kind == NT_EVENT_WHEEL && positioned) {
+        /* The list the pointer is over moves, by its rows. */
+        const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
+        const int d = (int)event->data.wheel.dy;
+        if (hit && hit->id == HIT_TAB) studio->library_version = clampi(studio->library_version + d, 0, version_count - 1);
+        else if (entry_count) { studio->library_focus = clampi(studio->library_focus + d, 0, entry_count - 1); studio->library_hover = -1; studio->library_in_history = false; }
     }
     return NT_RESULT_OK;
 }
@@ -1039,9 +1216,10 @@ void library_sheet_open(Studio *studio) { studio->want_library = true; }
 static bool leave_do(Studio *studio)
 {
     switch (studio->leave_kind) {
-    case LEAVE_SAMPLE: return studio_open_sample(studio, studio->leave_index);
-    case LEAVE_LIBRARY: return library_open(studio, studio->leave_path);
-    case LEAVE_RESTORE: return library_restore(studio, studio->leave_path, studio->leave_hash);
+    /* The list it was chosen from closes with it. It stays when the screen could not be opened, and under the question. */
+    case LEAVE_SAMPLE: return studio->close_samples = studio_open_sample(studio, studio->leave_index);
+    case LEAVE_LIBRARY: return studio->close_library = library_open(studio, studio->leave_path);
+    case LEAVE_RESTORE: return studio->close_library = library_restore(studio, studio->leave_path, studio->leave_hash);
     case LEAVE_SHARE:
         if (!library_open(studio, studio->leave_path)) return false;
         library_share(studio);
@@ -1051,7 +1229,7 @@ static bool leave_do(Studio *studio)
         if (!studio->leave_from_sheet) return studio_import(studio, studio->leave_path);
         studio->import_error[0] = 0;
         const bool ok = studio_import(studio, studio->leave_path);
-        if (ok) { studio->import_scroll = 0; studio->import_path[0] = 0; }
+        if (ok) { studio->import_scroll = 0; studio->import_path[0] = 0; studio->close_import = studio_design_path(studio->leave_path); }
         else snprintf(studio->import_error, sizeof studio->import_error, "%s", studio->status);
         return ok;
     }
@@ -1059,6 +1237,8 @@ static bool leave_do(Studio *studio)
     default: return false;
     }
 }
+
+void studio_leave_go(Studio *studio) { (void)leave_do(studio); }
 
 bool studio_leave(Studio *studio, int kind, int index, const char *path, const char *hash, bool from_sheet)
 {
@@ -1073,8 +1253,75 @@ bool studio_leave(Studio *studio, int kind, int index, const char *path, const c
     return false;
 }
 
-/* The three answers, the safe one first: what each is called, what it does, its key. */
-enum { LEAVE_SAVE, LEAVE_DISCARD, LEAVE_STAY, LEAVE_ANSWERS };
+void studio_ask(Studio *studio, int kind, const char *path)
+{
+    studio->leave_kind = kind;
+    snprintf(studio->leave_path, sizeof studio->leave_path, "%s", path);
+    studio->want_leave = true;
+    studio->leave_focus = 0;
+}
+
+/* A question over everything else: what it says, and its answers, the safe one first: what each is called, what it does,
+ * its key. */
+typedef struct Question {
+    const char *title;
+    char said[200], plain[240];
+    int count;
+    struct { const char *name, *key; char does[120]; } answers[3];
+} Question;
+
+enum { LEAVE_SAVE, LEAVE_DISCARD, LEAVE_STAY };                  /* unsaved changes */
+enum { DELETE_KEEP, DELETE_GO };                                 /* a screen of the library */
+enum { EXPORT_BESIDE, EXPORT_OVER, EXPORT_NOT };                 /* a folder that is already there */
+
+static void answer(Question *q, const char *name, const char *key, const char *does)
+{
+    q->answers[q->count].name = name;
+    q->answers[q->count].key = key;
+    snprintf(q->answers[q->count++].does, sizeof q->answers[0].does, "%s", does);
+}
+
+static void question_of(const Studio *studio, Question *q)
+{
+    memset(q, 0, sizeof *q);
+    if (studio->leave_kind == LEAVE_DELETE) {
+        q->title = "DELETE FROM THE LIBRARY";
+        snprintf(q->said, sizeof q->said, "Delete %s?", studio->leave_hash);
+#ifdef NK_WEB_PAGE
+        snprintf(q->plain, sizeof q->plain, "It goes from this browser and cannot be brought back.");
+#else
+        snprintf(q->plain, sizeof q->plain, "It goes from the list. The library's Git history still has it.");
+#endif
+        answer(q, "keep it", "esc", "nothing is deleted");
+        answer(q, "delete it", "d", studio->leave_path);
+        return;
+    }
+    if (studio->leave_kind == LEAVE_EXPORT) {
+        char beside[sizeof studio->leave_path];
+        studio_export_beside(studio->leave_path, beside, sizeof beside);
+        const char *slash = strrchr(studio->leave_path, '/'), *next = strrchr(beside, '/');
+        q->title = "EXPORT";
+        snprintf(q->said, sizeof q->said, "%.150s is already there.", slash ? slash + 1 : studio->leave_path);
+        snprintf(q->plain, sizeof q->plain, "Writing over it loses what was changed in its programs.");
+        answer(q, "export beside it", "b", next ? next + 1 : beside);
+        answer(q, "write over it", "w", "its files are replaced");
+        answer(q, "do not export", "esc", "nothing is written");
+        return;
+    }
+    const bool quit = studio->leave_kind == LEAVE_QUIT;
+    q->title = "UNSAVED CHANGES";
+    snprintf(q->said, sizeof q->said, "%s has changes that are not saved.", studio->project.name[0] ? studio->project.name : "This screen");
+    snprintf(q->plain, sizeof q->plain, "%s", quit ? "Leaving the Studio now loses them."
+             : studio->leave_kind == LEAVE_SAMPLE ? "Opening a sample puts this screen away."
+             : studio->leave_kind == LEAVE_IMPORT ? (studio_design_path(studio->leave_path) ? "Opening a design file puts this screen away." : "Importing a program puts this screen away.")
+             : studio->leave_kind == LEAVE_RESTORE ? "Restoring an earlier version puts this one away."
+             : studio->leave_kind == LEAVE_SHARE ? "Sharing another screen opens it and puts this one away."
+             : "Opening another screen puts this one away.");
+    answer(q, quit ? "save, then leave" : "save, then go on", "s",
+           studio->file_given ? "writes the file first" : studio->library_file[0] ? "keeps it in the library first" : "asks its name, keeps it in the library");
+    answer(q, quit ? "leave without saving" : "go on without saving", "d", "the changes are lost");
+    answer(q, "stay", "esc", "nothing is put away");
+}
 
 static NtResult leave_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
 {
@@ -1082,7 +1329,8 @@ static NtResult leave_paint(const void *state, NtPaintContext *paint, NtCellSize
     const NkStory *s = nk_now();
     NkInk ink = nk_ink(paint, assigned);
     const int w = nk_w(&ink), h = nk_h(&ink);
-    const bool quit = studio->leave_kind == LEAVE_QUIT;
+    Question q;
+    question_of(studio, &q);
     nk_hits_clear(&studio->leave_hits);
     nk_glass(&ink, 0, 0, w, h, s->ink, 0.6);
     const int sw = w - 6 < 72 ? w - 6 : 72, sh = 11 < h - 2 ? 11 : h - 2, sx = (w - sw) / 2, sy = (h - sh) / 2;
@@ -1090,37 +1338,58 @@ static NtResult leave_paint(const void *state, NtPaintContext *paint, NtCellSize
     nk_hits_add(&studio->leave_hits, &ink, sx, sy, sw, sh, HIT_INSIDE, 0);
     const NkFrame frame = {.line = s->d, .line_to = s->b};
     nk_frame(&ink, sx, sy, sw, sh, &frame);
-    nk_spaced(&ink, sx + 3, sy + 1, "UNSAVED CHANGES", s->bright);
-    char line[160];
-    snprintf(line, sizeof line, "%s has changes that are not saved.", studio->project.name[0] ? studio->project.name : "This screen");
-    const NkType said = {.fg = s->bright, .max = sw - 6};
-    nk_type(&ink, sx + 3, sy + 3, line, &said);
-    const char *what = quit ? "Leaving the Studio now loses them."
-                     : studio->leave_kind == LEAVE_SAMPLE ? "Opening a sample puts this screen away."
-                     : studio->leave_kind == LEAVE_IMPORT ? "Importing a program puts this screen away."
-                     : studio->leave_kind == LEAVE_RESTORE ? "Restoring an earlier version puts this one away."
-                     : studio->leave_kind == LEAVE_SHARE ? "Sharing another screen opens it and puts this one away."
-                     : "Opening another screen puts this one away.";
-    const NkType plain = {.fg = s->text, .max = sw - 6};
-    nk_type(&ink, sx + 3, sy + 4, what, &plain);
-    const char *const names[LEAVE_ANSWERS] = {quit ? "save, then leave" : "save, then go on", quit ? "leave without saving" : "go on without saving", "stay"};
-    const char *const does[LEAVE_ANSWERS] = {studio->file_given ? "writes the file first" : "keeps it in the library first", "the changes are lost", "back to the screen as it is"};
-    const char *const keys[LEAVE_ANSWERS] = {"s", "d", "esc"};
-    if (studio->leave_focus < 0) studio->leave_focus = 0;
-    if (studio->leave_focus >= LEAVE_ANSWERS) studio->leave_focus = LEAVE_ANSWERS - 1;
+    nk_spaced(&ink, sx + 3, sy + 1, q.title, s->bright);
+    const NkType said = {.fg = s->bright, .max = sw - 6}, plain = {.fg = s->text, .max = sw - 6};
+    nk_type(&ink, sx + 3, sy + 3, q.said, &said);
+    nk_type(&ink, sx + 3, sy + 4, q.plain, &plain);
+    studio->leave_focus = clampi(studio->leave_focus, 0, q.count - 1);
     const int name_w = 23, key_w = 5;
-    for (int i = 0; i < LEAVE_ANSWERS; ++i) {
+    for (int i = 0; i < q.count; ++i) {
         const int ry = sy + 6 + i;
         if (ry >= sy + sh - 1) break;
         const bool focus = i == studio->leave_focus;
         if (focus) nk_fill(&ink, sx + 1, ry, sw - 2, 1, nk_alpha(s->c, 0.9));
-        nk_text(&ink, sx + 3, ry, names[i], focus ? s->ink : s->bright);
+        nk_text(&ink, sx + 3, ry, q.answers[i].name, focus ? s->ink : s->bright);
         const NkType note = {.fg = focus ? s->ink : s->text, .max = sw - 6 - name_w - key_w};
-        nk_type(&ink, sx + 3 + name_w, ry, does[i], &note);
-        nk_text(&ink, sx + sw - 2 - key_w, ry, keys[i], focus ? s->ink : s->text);
+        nk_type(&ink, sx + 3 + name_w, ry, q.answers[i].does, &note);
+        nk_text(&ink, sx + sw - 2 - key_w, ry, q.answers[i].key, focus ? s->ink : s->text);
         nk_hits_add(&studio->leave_hits, &ink, sx + 1, ry, sw - 2, 1, HIT_OPTION, i);
     }
+    sheet_status(studio, &ink);
     return NT_RESULT_OK;
+}
+
+void leave_stay(Studio *studio)
+{
+    studio_status(studio, false, studio->leave_kind == LEAVE_DELETE ? "Kept. Nothing was deleted."
+                  : studio->leave_kind == LEAVE_EXPORT ? "Nothing was exported." : "Stayed. Nothing was put away; Ctrl+S saves.");
+}
+
+static void leave_answer(Studio *studio, int chosen)
+{
+    if (studio->leave_kind == LEAVE_DELETE) {
+        studio->close_leave = true;
+        if (chosen != DELETE_GO) { leave_stay(studio); return; }
+        (void)library_delete(studio, studio->leave_path);
+        library_refresh(studio);
+        return;
+    }
+    if (studio->leave_kind == LEAVE_EXPORT) {
+        studio->close_leave = true;
+        char beside[sizeof studio->leave_path];
+        studio_export_beside(studio->leave_path, beside, sizeof beside);
+        if (chosen == EXPORT_NOT) leave_stay(studio);
+        else studio_export_to(studio, chosen == EXPORT_OVER ? studio->leave_path : beside);
+        return;
+    }
+    /* A screen with no file yet is asked its name first. The question stays open under that sheet, so that closing it
+     * comes back here, and goes with it once the screen is saved. */
+    if (chosen == LEAVE_SAVE && studio_save_first(studio)) return;
+    /* The sheet closes first (layers_frame removes it before what is under it), then the answer. */
+    studio->close_leave = true;
+    if (chosen == LEAVE_STAY) { leave_stay(studio); return; }
+    if (chosen == LEAVE_SAVE && !studio_save(studio)) return;        /* the status line says why; the screen stays as it is */
+    (void)leave_do(studio);
 }
 
 static NtResult leave_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -1131,104 +1400,34 @@ static NtResult leave_event(void *state, NtEventContext *context, const NtEvent 
     reply->consume = true;
     NtCellPoint at = {0, 0};
     const bool positioned = nt_event_local_position(context, &at);
-    int answer = -1;
+    Question q;
+    question_of(studio, &q);
+    int chosen = -1;
     if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
         const uint32_t code = event->data.key.key;
         if (event->data.key.modifiers & (NT_MOD_CONTROL | NT_MOD_ALT)) return NT_RESULT_OK;   /* Ctrl+Q again does not answer for the person */
-        if (code == NT_KEY_ESCAPE) answer = LEAVE_STAY;
-        else if (code == NT_KEY_UP) studio->leave_focus = (studio->leave_focus + LEAVE_ANSWERS - 1) % LEAVE_ANSWERS;
-        else if (code == NT_KEY_DOWN || code == NT_KEY_TAB) studio->leave_focus = (studio->leave_focus + 1) % LEAVE_ANSWERS;
-        else if (code == NT_KEY_ENTER) answer = studio->leave_focus;
-        else if (code == 's') answer = LEAVE_SAVE;
-        else if (code == 'd') answer = LEAVE_DISCARD;
+        if (code == NT_KEY_ESCAPE) { studio_escape(studio, event); return NT_RESULT_OK; }
+        if (code == NT_KEY_UP) studio->leave_focus = (studio->leave_focus + q.count - 1) % q.count;
+        else if (code == NT_KEY_DOWN || code == NT_KEY_TAB) studio->leave_focus = (studio->leave_focus + 1) % q.count;
+        else if (code == NT_KEY_ENTER) chosen = studio->leave_focus;
+        for (int i = 0; i < q.count; ++i)
+            if (!q.answers[i].key[1] && code == (uint32_t)q.answers[i].key[0]) chosen = i;
     } else if (event->kind == NT_EVENT_POINTER_MOVE && positioned) {
+        /* A pointer still resting where it chose what to open points at no answer: Enter keeps the first one, which loses nothing. */
+        if (studio->pressed && at.x == studio->press_cell.x && at.y == studio->press_cell.y) return NT_RESULT_OK;
+        studio->pressed = false;
         const NkHit *hit = nk_hits_at(&studio->leave_hits, at.x, at.y);
         if (hit && hit->id == HIT_OPTION) studio->leave_focus = hit->data;
     } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
-        /* A click beside the sheet is not an answer: the question stays until one of the three is chosen. */
+        /* A click beside the sheet is not an answer: the question stays until one is chosen. */
         const NkHit *hit = nk_hits_at(&studio->leave_hits, at.x, at.y);
-        if (hit && hit->id == HIT_OPTION) answer = hit->data;
+        if (hit && hit->id == HIT_OPTION && !studio_press_again(studio, at)) chosen = hit->data;
     }
-    if (answer < 0) return NT_RESULT_OK;
-    /* The sheet closes first (layers_frame removes it before anything else, it is the top layer), then the answer. */
-    studio->close_leave = true;
-    if (answer == LEAVE_STAY) { studio_status(studio, false, "Stayed. Nothing was put away; Ctrl+S saves."); return NT_RESULT_OK; }
-    if (answer == LEAVE_SAVE) {
-        const bool asked = studio->share_asked;
-        if (!studio_save(studio)) return NT_RESULT_OK;        /* the status line says why; the screen stays as it is */
-        /* A first save asks about the Gallery. Not now: that screen is being put away. It is asked at its next save. */
-        if (studio->want_question) { studio->want_question = false; studio->share_asked = asked; }
-    }
-    (void)leave_do(studio);
+    if (chosen >= 0) leave_answer(studio, chosen);
     return NT_RESULT_OK;
 }
 
 static const NtComponentOps leave_ops = {.measure = fill_measure, .layout = no_layout, .paint = leave_paint, .event = leave_event};
-
-/* ---- the Gallery question -------------------------------------------- */
-
-static const char *const answers[3] = {"yes", "no", "later"};
-
-static NtResult question_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
-{
-    Studio *studio = (Studio *)state;
-    const NkStory *s = nk_now();
-    NkInk ink = nk_ink(paint, assigned);
-    const int w = nk_w(&ink), h = nk_h(&ink);
-    nk_hits_clear(&studio->picker_hits);
-    nk_glass(&ink, 0, 0, w, h, s->ink, 0.5);
-    const int bw = w - 6 < 64 ? w - 6 : 64, bh = 9, bx = (w - bw) / 2, by = (h - bh) / 2;
-    nk_clear(&ink, bx, by, bw, bh, s->raised);
-    nk_hits_add(&studio->picker_hits, &ink, bx, by, bw, bh, HIT_INSIDE, 0);
-    const NkFrame frame = {.line = s->c, .line_to = s->b};
-    nk_frame(&ink, bx, by, bw, bh, &frame);
-    const NkType ask = {.fg = s->bright, .max = bw - 6};
-    nk_type(&ink, bx + 3, by + 2, "May this screen be shown in the public Gallery?", &ask);
-    const NkType quiet = {.fg = s->dim, .max = bw - 6};
-    nk_type(&ink, bx + 3, by + 3, "Your answer is kept with the screen. Nothing is sent.", &quiet);
-    static const char *const labels[3] = {" Yes ", " No ", " Ask later "};
-    int x = bx + 3;
-    for (int i = 0; i < 3; ++i) {
-        const bool focus = i == studio->question_focus;
-        const int n = nk_measure(labels[i], 0);
-        nk_fill(&ink, x, by + 6, n, 1, focus ? nk_alpha(s->c, 0.92) : s->deep);
-        nk_text(&ink, x, by + 6, labels[i], focus ? s->ink : s->text);
-        nk_hits_add(&studio->picker_hits, &ink, x, by + 6, n, 1, HIT_OPTION, i);
-        x += n + 2;
-    }
-    return NT_RESULT_OK;
-}
-
-static NtResult question_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
-{
-    Studio *studio = state;
-    if (nt_event_phase(context) != NT_EVENT_TARGET) return NT_RESULT_OK;
-    reply->invalidate = NT_INVALIDATE_PAINT;
-    reply->consume = true;
-    NtCellPoint at = {0, 0};
-    const bool positioned = nt_event_local_position(context, &at);
-    int answer = -1;
-    if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE) {
-        const uint32_t code = event->data.key.key;
-        if (code == NT_KEY_ESCAPE) answer = 2;
-        else if (code == NT_KEY_LEFT && studio->question_focus > 0) --studio->question_focus;
-        else if ((code == NT_KEY_RIGHT || code == NT_KEY_TAB) && studio->question_focus < 2) ++studio->question_focus;
-        else if (code == NT_KEY_ENTER || code == ' ') answer = studio->question_focus;
-        else if (code == 'y') answer = 0;
-        else if (code == 'n') answer = 1;
-        else if (code == 'l') answer = 2;
-    } else if (event->kind == NT_EVENT_POINTER_DOWN && positioned) {
-        const NkHit *hit = nk_hits_at(&studio->picker_hits, at.x, at.y);
-        if (hit && hit->id == HIT_OPTION) answer = hit->data;
-    }
-    if (answer >= 0) {
-        studio->close_question = true;
-        library_answer(studio, answers[answer]);
-    }
-    return NT_RESULT_OK;
-}
-
-static const NtComponentOps question_ops = {.measure = fill_measure, .layout = no_layout, .paint = question_paint, .event = question_event};
 
 /* ---- opening and closing --------------------------------------------- */
 
@@ -1290,8 +1489,16 @@ static void pop(Studio *studio, NtNodeId *layer, NtNodeId *node)
     *layer = *node = (NtNodeId){0};
 }
 
+static const NtComponentOps pieces_ops = {.measure = fill_measure, .layout = no_layout, .paint = pieces_sheet_paint, .event = pieces_sheet_event};
+
 void layers_frame(Studio *studio)
 {
+    /* The Save sheet lies over whatever asked for it, the question about unsaved changes included. */
+    if (studio->close_save) {
+        if (studio->save_node.tree) pop(studio, &studio->save_layer, &studio->save_node);
+        studio->close_save = false;
+        if (studio->library_node.tree) library_refresh(studio);
+    }
     /* The question about unsaved changes lies over everything else: it is removed first and opened last. */
     if (studio->close_leave) {
         if (studio->leave_node.tree) pop(studio, &studio->leave_layer, &studio->leave_node);
@@ -1302,27 +1509,26 @@ void layers_frame(Studio *studio)
         if (studio->menu_node.tree) pop(studio, &studio->menu_layer, &studio->menu_node);
         studio->close_menu = false;
     }
+    if (studio->pieces.close) {
+        if (studio->pieces.node.tree) pop(studio, &studio->pieces.layer, &studio->pieces.node);
+        studio->pieces.close = false;
+    }
     if (studio->close_picker || (studio->close_options && studio->picker_node.tree)) {
         if (studio->picker_node.tree) pop(studio, &studio->picker_layer, &studio->picker_node);
         studio->close_picker = false;
+    }
+    if (studio->colors.close) {
+        if (studio->colors.node.tree) pop(studio, &studio->colors.layer, &studio->colors.node);
+        studio->colors.close = false;
     }
     if (studio->close_options) {
         if (studio->options_node.tree) pop(studio, &studio->options_layer, &studio->options_node);
         studio->close_options = false;
         if (studio->editing && studio->edit_form == &studio->options) studio->editing = false;
     }
-    if (studio->close_question) {
-        if (studio->question_node.tree) pop(studio, &studio->question_layer, &studio->question_node);
-        studio->close_question = false;
-    }
     if (studio->close_library) {
         if (studio->library_node.tree) pop(studio, &studio->library_layer, &studio->library_node);
         studio->close_library = false;
-    }
-    if (studio->want_question) {
-        studio->want_question = false;
-        studio->question_focus = 2;
-        if (!studio->question_node.tree) push(studio, &question_ops, &studio->question_layer, &studio->question_node);
     }
     if (studio->want_library) {
         studio->want_library = false;
@@ -1367,9 +1573,17 @@ void layers_frame(Studio *studio)
             push(studio, &options_ops, &studio->options_layer, &studio->options_node);
         }
     }
+    if (studio->colors.want) {
+        studio->colors.want = false;
+        if (!studio->colors.node.tree) push(studio, &colors_ops, &studio->colors.layer, &studio->colors.node);
+    }
     if (studio->want_picker) {
         studio->want_picker = false;
         if (!studio->picker_node.tree) push(studio, &picker_ops, &studio->picker_layer, &studio->picker_node);
+    }
+    if (studio->pieces.want) {
+        studio->pieces.want = false;
+        if (!studio->pieces.node.tree && !studio->options_node.tree) push(studio, &pieces_ops, &studio->pieces.layer, &studio->pieces.node);
     }
     if (studio->want_menu) {
         studio->want_menu = false;
@@ -1378,6 +1592,11 @@ void layers_frame(Studio *studio)
     if (studio->want_leave) {
         studio->want_leave = false;
         if (!studio->leave_node.tree) push(studio, &leave_ops, &studio->leave_layer, &studio->leave_node);
+    }
+    if (studio->want_save) {
+        studio->want_save = false;
+        save_sheet_check(studio);
+        if (!studio->save_node.tree) push(studio, &save_ops, &studio->save_layer, &studio->save_node);
     }
 }
 

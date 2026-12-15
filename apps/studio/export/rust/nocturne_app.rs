@@ -230,7 +230,12 @@ impl App {
             return Err(format!("could not open the terminal ({opened})"));
         }
         let host = Host(native);
-        let tuning = raw::NtPosixHostTuning { hover: true, ..Default::default() };
+        // Placed and focused before any input is read: what is typed before the first picture reaches the screen.
+        // SAFETY: the tree is live and no frame of it is borrowed.
+        if unsafe { raw::nt_tree_publish(stage.tree, self.size) } == raw::NT_RESULT_OK {
+            stage.prepare();
+        }
+        let tuning = raw::NtPosixHostTuning { hover: true, color_tolerance: 1, ..Default::default() };
         // SAFETY: the host is open.
         unsafe { raw::nt_posix_host_tune(host.0, &tuning) };
         let policy = raw::NtDispatchPolicy { reserved: ptr::null(), reserved_count: 0, traverse_focus: false };

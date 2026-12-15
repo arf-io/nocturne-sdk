@@ -30,20 +30,47 @@ static bool space(char ch)
     return ch == ' ' || ch == '\t' || ch == '\r';
 }
 
+/* The end of a line: "\n", "\r\n" or, from old Mac programs, "\r" alone. How many bytes it takes, or 0. */
+static size_t line_end(const char *at, const char *end)
+{
+    if (at == end) return 0;
+    if (*at == '\n') return 1;
+    if (*at != '\r') return 0;
+    return at+1 < end && at[1] == '\n' ? 2 : 1;
+}
+
+/* A backslash before the end of a line carries the statement on to the next one: how many bytes that takes, or 0. */
+static size_t carried_on(const char *at, const char *end)
+{
+    if (at == end || *at != '\\') return 0;
+    const size_t ending = line_end(at+1,end);
+    return ending ? ending+1 : 0;
+}
+
 static NtByteView word(ObjLine *line)
 {
-    while (line->at < line->end && space(*line->at)) ++line->at;
+    while (line->at < line->end) {
+        const size_t carried = carried_on(line->at,line->end);
+        if (!carried && !space(*line->at)) break;
+        line->at += carried ? carried : 1;
+    }
     const char *start = line->at;
-    while (line->at < line->end && !space(*line->at) && *line->at != '#') ++line->at;
+    while (line->at < line->end && !space(*line->at) && *line->at != '#' && !carried_on(line->at,line->end)) ++line->at;
     return (NtByteView){start, (size_t)(line->at-start)};
 }
 
 static ObjLine next_line(ObjLine *input)
 {
     const char *start = input->at;
-    while (input->at < input->end && *input->at != '\n') ++input->at;
+    bool comment = false;          /* A comment ends with its line, whatever it ends in. */
+    size_t ending = 0;
+    while (input->at < input->end && !(ending = line_end(input->at,input->end))) {
+        comment = comment || *input->at == '#';
+        const size_t carried = comment ? 0 : carried_on(input->at,input->end);
+        input->at += carried ? carried : 1;
+    }
     const ObjLine line = {start,input->at};
-    if (input->at < input->end) ++input->at;
+    input->at += ending;
     return line;
 }
 
@@ -52,10 +79,15 @@ static bool token(NtByteView actual, const char *name)
     return actual.count == strlen(name) && !memcmp(actual.data,name,actual.count);
 }
 
-static bool metadata(NtByteView name)
+/* Statements that say nothing about the faces: names and groups, materials and textures, how a renderer should
+ * treat the object, and the loose points and edges exporters write beside them. A curve or a surface is none of
+ * these: a file that has one would be drawn without it, so it is refused. */
+static bool passed_over(NtByteView name)
 {
-    return token(name,"o") || token(name,"g") || token(name,"s") ||
-        token(name,"usemtl") || token(name,"mtllib");
+    static const char *const names[] = {"o","g","s","usemtl","mtllib","p","l","mg","bevel","c_interp","d_interp","lod",
+                                        "maplib","usemap","shadow_obj","trace_obj"};
+    for (size_t i = 0; i < sizeof(names)/sizeof(*names); ++i) if (token(name,names[i])) return true;
+    return false;
 }
 
 static NtResult number(NtByteView field, double *out);
@@ -73,15 +105,16 @@ static NtResult count_model(ObjLine input, ObjCounts *out, ObjProblem *problem)
         ObjLine line = next_line(&input);
         const char *start = line.at;
         const NtByteView name = word(&line);
-        if (!name.count || metadata(name)) continue;
+        if (!name.count || passed_over(name)) continue;
         if (token(name,"v")) {
             ++counts.positions;
             size_t fields = 0;
             NtByteView field;
-            while ((field = word(&line)).count) {
-                double value;
-                if (++fields > 3 && number(field,&value) == NT_RESULT_OK && value > 1) counts.bytes = true;
-            }
+            double value, above = 0;
+            while ((field = word(&line)).count)
+                if (++fields > 3 && number(field,&value) == NT_RESULT_OK && value > above) above = value;
+            /* Four numbers are "x y z w": the weight is for curves, and no color. */
+            if (fields > 4 && above > 1) counts.bytes = true;
             if (fields == 6) counts.colored = true;
         } else if (token(name,"vt")) ++counts.textures;
         else if (token(name,"vn")) ++counts.normals;
@@ -94,7 +127,7 @@ static NtResult count_model(ObjLine input, ObjCounts *out, ObjProblem *problem)
             if (corners < 3) return refuse(problem, start, "a face has fewer than three corners", NT_RESULT_INVALID_ARGUMENT);
             counts.vertices += corners;
             counts.faces += corners-2;
-        } else return refuse(problem, start, "a statement this reader does not take (only v, vt, vn, f, o, g, s, usemtl and mtllib)",
+        } else return refuse(problem, start, "a statement this reader does not take (curves and surfaces have to be exported as faces)",
                              NT_RESULT_UNSUPPORTED_CAPABILITY);
     }
     if (!nt_spatial_mesh_counts_valid(counts.vertices, counts.faces) ||
@@ -206,21 +239,21 @@ static NtResult coordinates(ObjLine *line, size_t minimum, double values[3])
 }
 
 /* The optional "r g b" tail of a vertex. Channels run from 0 to 1, or
- * from 0 to 255 in a file where any channel exceeds one. */
+ * from 0 to 255 in a file where any channel exceeds one. One number alone is
+ * the weight a curve would use; faces have no use for it. */
 static NtResult vertex_color(ObjLine *line, bool bytes, bool *present, NtRgba *out)
 {
     const double top = bytes ? 255 : 1, scale = bytes ? 1 : 255;
     double channel[3];
-    for (size_t i = 0; i < 3; ++i) {
-        const NtByteView field = word(line);
-        if (!field.count) {
-            *present = false;
-            return i ? NT_RESULT_INVALID_ARGUMENT : NT_RESULT_OK;
-        }
-        const NtResult status = number(field,&channel[i]);
+    size_t count = 0;
+    for (NtByteView field; count < 3 && (field = word(line)).count; ++count) {
+        const NtResult status = number(field,&channel[count]);
         if (status != NT_RESULT_OK) return status;
-        if (!(channel[i] >= 0 && channel[i] <= top)) return NT_RESULT_INVALID_ARGUMENT;
     }
+    *present = false;
+    if (count < 2) return NT_RESULT_OK;
+    for (size_t i = 0; i < 3; ++i)
+        if (i == count || !(channel[i] >= 0 && channel[i] <= top)) return NT_RESULT_INVALID_ARGUMENT;
     *present = true;
     *out = (NtRgba){(uint8_t)(channel[0]*scale+.5),(uint8_t)(channel[1]*scale+.5),
                     (uint8_t)(channel[2]*scale+.5),255};
@@ -296,7 +329,7 @@ static NtResult read_model(ObjLine input, ObjModel *model)
         ObjLine line = next_line(&input);
         const char *start = line.at;
         const NtByteView name = word(&line);
-        if (!name.count || metadata(name)) continue;
+        if (!name.count || passed_over(name)) continue;
         if (token(name,"f")) {
             const NtResult status = append_face(model,line);
             if (status != NT_RESULT_OK) return status;
@@ -351,7 +384,9 @@ NtResult spatial_obj_decode(const NtAllocator *allocator, NtByteView source, con
         if (reason) *reason = "the file holds a NUL byte, so it is not OBJ text";
         return NT_RESULT_INVALID_ARGUMENT;
     }
-    const ObjLine input = {start,start+source.count};
+    /* Windows programs may start the file with a byte order mark. */
+    const size_t mark = source.count >= 3 && !memcmp(start,"\xef\xbb\xbf",3) ? 3 : 0;
+    const ObjLine input = {start+mark,start+source.count};
     ObjCounts counts;
     NtResult status = count_model(input,&counts,&problem);
     if (status != NT_RESULT_OK) goto explain;
@@ -386,7 +421,11 @@ explain:
         *reason = problem.reason;
         if (problem.line && line_number) {
             size_t n = 1;
-            for (const char *p = start; p < problem.line; ++p) n += *p == '\n';
+            for (const char *p = start; p < problem.line;) {
+                const size_t ending = line_end(p,problem.line);
+                n += ending != 0;
+                p += ending ? ending : 1;
+            }
             *line_number = n;
         }
     }

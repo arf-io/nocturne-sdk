@@ -34,17 +34,22 @@ static const struct { const char *name; double low, high; const char *help; } ch
     {{"cyan", 0, 1, "Cyan, 0 to 1."}, {"magenta", 0, 1, "Magenta, 0 to 1."}, {"yellow", 0, 1, "Yellow, 0 to 1."}, {"black", 0, 1, "Black, 0 to 1."}},
 };
 
-static char *space_choices[8] = {"hex", "srgb", "linear-srgb", "hsl", "hsv", "oklab", "oklch", "cmyk"};
+static char *space_choices[8] = {"oklch", "oklab", "srgb", "linear-srgb", "hsl", "hsv", "cmyk", "hex"};
+static char *hex_choices[1] = {"hex"};
 static char *gamut_choices[3] = {"clip", "reduce-chroma", "reject"};
-static Field space_field = {.name = "space", .help = "The colour space: hex (#rrggbb) or one of the seven the scene takes. Changing it converts the colour.",
+static Field space_field = {.name = "space", .help = "The colour space: one of the seven the scene takes, or hex (#rrggbb). Changing it converts the colour.",
                             .kind = FIELD_CHOICE, .choices = space_choices, .choice_count = 8};
-static Field hex_space_field = {.name = "space", .help = "This format takes colours as #rrggbb only.", .kind = FIELD_CHOICE, .choices = space_choices, .choice_count = 1};
+static Field hex_space_field = {.name = "space", .help = "This format takes colours as #rrggbb only.", .kind = FIELD_CHOICE, .choices = hex_choices, .choice_count = 1};
 static Field alpha_field = {.name = "alpha", .help = "Opacity, 0 (clear) to 1.", .kind = FIELD_NUMBER, .bounded = true, .minimum = 0, .maximum = 1, .fallback = "1"};
 static Field gamut_field = {.name = "gamut", .help = "Outside what sRGB shows: clip it, reduce its chroma until it fits, or reject the colour.",
                            .kind = FIELD_CHOICE, .choices = gamut_choices, .choice_count = 3, .fallback = "\"clip\""};
 static Field channel_fields[7][4];
 
-const Field *color_space_field(bool hex_only) { return hex_only ? &hex_space_field : &space_field; }
+/* Without hex, the last of the choices. */
+static Field parts_space_field = {.name = "space", .help = "The colour space: one of the seven the scene takes. Changing it converts the colour.",
+                                  .kind = FIELD_CHOICE, .choices = space_choices, .choice_count = 7};
+
+const Field *color_space_field(const Field *of) { return of->hex_only ? &hex_space_field : of->parts_only ? &parts_space_field : &space_field; }
 const Field *color_alpha_field(void) { return &alpha_field; }
 const Field *color_gamut_field(void) { return &gamut_field; }
 
@@ -184,7 +189,8 @@ char *color_typed(const char *typed, bool hex_only)
         if (hex_only && rgba.alpha != 255) return NULL;
         return sj_quote(hex);
     }
-    /* space a b c [d] [alpha], with commas, a slash or parentheses as you like */
+    /* space a b c [d] [alpha], with commas, a slash or parentheses as you like. The # that starts typing may be there. */
+    if (*typed == '#') ++typed;
     char words[200];
     snprintf(words, sizeof words, "%s", typed);
     for (char *p = words; *p; ++p) if (*p == ',' || *p == '(' || *p == ')' || *p == '/') *p = ' ';
@@ -206,6 +212,23 @@ char *color_typed(const char *typed, bool hex_only)
     for (int k = 0; k < need; ++k) color.channel[k] = values[k];
     if (color.alpha < 0 || color.alpha > 1) return NULL;
     return color_write(color, hex_only ? -1 : space, -1);
+}
+
+void color_words(const char *json, char *out, size_t capacity)
+{
+    NtColor color;
+    bool hex;
+    out[0] = 0;
+    if (!json || !color_read(json, &color, NULL, &hex)) return;
+    if (hex) { if (json[0] == '"') sj_string(json, out, capacity); return; }
+    size_t used = (size_t)snprintf(out, capacity, "%s", space_names[color.space]);
+    for (int k = 0; k <= color_channel_count(color.space) && used < capacity; ++k) {
+        const bool alpha = k == color_channel_count(color.space);
+        char number[40];
+        if (alpha && color.alpha >= 1.0) break;
+        channel_text(alpha ? color.alpha : color.channel[k], alpha ? 1 : channels[color.space][k].high - channels[color.space][k].low, number, sizeof number);
+        used += (size_t)snprintf(out + used, capacity - used, " %s", number);
+    }
 }
 
 void color_label(const char *json, char *out, size_t capacity)

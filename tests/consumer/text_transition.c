@@ -3,6 +3,7 @@
  * change the result; unknown names and out-of-range options are refused;
  * the scene's text-effect "transition" field paints the same frames as the
  * C call; and help lists every name. */
+#include <nocturne/paint_view.h>
 #include <nocturne/scene.h>
 #include <nocturne/surface.h>
 #include <nocturne/text_layout.h>
@@ -528,6 +529,167 @@ static void scene_field(void)
            "and help lists all 36 names in order\n", frames, count * steps, count);
 }
 
+/* The endsUs the scene's info gives for the element "run", or -1. */
+static double ends_of(NtScene *scene)
+{
+    NtJsonWriter *writer;
+    NtJson *json = NULL;
+    double ends = -1;
+    if (nt_json_writer_create(NULL, 0, &writer)) return ends;
+    if (!nt_scene_info(scene, writer) && !nt_json_parse(NULL, nt_json_writer_view(writer), NULL, &json, NULL)) {
+        const uint32_t elements = nt_json_field(json, 0, "elements");
+        for (uint32_t e = nt_json_first(json, elements); e != NT_JSON_NONE; e = nt_json_after(json, elements, e)) {
+            const uint32_t at = nt_json_field(json, e, "endsUs");
+            const bool run = nt_json_string_equal(json, nt_json_field(json, e, "id"), "run");
+            CHECK(run == (at != NT_JSON_NONE));   /* Only a text run ends. */
+            if (run && at != NT_JSON_NONE) ends = nt_json_token(json, at)->number;
+        }
+    }
+    nt_json_destroy(json);
+    nt_json_writer_destroy(writer);
+    return ends;
+}
+
+static bool ended_at(NtScene *scene, double time, bool hide)
+{
+    const NtFrame *frame;
+    if (time < 0 || nt_scene_advance(scene, (NtTimeUs)time, NT_MOTION_FULL) || nt_scene_render(scene, screen, &frame)) return false;
+    return hide ? empty(frame) : settled(frame);
+}
+
+/* Every transition is over at the element's endsUs, which is not the
+ * durationUs of one cluster, and not before its last cluster is. */
+static NtResult drifting(void *context, const NtTextEffectSample *sample, NtTextPose *pose)
+{
+    (void)context;
+    pose->offset.x = (double)(sample->elapsed_us / 500000 % 3);
+    return NT_RESULT_OK;
+}
+
+/* Text that is given no doneUs stops asking for frames when it has settled, and until then and after it every picture is
+ * the one of a twin that never stops. */
+static void scene_rest(void)
+{
+    static const char *const effects[] = {
+        "", "\"spans\":[{\"begin\":2,\"end\":6,\"foreground\":\"#c080ff\"}]",
+        "\"effect\":{\"delayUs\":90000,\"durationUs\":300000,\"schedule\":{\"staggerUs\":9000,\"jitterUs\":40000,\"durationVariationUs\":60000},\"visibility\":\"reveal\"}",
+        "\"effect\":{\"durationUs\":300000,\"visibility\":\"hide\",\"schedule\":{\"staggerUs\":9000}}",
+        "\"effect\":{\"durationUs\":300000,\"glyphs\":{\"kind\":\"scramble\",\"alphabet\":[\"#\",\"%\",\"&\"],\"intervalUs\":30000},\"schedule\":{\"staggerUs\":9000}}",
+        "\"effect\":{\"durationUs\":300000,\"glyphs\":{\"kind\":\"flipboard\",\"alphabet\":[\"a\",\"b\",\"c\"],\"intervalUs\":30000,\"rotations\":2},\"schedule\":{\"staggerUs\":9000}}",
+        "\"startUs\":400000,\"effect\":{\"durationUs\":300000,\"schedule\":{\"staggerUs\":9000},\"trails\":{\"count\":4,\"spacingUs\":20000,\"decay\":0.6}}",
+    };
+    const size_t stock = nt_text_transition_count(), own = sizeof effects / sizeof *effects;
+    size_t pictures = 0, resting = 0;
+    for (size_t i = 0; i < stock + own; ++i) {
+        NtScene *twins[2] = {NULL, NULL};
+        for (int k = 0; k < 2; ++k) {
+            NtTextTransitionInfo info = {0};
+            if (i < stock) {
+                OK(nt_text_transition_info(i, &info));
+                twins[k] = scene_with(info.name, i % 2 ? "\"phase\":\"hide\"" : "");
+            } else {
+                char doc[1024];
+                const char *more = effects[i - stock];
+                OK(nt_scene_create(NULL, NULL, &twins[k]));
+                OK(nt_scene_register_stock(twins[k]));
+                snprintf(doc, sizeof doc, "{\"op\":\"text-effect\",\"id\":\"run\",\"text\":\"still water, 12 lines\",\"foreground\":\"#71c2bc\"%s%s}", more[0] ? "," : "", more);
+                OK(command(twins[k], doc));
+            }
+            CHECK(twins[k] != NULL);
+        }
+        if (!twins[0] || !twins[1]) continue;
+        OK(command(twins[1], "{\"op\":\"text-effect\",\"id\":\"run\",\"doneUs\":86400000000}"));
+        const double ends = ends_of(twins[0]);
+        CHECK(ends >= 0 && (i >= stock + 2 || i < stock ? ends > 0 : ends == 0));
+        bool same = true;
+        for (NtTimeUs at = 0; at < (NtTimeUs)ends + 400000; at += 33000) {
+            const NtFrame *a, *b;
+            for (int k = 0; k < 2; ++k) OK(nt_scene_advance(twins[k], at, NT_MOTION_FULL));
+            OK(nt_scene_render(twins[0], screen, &a));
+            OK(nt_scene_render(twins[1], screen, &b));
+            same = same && !differ(a, b);
+            ++pictures;
+            const NtDeadline next = nt_tree_next_update(nt_scene_tree(twins[0]));
+            if ((double)at >= ends) { CHECK(!next.scheduled); ++resting; }
+            else CHECK(next.scheduled);
+            CHECK(nt_tree_next_update(nt_scene_tree(twins[1])).scheduled);
+        }
+        if (!same) fprintf(stderr, "text %zu draws another picture than its twin\n", i);
+        CHECK(same);
+        /* Other text starts over. */
+        OK(command(twins[0], "{\"op\":\"text-effect\",\"id\":\"run\",\"text\":\"other words\"}"));
+        const NtFrame *after;
+        OK(nt_scene_render(twins[0], screen, &after));
+        for (int k = 0; k < 2; ++k) nt_scene_destroy(twins[k]);
+    }
+    /* Before its start it stands as it begins, and the next frame is due when it starts. */
+    NtScene *scene = scene_with("station-board", "\"durationUs\":880000");
+    CHECK(scene != NULL);
+    if (scene) {
+        OK(command(scene, "{\"op\":\"text-effect\",\"id\":\"run\",\"startUs\":2000000}"));
+        OK(nt_scene_advance(scene, 100000, NT_MOTION_FULL));
+        const NtDeadline next = nt_tree_next_update(nt_scene_tree(scene));
+        CHECK(next.scheduled && next.at == 2000000);
+        nt_scene_destroy(scene);
+    }
+    /* A transform of settled clusters that is not a stock transition's can move for ever, so its text is never at rest. */
+    for (int all = 0; all < 2; ++all) {
+        NtTree *tree;
+        NtNodeId node;
+        OK(nt_tree_create(NULL, &tree));
+        const NtTextEffectViewOptions options = {
+            .text = {words, strlen(words)}, .layout = {.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .bounds = {.columns = {.max = 60, .bounded = true}, .rows = {.max = 4, .bounded = true}}},
+            .effect = {.duration_us = 100000, .transform = drifting, .transform_all = all != 0}};
+        OK(nt_text_effect_view_mount(tree, (NtNodeId){0}, (NtMountOptions){0}, &options, &node));
+        for (NtTimeUs at = 0; at <= 5000000; at += 500000) OK(nt_tree_tick(tree, at, NT_MOTION_FULL));
+        CHECK(nt_tree_next_update(tree).scheduled == (all != 0));
+        nt_tree_destroy(tree);
+    }
+    printf("text at rest: %zu texts draw the pictures of twins that never stop (%zu), and ask for no frame in %zu of them\n", stock + own, pictures, resting);
+}
+
+static void scene_end(void)
+{
+    size_t later = 0, open = 0, whole = 0;
+    const size_t count = nt_text_transition_count();
+    for (size_t i = 0; i < count; ++i)
+        for (int hide = 0; hide < 2; ++hide) {
+            NtTextTransitionInfo info;
+            OK(nt_text_transition_info(i, &info));
+            NtScene *scene = scene_with(info.name, hide ? "\"durationUs\":880000,\"phase\":\"hide\"" : "\"durationUs\":880000");
+            CHECK(scene != NULL);
+            if (!scene) continue;
+            const double ends = ends_of(scene);
+            later += ends > 880000;
+            open += ends > 0 && !ended_at(scene, ends * .9, hide);
+            if (ended_at(scene, ends, hide)) ++whole;
+            else fprintf(stderr, "%s (%s) is not over at its endsUs, %.0f\n", info.name, hide ? "hide" : "show", ends);
+            nt_scene_destroy(scene);
+        }
+    CHECK(whole == count * 2 && later > count && open > count);
+    /* No stagger, jitter or variation: the run is one cluster long. Its start and delay count. */
+    NtScene *scene = scene_with("station-board", "\"durationUs\":880000,\"staggerUs\":0,\"jitterUs\":0,\"variation\":0,\"delayUs\":50000");
+    CHECK(scene != NULL);
+    if (scene) {
+        CHECK(ends_of(scene) == 930000);
+        OK(command(scene, "{\"op\":\"text-effect\",\"id\":\"run\",\"startUs\":1000000}"));
+        CHECK(ends_of(scene) == 1930000);
+        nt_scene_destroy(scene);
+    }
+    /* An effect as data: its clusters, then the trail behind the last one. */
+    OK(nt_scene_create(NULL, NULL, &scene));
+    OK(nt_scene_register_stock(scene));
+    OK(command(scene, "{\"op\":\"text-effect\",\"id\":\"run\",\"text\":\"abc\",\"effect\":{\"durationUs\":100000,\"schedule\":{\"staggerUs\":10000}}}"));
+    CHECK(ends_of(scene) == 120000);
+    OK(command(scene, "{\"op\":\"text-effect\",\"id\":\"run\",\"effect\":{\"durationUs\":100000,\"schedule\":{\"staggerUs\":10000},\"trails\":{\"count\":3,\"spacingUs\":5000,\"decay\":0.5}}}"));
+    CHECK(ends_of(scene) == 135000);
+    OK(command(scene, "{\"op\":\"text-effect\",\"id\":\"run\",\"text\":\"\"}"));
+    CHECK(ends_of(scene) == 0);
+    nt_scene_destroy(scene);
+    printf("text transition: all %zu are over at endsUs, showing and hiding; %zu of %zu later than durationUs\n",
+           count, later, count * 2);
+}
+
 int main(void)
 {
     enumeration();
@@ -536,6 +698,8 @@ int main(void)
     ink_hook();
     refusals();
     scene_field();
+    scene_end();
+    scene_rest();
     if (failures) fprintf(stderr, "%d failures\n", failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

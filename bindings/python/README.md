@@ -1,6 +1,6 @@
 # Nocturne for Python
 
-Build the 2.1.2 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
+Build the 2.2.0 wheel using an installed Nocturne 2.x C SDK, CMake and a C compiler.
 Set `NOCTURNE_SDK_PREFIX` to the SDK prefix. The wheel embeds selected
 native archives and generates its CFFI declarations from their installed
 public headers (ABI version 2). An empty `NOCTURNE_PYTHON_COMPONENTS`
@@ -14,7 +14,7 @@ modules.
 ```sh
 export NOCTURNE_SDK_PREFIX=/path/to/nocturne-install
 export NOCTURNE_PYTHON_COMPONENTS=graph,spatial,simulation
-python -m venv .venv && . .venv/bin/activate
+python3 -m venv .venv && . .venv/bin/activate
 python -m pip wheel ./bindings/python --no-deps --wheel-dir ./wheels
 python -m pip install ./wheels/nocturne_sdk-*.whl
 ```
@@ -38,11 +38,14 @@ package as any other application.
 dressed by their skins and options (a progress meter, the hued rule, segment
 digits, a donut) and a model view of an OBJ string; see its docstring for
 the kinds, `--dump PATH` and `--obj FILE`. Its dumps and the Signal frames
-equal the C examples cell for cell:
+equal the C examples cell for cell. This builds the C ones and compares:
 
 ```sh
-python bindings/python/tests/compare_with_c.py --widget-sheet build/widget_sheet \
-    --model-view build/model_view --signal build/nocturne_signal
+for example in widget-sheet model-view signal-c; do
+    cmake -S examples/$example -B build-$example -DCMAKE_PREFIX_PATH="$NOCTURNE_SDK_PREFIX" && cmake --build build-$example
+done
+python bindings/python/tests/compare_with_c.py --widget-sheet build-widget-sheet/widget_sheet \
+    --model-view build-model-view/model_view --signal build-signal-c/nocturne_signal
 ```
 
 `nocturne.available_components()` reports the native components linked into

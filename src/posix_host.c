@@ -54,7 +54,9 @@ struct NtPosixHost {
     int prior_output_flags;
     bool open, busy, restoring, terminal_changed, flags_changed;
     bool sized, presentation_started, bracket_open;
+    NtTimeUs drawn;             /* when the latest frame went out */
 };
+enum { SETTLE_US = 250000 };
 
 NT_DECLARE_ALIGNMENT(NtPosixHost);
 
@@ -478,7 +480,9 @@ static NtResult drive(NtPosixHost *host, const NtDispatchPolicy *policy, NtPosix
         result = nt_tree_publish(host->tree, host->size);
         if (result != NT_RESULT_OK || pending_signal(host)) return result;
     }
-    if (!dirty && !step->resized) return NT_RESULT_OK;
+    const bool settle = !dirty && !step->resized;
+    if (settle && (!nt_ansi_diff_held(host->diff) || host->time - host->drawn < SETTLE_US)) return NT_RESULT_OK;
+    (void)nt_ansi_diff_set_tolerance(host->diff, settle ? 0 : host->tuning.color_tolerance);
     host->presentation_started = true;
     const bool synchronized = !host->tuning.unsynchronized;
     host->bracket_open = synchronized;
@@ -486,6 +490,7 @@ static NtResult drive(NtPosixHost *host, const NtDispatchPolicy *policy, NtPosix
         ? nt_ansi_diff_present_full(host->diff, &host->presenter, nt_tree_frame(host->tree), synchronized)
         : nt_ansi_diff_present(host->diff, &host->presenter, nt_tree_frame(host->tree), synchronized);
     if (result == NT_RESULT_OK) host->bracket_open = false;
+    host->drawn = host->time;
     step->presented = result == NT_RESULT_OK;
     return result;
 }
@@ -519,7 +524,8 @@ bool nt_posix_host_input_deadline(const NtPosixHost *host, NtTimeUs *out)
 NtResult nt_posix_host_tune(NtPosixHost *host, const NtPosixHostTuning *tuning)
 {
     if (!host || !tuning ||
-        (tuning->present != NT_POSIX_PRESENT_DIFFERENTIAL && tuning->present != NT_POSIX_PRESENT_FULL))
+        (tuning->present != NT_POSIX_PRESENT_DIFFERENTIAL && tuning->present != NT_POSIX_PRESENT_FULL) ||
+        tuning->color_tolerance > NT_ANSI_TOLERANCE_LIMIT)
         return NT_RESULT_INVALID_ARGUMENT;
     if (!host->open) return NT_RESULT_WRONG_PHASE;
     nt_ansi_diff_invalidate(host->diff);

@@ -497,8 +497,8 @@ class Geometry:
         return (left + right) // 2, (top + bottom) // 2
 
 
-SPECIAL = {(x, 0) for x in range(8)} | {(0, 2), (1, 2)} | {(x, 3) for x in range(4)} | {(x, 4) for x in range(3)} | \
-    {(0, 5), (1, 5)} | {(x, 6) for x in range(3)} | {(x, 7) for x in range(3)}
+SPECIAL = {(x, 0) for x in range(8)} | {(0, 2), (1, 2)} | {(x, 3) for x in range(4)} | {(x, 4) for x in range(6)} | \
+    {(0, 5), (1, 5)} | {(x, 6) for x in range(7)} | {(x, 7) for x in range(3)}
 
 
 def geometry_checks(picture, geo, name):
@@ -528,6 +528,20 @@ def geometry_checks(picture, geo, name):
           (at(1, 6, 0.5, 0.5), at(1, 6, 0.5, 0.05)))
     check(name + ": box drawing: a corner has an arm right and an arm down",
           at(0, 6, 0.9, 0.5) == white and at(0, 6, 0.5, 0.9) == white and at(0, 6, 0.1, 0.1) == black)
+    # Curves and slanted lines are drawn smooth, so a place is lit when a pixel there or beside it is mostly ink.
+    def lit(x, y, fx, fy):
+        left, top, right, bottom = geo.box(x, y)
+        cx, cy = min(right - 1, int(left + (right - left) * fx)), min(bottom - 1, int(top + (bottom - top) * fy))
+        return any(min(picture.pixel(xx, yy)) > 100 for yy in range(max(top, cy - 1), min(bottom, cy + 2))
+                   for xx in range(max(left, cx - 1), min(right, cx + 2)))
+    ends = {"left": (0.05, 0.5), "right": (0.95, 0.5), "up": (0.5, 0.05), "down": (0.5, 0.95)}
+    for x, arms in enumerate((("right", "down"), ("left", "down"), ("right", "up"), ("left", "up")), 3):
+        shown = sorted(end for end, place in ends.items() if lit(x, 6, *place))
+        check(name + ": a rounded corner goes %s and %s" % arms, shown == sorted(arms), shown)
+    corners = {"upper left": (0.1, 0.1), "upper right": (0.9, 0.1), "lower left": (0.1, 0.9), "lower right": (0.9, 0.9)}
+    for x, through in ((3, ["lower left", "upper right"]), (4, ["lower right", "upper left"]), (5, sorted(corners))):
+        shown = sorted(corner for corner, place in corners.items() if lit(x, 4, *place))
+        check(name + ": a diagonal runs through %s" % " and ".join(through), shown == through and lit(x, 4, 0.5, 0.5), shown)
     # The scene fills every cell with an opaque colour, so the translucent
     # background lands on that; the frame's own background is then opaque
     # and the matte shows only where nothing was painted.
@@ -579,6 +593,16 @@ def wait_paint(probe, count=1, seconds=90):
             return True
         time.sleep(0.1)
     return False
+
+
+def wait_shape(x, window, width, shown, seconds=90):
+    """Capture until the window is so wide and shows what it draws at that width: a resize takes as long as it takes."""
+    end = time.monotonic() + seconds
+    while True:
+        picture = x.capture(window)
+        if (picture and picture.width == width and shown(picture)) or time.monotonic() >= end:
+            return picture
+        time.sleep(0.1)
 
 
 def wait_content(x, window, geo, cell, colour, seconds=90):
@@ -913,17 +937,16 @@ def group_mirror(env, work, x, binary):
     # A window of another shape shows the whole frame letterboxed in the matte.
     left, top, width, height = x.geometry(window)
     x.resize(window, 1200, 570)
-    time.sleep(0.5)
-    wait_paint(probe, probe.stats()["paints"] + 1)
-    time.sleep(0.5)
-    picture = x.capture(window)
+    picture = wait_shape(x, window, 1200, lambda p: p.pixel(10, 100) == (8, 8, 8) and p.pixel(150, 5) == grid[0, 0][2])
     geo = Geometry(picture.width, picture.height, 100, 30, fit=True)
     check("mirror: a wider window is letterboxed: the bars are the matte", picture.pixel(10, 100) == (8, 8, 8) and picture.pixel(picture.width - 10, 100) == (8, 8, 8),
           (picture.pixel(10, 100), picture.width))
     check("mirror: and the frame is centred: its first cell starts at the bar's edge (x=%d)" % geo.box(0, 0)[0], geo.box(0, 0)[0] == 150 and geo.corner(picture, 0, 0) == grid[0, 0][2] and picture.pixel(149, 5) == (8, 8, 8), (geo.box(0, 0), geo.corner(picture, 0, 0)))
     check("mirror: the frame is still the terminal's: cell (40, 20)", geo.corner(picture, 40, 20) == grid[40, 20][2], (geo.corner(picture, 40, 20), grid[40, 20]))
     x.resize(window, 900, 570)
-    time.sleep(0.5)
+    # The click below is for a cell of the frame as it is drawn at this width, where it begins at the window's edge.
+    wide = Geometry(900, 570, 100, 30, fit=True)
+    wait_shape(x, window, 900, lambda p: all(wide.corner(p, cx, 20) == grid[cx, 20][2] for cx in range(0, 100, 7)))
     left, top, width, height = x.geometry(window)
     x.focus(window)
 
@@ -1699,14 +1722,20 @@ def group_example(env, work, x, binary):
     os.close(slave)
     stamps = []
     try:
-        # The first output is the program up and drawing; counting starts there.
+        # The first output is the terminal being set up, and after it the program opens its window, which takes a busy
+        # computer several seconds. Its loop is running at the third write apart from the others: counting starts there.
+        # (A loop that wakes by its backstop gets there too, and is then found out by the count.)
         end = time.monotonic() + 120
-        first = None
+        first, last, apart = None, None, 0
         while first is None and time.monotonic() < end and proc.poll() is None:
             if select.select([master], [], [], 0.2)[0]:
                 try:
                     if os.read(master, 65536):
-                        first = time.monotonic()
+                        at = time.monotonic()
+                        apart += last is None or at - last > 0.03
+                        last = at
+                        if apart >= 3:
+                            first = at
                 except OSError:
                     break
         check("example: the program draws to its terminal", first is not None, proc.poll())

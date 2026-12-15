@@ -1,6 +1,7 @@
 #include <nocturne/text.h>
 
 #include "grapheme_internal.h"
+#include "text_internal.h"
 
 typedef enum GraphemeClass {
     G_OTHER, G_CR, G_LF, G_CONTROL, G_EXTEND, G_ZWJ, G_REGIONAL_INDICATOR,
@@ -143,6 +144,15 @@ NtResult nt_grapheme_iterator_next(NtGraphemeIterator *iterator,
     if (begin > input.count) return NT_RESULT_OUT_OF_RANGE;
     if (begin == input.count) {
         *available = false;
+        return NT_RESULT_OK;
+    }
+
+    /* Two plain glyphs in a row never join, and neither does one with the end. */
+    const size_t plain = nt_plain_glyph(input, begin);
+    if (plain && (begin + plain == input.count || nt_plain_glyph(input, begin + plain))) {
+        iterator->offset = begin + plain;
+        *span = (NtByteSpan){ begin, begin + plain };
+        *available = true;
         return NT_RESULT_OK;
     }
 

@@ -83,7 +83,7 @@ export function writePromptLook(host, arena, options, look, keep) {
         setNativeField(arena, options, type, name, toU32(value)); };
     const flag = (name, value) => { if (value !== undefined)
         setNativeField(arena, options, type, name, value ? 1 : 0); };
-    setChoice(arena, options, type, "flow", ["marquee", "grow"], look.flow);
+    setChoice(arena, options, type, "flow", ["marquee", "grow", "grow-words"], look.flow);
     setChoice(arena, options, type, "unit", ["cluster", "scalar"], look.unit);
     word("min_rows", look.minRows);
     word("max_rows", look.maxRows);

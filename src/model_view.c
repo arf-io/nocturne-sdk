@@ -2,6 +2,7 @@
 
 #include "canvas_internal.h"
 #include "component_internal.h"
+#include "model_view_internal.h"
 #include "spatial_mesh_internal.h"
 #include "spatial_internal.h"
 
@@ -13,9 +14,14 @@ typedef struct ModelView {
     NtModelViewOptions options;
     NtVec3 center;                 /* Bounds of the posed mesh. */
     double radius;
-    NtVec3 *edges;                 /* Six points per face, for the wire modes. */
+    NtVec3 *edges;                 /* Six points per face, for the wire modes; the vertices, for the point mode. */
     NtRgba *edge_colors;           /* Their vertex colors, when the mesh has them. */
     size_t edge_points;
+    NtModelCamera_ camera;         /* In place of the orbit (nt_model_view_camera_); NULL without one. */
+    void *camera_user;
+    NtTimeUs camera_until;
+    NtTimeUs held;                 /* Time at which reduced motion froze that camera. */
+    NtMotionPolicy motion;
     NtSpatialRaster *raster;       /* The last painted frame, kept for hits. */
     /* What that frame was drawn from, when nothing outside the options
      * could have changed it. A paint that would draw the same again (a
@@ -98,12 +104,14 @@ static void release_geometry(ModelView *view)
     view->edge_points = 0;
 }
 
-/* Bounds of the posed mesh, and its edges when a wire mode needs them. */
+/* Bounds of the posed mesh, and the points a wire or point mode draws. */
 static NtResult prepare(ModelView *view, const NtModelViewOptions *options, ModelView *out)
 {
     ModelView next = *view;
     next.options = *options;
     next.keyed = false;
+    next.camera = NULL;
+    next.camera_user = NULL;
     next.edges = NULL;
     next.edge_colors = NULL;
     next.edge_points = 0;
@@ -145,6 +153,11 @@ static NtResult prepare(ModelView *view, const NtModelViewOptions *options, Mode
                     next.edge_colors[f*6+j*2+1] = mesh->vertex_colors[b];
                 }
             }
+    } else if (options->draw == NT_MODEL_POINTS && mesh->vertex_count) {
+        next.edges = nt_allocate(&view->allocator,mesh->vertex_count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
+        if (!next.edges) return NT_RESULT_ALLOCATION_FAILED;
+        next.edge_points = mesh->vertex_count;
+        for (size_t i = 0; i < mesh->vertex_count; ++i) next.edges[i] = mesh->vertices[i].position;
     }
     *out = next;
     return NT_RESULT_OK;
@@ -173,15 +186,32 @@ static NtResult layout(const void *value, NtLayoutContext *context, NtCellSize a
     return nt_layout_child_count(context) ? NT_RESULT_INVALID_ARGUMENT : NT_RESULT_OK;
 }
 
+/* The time at which reduced motion froze the view. A policy changed between
+ * two updates reaches a paint first, so both look. */
+static void hold(ModelView *view, NtTimeUs now, NtMotionPolicy motion)
+{
+    if (motion != NT_MOTION_FULL && view->motion == NT_MOTION_FULL) view->held = now;
+    view->motion = motion;
+}
+
 static NtResult update(void *value, NtUpdateInfo info, NtUpdateReply *reply)
 {
-    const NtModelViewOptions *options = &((const ModelView *)value)->options;
-    if (options->custom_camera || !options->turn_per_second || info.motion != NT_MOTION_FULL)
-        return NT_RESULT_OK;
+    ModelView *view = value;
+    const NtModelViewOptions *options = &view->options;
+    hold(view,info.now,info.motion);
+    const bool moves = view->camera || (!options->custom_camera && options->turn_per_second);
+    if (!moves || info.motion != NT_MOTION_FULL) return NT_RESULT_OK;
     const NtTimeUs step = options->frame_us ? options->frame_us : 33000;
-    if (step <= UINT64_MAX-info.now) reply->next = (NtDeadline){.scheduled=true,.at=info.now+step};
+    const bool rests = view->camera && info.now > view->camera_until;
+    if (!rests && step <= UINT64_MAX-info.now) reply->next = (NtDeadline){.scheduled=true,.at=info.now+step};
     reply->invalidate = NT_INVALIDATE_PAINT;
     return NT_RESULT_OK;
+}
+
+static double distance_between(NtVec3 a, NtVec3 b)
+{
+    const double x = a.x-b.x, y = a.y-b.y, z = a.z-b.z;
+    return sqrt(x*x+y*y+z*z);
 }
 
 /* The camera and projection for one frame of a given sample extent. */
@@ -198,23 +228,31 @@ static NtResult frame_view(const ModelView *view, NtCellSize samples, NtTimeUs n
     const double field = options->field_of_view > 0 ? options->field_of_view : .7;
     const double slope = nt_tan(field/2), narrow = aspect < 1 ? aspect : 1;
     const double radius = view->radius;
-    double distance = options->distance;
-    if (!(distance > 0))
-        distance = options->orthographic ? radius*3 : radius/nt_sin(nt_atan(slope*narrow))*1.04;
-    double azimuth = options->azimuth;
-    if (motion == NT_MOTION_FULL) azimuth += options->turn_per_second*((double)now/1e6);
-    const NtResult status = nt_spatial_camera_orbit(view->center,distance,fmod(azimuth,6.283185307179586),
-                                                    options->elevation,camera);
-    if (status != NT_RESULT_OK) return status;
+    double distance, near_depth;
+    NtResult status;
+    if (view->camera) {
+        status = view->camera(view->camera_user,motion == NT_MOTION_FULL ? now : view->held,camera);
+        if (status != NT_RESULT_OK) return status;
+        distance = distance_between(camera->position,view->center);
+        near_depth = radius*.001;
+    } else {
+        distance = options->distance;
+        if (!(distance > 0))
+            distance = options->orthographic ? radius*3 : radius/nt_sin(nt_atan(slope*narrow))*1.04;
+        double azimuth = options->azimuth;
+        if (motion == NT_MOTION_FULL) azimuth += options->turn_per_second*((double)now/1e6);
+        status = nt_spatial_camera_orbit(view->center,distance,fmod(azimuth,6.283185307179586),
+                                         options->elevation,camera);
+        if (status != NT_RESULT_OK) return status;
+        near_depth = distance > radius*1.5 ? distance-radius*1.5 : distance*.01;
+    }
     if (options->orthographic) {
         const double half = radius*1.04/narrow;
         *projection = (NtSpatialProjection){.kind=NT_SPATIAL_ORTHOGRAPHIC,.half_width=half*aspect,.half_height=half,
-                                            .near_depth=distance > radius*1.5 ? distance-radius*1.5 : distance*.01,
-                                            .far_depth=distance+radius*1.5};
+                                            .near_depth=near_depth,.far_depth=distance+radius*1.5};
     } else {
         *projection = (NtSpatialProjection){.kind=NT_SPATIAL_PERSPECTIVE,.half_width=slope*aspect,.half_height=slope,
-                                            .near_depth=distance > radius*1.5 ? distance-radius*1.5 : distance*.01,
-                                            .far_depth=distance+radius*1.5};
+                                            .near_depth=near_depth,.far_depth=distance+radius*1.5};
     }
     return NT_RESULT_OK;
 }
@@ -251,6 +289,7 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
         .camera = &camera, .samples = samples, .background = options->background,
         .light = options->light, .layers = options->layers, .composite = options->composite,
         .shade = options->shade, .shade_user = options->shade_user};
+    hold(view,nt_paint_time(context),nt_paint_motion(context));
     status = frame_view(view,samples,nt_paint_time(context),nt_paint_motion(context),
                         &camera,&raster.projection);
     if (status != NT_RESULT_OK) { nt_spatial_raster_destroy(kept); return status; }
@@ -279,7 +318,6 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
         .object_id = 1, .owner = context->owner};
     NtSpatialLines *lines = NULL;
     NtSpatialPoints *points = NULL;
-    NtVec3 *positions = NULL;
     const NtSpatialMesh *mesh = options->mesh;
     const bool wired = options->draw == NT_MODEL_WIRE || options->draw == NT_MODEL_FACES_AND_WIRE;
     const bool dotted = options->draw == NT_MODEL_POINTS;
@@ -293,15 +331,12 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
     }
     if (point_count) {
         points = nt_allocate(&view->allocator,point_count*sizeof(*points),NT_ALIGNMENT(NtSpatialPoints));
-        if (dotted && mesh->vertex_count)
-            positions = nt_allocate(&view->allocator,mesh->vertex_count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
-        if (!points || (dotted && mesh->vertex_count && !positions)) status = NT_RESULT_ALLOCATION_FAILED;
+        if (!points) status = NT_RESULT_ALLOCATION_FAILED;
         else {
             if (options->point_count) memcpy(points,options->points,options->point_count*sizeof(*points));
             if (dotted) {
-                for (size_t i = 0; i < mesh->vertex_count; ++i) positions[i] = mesh->vertices[i].position;
-                vertices.points = positions;
-                vertices.count = mesh->vertex_count;
+                vertices.points = view->edges;
+                vertices.count = view->edge_points;
                 vertices.colors = options->wire.alpha ? NULL : mesh->vertex_colors;
                 points[options->point_count] = vertices;
             }
@@ -324,7 +359,6 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
     }
     if (status == NT_RESULT_OK)
         status = nt_spatial_raster_paint_with(view->raster,context,(NtCellPoint){0,0},options->sample);
-    nt_release(&view->allocator,positions,mesh->vertex_count*sizeof(NtVec3),NT_ALIGNMENT(NtVec3));
     nt_release(&view->allocator,points,point_count*sizeof(*points),NT_ALIGNMENT(NtSpatialPoints));
     nt_release(&view->allocator,lines,line_count*sizeof(*lines),NT_ALIGNMENT(NtSpatialLines));
     return status;
@@ -357,7 +391,7 @@ NtResult nt_model_view_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount
     ModelView *state = nt_allocate(&tree->allocator,sizeof(*state),NT_ALIGNMENT(ModelView));
     NtResult result = state ? NT_RESULT_OK : NT_RESULT_ALLOCATION_FAILED;
     if (state) {
-        *state = (ModelView){.allocator = tree->allocator};
+        *state = (ModelView){.allocator = tree->allocator,.motion = NT_MOTION_FULL};
         result = prepare(state,options,state);
         if (result != NT_RESULT_OK) nt_release(&tree->allocator,state,sizeof(*state),NT_ALIGNMENT(ModelView));
     }
@@ -404,6 +438,23 @@ NtResult nt_model_view_set(NtTree *tree, NtNodeId node, const NtModelViewOptions
     tree->busy = false;
     if (result != NT_RESULT_OK) return result;
     mount->updated = false; /* A new turn rate reschedules on the next tick. */
+    nt_tree_dirty(tree,NT_INVALIDATE_PAINT);
+    return NT_RESULT_OK;
+}
+
+NtResult nt_model_view_camera_(NtTree *tree, NtNodeId node, NtModelCamera_ camera, void *user, NtTimeUs until)
+{
+    if (!tree || !camera) return NT_RESULT_INVALID_ARGUMENT;
+    if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    NtNode *mount;
+    const NtResult result = model_node(tree,node,&mount);
+    if (result != NT_RESULT_OK) return result;
+    ModelView *state = mount->state;
+    if (state->options.custom_camera) return NT_RESULT_INVALID_ARGUMENT;
+    state->camera = camera;
+    state->camera_user = user;
+    state->camera_until = until;
+    mount->updated = false;
     nt_tree_dirty(tree,NT_INVALIDATE_PAINT);
     return NT_RESULT_OK;
 }

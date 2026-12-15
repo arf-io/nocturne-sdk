@@ -13,8 +13,8 @@ project(NocturneCatalog LANGUAGES C)
 # a generated header renaming the family's external symbols, so every
 # family links into the one runner. gallery/wasm does the same for the
 # module.
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial graph)
-find_package(Nocturne 2.1 CONFIG OPTIONAL_COMPONENTS simulation)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS spatial graph)
+find_package(Nocturne 2.2 CONFIG OPTIONAL_COMPONENTS simulation)
 
 get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(RUNNER_DIR "${REPO}/examples/scene-json")
@@ -50,6 +50,7 @@ enable_testing()
 find_package(Python3 QUIET COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME catalog_reset COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/reset.py $<TARGET_FILE:catalog_run>)
+    add_test(NAME catalog_objects COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/objects.py $<TARGET_FILE:catalog_run>)
 endif()
 
 # The flight's translation and rules. Its program is part of the default build, so the

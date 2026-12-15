@@ -1,12 +1,18 @@
 name: checks
 
+# A commit is checked once, by its pull request. Main moves only to a commit whose pull request passed (land.yml),
+# and the release publishes what that run built (release.yml), so a push to main starts nothing here.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  # A publication's one commit is already the merge on top of main, so it is checked as itself and its archives
+  # name the commit that is released. Any other pull request is checked as merged with main.
+  COMMIT: ${{ startsWith(github.head_ref, 'publish/') && github.event.pull_request.head.sha || github.sha }}
 
 concurrency:
   group: checks-${{ github.ref }}
@@ -22,6 +28,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - name: Build the SDK
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -71,6 +79,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -95,7 +105,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake
-          curl --fail --show-error --silent --location --retry 3 https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
+          curl --fail --show-error --silent --location --retry 6 --retry-all-errors --retry-delay 5 https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz -o "$RUNNER_TEMP/zig.tar.xz"
           echo "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/zig-x86_64-linux-0.15.2" >> "$GITHUB_PATH"
@@ -137,6 +147,8 @@ jobs:
       CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: bindings/go/go.mod
@@ -157,6 +169,10 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF
           cmake --build build -j 4
           cmake --install build --prefix "$PWD/install"
+          # The app kit, which Rust's feature "kit" links.
+          cmake -S apps/kit -B build-kit -DCMAKE_BUILD_TYPE=Debug -DNK_GUI=OFF -DCMAKE_PREFIX_PATH="$PWD/install"
+          cmake --build build-kit -j 4
+          cmake --install build-kit --prefix "$PWD/install"
       - name: Test the installed Python package
         run: |
           export NOCTURNE_SDK_PREFIX="$PWD/install" NOCTURNE_PYTHON_COMPONENTS=posix_host,graph,spatial,simulation
@@ -193,6 +209,9 @@ jobs:
           CC=gcc CXX=g++ cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DNOCTURNE_SANITIZE=ON -DBUILD_TESTING=OFF -DNOCTURNE_BUILD_EXAMPLES=OFF
           cmake --build build-asan -j 4
           cmake --install build-asan --prefix "$PWD/install-asan"
+          cmake -S apps/kit -B build-kit-asan -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=Debug -DNK_GUI=OFF -DCMAKE_PREFIX_PATH="$PWD/install-asan"
+          cmake --build build-kit-asan -j 4
+          cmake --install build-kit-asan --prefix "$PWD/install-asan"
           # The Python build script it reads imports cffi: use the environment the package was installed into.
           "$RUNNER_TEMP/venv/bin/python" tools/check_link_options.py "$PWD/install-asan"
       - name: Test Rust, Go and Python against the sanitized SDK
@@ -243,6 +262,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - name: Install GTK 4 and a private X server
         run: |
           sudo apt-get update
@@ -272,6 +293,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.COMMIT }}
           fetch-depth: 0
       - name: Every place that holds the version agrees
         run: python3 tools/release.py check
@@ -286,6 +308,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.COMMIT }}
           fetch-depth: 0
       - name: Install clang and the LLVM tools
         run: |
@@ -297,7 +320,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python3 tools/coverage.py --since "origin/${{ github.base_ref }}" --min 70
       - name: The library as a whole is covered by at least 70%
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'publish/')
         run: python3 tools/coverage.py --min 70
 
   windows-coverage:
@@ -306,6 +329,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.COMMIT }}
           fetch-depth: 0
       - name: Measure the native Windows console adapter
         shell: pwsh
@@ -333,6 +357,8 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: '4'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

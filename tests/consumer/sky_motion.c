@@ -252,6 +252,67 @@ static void stock_stars(void)
     puts("stock stars: still without a style; twinkle, palette, glyph, brighter glyphs, alpha, peak and light-scaled trails as data");
 }
 
+/* A drifting lattice is as full after any time, at any heading and speed, as it is at rest, for a camera that stands or
+ * flies; a star keeps its place in the field, so between two close times the sky moves and does not change. */
+static unsigned count_stars(const NtBackdropLayer *layer, NtBackdropView view, double seconds)
+{
+    view.time = (NtTimeUs)(seconds * 1e6);
+    NtFrame *frame = render(layer, 1, &view);
+    unsigned stars = 0;
+    for (int32_t y = 0; y < H; ++y) for (int32_t x = 0; x < W; ++x) stars += drawn(at(frame, x, y));
+    nt_frame_destroy(frame);
+    return stars;
+}
+
+static void drift_never_runs_out(void)
+{
+    static const double speeds[] = {1.7, 9, 30};
+    NtBackdropLayer layer = {.kind = NT_BACKDROP_LAYER_STARS};
+    layer.stars = (NtStarfield){.source = NT_STARS_LATTICE, .cell_size = 12, .radius = 72, .per_cell = 3};
+    NtBackdropView view = {.size = SIZE, .background = SKY, .fov_degrees = 70, .camera = {.position = {31, -8, 150}, .yaw = 20}};
+    for (int mirrored = 0; mirrored < 2; ++mirrored) {
+        layer.stars.mirror_z = mirrored;
+        layer.stars.drift = (NtStarDrift){0};
+        double rest = 0;
+        for (int i = 0; i < 16; ++i) {
+            NtBackdropView there = view;
+            there.camera.position.z += i * 40;
+            rest += count_stars(&layer, there, 0) / 16.0;
+        }
+        unsigned fewest = UINT32_MAX;
+        for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy) for (int dz = -1; dz <= 1; ++dz) {
+            if (!dx && !dy && !dz) continue;
+            for (size_t s = 0; s < 3; ++s) for (int k = 0; k < 8; ++k) {
+                layer.stars.drift.velocity = (NtVec3){dx * speeds[s], dy * speeds[s], dz * speeds[s]};
+                /* Eighths of the way through a box twice the radius, where the sky used to empty, and an hour later. */
+                const double seconds = k * 18 / speeds[s] + (k % 2 ? 3600 : 0);
+                const unsigned stars = count_stars(&layer, view, seconds);
+                if (stars < fewest) fewest = stars;
+            }
+        }
+        CHECK(rest > 40 && fewest > rest * .6);
+        printf("drift: %.0f stars at rest, never fewer than %u in 624 directions, speeds and times%s\n", rest, fewest, mirrored ? ", mirrored" : "");
+    }
+
+    /* Flying with the field keeps every star where it was, however long. */
+    layer.stars.mirror_z = false;
+    layer.stars.drift.velocity = (NtVec3){3, -2, 5};
+    view.time = 0;
+    NtFrame *first = render(&layer, 1, &view);
+    view.time = 400000000;
+    view.camera.position = (NtVec3){31 + 1200, -8 - 800, 150 + 2000};
+    NtFrame *later = render(&layer, 1, &view);
+    unsigned glyphs, inks, stars;
+    compare(first, later, &glyphs, &inks, &stars);
+    CHECK(stars > 40 && !glyphs && !inks);
+    nt_frame_destroy(first);
+    nt_frame_destroy(later);
+
+    /* A velocity no double can carry that far still draws a sky. */
+    layer.stars.drift.velocity = (NtVec3){1e300, -1e300, 1e17};
+    CHECK(count_stars(&layer, view, 1e9) > 20);
+}
+
 /* A custom look: one bright hash mark per star. The style's twinkle scales it. */
 static NtResult hashes(void *user, const NtBackdropView *view, const NtStar *star, double distance, double depth, NtStarLook *out)
 {
@@ -813,6 +874,7 @@ int main(void)
 {
     twinkle_levels();
     stock_stars();
+    drift_never_runs_out();
     custom_look();
     cell_stars();
     flight();

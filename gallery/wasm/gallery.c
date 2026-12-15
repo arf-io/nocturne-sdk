@@ -27,6 +27,7 @@ typedef struct Gallery {
     size_t length;
     uint32_t *cells;
     size_t capacity;
+    uint32_t buttons;       /* the pointer buttons that are down */
     bool consumed;
 } Gallery;
 
@@ -199,6 +200,15 @@ GW_EXPORT(gw_pointer) int gw_pointer(Gallery *g, int kind, int32_t x, int32_t y,
     static const NtEventKind kinds[] = {NT_EVENT_POINTER_MOVE, NT_EVENT_POINTER_DOWN, NT_EVENT_POINTER_UP};
     NtEvent event = {NT_EVENT_POINTER_CANCEL, nt_scene_time(g->scene), {.pointer_cancel = {1, NT_CANCEL_HOST}}};
     if (kind < 0 || kind > 3) return NT_RESULT_INVALID_ARGUMENT;
+    /* As the SDK's hosts do: a release of a button that is not down, and a press of one that is, go no further. A page sees
+     * both, when a press began outside it or its release was lost. */
+    if (kind == 1) {
+        if (g->buttons & button) return NT_RESULT_OK;
+        g->buttons |= button;
+    } else if (kind == 2) {
+        if (!(g->buttons & button)) return NT_RESULT_OK;
+        g->buttons &= ~button;
+    } else if (kind == 3) g->buttons = 0;
     if (kind < 3) {
         event.kind = kinds[kind];
         event.data.pointer = (NtPointerInput){1, {x, y}, button, pressed, true, modifiers};

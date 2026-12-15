@@ -5,6 +5,7 @@
  * out of focus with distance. Walking pulls focus; stepping in grows the
  * frame until the piece is the whole window and takes your input. */
 #include "gallery.h"
+#include "side.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@
 #include <string.h>
 
 enum { HIT_CARD = 1, HIT_LANG };
+enum { SIDE_US = 66000 };       /* a piece beside the one in front moves no more often than this */
 
 typedef struct Hall {
     Gallery *gallery;
@@ -20,11 +22,12 @@ typedef struct Hall {
     NkSpring light_x, light_y;
     NkSpring focus;             /* which exhibit is in front, as a position along the wall */
     NkSpring zoom;              /* 0 in the hall, 1 inside the piece */
-    NkSpring sheet;             /* the placard's code sheet */
+    NkSpring sheet;             /* the sheet of source code */
     int target, language, scroll;
     bool inside, sheet_open;
     NtTimeUs focus_changed, entered;
     unsigned tick;
+    size_t side;                /* the piece whose turn on the second thread is next */
 } Hall;
 
 static NtResult hall_measure(const void *state, NtMeasureContext *context, NtConstraints constraints, NtCellSize *preferred)
@@ -115,17 +118,19 @@ static void paint_card(Hall *hall, const NkInk *ink, int index, double d, int w,
     if (!front || zoom < 0.5) nk_glass(ink, card.x + 1, card.y + card.h, card.w, 1, nk_shift(s->ink, -0.03), 0.45 * (1.0 - fade_out));
 
     const int ix = card.x + 1, iy = card.y + 1, iw = card.w - 2, ih = card.h - 2;
-    if (exhibit->failed || !exhibit->frame) {
+    const NtFrame *const shown = exhibit_shown(exhibit);
+    const bool failed = !exhibit->away && exhibit->failed;
+    if (failed || !shown) {
         nk_glass(ink, card.x, card.y, card.w, card.h, s->deep, 0.8);
         const NkType type = {.fg = s->bad, .max = iw - 2, .align = NK_CENTER};
-        nk_type(ink, ix + 1, iy + ih / 2, exhibit->failed ? exhibit->error : "opening", &type);
+        nk_type(ink, ix + 1, iy + ih / 2, failed ? exhibit->error : "opening", &type);
     } else {
         const double sharp = nk_clamp(1.0 - card.away / 0.3, 0.0, 1.0);
         const double veil = nk_clamp(0.16 + 0.22 * card.away, 0.0, 0.7) + fade_out * 0.6;
         /* The piece is opaque: nothing of the sky's own glyphs may show through it. */
-        if (sharp < 1.0) nk_thumb(ink, ix, iy, iw, ih, exhibit->frame, s->ink, nk_clamp(veil, 0.0, 1.0));
+        if (sharp < 1.0) nk_thumb(ink, ix, iy, iw, ih, shown, s->ink, nk_clamp(veil, 0.0, 1.0));
         else nk_clear(ink, ix, iy, iw, ih, s->ink);
-        if (sharp > 0.0) nk_blit(ink, ix, iy, iw, ih, exhibit->frame, sharp);
+        if (sharp > 0.0) nk_blit(ink, ix, iy, iw, ih, shown, sharp);
     }
     if (front && zoom >= 1.0) return;
 
@@ -149,19 +154,19 @@ static void paint_sheet(Hall *hall, const NkInk *ink, int w, int h, double open)
     const NkFrame frame = {.line = s->line, .line_to = nk_mix(s->line, s->c, 0.5), .sheen = nk_alpha(s->bright, 0.7), .sheen_at = ink->t * 0.05};
     nk_frame(ink, sx, sy, sw, h - sy + 1, &frame);
     int x = sx + 3;
-    x += nk_spaced(ink, x, sy + 1, "PLACARD", s->dim) + 3;
+    x += nk_spaced(ink, x, sy + 1, "SOURCE CODE", s->dim) + 3;
     for (int i = 0; i < LANG_COUNT; ++i) {
         const bool on = i == hall->language, has = spec->code[i] != NULL;
         const int start = x;
         chip(ink, &x, sy + 1, language_names[i], on ? s->ink : has ? s->text : s->faint, on ? s->c : nk_alpha(s->raised, 0.9));
         nk_hits_add(&hall->hits, ink, start, sy + 1, x - start - 1, 1, HIT_LANG, i);
     }
-    const char *note = "one document \xc2\xb7 the feed in six languages";
+    const char *note = "one screen \xc2\xb7 the code that supplies its data, in six languages";
     if (sx + sw - 3 - nk_measure(note, 0) > x + 2) nk_text(ink, sx + sw - 3 - nk_measure(note, 0), sy + 1, note, s->dim);
     const char *code = spec->code[hall->language];
     if (!code) {
         const NkType type = {.fg = s->dim, .max = sw - 6, .align = NK_CENTER};
-        nk_type(ink, sx + 3, sy + 5, "This piece has no feed in this language yet.", &type);
+        nk_type(ink, sx + 3, sy + 5, "This piece has no code in this language yet.", &type);
         return;
     }
     int line_number = 0, row = sy + 3;
@@ -216,7 +221,7 @@ static NtResult hall_paint(const void *state, NtPaintContext *paint, NtCellSize 
         snprintf(right, sizeof right, "%02d / %02d  \xc2\xb7  %s", hall->target + 1, count, s->name);
         nk_text(&ink, w - 3 - nk_measure(right, 0), 1, right, FADE(s->dim));
 
-        /* The placard under the piece in front. */
+        /* The title and the lines under the piece in front. */
         const ExhibitSpec *spec = gallery->exhibits[hall->target].spec;
         const Card front = card_at(0.0, w, h, 0.0);
         const int py = front.y + front.h + 2;
@@ -237,7 +242,7 @@ static NtResult hall_paint(const void *state, NtPaintContext *paint, NtCellSize 
         }
 
         const char *hint = hall->sheet_open ? "\xe2\x86\x90 \xe2\x86\x92 language    \xe2\x86\x91 \xe2\x86\x93 scroll    c close"
-                                            : "\xe2\x86\x90 \xe2\x86\x92 walk    enter step in    c placard    1-8 palette  0 own colours    q leave";
+                                            : "\xe2\x86\x90 \xe2\x86\x92 walk    enter step in    c source    1-8 palette  0 own colours    q leave";
         nk_text(&ink, (w - nk_measure(hint, 0)) / 2, h - 2, hint, FADE(s->dim));
 #undef FADE
     } else if (hall->inside && ink.now - hall->entered < 2600000) {
@@ -288,6 +293,7 @@ static void toggle_sheet(Hall *hall, NtTimeUs now)
 static bool forward(Hall *hall, const NtEvent *event, const NtCellPoint *local)
 {
     Exhibit *exhibit = &hall->gallery->exhibits[hall->target];
+    side_take(exhibit);
     NtEvent copy = *event;
     if (local) {
         if (event->kind == NT_EVENT_WHEEL) copy.data.wheel.position = *local;
@@ -308,7 +314,9 @@ static NtResult hall_event(void *state, NtEventContext *context, const NtEvent *
 
     if (hall->inside) {
         if (event->kind == NT_EVENT_KEY && event->data.key.state != NT_KEY_RELEASE && event->data.key.key == NT_KEY_ESCAPE) {
-            step(hall, false, now);
+            Exhibit *exhibit = &hall->gallery->exhibits[hall->target];
+            side_take(exhibit);
+            if (!exhibit->spec->back || !exhibit->spec->back(exhibit)) step(hall, false, now);
             reply->consume = true;
             return NT_RESULT_OK;
         }
@@ -408,6 +416,7 @@ void hall_palette(Gallery *gallery, int palette, NtTimeUs now)
 {
     Hall *hall = gallery->hall_state;
     gallery->palette = palette >= 0 && palette < NK_STORY_COUNT ? palette : -1;
+    side_take(NULL);
     for (size_t i = 0; i < gallery->count; ++i)
         (void)exhibit_recolor(&gallery->exhibits[i], gallery->palette >= 0 ? gallery->palette : gallery->exhibits[i].spec->story);
     if (hall && gallery->count) nk_story_set(gallery->palette >= 0 ? gallery->palette : gallery->exhibits[hall->target].spec->story, now);
@@ -419,14 +428,32 @@ void hall_update(Gallery *gallery, NtTimeUs now, NtCellSize size)
     const double focus = nk_spring_at(&hall->focus, now), zoom = nk_clamp(nk_spring_at(&hall->zoom, now), 0.0, 1.0);
     const int w = (int)size.columns, h = (int)size.rows;
     ++hall->tick;
-    for (size_t i = 0; i < gallery->count; ++i) {
+    /* The piece in front runs every frame. The rest take turns on a second thread, so that none of them holds the picture
+     * up; a script, whose pictures must not depend on how fast the machine is, and a web page have them here in turn. */
+    const bool aside = !nk_app_headless() && side_there();
+    bool room = aside && side_free();
+    const size_t first = hall->side;
+    for (size_t k = 0; k < gallery->count; ++k) {
+        const size_t i = (first + k) % gallery->count;
+        Exhibit *const exhibit = &gallery->exhibits[i];
         const double d = (double)i - focus;
         if (fabs(d) > 3.4) continue;
         const bool front = (int)i == hall->target;
-        /* The piece in front runs every frame; the rest take turns. */
-        if (!front && gallery->exhibits[i].frame && (hall->tick + i) % 4) continue;
-        Card card = card_at(0.0, w, h, front ? zoom : 0.0);
+        const Card card = card_at(0.0, w, h, front ? zoom : 0.0);
         const NtCellSize inner = {(uint32_t)(card.w > 10 ? card.w - 2 : 8), (uint32_t)(card.h > 6 ? card.h - 2 : 4)};
-        exhibit_advance(&gallery->exhibits[i], now, inner);
+        if (front) side_take(exhibit);
+        else if (exhibit->away) continue;
+        else if (exhibit->frame && aside) {
+            if (!room || now - exhibit->moved < SIDE_US) continue;
+            exhibit->card = true;
+            exhibit->moved = now;
+            room = !side_give(exhibit, now, inner);
+            hall->side = i + 1;
+            continue;
+        } else if (exhibit->frame && (hall->tick + i) % 4) continue;
+        exhibit->visited = front && hall->inside;
+        exhibit->card = !exhibit->visited;
+        exhibit->moved = now;
+        exhibit_advance(exhibit, now, inner);
     }
 }

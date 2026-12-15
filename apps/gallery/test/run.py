@@ -18,10 +18,13 @@ the largest size an exhibit must lay out at and fails on any refusal.
 import argparse
 import json
 import os
+import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -150,6 +153,13 @@ def check_oblique(work, out):
     expect(not find(hidden, 'THE SKY'), 'h did not hide the panel')
     shown = dump(work, 'oblique-7')
     expect(find(shown, 'THE SKY'), 'a second h did not bring the panel back')
+    before, after = dump(work, 'oblique-8'), dump(work, 'oblique-9')
+    expect(find(after, '\u276f speed') and find(after, '10.0'), 'right three times did not raise the speed to 10')
+    bright = (0xb7, 0x2219, 0x22c6, 0x2726)
+    places = [at for at, (scalar, _, _) in before.items() if scalar in bright and at[0] < 60]
+    there = {at for at, (scalar, _, _) in after.items() if scalar in bright}
+    kept = sum(any((x + i, y + j) in there for i in (-1, 0, 1) for j in (-1, 0, 1)) for x, y in places)
+    expect(len(places) > 10 and kept > len(places) * .8, f'a change of speed moved the sky: {kept} of {len(places)} stars kept their places')
 
 
 def foregrounds(grid):
@@ -256,13 +266,118 @@ def check_writing(work, out):
     expect(find(clicked, 'set 4 times'), 'the button did not set it:\n' + screen(clicked))
 
 
+def check_logbook(work, out):
+    # The console of a page as site/src/js/console.mjs writes it: every line, its levels counted, its repeats together.
+    first = dump(work, 'logbook-0')
+    expect(find(first, 'the console of this page') and find(first, '18 LINES OVER THE LAST MINUTE'), 'the page\'s console was not read:\n' + screen(first))
+    levels = find(first, 'LEVELS')
+    for k, (level, count) in enumerate((('every line', 18), ('error', 2), ('warn', 7), ('info', 6), ('log', 2), ('debug', 1))):
+        text = row(first, levels[1] + 1 + k)[:38]
+        expect(level in text and str(count) in text.split(), f'{level} is not counted as {count}:\n' + screen(first))
+    expect(find(first, '06:00:04') and find(first, 'the night is 13 hours long {"moon":"new"}'), 'a line is not shown whole:\n' + screen(first))
+    expect(find(first, '"quoted" and \\ back, \u00e9 and \u65e5'), 'quotes, a backslash or other letters were lost:\n' + screen(first))
+    repeats = find(first, 'SAID MORE THAN ONCE')
+    expect(repeats and ' 7  retry 7 of 10' in row(first, repeats[1] + 1), 'what repeats is not put together:\n' + screen(first))
+    errors = dump(work, 'logbook-1')
+    expect(find(errors, ' 2 LINES OVER') and find(errors, 'lantern is not def') and find(errors, 'Refused and not handled') and not find(errors, 'tick'),
+           'right did not show the errors alone:\n' + screen(errors))
+    searched = dump(work, 'logbook-2')
+    expect(find(searched, '/ WASM') and find(searched, ' 1 LINES') and find(searched, '/wasm/gallery.wasm in 212 ms') and not find(searched, 'hello'),
+           'typing did not search:\n' + screen(searched))
+    again = dump(work, 'logbook-3')
+    expect(find(again, '18 LINES') and find(again, 'type to search') and find(again, 'tick'), 'delete did not show everything again:\n' + screen(again))
+    back = dump(work, 'logbook-4')
+    expect(find(back, '3 BACK') is None and find(back, 'tick'), 'a log that fits was scrolled:\n' + screen(back))
+    only = dump(work, 'logbook-5')
+    expect(find(only, ' 7 LINES OVER') and find(only, 'retry 1 of 10') and not find(only, 'hello'), 'a click on what repeats did not show it alone:\n' + screen(only))
+
+
+def seed_logs(work, source):
+    """A folder of logs to open: text, one only its owner can read, one that is not text, and a folder in it."""
+    logs = os.path.join(work, 'logs')
+    os.makedirs(os.path.join(logs, 'web'))
+    with open(os.path.join(logs, 'app.log'), 'w') as f:
+        for i in range(40):
+            f.write(f'2026-03-14T06:{i:02d}:00 app: request {i} answered\n')
+    with open(os.path.join(logs, 'web', 'access.log'), 'w') as f:
+        f.write('2026-03-14 06:00:01 web: started\n2026-03-14 06:00:05 web: error: no upstream\n')
+    with open(os.path.join(logs, 'tool.txt'), 'w') as f:
+        f.write('error: no such target\n[WARNING] old option\nINFO:     worker: no errors were found\nlinker: ready\nDebug: 3 files\nerrors: none here\n')
+    with open(os.path.join(logs, 'wtmp'), 'wb') as f:
+        f.write(b'\x07\x00\x00\x00login')
+    with open(os.path.join(logs, 'secret.log'), 'w') as f:
+        f.write('nobody reads this\n')
+    os.chmod(os.path.join(logs, 'secret.log'), 0)
+    with open(os.path.join(logs, '.hidden.log'), 'w') as f:
+        f.write('hidden\n')
+    shutil.copy(os.path.join(source, 'logbook_records.txt'), logs)
+    return logs
+
+
+def check_logbook_open(work, out):
+    # A folder is listed with what it holds; what cannot be read is said; a file in it opens, and another one after it.
+    shot = lambda name: dump(work, f'open-{name}')
+    first = shot('list')
+    for word in ('OPEN A LOG', os.path.basename(work)[-12:], 'web/', 'app.log', 'wtmp', 'secret.log', '..', 'type a name or a path'):
+        expect(find(first, word), f'"{word}" is not in the list:\n' + screen(first))
+    expect(not find(first, '.hidden'), 'a hidden file is listed')
+    expect(find(first, 'web/')[1] < find(first, 'app.log')[1], 'the folders are not before the files')
+    binary = shot('binary')
+    expect(find(binary, 'wtmp is not a text file.') and find(binary, 'OPEN A LOG') and not find(binary, 'app.log'), 'a file that is not text was opened, or typing did not narrow the list:\n' + screen(binary))
+    if os.geteuid():
+        secret = shot('secret')
+        expect(find(first, 'needs sudo') and find(secret, 'Only root can read secret.log.') and find(secret, 'sudo'), 'nothing says that a file needs sudo:\n' + screen(secret))
+    else:
+        print('  as root every file can be read: that one needs sudo was not checked')
+    web = shot('web')
+    expect(find(web, 'access.log') and not find(web, 'app.log'), 'the folder was not opened:\n' + screen(web))
+    opened = shot('opened')
+    expect(find(opened, 'access.log') and find(opened, ' 2 LINES ') and find(opened, 'no upstream') and not find(opened, 'OPEN A LOG'), 'the log was not opened:\n' + screen(opened))
+    again = shot('again')
+    expect(find(again, 'OPEN A LOG') and find(again, 'access.log'), 'ctrl+o did not list the folder of the open log:\n' + screen(again))
+    closed = shot('closed')
+    expect(not find(closed, 'OPEN A LOG') and find(closed, 'no upstream'), 'Escape did not close the list, or left the room:\n' + screen(closed))
+    records = shot('records')
+    # Five of the journal, three of macOS, and a line that no system writes, as it is.
+    for word in (' 9 LINES ', 'Started Session 4', 'usb 1-2: device descriptor', 'A line and another "quoted"', '(a message too long for a line)', 'airportd', 'Wi-Fi link is up',
+                 'could not read the keychain', 'exec /usr/bin/true', 'zsh'):
+        expect(find(records, word), f'"{word}" of the systems\' own logs is not shown:\n' + screen(records))
+    clock = time.strftime('%H:%M:%S', time.localtime(1773468000))
+    expect(clock in row(records, find(records, 'Started Session 4')[1]), f'an entry of the journal is not at {clock}, this machine\'s time:\n' + screen(records))
+    levels = find(records, 'LEVELS')
+    for k, (level, count) in enumerate((('every line', 9), ('error', 2), ('warn', 1), ('info', 3), ('log', 2), ('debug', 1))):
+        text = row(records, levels[1] + 1 + k)[:38]
+        expect(level in text and str(count) in text.split(), f'{level} is not counted as {count}:\n' + screen(records))
+    typed = shot('typed')
+    expect(find(typed, ' 40 LINES ') and find(typed, 'request 39 answered'), 'a path that was typed was not opened:\n' + screen(typed))
+    # A line that states its level has that one, whatever else it says, and the level is not who said it.
+    stated = shot('stated')
+    for k, (level, count) in enumerate((('every line', 6), ('error', 1), ('warn', 1), ('info', 3), ('log', 0), ('debug', 1))):
+        text = row(stated, find(stated, 'LEVELS')[1] + 1 + k)[:38]
+        expect(level in text and str(count) in text.split(), f'{level} is not counted as {count}:\n' + screen(stated))
+    expect(' worker ' in row(stated, find(stated, 'no errors were found')[1]) and 'WARNING' not in screen(stated), 'who says a line is not shown, or its level is taken for that:\n' + screen(stated))
+    # A log the system writes, where there is one: what it says, or that it needs sudo. Nothing of it is left running.
+    if sys.platform.startswith('linux') and shutil.which('journalctl'):
+        run = subprocess.run([a_gallery(), '--log', 'journal', '--size', '120x36', '--script', os.path.join(HERE, 'logbook_journal.txt')], cwd=work,
+                             env=dict(os.environ, NK_TRACE='1', NK_ANONYMOUS='1', HOME=work), capture_output=True, text=True, timeout=patient(600))
+        expect(run.returncode == 0, f'the Gallery exited with {run.returncode}:\n{run.stdout}{run.stderr}')
+        journal = dump(work, 'journal')
+        expect(find(journal, "the system's journal") and (find(journal, 'sudo') or find(journal, ' LINES OVER ') or find(journal, 'ended without writing') or find(journal, 'written nothing')),
+               'the journal was not opened, and nothing says why')
+        print('  the journal of this machine:', 'needs sudo' if find(journal, 'sudo') else 'read')
+    else:
+        print('  no journalctl here: the journal was not opened')
+
+
+def a_gallery():
+    return os.path.abspath(sys.argv[sys.argv.index('--gallery') + 1])
+
+
 def check_tidewatch(work, out):
     first = dump(work, 'tidewatch-0')
     expect(find(first, 'T I D E W A T C H') and find(first, 'CPU') and find(first, 'MEMORY') and find(first, 'NETWORK'),
            'the console did not open with its panels:\n' + screen(first))
     back = dump(work, 'tidewatch-1')
-    # Readings come twice a second of wall time, and a headless run is faster than that,
-    # so how far back the mark can go depends on the machine: check that it went back.
     expect(find(back, ' s ago') and find(back, 'cpu '), 'the left key did not inspect a past reading:\n' + screen(back))
     wheeled = dump(work, 'tidewatch-2')
     expect(find(wheeled, ' s ago'), 'the wheel did not keep the inspection')
@@ -281,6 +396,168 @@ def check_palette_swatches(work, out):
            'with the hall in ember, the velvet swatches no longer show velvet:\n' + screen(shown))
     colours = foregrounds(shown)
     expect(0x0c0d16 in colours and 0x140b0c in colours, 'the velvet swatch or the ember furniture is missing')
+
+
+# ---- starwrite: the journal ------------------------------------------------------
+
+JOURNAL_TODAY = '2026-03-14'          # a Saturday; NK_TODAY fixes the room's date
+SEED_TIME = 1700000000                # the modification time of every page the test puts in the journal
+JOURNAL_SEEDS = {
+    '2026-03-13.txt': b'Rain all day. The harbour was grey and the ferry late.\n',
+    '2026-03-12.txt': b'\xff\xfe not text \x00 \xc3\x28\n',                  # not UTF-8, and a control character
+    '2026-03-11.txt': b'a' * (1 << 20) + b'a',                              # one byte over 1 MB
+    '2026-03-08.txt': b'Walked to the market; bought oranges and a blue notebook.\n',
+    '2026-03-01.txt': b'The lights came on one by one.\n',
+}
+JOURNAL_DIRECTORY = '2026-03-09.txt'  # a directory where a page should be
+PRIVATE = ('tide', 'harbour', 'oranges', 'Rain all day', 'notebook', 'ferry', 'zzz')   # words that must never be printed
+
+
+def journal_directory(work):
+    """Where the room keeps the journal under NK_ANONYMOUS: under HOME, whatever XDG_DATA_HOME says."""
+    return os.path.join(work, '.local', 'share', 'nocturne', 'journal-anonymous')
+
+
+def seed_starwrite(work, seeded=True):
+    """A journal with known pages, made fresh for each run (the work directory may be reused); none at all
+    when the test is the first day, so that the room has to make the directory itself."""
+    shutil.rmtree(os.path.join(work, '.local'), ignore_errors=True)
+    shutil.rmtree(os.path.join(work, 'decoy'), ignore_errors=True)
+    if not seeded:
+        return
+    where = journal_directory(work)
+    os.makedirs(where)
+    os.chmod(where, 0o700)
+    for name, data in JOURNAL_SEEDS.items():
+        path = os.path.join(where, name)
+        with open(path, 'wb') as f:
+            f.write(data)
+        os.chmod(path, 0o600)
+        os.utime(path, (SEED_TIME, SEED_TIME))
+    os.mkdir(os.path.join(where, JOURNAL_DIRECTORY))
+
+
+def check_starwrite(work, out):
+    first = dump(work, 'starwrite-0')
+    expect(find(first, 'S T A R W R I T E') and find(first, 'S A T U R D A Y') and find(first, 'M A R C H') and find(first, 'today'),
+           'the room did not open on today with its date set out:\n' + screen(first))
+    expect(find(first, 'Begin anywhere') and find(first, '0 words'), 'an empty day does not say it is empty and ready')
+    expect(find(first, 'M   T   W   T   F   S   S') and find(first, '14'), 'the month is not shown')
+    # The days with words carry a star, the Sunday column too (its cell is the one a narrow panel clips).
+    expect(re.search(r' 8 [\u22c6\u2727\u2726]', screen(first)), 'the 8th, written, has no star in the month:\n' + screen(first))
+    expect(re.search(r' 1 [\u22c6\u2727\u2726]', screen(first)), 'the 1st, a Sunday, has no star in the month:\n' + screen(first))
+    expect(re.search(r'12 \u00d7', screen(first)) and re.search(r' 9 \u00d7', screen(first)), 'unreadable days are not marked')
+    expect(not find(first, 'oranges') and not find(first, 'Rain all day'), 'a past page is on the screen of today')
+    written = dump(work, 'starwrite-1')
+    expect(find(written, 'The tide came in at six, and the harbour lights came on one by one.'), 'the pasted page is not on the screen:\n' + screen(written))
+    expect(re.search(r'\b(1[5-9]|2\d) words\b', screen(written)), 'the words are not counted:\n' + screen(written))
+    expect(re.search(r'saved (\d{4}-\d\d-\d\d )?\d\d:\d\d', screen(written)), 'the page was not kept a moment after the last key:\n' + screen(written))
+    expect(not find(written, 'Begin anywhere'), 'the invitation stays over a written page')
+    typed_once = dump(work, 'starwrite-u0')
+    expect(find(typed_once, 'then it went out.EXTRA') and not find(typed_once, 'tthheenn'), 'the typed line is not on the screen once:\n' + screen(typed_once))
+    undone = dump(work, 'starwrite-u1')
+    expect(find(undone, 'then it went out.') and not find(undone, 'EXTRA'), 'ctrl+z did not undo the paste:\n' + screen(undone))
+    redone = dump(work, 'starwrite-u2')
+    expect(find(redone, 'then it went out.EXTRA'), 'ctrl+y did not redo the paste:\n' + screen(redone))
+    earlier = dump(work, 'starwrite-2')
+    expect(find(earlier, 'F R I D A Y') and find(earlier, 'yesterday') and find(earlier, 'Rain all day. The harbour was grey and the ferry late.'),
+           'page up did not open the 13th:\n' + screen(earlier))
+    expect(not find(earlier, 'The tide came in'), 'today\'s words are on the 13th')
+    back = dump(work, 'starwrite-3')
+    expect(find(back, 'S A T U R D A Y') and find(back, 'The tide came in at six, and the harbour lights came on one by one.'),
+           'page down did not return to today\'s page, read from its file:\n' + screen(back))
+    kept = dump(work, 'starwrite-3b')
+    expect(find(kept, 'then it went out.') and find(kept, 'The tide came in'), 'undo on a page just opened changed it (history must not cross days):\n' + screen(kept))
+    still = dump(work, 'starwrite-4')
+    expect(find(still, 'S A T U R D A Y') and find(still, 'today'), 'page down went past today')
+    bad = dump(work, 'starwrite-5')
+    expect(find(bad, 'cannot be read here') and find(bad, 'left exactly as it is') and find(bad, 'T H U R S D A Y'),
+           'the invalid page of the 12th is not shown as unreadable:\n' + screen(bad))
+    expect(find(bad, 'unreadable'), 'the footer does not say unreadable')
+    typed = dump(work, 'starwrite-6')
+    expect(not find(typed, 'zzz') and find(typed, 'cannot be read here'), 'typing reached an unreadable day:\n' + screen(typed))
+    huge = dump(work, 'starwrite-7')
+    expect(find(huge, 'cannot be read here') and find(huge, 'W E D N E S D A Y'), 'the page of the 11th, over 1 MB, is not shown as unreadable:\n' + screen(huge))
+    folder = dump(work, 'starwrite-8')
+    expect(find(folder, 'cannot be read here') and find(folder, 'M O N D A Y'), 'a directory in a page\'s place is not shown as unreadable:\n' + screen(folder))
+    found = dump(work, 'starwrite-9')
+    expect(find(found, '/ oranges') and find(found, '1 day match'), 'the search did not find the one day with oranges:\n' + screen(found))
+    expect(find(found, ' 8 MAR'), 'the match is not listed with its date')
+    opened = dump(work, 'starwrite-10')
+    expect(find(opened, 'bought oranges and a blue notebook') and find(opened, 'S U N D A Y'), 'enter did not open the day that matched:\n' + screen(opened))
+    clicked = dump(work, 'starwrite-11')
+    expect(find(clicked, 'F R I D A Y') and find(clicked, 'Rain all day'), 'a click on the 13th did not open it:\n' + screen(clicked))
+    expect(not find(clicked, '/ oranges'), 'f3 did not clear the search')
+
+    # on disk
+    where = journal_directory(work)
+    expect(os.path.isdir(where) and stat.S_IMODE(os.stat(where).st_mode) == 0o700, 'the journal directory is not mode 0700')
+    names = sorted(os.listdir(where))
+    expect(names == sorted(['2026-03-14.txt', '2026-03-13.txt', '2026-03-12.txt', '2026-03-11.txt', '2026-03-09.txt', '2026-03-08.txt', '2026-03-01.txt']),
+           f'the journal holds {names}: no other file may be left, and only today\'s was to be made')
+    page = os.path.join(where, '2026-03-14.txt')
+    expect(stat.S_IMODE(os.stat(page).st_mode) == 0o600, 'today\'s file is not mode 0600')
+    data = open(page, 'rb').read().decode('utf-8')
+    lines = data.split('\n')
+    expect(lines[0] == 'The tide came in at six, and the harbour lights came on one by one.' and len(lines) == 2,
+           f'today\'s file is not the page that was written: {data!r}')
+    # The typed line is in the file once, letter for letter (a letter delivered twice shows here at once).
+    expect(lines[1] == 'then it went out.', f'the typed line is not what was typed: {lines[1]!r}')
+    for name, content in JOURNAL_SEEDS.items():
+        info = os.stat(os.path.join(where, name))
+        expect(open(os.path.join(where, name), 'rb').read() == content and info.st_mtime_ns == SEED_TIME * 10 ** 9 and stat.S_IMODE(info.st_mode) == 0o600,
+               f'{name} was changed; a page that was only read, or cannot be read, is left as it was')
+    expect(os.path.isdir(os.path.join(where, JOURNAL_DIRECTORY)) and not os.listdir(os.path.join(where, JOURNAL_DIRECTORY)), 'the directory in a page\'s place was changed')
+    expect(not os.path.exists(os.path.join(work, '.local', 'share', 'nocturne', 'journal')), 'the person\'s own journal path was used under NK_ANONYMOUS')
+    expect(not os.path.exists(os.path.join(work, 'decoy')), 'XDG_DATA_HOME was used under NK_ANONYMOUS')
+    # nothing written or read goes out on stdout or stderr
+    for word in PRIVATE:
+        expect(word not in out, f'"{word}" from the journal was printed')
+    expect('exhibit starwrite' not in out, 'the scene refused a command')
+
+
+def first_paragraph():
+    """The long line starwrite_first.script pastes: the script's own line, so the two cannot differ."""
+    with open(os.path.join(HERE, 'starwrite_first.script')) as f:
+        return next(line[len('paste '):].rstrip('\n') for line in f if line.startswith('paste Wednesday'))
+
+
+FIRST_PARAGRAPH = first_paragraph()
+
+
+def check_starwrite_first(work, out):
+    """The first day of a journal that does not exist yet: the room says what it is, makes the directory and the
+    page when something is written, and keeps the page when the program ends without waiting."""
+    first = dump(work, 'first-0')
+    expect(find(first, 'A page for each day, kept as plain text on this machine') and find(first, 'Begin anywhere'),
+           'the first day does not say what the journal is:\n' + screen(first))
+    expect(find(first, 'S A T U R D A Y') and find(first, 'today') and find(first, '0 words'), 'the first day is not today, empty')
+    long = dump(work, 'first-1')
+    words = [re.sub('[^A-Za-z]', '', w) for w in FIRST_PARAGRAPH.split()]
+    rows = [row(long, y)[4:83] for y in range(size(long)[1])]
+    lines = [r for r in rows if any(w and w in r for w in words if len(w) > 6)]
+    expect(len(lines) >= 4, 'the long line does not take several rows:\n' + screen(long))
+    for r in lines:
+        for token in r.split():
+            letters = re.sub('[^A-Za-z]', '', token)
+            expect(not letters or letters in words, f'a word is broken across rows ({token!r}):\n' + screen(long))
+    where = journal_directory(work)
+    expect(os.path.isdir(where) and stat.S_IMODE(os.stat(where).st_mode) == 0o700, 'the journal directory was not made with mode 0700')
+    page = os.path.join(where, JOURNAL_TODAY + '.txt')
+    expect(sorted(os.listdir(where)) == [JOURNAL_TODAY + '.txt'], f'the journal holds {sorted(os.listdir(where))}: a temporary file is left or a page is missing')
+    expect(stat.S_IMODE(os.stat(page).st_mode) == 0o600, 'the page is not mode 0600')
+    expect(open(page, 'rb').read() == ('First line, caf\u00e9.\n' + FIRST_PARAGRAPH + '\nSecond line.').encode(), f'the page is not what was written, kept at the end: {open(page, "rb").read()!r}')
+    for word in ('First line', 'caf', 'Second line'):
+        expect(word not in out, f'"{word}" from the journal was printed')
+
+
+def check_options(work, out):
+    """--help says what there is and what there is not is refused; a script's odd clicks are let go as a terminal's are."""
+    for words, status, said in ((['--help'], 0, '--exhibit NAME'), (['--exhibt', 'radio'], 2, 'no option --exhibt'), (['--exhibit', 'nothing'], 2, 'no piece nothing'),
+                                (['--palette', 'nothing'], 2, 'no palette nothing'), (['--exhibit'], 2, 'needs a value'), (['radio'], 2, 'nothing takes radio')):
+        run = subprocess.run([sys.argv[sys.argv.index('--gallery') + 1], *words], capture_output=True, text=True, timeout=patient(60))
+        expect(run.returncode == status and said in run.stdout + run.stderr, f'{words}: {run.returncode}: {run.stdout}{run.stderr}')
+    expect(os.path.getsize(os.path.join(work, 'after.cells')) > 0, 'nothing was drawn after the clicks')
 
 
 def check_hang(work, out):
@@ -308,6 +585,12 @@ def main():
     work = a.work or tempfile.mkdtemp(prefix=f'gallery-{a.test}-')
     os.makedirs(work, exist_ok=True)
     env = dict(os.environ, NK_TRACE='1', NK_ANONYMOUS='1', HOME=work)
+    if a.test in ('starwrite', 'starwrite_first'):
+        # a fixed date, and a data directory that the room must not use under NK_ANONYMOUS
+        env.update(NK_TODAY=JOURNAL_TODAY, XDG_DATA_HOME=os.path.join(work, 'decoy'))
+        seed_starwrite(work, seeded=a.test == 'starwrite')
+    if a.test == 'logbook_open':
+        env['NOCTURNE_LOG'] = seed_logs(work, source)
     runs = []
     if a.test == 'hang':
         for ident in order(source):
@@ -317,6 +600,9 @@ def main():
     else:
         script = os.path.join(source, a.test + '.script')
         size_arg, ident, inside = '120x36', None, ['--inside']
+        # A log of the test's own, copied so that it can grow: never one of the machine the test runs on.
+        if os.path.exists(os.path.join(source, a.test + '.log')):
+            env['NOCTURNE_LOG'] = shutil.copy(os.path.join(source, a.test + '.log'), work)
         with open(script) as f:
             for line in f:
                 if line.startswith('# size '):
@@ -325,6 +611,13 @@ def main():
                     ident = line.split()[2]
                 elif line.strip() == '# hall':
                     inside = []
+        if not os.geteuid():
+            # Steps about a file that cannot be read are left out for root, who reads every file.
+            with open(script) as f:
+                steps = re.sub(r'(?ms)^# unless root.*?^# end\n', '', f.read())
+            script = os.path.join(work, a.test + '.script')
+            with open(script, 'w') as f:
+                f.write(steps)
         runs.append([gallery, '--exhibit', ident or a.test, *inside, '--size', size_arg, '--script', script])
     try:
         out = ''

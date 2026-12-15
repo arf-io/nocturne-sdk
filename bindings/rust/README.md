@@ -24,8 +24,18 @@ cargo test --manifest-path bindings/rust/Cargo.toml --locked
 | `graph` | `graph` |
 | `spatial` | `spatial` |
 | `simulation` | `simulation` and `spatial` |
+| `kit` | the app kit's `NocturneKit` package, with `posix_host` and `spatial` |
 
 The enabled features require their installed components at configure time.
+The app kit is a package of its own, installed into the same prefix from
+`apps/kit` ([window harness](../../docs/areas/window-harness.md)). With `kit`,
+`raw` also declares `nk_run.h` and `nk_harness.h`, and the crate links the
+kit with what it names, GTK 4 where it was built with its window harness;
+`NOCTURNE_KIT_GTK` is `1` at compile time when it was. `kit` is the desktop
+kit: it needs `posix_host` and `spatial` installed, as its terminal and
+headless harnesses do, so a kit built for a web page alone is not one it
+links. GTK 4 is linked as pkg-config names it: each library by its full path,
+and the folders its package names; link options it adds are not carried.
 The `raw` module accepts the same inputs and follows the same borrowing and
 ownership contracts as the corresponding C headers. Every public function,
 type and constant of the selected installed headers is declared there; the
@@ -133,8 +143,11 @@ cargo run --manifest-path bindings/rust/Cargo.toml --features spatial --example 
 NOCTURNE_SDK_PREFIX="$PWD/install" bindings/rust/examples/widget_looks_compare.sh
 ```
 
-Run the whole suite with every feature:
+Run the whole suite with every feature, with the app kit installed beside the
+SDK:
 
 ```sh
+cmake -S apps/kit -B build-kit -DCMAKE_PREFIX_PATH="$NOCTURNE_SDK_PREFIX"
+cmake --build build-kit && cmake --install build-kit --prefix "$NOCTURNE_SDK_PREFIX"
 cargo test --manifest-path bindings/rust/Cargo.toml --all-features --locked
 ```

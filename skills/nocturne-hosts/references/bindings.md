@@ -16,13 +16,13 @@ Contents:
 
 ## The packages
 
-Every package is version 2.1.2 and expects C ABI 2 (`nt_abi_version()`
+Every package is version 2.2.0 and expects C ABI 2 (`nt_abi_version()`
 against `NT_ABI_VERSION`, `<nocturne/abi.h>`). Rust, Python and Go link
 the native SDK you installed; TypeScript carries its own WebAssembly build.
 
 | Language | Get it | Build needs | Choose optional parts |
 |---|---|---|---|
-| C, C++ | `cmake --install build --prefix install`, then `find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS ...)` | a C99 compiler, CMake 3.20 | components `posix_host`, `windows_host`, `graph`, `spatial`, `simulation`; targets `Nocturne::<name>` |
+| C, C++ | `cmake --install build --prefix install`, then `find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS ...)` | a C99 compiler, CMake 3.20 | components `posix_host`, `windows_host`, `graph`, `spatial`, `simulation`; targets `Nocturne::<name>` |
 | Rust | crate `nocturne`, a path dependency on `bindings/rust` | `NOCTURNE_SDK_PREFIX`, CMake, libclang (`LIBCLANG_PATH` if not found) | Cargo features `posix-host`, `graph`, `spatial`, `simulation` |
 | Python | the wheel `nocturne-sdk`, built with `pip wheel ./bindings/python` | `NOCTURNE_SDK_PREFIX`, CMake, a C compiler; CFFI at run time | `NOCTURNE_PYTHON_COMPONENTS=posix_host,graph,spatial,simulation` |
 | Go | module `github.com/arf-io/nocturne-sdk/bindings/go/v2` | Go 1.23, cgo, CMake; `go run ./cmd/nocturne-config -prefix PREFIX` prints the cgo settings | `-components ...`; pass the printed `NOCTURNE_GO_TAGS` to every `go` command |

@@ -161,8 +161,40 @@ static void moving_colors(void)
     nt_scene_destroy(scene);
 }
 
+/* A track takes as many keys as the scene says it does, 64, each with an easing; one more is refused. So is an
+ * expression that is itself too long, however many of its tokens are a track's. */
+static void check_many_keys(void)
+{
+    static char text[8192];
+    NtScene *scene;
+    CHECK(nt_scene_create(NULL, NULL, &scene) == NT_RESULT_OK);
+    CHECK(nt_scene_register_stock(scene) == NT_RESULT_OK);
+    CHECK(command(scene, "{\"op\":\"box\",\"id\":\"root\",\"kind\":\"column\"}") == NT_RESULT_OK);
+    for (int keys = 64; keys <= 65; ++keys) {
+        size_t n = (size_t)snprintf(text, sizeof text, "{\"op\":\"progress\",\"id\":\"%s\",\"parent\":\"root\",\"maximum\":100,\"value\":"
+                                    "{\"expression\":{\"round\":{\"track\":{\"keys\":[", keys == 64 ? "many" : "x");
+        for (int k = 0; k < keys; ++k)
+            n += (size_t)snprintf(text + n, sizeof text - n, "%s{\"atUs\":%d,\"value\":%d,\"easing\":\"cubic-in-out\"}", k ? "," : "", k * 100000, k);
+        snprintf(text + n, sizeof text - n, "],\"repeat\":\"once\"}}}}}");
+        CHECK((command(scene, text) == NT_RESULT_OK) == (keys == 64));
+    }
+    size_t n = (size_t)snprintf(text, sizeof text, "{\"op\":\"progress\",\"id\":\"x\",\"parent\":\"root\",\"value\":{\"expression\":{\"if\":"
+                                "{\"condition\":true,\"then\":{\"track\":{\"keys\":[{\"value\":1}]}},\"else\":{\"literal\":[0");
+    for (int k = 0; k < 130; ++k) n += (size_t)snprintf(text + n, sizeof text - n, ",0");
+    snprintf(text + n, sizeof text - n, "]}}}}}");
+    CHECK(command(scene, text) != NT_RESULT_OK);
+    CHECK(isnan(resolved_value(scene, "x")));
+    CHECK(resolved_value(scene, "many") == 0);
+    CHECK(at(scene, 1000000, "many") == 10);
+    CHECK(at(scene, 6300000, "many") == 63);
+    CHECK(at(scene, 9000000, "many") == 63);
+    nt_scene_destroy(scene);
+}
+
 int main(void)
 {
+    check_many_keys();
+
     NtScene *scene;
     CHECK(nt_scene_create(NULL, NULL, &scene) == NT_RESULT_OK);
     CHECK(nt_scene_register_stock(scene) == NT_RESULT_OK);

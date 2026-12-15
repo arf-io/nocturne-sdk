@@ -1,7 +1,7 @@
 # Nocturne component SDK
 
 Nocturne is a software development kit for composing dynamic terminal interfaces
-from reusable components and documented contracts. Version 2.1.2 uses native ABI 2
+from reusable components and documented contracts. Version 2.2.0 uses native ABI 2
 and includes bindings for Go, Rust, TypeScript and Python.
 
 The SDK provides animation, 2D path movement, Unicode 17 text layout,
@@ -10,6 +10,7 @@ Mount custom and stock components in rows, columns, stacks, panels and
 scrolling viewports. A frame sink presents the result as plain text or ANSI.
 Terminal adapters connect the tree to POSIX and Windows consoles. Optional
 packages add graph composition, spatial geometry and surface simulation.
+
 [Install and compatibility](docs/COMPATIBILITY.md) · [Language bindings](docs/BINDINGS.md)
 
 ## See it running
@@ -28,13 +29,13 @@ pages are not recordings: they host the same C programs.
 
 - The [Gallery](https://arf-io.github.io/nocturne-sdk/gallery/) is a hall of
   running exhibits ([apps/gallery](apps/gallery), [apps/exhibits](apps/exhibits/README.md)).
-  Each exhibit is a scene document and a feed; Signal Desk's feed is written
-  in C, Rust, Go, Python and TypeScript. [apps/players](apps/players) plays
+  Each exhibit is a scene document and the code that supplies its data;
+  Signal Desk's is written in C, Rust, Go, Python and TypeScript. [apps/players](apps/players) plays
   Signal Desk from C, Go, Rust and Python, and the four frame dumps are
   identical byte for byte. The other exhibits play in the C player
   today.
-- Exhibits in the Gallery, each a scene document of stock components and a
-  feed ([apps/exhibits](apps/exhibits)). In the hall, the digits 1 to 8
+- Exhibits in the Gallery, each a scene document of stock components and
+  the code that supplies its data ([apps/exhibits](apps/exhibits)). In the hall, the digits 1 to 8
   redraw every exhibit in one of the SDK's page palettes and 0 gives each its
   own colours again.
 
@@ -374,7 +375,7 @@ cmake --install build --prefix "$PWD/install"
 A separate project's `CMakeLists.txt` can use:
 
 ```cmake
-find_package(Nocturne 2.1 CONFIG REQUIRED)
+find_package(Nocturne 2.2 CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE Nocturne::nocturne)
 ```
 
@@ -389,7 +390,7 @@ the `spatial` component and link
 `Nocturne::spatial`.
 
 ```cmake
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS spatial)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS spatial)
 target_link_libraries(my_app PRIVATE Nocturne::spatial)
 ```
 

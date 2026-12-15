@@ -5,7 +5,12 @@
 #include <nocturne/event_rules.h>
 #include <nocturne/scene.h>
 
+#include "expression_internal.h"
 #include "heap_internal.h"
+
+/* The latest scene time: 2^53 - 1 us, 285 years, the last one a double and a
+ * JSON number hold exactly. Absolute times are refused beyond it. */
+#define SCENE_LAST_US UINT64_C(9007199254740991)
 
 enum { SCENE_ID_BYTES = 64, SCENE_ERROR_BYTES = 384, SCENE_EVENT_BYTES = 128 };
 
@@ -28,7 +33,7 @@ typedef struct Trigger {
     char event[SCENE_EVENT_BYTES];
     bool last_truth, pending, pending_truth, has_fired;
     uint64_t pending_us, last_fire_us, pending_intent, last_intent;
-    uint32_t fire_count;
+    uint64_t fire_count;
     NtJson *commands;              /* Extension: commands run when it fires. */
 } Trigger;
 
@@ -94,8 +99,19 @@ typedef struct Element {
     NtTimeUs authored_us;          /* Scene time of the last command that changed args. */
 } Element;
 
+/* What rules say of an element the scene does not have, the last value of
+ * each field as one command: values set on it, which it gets when it is
+ * made, or, with a parent, the command that makes it once the parent is
+ * there. An element can have one of each. */
+typedef struct Kept {
+    char *id, *parent, *command;
+    bool refused;                  /* The element did not take it: the next time it is left out. */
+} Kept;
+
 typedef struct Model {
     NtStore *store;
+    Kept *kept;
+    size_t kept_count;
     ValueMeta *meta;
     uint32_t meta_count;
     Trigger *triggers;
@@ -113,7 +129,7 @@ typedef struct Model {
     char focus[SCENE_ID_BYTES + 1]; /* A focus request, handed to the scene at commit. */
 } Model;
 
-typedef struct OpEntry { NtSceneOp op; char *name; } OpEntry;
+typedef struct OpEntry { NtSceneOp op; char *name; bool stock; } OpEntry;  /* stock: registered by nt_scene_register_stock. */
 typedef struct CallbackEntry { NtSceneCallback callback; char *name; bool stock; } CallbackEntry;
 /* Register a callback of the stock vocabulary: help marks it "stock" until
  * an application registers the name again. */
@@ -152,10 +168,22 @@ struct NtScene {
     NtJsonWriter *scratch;
     NtMotionPolicy motion;
     uint64_t executing_pending;
+    bool due_ran, careful;         /* This run of steps met a due command; it tries each on a copy first. */
+    char refused[SCENE_ERROR_BYTES]; /* Due commands this run of steps dropped, and why. */
+    const char *awaited;           /* An element a command may name although it is not there yet. */
     Model *eval;                   /* The model expressions read while resolving. */
     NtExpressionHost host;
+    uint64_t next_change;          /* The earliest time another tick of the same model could do anything: not after
+                                      the tick's own time when the next one may, UINT64_MAX when no rule waits. */
+    unsigned reads;                /* What the host leaves compiled last read: NT_EXPRESSION_CLOCK, _MOTION. */
     int restore_slot;              /* Trigger slot a snapshot restore places, or -1. */
     char focus[SCENE_ID_BYTES + 1]; /* Element to focus once the tree is next published. */
+    int own_registration;          /* Inside nt_scene_register_stock. */
+    bool foreign;                  /* An operation or callback from outside the stock set has been used, or the
+                                    * application put a part of its own in the tree: what those draw may change
+                                    * for reasons the scene cannot see, so every render paints. */
+    int own_depth;                 /* Inside the scene's own work on its tree. */
+    uint64_t own_from, own_parts;  /* The tree's count of parts when that work began; the parts the scene made. */
     bool resettling;               /* Inside the second sync pass. */
     struct HostName { NtNodeId node; char name[SCENE_ID_BYTES + 1]; } *host_names;
     size_t host_name_count;
@@ -171,6 +199,7 @@ struct NtSceneArgs {
     size_t field_count;
     void **texts;                  /* Decoded text owned for the call. */
     size_t text_count, text_capacity;
+    bool text_refused;             /* A text was read as empty for want of memory: the op is refused. */
 };
 
 struct NtSceneContext {
@@ -189,15 +218,22 @@ struct NtSceneContext {
 /* scene.c */
 void scene_instances_drop(NtScene *scene, Instances *list);
 NtResult scene_fail(NtScene *scene, const char *at, const char *message);
+/* Add a message to a list of them, kept to SCENE_ERROR_BYTES. */
+void scene_note(char list[SCENE_ERROR_BYTES], const char *message);
 NtResult scene_run(NtScene *scene, Model *model, const NtJson *json, uint32_t token, const char *at, bool nested);
 NtResult scene_run_text(NtScene *scene, Model *model, NtByteView text, const char *at);
 Element *scene_element(const Model *model, const char *id);
+/* Whether a rule showed this part inside a page that is hidden. */
+bool scene_awaits(const Model *model, const char *id);
 NtResult scene_model_clone(NtScene *scene, const Model *source, Model **out);
 void scene_model_destroy(NtScene *scene, Model *model);
 Model *scene_model_new(NtScene *scene);
 NtResult scene_element_remove(NtScene *scene, Model *model, const char *id);
 NtResult scene_bind_write(NtScene *scene, Model *model, uint32_t slot);
 const NtExpressionHost *scene_host(NtScene *scene);
+/* nt_expression_compile with the scene's leaves, marking what they read. */
+NtResult scene_expression_compile(NtScene *scene, const NtStore *store, NtExpressionLanguage language, const NtJson *json,
+                                  uint32_t token, NtExpression **out);
 /* Help for a field whose table gives none (scene_help_text.c): by "op:path"
  * (list items have no index in path), else by "parent.name". NULL when the
  * table has none. */
@@ -243,5 +279,18 @@ NtResult scene_register_place(NtScene *scene);
 void scene_packs_free(NtScene *scene);
 /* The "packs" member of help, when any pack is registered. */
 void scene_write_packs(const NtScene *scene, NtJsonWriter *w);
+
+/* Editors a scene creates keep this many undo records. The journal's table is one pointer per record (2 KiB
+ * on a 64-bit host) allocated when the editor is made; each record holds only the bytes that edit removed and
+ * inserted, so a long session costs what was typed, not 256 copies of the document. */
+#define NT_SCENE_UNDO_RECORDS 256
+
+/* The undo journal is not part of a scene's saved state, and a document the host replaces (a draft, a loaded
+ * state) is a new document: setting the limit to zero discards the records and setting it again restarts them. */
+static inline NtResult nt_scene_forget_undo(NtEditor *editor)
+{
+    const NtResult r = nt_editor_set_undo_limit(editor, 0);
+    return r ? r : nt_editor_set_undo_limit(editor, NT_SCENE_UNDO_RECORDS);
+}
 
 #endif

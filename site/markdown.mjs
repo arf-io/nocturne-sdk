@@ -245,6 +245,23 @@ function list(lines, i, st) {
     return [`${open}\n${items.map(it => item(it.kids, !loose, it.classes)).join('\n')}\n</${tag}>`, i];
 }
 
+// A block quote that opens with GitHub's alert line ("[!NOTE]") or with a
+// bold Note, Warning or Tip label is a callout. Returns the kind, the title
+// and the quote's lines without the label, or null for a plain quote.
+const ALERTS = {note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution'};
+function calloutOf(lines) {
+    const first = lines[0] ?? '';
+    let m = /^[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$/i.exec(first);
+    let rest = null;
+    if (!m) {
+        m = /^[ \t]*\*\*(Note|Warning|Tip)[:.]?\*\*[:.]?(?:[ \t]+(.*)|[ \t]*)$/i.exec(first);
+        if (!m) return null;
+        rest = m[2] ?? '';
+    }
+    const kind = m[1].toLowerCase();
+    return {kind, title: ALERTS[kind], lines: rest === null ? lines.slice(1) : (rest ? [rest, ...lines.slice(1)] : lines.slice(1))};
+}
+
 // Returns [{html, text?}]; text is a paragraph's bare inline HTML, for tight
 // list items. .loose is set when a blank line separated two blocks.
 function blocks(lines, st) {
@@ -286,7 +303,10 @@ function blocks(lines, st) {
             for (; i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || !startsBlock(lines[i])); i++) {
                 inner.push(QUOTE.test(lines[i]) ? lines[i].replace(/^ {0,3}> ?/, '') : lines[i]);
             }
-            add(`<blockquote>\n${blocks(inner, st).map(b => b.html).join('\n')}\n</blockquote>`);
+            const callout = calloutOf(inner);
+            const body = blocks(callout ? callout.lines : inner, st).map(b => b.html).join('\n');
+            if (callout) add(`<blockquote class="callout callout-${callout.kind}">\n<p class="callout-title">${callout.title}</p>${body ? `\n${body}` : ''}\n</blockquote>`);
+            else add(`<blockquote>\n${body}\n</blockquote>`);
         } else if (marker(line)) {
             let html;
             [html, i] = list(lines, i, st);

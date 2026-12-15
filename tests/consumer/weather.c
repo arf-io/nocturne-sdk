@@ -417,6 +417,39 @@ static size_t blended_samples(const NtSurfaceField *f, NtTimeUs now)
     return r ? SIZE_MAX : n;
 }
 
+/* A continuous field stays as long as its screen: its colours turn once in
+ * 72/7 s and come back after hours, days and ten years. */
+static void continuous_field(void)
+{
+    static const uint64_t hours[] = {1, 24, 9600, 87600};
+    NtSurfaceField f;
+    OK(nt_surface_field_stock("silk-tide", NT_SURFACE_FIELD_BAND, &f));
+    f.continuous = true;
+    f.speed = 0;
+    f.x = 50;
+    f.y = 20;
+    NtLayerRaster *raster[2];
+    for (int i = 0; i < 2; ++i) OK(nt_layer_raster_create(NULL, &(NtLayerRasterOptions){.cells = study}, &raster[i]));
+    const NtCellSize samples = nt_layer_raster_samples(raster[0]);
+    size_t drawn = 0, off = 0;
+    for (size_t k = 0; k < sizeof hours / sizeof *hours; ++k) {
+        for (int i = 0; i < 2; ++i) {
+            OK(nt_layer_raster_clear(raster[i], ink));
+            OK(nt_surface_field_blend(&f, 10000000 + (i ? hours[k] * 3600000000u : 0), raster[i]));
+        }
+        for (int32_t y = 0; y < (int32_t)samples.rows; ++y)
+            for (int32_t x = 0; x < (int32_t)samples.columns; ++x) {
+                NtRgba a, b;
+                OK(nt_layer_raster_background_at(raster[0], (NtCellPoint){x, y}, &a));
+                OK(nt_layer_raster_background_at(raster[1], (NtCellPoint){x, y}, &b));
+                drawn += memcmp(&a, &ink, sizeof a) != 0;
+                off += abs(a.red - b.red) > 1 || abs(a.green - b.green) > 1 || abs(a.blue - b.blue) > 1;
+            }
+    }
+    CHECK(drawn > 400 && !off);
+    for (int i = 0; i < 2; ++i) nt_layer_raster_destroy(raster[i]);
+}
+
 static void fields(void)
 {
     static const char *const names[] = {"silk-tide", "satin-rings", "opal-fronts", "interference-tide"};
@@ -753,6 +786,7 @@ int main(void)
     parameters();
     stages();
     fields();
+    continuous_field();
     arcs();
     scene_fields();
     nt_frame_destroy(blank);

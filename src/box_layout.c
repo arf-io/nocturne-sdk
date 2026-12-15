@@ -324,6 +324,7 @@ NtResult nt_box_layout_mount(NtTree *tree, NtNodeId parent, NtMountOptions optio
     if (result != NT_RESULT_OK) return result;
     result = nt_tree_mount(tree, parent, &box_ops, state, options, out);
     if (result != NT_RESULT_OK) dispose_box(state);
+    else tree->nodes[out->slot].closed = true;
     return result;
 }
 
@@ -341,7 +342,7 @@ NtResult nt_box_layout_set(NtTree *tree, NtNodeId node, const NtBoxLayout *layou
     if (result == NT_RESULT_OK) {
         BoxState *previous = mount->state;
         mount->state = state;
-        nt_tree_dirty(tree, NT_INVALIDATE_LAYOUT);
+        nt_tree_dirty_stock(tree, node.slot, NT_INVALIDATE_LAYOUT);
         dispose_box(previous);
     }
     tree->busy = false;

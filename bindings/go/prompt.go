@@ -13,6 +13,8 @@ const (
 	PromptMarquee PromptFlow = C.NT_PROMPT_MARQUEE
 	// PromptGrow wraps and grows between MinRows and MaxRows.
 	PromptGrow PromptFlow = C.NT_PROMPT_GROW
+	// PromptGrowWords grows like PromptGrow and wraps between words.
+	PromptGrowWords PromptFlow = C.NT_PROMPT_GROW_WORDS
 )
 
 // PromptOptions configures a prompt over an editor, starting from the stock

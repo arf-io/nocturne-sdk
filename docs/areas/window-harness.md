@@ -48,7 +48,11 @@ frame clock paces the steps, so motion advances once per frame the window
 shows; when the window is hidden and its clock stops, the run falls back
 to its own 60 Hz deadline after two frame periods. Under GLib the run is a
 source below GTK's redraw priority, so a step slower than a frame does not
-keep the window from painting.
+keep the window from painting. A run stepped by an application with a loop
+of its own and no GLib loop gets the window's events another way: each
+step takes the GLib events that are pending, up to a bound, before it
+delivers the window's input, so the window paints, ticks its frame clock
+and takes input under that loop too.
 
 Input from the window is queued and delivered at the start of the next
 step, so the tree is touched only inside a step. Keys arrive as the
@@ -117,6 +121,17 @@ An application with its own GLib loop opens the run with `nk_run_open`
 and attaches `nk_run_glib_source(run)` to its context instead of calling
 `nk_run`.
 
+From Rust, the binding's `kit` feature declares the run session in
+`nocturne::raw` and links the installed kit. An application that owns its
+loop opens the run over its tree with `nk_run_open`, waits on
+`nk_run_poll_fds` until `nk_run_next_deadline`, and calls `nk_run_step`
+until `nk_run_done`; with a window, each step takes the window's pending
+events itself, so no GLib loop is needed. `nk_run_available` says whether this build has the
+window; where it does not, `nk_run_open` with `NK_HARNESS_GUI` returns
+`NT_RESULT_UNSUPPORTED_CAPABILITY`, and with no display
+`NT_RESULT_TRANSPORT_FAILED`. The binding's `tests/kit.rs` runs a tree
+headless and reads its cells back from `--dump`.
+
 ## Example
 
 Every application in `apps` takes `--gui`:
@@ -132,4 +147,4 @@ cmake -S apps -B build-apps -DCMAKE_PREFIX_PATH="$PWD/install" && cmake --build 
 | Test | What it checks |
 |---|---|
 | `kit_run` (applications) | On a pseudoterminal: one tick and one publish per step, signal dispositions restored, harnesses attached and detached, focus reports asked for in a terminal alone, keys and reserved keys with their origin, the clipboard (OSC 52), URL refusal, lending the terminal to a child and taking it back, headless counts, and every refused flag combination, including `--gui` in a build without GTK |
-| `kit_window` (applications, builds with GTK 4) | Under its own Xvfb: the captured window against the frame's cells (size, the background of every cell, block elements and Braille by pixel position, wide glyphs, text not blank); keys, pointer and wheel sent through XTest reach the tree with the window as their origin; closing the window ends the run; `--tui --gui` shows the same backgrounds and glyphs in the terminal and the window, translucent cells included; a terminal focus-out beside a window cancels nothing; the terminal lent while a window button is held; the Oblique Sky moves from capture to capture. Skips (status 77) without Xvfb, libX11 or libXtst |
+| `kit_window` (applications, builds with GTK 4) | Under its own Xvfb: the captured window against the frame's cells (size, the background of every cell, block elements and Braille by pixel position, wide glyphs, text not blank); keys, pointer and wheel sent through XTest reach the tree with the window as their origin; the same capture and input when the application steps the run from a loop of its own, with no GLib loop (`nk-probe --own-loop`); closing the window ends the run; `--tui --gui` shows the same backgrounds and glyphs in the terminal and the window, translucent cells included; a terminal focus-out beside a window cancels nothing; the terminal lent while a window button is held; the Oblique Sky moves from capture to capture. Skips (status 77) without Xvfb, libX11 or libXtst |

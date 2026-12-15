@@ -188,7 +188,7 @@ Workshop:
 ## Test
 
 ```sh
-node --test gallery/test/
+node --test gallery/test/*.test.mjs
 ```
 
 - **`wasm-parity.test.mjs`.** Every catalogue entry is replayed in the
@@ -287,7 +287,8 @@ code change.
     runner build.
   - `dumpStyle` is the runner's `--dump-style`.
 
-Then run `node tools/gallery/build.mjs pages` and `node --test gallery/test/`.
+Then run `node tools/gallery/build.mjs pages` and
+`node --test gallery/test/*.test.mjs`.
 
 ## Add a callback
 

@@ -12,8 +12,13 @@ extern "C" {
 
 /* A marquee keeps one row and slides so the caret stays on its last
  * column. A growing prompt wraps every cluster at the text width, a hard
- * break starting a new row, and scrolls rows to keep the caret visible. */
-typedef enum NtPromptFlow { NT_PROMPT_MARQUEE, NT_PROMPT_GROW } NtPromptFlow;
+ * break starting a new row, and scrolls rows to keep the caret visible.
+ * NT_PROMPT_GROW_WORDS grows the same way but wraps between words: a row
+ * breaks after the last run of spaces that fits, the spaces hang at the end
+ * of their row (drawn nowhere, and never at the start of the next), a word
+ * longer than the row breaks at a cluster, and a hard break ends its row
+ * even when the row is full. */
+typedef enum NtPromptFlow { NT_PROMPT_MARQUEE, NT_PROMPT_GROW, NT_PROMPT_GROW_WORDS } NtPromptFlow;
 /* The unit laid out per cell and reported per effect record: a grapheme
  * cluster at its measured width (stock), or every Unicode scalar in one
  * column, combining marks and wide characters included. The caret still

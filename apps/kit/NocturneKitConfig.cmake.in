@@ -1,6 +1,6 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
-find_dependency(Nocturne 2.1 CONFIG COMPONENTS @NK_CONFIG_COMPONENTS@)
+find_dependency(Nocturne 2.2 CONFIG COMPONENTS @NK_CONFIG_COMPONENTS@)
 # True when the kit was built with the window harness (--gui, nk_glib.h).
 set(NocturneKit_HAVE_GTK @NK_CONFIG_GTK@)
 if(NocturneKit_HAVE_GTK)

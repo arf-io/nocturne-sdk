@@ -28,6 +28,7 @@ MAX_LABELS = int(lib.NT_PROMPT_MAX_LABELS)
 class PromptFlow(IntEnum):
     MARQUEE = lib.NT_PROMPT_MARQUEE
     GROW = lib.NT_PROMPT_GROW
+    GROW_WORDS = lib.NT_PROMPT_GROW_WORDS
 
 
 class PromptUnit(IntEnum):
