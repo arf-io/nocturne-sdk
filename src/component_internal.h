@@ -6,8 +6,12 @@
 #include <nocturne/text_paint.h>
 
 #include "allocator.h"
+#include "render_list.h"
 
 #define NT_NO_SLOT UINT32_MAX
+
+/* A size a leaf answered, and the limits it answered for. */
+typedef struct NtMeasured { NtConstraints limits; NtCellSize size; } NtMeasured;
 
 typedef struct NtNode {
     NtComponentOps ops;
@@ -27,6 +31,13 @@ typedef struct NtNode {
     bool hooked;
     bool focus_scope;           /* Focus and traversal stay inside while this is the top scope. */
     NtNodeId focus_restore;     /* Focus to restore when the scope is removed. */
+    bool dirty;                 /* A paint invalidation named this node since the last successful publish. */
+    bool closed;                /* What it paints comes from what its own calls were given and from the focus, and
+                                 * from nothing else. Stock components that were read for it, with no callback of the
+                                 * application's, say so; see nt_tree_dirty_stock. What it measures comes only from
+                                 * there too, so a closed leaf's last answers are kept until it asks for a layout. */
+    uint8_t measures;           /* How many answers are kept, the newest first. */
+    NtMeasured measured[2];
 } NtNode;
 
 typedef struct NtPlacement {
@@ -39,6 +50,7 @@ typedef struct NtPlacement {
     uint32_t paint_first, paint_next, traversal_next;
     int32_t z;
     bool placed, enabled;
+    uint8_t marks;              /* NT_PAINT_*: what the node's paint into this snapshot did. */
 } NtPlacement;
 
 struct NtPaintContext {
@@ -48,6 +60,7 @@ struct NtPaintContext {
     NtCellSize assigned;
     NtTimeUs now;
     NtMotionPolicy motion;
+    bool *read_time;   /* Set when this paint reads the time, so a later time must paint again. */
 };
 
 typedef struct NtPaintOrder {
@@ -61,6 +74,7 @@ typedef struct NtSnapshot {
     NtPlacement *placements;
     NtPaintOrder *order;
     size_t slots, count;
+    NtRenderList list;
 } NtSnapshot;
 
 typedef struct NtIntent NtIntent;
@@ -77,13 +91,27 @@ struct NtTree {
     NtNode *nodes;
     size_t slots, capacity;
     uint32_t root, vacancy;
+    NtRenderCounters render;
     NtSnapshot committed;
+    NtSnapshot spare;              /* The snapshot before the committed one, kept for the next publish to reuse. */
     NtTimeUs watermark;
     NtMotionPolicy motion;
+    NtMotionPolicy published_motion;   /* The motion policy the committed snapshot was painted under. */
+    NtTimeUs published_at;             /* The time the committed snapshot was painted at. */
+    bool painting_read_time;           /* The paint under way read the time (nt_paint_time, a shade, a hook). */
+    bool published_read_time;          /* The committed snapshot's paint read the time. */
     NtFramePostProcess post_process;
     void *post_user;
     NtInvalidation dirty;
+    size_t dirty_nodes;            /* Nodes a paint invalidation has named since the last successful publish. */
+    bool dirty_whole;              /* An invalidation since then named no node, or asked for layout. */
+    bool dirty_stock;              /* A stock component named itself since then. */
+    NtTreeDamage damage;           /* What the last successful publish changed. */
+    struct FrameCell *saved;       /* Cells set aside while invalidated nodes are painted alone; kept to reuse. */
+    size_t saved_capacity;
     bool busy;
+    uint64_t parts;                /* Nodes mounted and paint hooks set so far. A scene counts the ones its own
+                                    * operations made, and so sees a part an application added to its tree. */
     NtNodeId focus;
     NtNodeId hover, pressed;       /* Latest positioned pointer hit; target of a held press. */
     NtGesture *gestures;
@@ -120,9 +148,40 @@ static inline NtResult nt_node_validate(const NtTree *tree, NtNodeId id)
     return nt_node_live(tree, id) ? NT_RESULT_OK : NT_RESULT_STALE_REFERENCE;
 }
 
+/* An invalidation that names no node: any node may have to be painted again. */
 static inline void nt_tree_dirty(NtTree *tree, NtInvalidation flags)
 {
     if (flags > tree->dirty) tree->dirty = flags;
+    if (flags != NT_INVALIDATE_NONE) tree->dirty_whole = true;
+}
+
+/* An invalidation that names its node. While every invalidation since the last publish is a paint invalidation of
+ * a named node, the next publish paints those nodes alone where that gives the same frame (nt_tree_publish). */
+static inline void nt_tree_dirty_node(NtTree *tree, uint32_t slot, NtInvalidation flags)
+{
+    if (flags != NT_INVALIDATE_PAINT) {
+        if (flags == NT_INVALIDATE_LAYOUT) tree->nodes[slot].measures = 0;
+        nt_tree_dirty(tree, flags);
+        return;
+    }
+    if (flags > tree->dirty) tree->dirty = flags;
+    if (!tree->nodes[slot].dirty) {
+        tree->nodes[slot].dirty = true;
+        ++tree->dirty_nodes;
+    }
+}
+
+/* A component's own invalidation, from a setter, a property or an event reply. A closed one names its node. Before it did, every node
+ * was painted, and a component or a callback of the application's could draw from the value the program had just set
+ * without a word to the tree. So those are still painted with it: every node that is not closed, and every hooked one. */
+static inline void nt_tree_dirty_stock(NtTree *tree, uint32_t slot, NtInvalidation flags)
+{
+    if (flags == NT_INVALIDATE_PAINT && !tree->nodes[slot].closed) {
+        nt_tree_dirty(tree, flags);
+        return;
+    }
+    nt_tree_dirty_node(tree, slot, flags);
+    if (flags == NT_INVALIDATE_PAINT) tree->dirty_stock = true;
 }
 
 /* Make a node a focus scope that restores the given focus on removal.
@@ -137,7 +196,31 @@ void nt_tree_prune_input_restoring(NtTree *tree, NtNodeId restore);
 
 /* Preorder successor within the given subtree. */
 uint32_t nt_tree_preorder(const NtTree *tree, uint32_t root, uint32_t slot, bool descend);
+/* The list of every placed node of the candidate, in paint order; or, given slots (in paint order), of those. */
+NtResult nt_render_record_cpu(const NtTree *tree, NtSnapshot *candidate, NtCellSize size,
+                              const uint32_t *slots, size_t count);
+/* Check the whole list, then paint its nodes. A list of every node paints into the candidate, which is a new
+ * snapshot. A list of some nodes (NT_LIST_SOME) paints them again in the snapshot the tree shows, which the
+ * candidate then is: each is painted alone over what lies beneath it, and all of them are put back as they were
+ * when one fails. *replan is set, with everything put back, when a node did what cannot be followed and the tree
+ * has to be painted instead. */
+NtResult nt_render_execute_cpu(NtTree *tree, NtSnapshot *candidate,
+                               const unsigned char *bytes, size_t length, bool *replan);
+/* Call one node's paint, with its hook, into the placement given. */
+NtResult nt_render_paint_node(NtTree *tree, NtPlacement *place);
+/* The part of a placement's clip that a frame of this size holds. */
+NtCellRect nt_render_clip(const NtPlacement *place, NtCellSize size);
+/* What the last successful publish changed (render_list.h). */
+const NtTreeDamage *nt_tree_damage_record(const NtTree *tree);
+/* Whether a publish at size can paint the invalidated nodes alone: NT_DAMAGE_NONE and their slots in paint order,
+ * or the reason every node has to be painted. */
+NtDamageReason nt_render_plan(const NtTree *tree, NtCellSize size, uint32_t slots[NT_DAMAGE_RECTS], size_t *count);
+void nt_render_discard(NtTree *tree);
 void nt_snapshot_destroy(const NtTree *tree, NtSnapshot *snapshot);
+/* Whether the committed frame is what publishing at size now would paint: nothing invalidated since, the same size
+ * and motion, no post-process (which may change a frame without an invalidation), and the same time unless the
+ * paint that made it read no time. */
+bool nt_tree_current(const NtTree *tree, NtCellSize size);
 NtResult nt_component_paint_text(NtPaintContext *paint, NtCellPoint position,
                                   const NtTextLayout *layout, const NtTextPaintOptions *options);
 /* A stock leaf can attach one owned value to the frame it is painting. */

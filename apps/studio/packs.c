@@ -23,18 +23,18 @@
 #include <string.h>
 #include <sys/stat.h>
 
-extern const char embedded_pack_operations[], embedded_pack_writing[], embedded_pack_sky[], embedded_pack_windows[],
-    embedded_pack_motion[], embedded_pack_interaction[];
+/* Every pack of packs/, then NULL: written by CMakeLists.txt from the directory. */
+extern const char *const embedded_packs[];
 
-enum { PACKS_MAX = 16, ITEMS_MAX = 512 };
+/* A pack held: its document, its name, and whether it is the person's own. */
+typedef struct PackHeld { char *text, name[64]; bool own; } PackHeld;
 
 static NtScene *registry;                 /* a scene holding every pack, for expand and help */
-static char *texts[PACKS_MAX];            /* each pack's document, by registration order */
-static char names[PACKS_MAX][64];
-static bool own[PACKS_MAX];
-static int pack_count;
-static PackItem items[ITEMS_MAX];
-static int item_count;
+static PackHeld *held;                    /* by registration order */
+static int pack_count, pack_capacity;
+static PackItem *items;
+static int item_count, item_capacity;
+static int left_out;                      /* packs and entries that could not be taken */
 static char load_error[240];
 
 static const char USER_PACK[] = "my-components";
@@ -93,6 +93,20 @@ static double number_at(const char *json, const char *path, double fallback)
     return v;
 }
 
+static PackItem *item_add(void)
+{
+    if (item_count == item_capacity) {
+        const int capacity = item_capacity ? item_capacity * 2 : 512;
+        PackItem *grown = realloc(items, (size_t)capacity * sizeof *grown);
+        if (!grown) { ++left_out; return NULL; }
+        items = grown;
+        item_capacity = capacity;
+    }
+    PackItem *item = &items[item_count++];
+    memset(item, 0, sizeof *item);
+    return item;
+}
+
 static void index_packs(void)
 {
     item_count = 0;
@@ -105,7 +119,7 @@ static void index_packs(void)
             memcpy(help, view.data, view.count);
             help[view.count] = 0;
             char *packs = sj_get(help, "packs");
-            for (int p = 0; packs && p < PACKS_MAX; ++p) {
+            for (int p = 0; packs && p < pack_count; ++p) {
                 char path[32];
                 snprintf(path, sizeof path, "%d", p);
                 char *pack = sj_get(packs, path);
@@ -115,13 +129,13 @@ static void index_packs(void)
                 text_at(pack, "title", pack_title, sizeof pack_title);
                 bool mine = false;
                 for (int k = 0; k < pack_count; ++k)
-                    if (!strcmp(names[k], pack_name)) mine = own[k];
-                for (int c = 0; item_count < ITEMS_MAX; ++c) {
+                    if (!strcmp(held[k].name, pack_name)) mine = held[k].own;
+                for (int c = 0;; ++c) {
                     snprintf(path, sizeof path, "components.%d", c);
                     char *component = sj_get(pack, path);
                     if (!component) break;
-                    PackItem *item = &items[item_count++];
-                    memset(item, 0, sizeof *item);
+                    PackItem *item = item_add();
+                    if (!item) { free(component); continue; }
                     snprintf(item->pack, sizeof item->pack, "%s", pack_name);
                     snprintf(item->pack_title, sizeof item->pack_title, "%s", pack_title);
                     text_at(component, "name", item->name, sizeof item->name);
@@ -158,7 +172,13 @@ static void index_packs(void)
 
 static bool add_pack(const char *text, bool mine)
 {
-    if (pack_count == PACKS_MAX) return false;
+    if (pack_count == pack_capacity) {
+        const int capacity = pack_capacity ? pack_capacity * 2 : 32;
+        PackHeld *grown = realloc(held, (size_t)capacity * sizeof *grown);
+        if (!grown) { snprintf(load_error, sizeof load_error, "there is no memory for another pack"); return false; }
+        held = grown;
+        pack_capacity = capacity;
+    }
     if (nt_scene_register_pack(registry, (NtByteView){text, strlen(text)}) != NT_RESULT_OK) {
         snprintf(load_error, sizeof load_error, "%s", nt_scene_error(registry));
         return false;
@@ -168,30 +188,54 @@ static bool add_pack(const char *text, bool mine)
     if (!name || !sj_string(name, plain, sizeof plain)) plain[0] = 0;
     free(name);
     for (int k = 0; k < pack_count; ++k)
-        if (!strcmp(names[k], plain)) {
-            free(texts[k]);
-            texts[k] = sj_dup(text);
-            own[k] = mine;
-            return texts[k] != NULL;
+        if (!strcmp(held[k].name, plain)) {
+            free(held[k].text);
+            held[k].text = sj_dup(text);
+            held[k].own = mine;
+            return held[k].text != NULL;
         }
-    texts[pack_count] = sj_dup(text);
-    snprintf(names[pack_count], sizeof names[pack_count], "%s", plain);
-    own[pack_count] = mine;
-    ++pack_count;
-    return true;
+    PackHeld *pack = &held[pack_count++];
+    pack->text = sj_dup(text);
+    snprintf(pack->name, sizeof pack->name, "%s", plain);
+    pack->own = mine;
+    return pack->text != NULL;
+}
+
+/* A pack that could not be taken is named: on the packs sheet, and where the Studio was started. */
+static void pack_missed(const char *which)
+{
+    char why[sizeof load_error];
+    ++left_out;
+    snprintf(why, sizeof why, "%s", load_error);
+    snprintf(load_error, sizeof load_error, "%.100s: %.120s", which, why);
+    fprintf(stderr, "nocturne-studio: %s\n", load_error);
+}
+
+const char *packs_trouble(void)
+{
+    static char said[320];
+    if (!left_out) return NULL;
+    snprintf(said, sizeof said, "%d left out. %s", left_out, load_error);
+    return said;
 }
 
 bool packs_load(void)
 {
     if (registry) return item_count > 0;
     if (nt_scene_create(NULL, NULL, &registry) != NT_RESULT_OK) return false;
-    const char *shipped[] = {embedded_pack_operations, embedded_pack_writing, embedded_pack_sky, embedded_pack_windows,
-                             embedded_pack_motion, embedded_pack_interaction};
-    for (size_t i = 0; i < sizeof shipped / sizeof shipped[0]; ++i) add_pack(shipped[i], false);
+    for (int i = 0; embedded_packs[i]; ++i)
+        if (!add_pack(embedded_packs[i], false)) {
+            char which[64];
+            text_at(embedded_packs[i], "title", which, sizeof which);
+            pack_missed(which[0] ? which : "a pack of the Studio");
+        }
     char path[700];
     user_pack_path(path, sizeof path);
     char *mine = read_file(path);
-    if (mine && !add_pack(mine, true)) fprintf(stderr, "nocturne-studio: %s: %s\n", path, load_error);
+    if (mine && !add_pack(mine, true)) {
+        pack_missed("your own pack, my-components.json");
+        fprintf(stderr, "nocturne-studio: it is %s\n", path);
+    }
     free(mine);
     index_packs();
     return item_count > 0;
@@ -200,7 +244,7 @@ bool packs_load(void)
 void packs_register(NtScene *scene)
 {
     packs_load();
-    for (int k = 0; k < pack_count; ++k) nt_scene_register_pack(scene, (NtByteView){texts[k], strlen(texts[k])});
+    for (int k = 0; k < pack_count; ++k) nt_scene_register_pack(scene, (NtByteView){held[k].text, strlen(held[k].text)});
 }
 
 int pack_item_count(void) { packs_load(); return item_count; }
@@ -239,7 +283,7 @@ int pack_find(const char *pack, const char *component)
 const char *pack_document(const char *pack)
 {
     for (int k = 0; k < pack_count; ++k)
-        if (!strcmp(names[k], pack)) return texts[k];
+        if (!strcmp(held[k].name, pack)) return held[k].text;
     return NULL;
 }
 
@@ -398,7 +442,7 @@ char *pack_apply_fields(const char *fields, const char *expanded)
 
 /* ---- placing ------------------------------------------------------------ */
 
-typedef struct Placing { const PackItem *item; int x, y; bool apply; char why[240]; bool done; } Placing;
+typedef struct Placing { const PackItem *item; int x, y; bool apply; char why[240]; bool done, beneath; } Placing;
 
 static void apply_pack(Studio *studio, void *context)
 {
@@ -443,6 +487,7 @@ static void apply_pack(Studio *studio, void *context)
     free(expanded);
     if (!placing->done) { project_remove(&studio->project, studio->project.count - 1); return; }
     studio->selected = studio->project.count - 1;
+    placing->beneath = studio_settle_background(studio, false);
 }
 
 bool pack_place(Studio *studio, int index, bool apply)
@@ -463,8 +508,12 @@ bool pack_place(Studio *studio, int index, bool apply)
     }
     const int view_cols = studio->view_cols > 0 ? studio->view_cols : studio->project.columns;
     const int view_rows = studio->view_rows > 0 ? studio->view_rows : studio->project.rows;
-    Placing placing = {item, studio->pan_x + view_cols / 2, studio->pan_y + view_rows / 2, apply, "", false};
-    const int before = studio->selected;
+    Placing placing = {item, studio->pan_x + view_cols / 2, studio->pan_y + view_rows / 2, apply, "", false, false};
+    char refused[128];
+    snprintf(refused, sizeof refused, "%.96s was not placed", item->title);
+    if (!apply && studio_full(studio, refused)) return false;
+    const int before = studio->selected, scroll = studio->desk.scroll;
+    const bool shelf = studio->bar_shelf;
     char what[160];
     snprintf(what, sizeof what, "%s", item->title);
     if (!stage_try(studio, apply_pack, &placing, what)) { studio->selected = before; return false; }
@@ -472,12 +521,10 @@ bool pack_place(Studio *studio, int index, bool apply)
         studio_status(studio, true, "%s: %s", item->title, placing.why[0] ? placing.why : "it could not be placed");
         return false;
     }
-    studio->desk.focus = -1;
-    studio->desk.scroll = 0;
-    studio->bar_shelf = false;
+    studio_placed(studio, before, scroll, shelf);
     if (apply) studio_status(studio, false, "%s applied to %s.", item->title, studio->project.pieces[studio->selected].id);
-    else studio_status(studio, false, "%s placed from the %s pack, in %s. Change it on the desk.", item->title, item->pack_title,
-                       nk_story(studio->project.story)->name);
+    else studio_status(studio, false, "%s placed%s from the %s pack, in %s. Change it on the desk.", item->title,
+                       placing.beneath ? " beneath the other pieces," : "", item->pack_title, nk_story(studio->project.story)->name);
     return true;
 }
 
@@ -747,7 +794,7 @@ const NtFrame *pack_preview(int index, int story, NtTimeUs now, char *why, size_
         return NULL;
     }
     const NtFrame *frame = NULL;
-    if (nt_scene_render(preview, (NtCellSize){(uint32_t)item->pw, (uint32_t)item->ph}, &frame) != NT_RESULT_OK) {
+    if (nk_scene_render(preview, (NtCellSize){(uint32_t)item->pw, (uint32_t)item->ph}, &frame) != NT_RESULT_OK) {
         snprintf(why, capacity, "the preview could not be drawn");
         return NULL;
     }
@@ -757,8 +804,12 @@ const NtFrame *pack_preview(int index, int story, NtTimeUs now, char *why, size_
 void packs_free(void)
 {
     preview_drop();
-    for (int k = 0; k < pack_count; ++k) free(texts[k]);
-    pack_count = item_count = 0;
+    for (int k = 0; k < pack_count; ++k) free(held[k].text);
+    free(held);
+    free(items);
+    held = NULL;
+    items = NULL;
+    pack_count = pack_capacity = item_count = item_capacity = left_out = 0;
     if (registry) nt_scene_destroy(registry);
     registry = NULL;
 }

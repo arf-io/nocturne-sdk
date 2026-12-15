@@ -354,7 +354,7 @@ static void field_curve(NtTimeUs now, const NtSurfaceField *f, double dist, uint
     }
     const double fade = f->continuous ? 1 : 1-age/(f->life_us/1e6);
     double hue = dist*3+f->algorithm*55+220+age*35;
-    if (hue > 2000000 || hue < -2000000) hue -= 360*floor(hue/360);
+    if (hue > 36000 || hue < -36000) hue -= 360*floor(hue/360);   /* oklch takes no more. */
     *color = oklch((int32_t)((.62+.12*wave)*1e6),(int32_t)((.05+.04*wave)*1e6),(int32_t)(hue*1000));
     if (f->rings) {
         double peak = 0;

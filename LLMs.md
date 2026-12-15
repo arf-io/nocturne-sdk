@@ -167,7 +167,8 @@ drawn in braille segments. What makes a screen like this work:
 
 - **Depth.** A `stack` box puts layers on top of each other: a backdrop,
   then the page. Stars at different depths slide past each other when the
-  camera moves, which reads as space.
+  camera moves, which reads as space. A `model-view` takes the same
+  `flight` as a field of its own and flies through its mesh.
 - **Different speeds.** The haze turns over a minute, the camera over half
   a minute, the headline settles in a second. Things moving at one speed
   look mechanical.

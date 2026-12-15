@@ -68,7 +68,7 @@ export interface InputEffect {
 }
 /** The prompt's look and behaviour. Omitted members keep nt_prompt_options_default. */
 export interface PromptLook {
-    readonly flow?: "marquee" | "grow";
+    readonly flow?: "marquee" | "grow" | "grow-words";
     readonly unit?: "cluster" | "scalar";
     readonly minRows?: number;
     readonly maxRows?: number;

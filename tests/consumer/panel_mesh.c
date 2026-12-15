@@ -368,6 +368,47 @@ static void splats_through_paint(void)
     nt_frame_destroy(m.source);
 }
 
+/* A wide glyph is drawn whole, with each cell's own background, or not at all. */
+static bool wide_at(const NtFrame *frame, int32_t x, int32_t y)
+{
+    const NtCellView lead = at(frame,x,y);
+    return lead.glyph.count == 3 && lead.glyph_columns == 2 && at(frame,x+1,y).lead.x == x;
+}
+
+static void wide_glyphs(void)
+{
+    NtFrame *source = texture(), *target = screen((NtCellSize){40,20});
+    NtSurfaceView view;
+    CHECK(nt_surface_root(target,&view) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(source,(NtCellPoint){1,0},(NtByteView){"\xe6\xbc\xa2",3},2,
+                             (NtCellStyle){.foreground=RGB(0xffffffu),.background=RGB(0x402010u)},0) == NT_RESULT_OK);
+    Flat whole = {0,0,4,2,1,1,1,false}, cut = {10,0,2,1,1,1,1,false}, narrow = {20,0,2,2,1,1,1,false};
+    NtPanelMesh meshes[3] = {mesh_for(source,&whole,2,1),mesh_for(source,&cut,2,1),mesh_for(source,&narrow,2,1)};
+    meshes[1].region = (NtCellRect){{0,0},{2,1}};                   /* The region ends inside the glyph. */
+    CHECK(nt_surface_project_meshes(&view,meshes,3,NULL) == NT_RESULT_OK);
+    CHECK(wide_at(target,1,0) && at(target,0,0).glyph.data[0] == 'A' && at(target,3,0).glyph.data[0] == 'D');
+    CHECK(same(at(target,1,0).style.background,RGB(0x402010u)) && same(at(target,2,0).style.background,RGB(0x402010u)));
+    CHECK(at(target,10,0).glyph.data[0] == 'A' && at(target,11,0).glyph.data[0] == '.');   /* The cell beneath shows through. */
+    CHECK(at(target,12,0).glyph.data[0] == '.');                    /* Nothing beyond the mesh is written. */
+    /* At half the width the cell beside shows another texel. */
+    CHECK(at(target,20,0).glyph_columns < 2 && at(target,21,0).glyph_columns < 2);
+
+    /* Splats: side by side, cut by the region, and squeezed into one column. */
+    Spread one = {0,10,1,1,0,false,NT_RESULT_OK}, part = {10,10,1,1,0,false,NT_RESULT_OK},
+           tight = {20,10,.5,1,0,false,NT_RESULT_OK};
+    NtPanelSplat splats3[3];
+    Spread *const spreads[3] = {&one,&part,&tight};
+    for (int i = 0; i < 3; ++i)
+        splats3[i] = (NtPanelSplat){.source=source,.region={{0,0},{i == 1 ? 2 : 4,1}},.viewport={{0,0},{40,20}},
+                                    .place=spread,.place_context=spreads[i],.max_extent={5,4},.owner=3};
+    CHECK(nt_surface_splat_panels(&view,splats3,3,NULL) == NT_RESULT_OK);
+    CHECK(wide_at(target,1,10) && at(target,3,10).glyph.data[0] == 'D');
+    CHECK(at(target,11,10).glyph_columns < 2 && at(target,12,10).glyph.data[0] == '.');
+    for (int32_t x = 20; x < 23; ++x) CHECK(at(target,x,10).glyph_columns < 2);
+    nt_frame_destroy(source);
+    nt_frame_destroy(target);
+}
+
 int main(void)
 {
     splats();
@@ -377,6 +418,7 @@ int main(void)
     depth_and_visibility();
     shading_and_atomicity();
     stock_opacity();
+    wide_glyphs();
     through_paint();
     puts("panel mesh consumer ok");
     return 0;

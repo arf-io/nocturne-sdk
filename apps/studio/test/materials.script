@@ -5,7 +5,7 @@
 # pattern-plasma makes it, under its own name, and the list then says what
 # each of the screen's own materials is.
 wait 200
-click-on SCREEN
+click-on DETAILS
 wait 200
 click-on + new resource
 wait 300
@@ -23,13 +23,7 @@ wait 300
 key tab
 key tab
 wait 100
-key down
-key down
-key down
-key down
-key down
-key down
-key enter
+click-on @from=12 @to=20 material
 wait 300
 dump materials-list.cells
 text oklch-hue
@@ -53,5 +47,5 @@ key escape
 wait 200
 key s ctrl
 wait 200
-key escape
+key enter
 wait 200

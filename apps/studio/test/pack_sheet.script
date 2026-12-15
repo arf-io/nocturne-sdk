@@ -47,6 +47,6 @@ key escape
 key escape
 wait 300
 key s ctrl
-wait 300
-key n
+wait 200
+key enter
 wait 200

@@ -38,6 +38,8 @@ a scene and renders or dumps it.
 An element op creates an element the first time an `id` is used. Later
 commands with the same `id` update it, and their fields replace the
 authored ones. A `null` on a nullable field resets it to its default.
+A panel shows the fill it was given last: its own `fill` lies over its
+material's, and a later command with a `material` that fills drops it.
 Common fields:
 `id` (1 to 63 of `A-Z a-z 0-9 _ - .`), `parent` (fixed at creation, absent
 mounts at the tree root, which holds one element), `role`, `enabled`,
@@ -63,7 +65,8 @@ absent. Colors are `"#rrggbb"`, `"#rrggbbaa"`, `0xRRGGBB` as a number, or
 data expression. Besides values it can read `{"time":"us"|"ms"|"s"}`,
 `{"element":id,"property":"text|value|checked|selected|offset|foreground|background"}`
 (a live node property) and `{"element":id,"field":name}` (another element's
-resolved field). The scene settles after each command, advance and
+resolved field). E has at most 31 steps, eight deep, where a step is an
+operator, a number or anything read. The scene settles after each command, advance and
 dispatch: it re-resolves every element with expressions, and realizes again
 each element whose resolved fields changed. A field declared with a
 `property` id is written through `nt_tree_properties_apply` when it is the
@@ -190,12 +193,20 @@ schedules, events, elements or resources, and a fresh tree.
 ## Values, rules and the clock
 
 Values are numbers (within +-1e12), booleans, strings or JSON (4095 bytes,
-128 tokens, 8 levels). A value can be bound to an element field
+128 tokens, 8 levels). A formula that reads the clock (`{"time":"us"}`), or
+a value such a formula wrote, may go past 1e12: its result may be as large
+as the clock, 2^53 - 1. A value can be bound to an element field
 (`"binding":{"element":id,"field":name}`): each write sets that field, and a
 write the field rejects fails the transaction.
 
 Time advances in steps of `1/steps_per_second` (stock 120):
-`step(t) = ((t+1)*hz - 1) / 1e6` and `timeUs(step) = step*1e6/hz`.
+`step(t) = ((t+1)*hz - 1) / 1e6` and `timeUs(step) = step*1e6/hz`, in exact
+integers. The latest scene time is 2^53 - 1 microseconds (285 years), the
+last one a JSON number holds exactly; `nt_scene_advance` returns
+`NT_RESULT_OUT_OF_RANGE` after it. A scene can therefore run for as long as
+its machine is up, and something with a period looks the same on its
+thousandth day as on its first. Absolute times (`atUs`, `startUs`) have the
+same limit; durations and periods keep their own.
 `nt_scene_advance` runs these steps in order:
 
 1. Each step runs the due scheduled commands, ordered by `atUs` then by
@@ -207,6 +218,17 @@ Time advances in steps of `1/steps_per_second` (stock 120):
 2. After the last step, one more tick runs at the exact target time.
 3. Then the tree ticks.
 
+Steps that can do nothing are passed over in one go, with the same result
+as running them: the scene knows when the next scheduled command is due and
+when a rule's debounce or cooldown ends. So an advance over a long time
+(a machine that slept) costs what the changes in it cost, not what its
+steps would. Two kinds of rule are still run at every step of the jump: one
+whose guard reads the time, a wave or a track, and a level rule with no
+cooldown, which fires at each of them. They cost seconds for each day
+passed over (a day is 10.4 million steps at 120 a second). With
+`advance_chunk_steps` and an element that follows the time, each chunk of a
+jump still commits.
+
 A tick evaluates every trigger in slot order against a copy of the values
 taken before the tick, so there are no cascades within a tick. A tick:
 
@@ -216,6 +238,28 @@ taken before the tick, so there are no cascades within a tick. A tick:
 - writes the rule's target, with set or increment, from a constant, the
   event value or an expression;
 - runs the rule's `commands` (an extension) without a nested tick.
+
+A rule may name a part that is hidden, that is, an element the scene does
+not have now. The rest of the change happens in every case:
+
+- `remove` changes nothing, so "show this page, hide the others" works
+  whichever page is shown;
+- `focus` changes nothing;
+- an element command without a `parent`, in a scene that has its root, sets
+  fields of the hidden part. They are kept, the last value of each field,
+  and given to the part when a command makes it, over what that command
+  says. They are given once: hidden and shown again, the part is as it was
+  written;
+- an element command whose `parent` is hidden shows a part inside a hidden
+  page. It is kept too, and runs at the end of the change that shows the
+  page, after the page's own commands; when those make the part themselves,
+  as the commands of the Studio and of packs do, it is not needed. A
+  `remove` of the part before then takes it back.
+
+A part may refuse what was kept once it is made. The change that shows it
+then fails, with the reason, and the next one that shows it leaves that out.
+
+Sent by the host, each of these is an error.
 
 Each of these other paths runs one tick right away:
 
@@ -227,7 +271,9 @@ Each of these other paths runs one tick right away:
   (`nt_scene_name_node`), else `/host/node/<what>` with payload
   `{slot, generation}`
 
-`batch` defers to one tick at its end.
+`batch` defers to one tick at its end. With `"unless": "<element>"` it runs
+only while the scene has no such element: a rule that shows a part wraps the
+part's commands in one, and showing a part that is shown changes nothing.
 
 ## Live data
 
@@ -248,8 +294,24 @@ another element), status-area messages, and `follow`, which writes the
 line chosen by another element's selection. The library reads no clock:
 the clock source shows `wall_seconds` from the options, shifted by
 `utc_offset_seconds`, plus the scene's time, so two hosts that call
-`nt_scene_feeds_run` at the same times show the same values. The Studio's
+`nt_scene_feeds_run` at the same times show the same values. The writes of
+an entry fall on a grid of `intervalUs` from its first one. A frame that
+comes late writes once and does not move the grid, and after a pause of any
+length there is one write, not one for each interval missed. The Studio's
 preview and every program it exports run their live data this way.
+
+A text effect or any element with a `startUs` can play again as its value
+is written. `"restart"` says when:
+
+| `restart` | The effect starts |
+|---|---|
+| absent or `false` | once, when the element appears |
+| `true` | at every write, whether the value changed or not: give it an `intervalUs` longer than the effect |
+| `"change"` | at the first write, and then only when the value differs from the one written before |
+
+A clock that shows minutes and is read every 100 ms takes `"change"`: with
+`true` its effect would begin again ten times a second and the words would
+never appear.
 
 ## Importing a program
 
@@ -527,14 +589,22 @@ On any failure, info, snapshot and frame are byte-identical to before, and
 such as `$[2].fill`, or `element <id>.field` for a realization error.
 
 `schedule` validates its command on a throwaway copy, realized and then
-rolled back, against the current state. A scheduled command that fails when
-it falls due fails the whole advance.
+rolled back, against the current state. A scheduled command never
+stops the time. One that removes an element that is gone by the time it
+falls due does nothing. Any other that is refused then is dropped, with all
+it did, and the advance goes on: `nt_scene_advance` returns success, and
+until the next command, event or advance `nt_scene_error` gives
+`schedule <id>: <reason>`, or `schedule <id>.<path>: <reason>` (several are
+separated by `; `). A program that reads only results sees nothing; one that
+reads the error after each advance sees each refusal once. A rule or a
+formula that fails by itself still fails the advance.
 
 Snapshots are JSON. A snapshot holds:
 
 - the model: values in their slots, rules with their runtime state and the
   per-leaf condition state, schedules, events, and element records in
-  creation order;
+  creation order; also `hidden`, what rules said of hidden parts, as
+  commands, when there is any;
 - the live component state that input changed: property-backed fields,
   editor text and carets (an op's `save`/`load`), and focus;
 - resources, as their commands in creation order.
@@ -641,6 +711,7 @@ What an op can use from its context:
 | A backdrop layer's `sky` and `skyOptions`, and a window background's `variant` and `cellInk`, draw the frames `nt_sky_layers` and `nt_window_background_warp` do | `tests/consumer/sky.c` |
 | A layer-view item's `weather` and `surfaceField` draw the frames `nt_weather_draw`, `nt_weather_paint` and the surface field calls do | `tests/consumer/weather.c` |
 | A material or paint resource's `stock` and `stockOptions` draw the frames `nt_material_stock` does | `tests/consumer/pattern_material.c` |
+| The editor a `prompt` or `editor` element creates keeps 256 undo records: Control+Z and Control+Y (or Control+Shift+Z) through the conventional keys and the `undo` and `redo` actions of a key map or modal mode undo and redo; a `draft` or a restored snapshot starts a new history, and a snapshot does not hold the history | `tests/consumer/scene_undo.c` |
 | A prompt's `look` and `lookOptions` draw the frames `nt_prompt_surface_mount` does, update in place, switch between a look and a plain prompt, and take typing through focus | `tests/consumer/prompt_look.c` |
 | A simulation-view keeps its running state through a failed transaction, lands scheduled changes at their time, and resumes from a snapshot exactly | `tests/consumer/simulation_view.c` |
 | Packs register, place in a palette, roll back, keep their rules apart, merge into a target, survive reset and restore and stay out of snapshots | `tests/consumer/scene_pack.c`, `scene_pack_shipped.c` |

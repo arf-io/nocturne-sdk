@@ -38,4 +38,28 @@ void nk_sky_roam(NkSky *sky, double amount);
 /* 0 quiet .. 1 full: dim the sky behind dense content. */
 void nk_sky_energy(NkSky *sky, double energy, NtTimeUs now);
 
+/* A host that draws the sky itself (nk_app_draws(NK_PART_SKY)) gets these
+ * numbers instead of cells, every time nk_sky_update is called, and the
+ * backdrop is not mounted. World units, seconds, and colours as 0..1 a
+ * channel; u and v are the fractions of the view's width and height.
+ * NK_PART_SKY, NK_SKY_NUMBERS of them, in this order:
+ *   0  right, up and forward of the camera, three each
+ *   9  the tangent of half the horizontal field of view; the near depth
+ *  11  where the corner the stars' homes are told from is now, seen from the
+ *      camera, three: a drift carries the stars as a whole, and as they pass
+ *      the camera the list is handed over again from another corner
+ *  14  how far a star moves while its streak is made, three; zeros: no streaks
+ *  17  how far from the camera the stars end; the longest streak, in cells
+ *  19  the time; the energy, 0 to 1
+ *  21  the twinkle: its period, how much longer a star's may be, its floor
+ *  24  the haze (nocturne/sky.h has its formula): whether there is one, its
+ *      heading in degrees, its energy, and the seconds of a turn of its colours
+ *  28  the background, three
+ * NK_PART_STARS, NK_STAR_NUMBERS for each star: its home, three; its
+ * luminance, its phase, how long its twinkle is beside the others'; and its
+ * colour as one number, 0xRRGGBB.
+ * NK_PART_HAZE: hues and levels of the table, then red, green and blue for
+ * each, the levels of the first hue first. */
+enum { NK_SKY_NUMBERS = 31, NK_STAR_NUMBERS = 7 };
+
 #endif

@@ -68,6 +68,7 @@ key delete
 wait 300
 dump desk-walked.cells
 key s ctrl
-wait 500
-key n
+wait 200
+key enter
+wait 200
 wait 300

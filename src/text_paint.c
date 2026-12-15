@@ -101,6 +101,8 @@ static NtResult flatten_glyph(TextDrawing *draw, int64_t x, int64_t y, int64_t b
         if (color.background.alpha)
             backdrop = mix_opaque(backdrop,color.background,opacity*color.background.alpha/255.0,rules);
         result = nt_surface_fill(&draw->view,(NtCellRect){at,{1,1}},backdrop,owner);
+        /* The character there is in the backdrop already. */
+        if (result == NT_RESULT_OK) result = nt_surface_erase_glyph(&draw->view,at);
         if (result != NT_RESULT_OK) return result;
         if (px == x) lead = backdrop;
     }

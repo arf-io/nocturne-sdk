@@ -32,7 +32,7 @@ typedef struct NtMeshFragment {
     double depth, opacity;   /* Opacity is interpolated, not clamped. */
     NtCellPoint texel;       /* Region-local source cell at floor(uv*size), clamped. */
     NtCellSize region_size;
-    NtShadeCell source;       /* The texel. A continuation reports no glyph. */
+    NtShadeCell source;       /* The texel. A continuation reports no glyph and two columns. */
     NtShadeCell destination;  /* The destination as drawn so far in this call. */
 } NtMeshFragment;
 
@@ -72,7 +72,9 @@ typedef struct NtMeshDepth {
  * doubled area is below 1e-8 in magnitude, that reach depth zero, or whose
  * arithmetic is not finite are skipped. The stock shade composites the
  * source background and glyph over the destination with the clamped
- * opacity and skips cells at zero opacity. Meshes draw in array order and
+ * opacity and skips cells at zero opacity. A wide glyph is read only where
+ * both its texels land side by side in the mesh; elsewhere its two cells
+ * have backgrounds and no glyph. Meshes draw in array order and
  * the whole batch publishes on success; a shade sees earlier writes of the
  * same call. Depth may be NULL. Callbacks must not reenter the frame. */
 NtResult nt_surface_project_meshes(const NtSurfaceView *view, const NtPanelMesh *meshes, size_t count,
@@ -130,7 +132,9 @@ typedef struct NtPanelSplat {
  * order: a background covers the rows floor(y - h/2 + 1e-7) through
  * ceil(y + h/2 - 1e-7) - 1, and likewise across, where w and h are the
  * distances to the neighbour's point, clamped to max_extent, or one when
- * the neighbour is not visible. A glyph lands at (floor x, floor y).
+ * the neighbour is not visible. A glyph lands at (floor x, floor y); a
+ * wide one only when its second texel is visible and lands on the same row
+ * at least a column further on.
  * Splats draw in painter's order; with depth they record each background
  * cell's depth for later meshes and do not test it. The batch publishes
  * atomically. */

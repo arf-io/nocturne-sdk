@@ -21,7 +21,7 @@ serialized state and wire formats.
 
 ## Link the installed components
 
-`find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne)` loads the
+`find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS nocturne)` loads the
 portable core. `Nocturne_INSTALLED_COMPONENTS` lists the installed CMake
 component names. `Nocturne_<component>_FOUND` is a boolean for each of
 `nocturne`, `posix_host`, `web_host`, `gtk_host`, `windows_host`, `graph`, `spatial` and `simulation`. Add the names

@@ -1,4 +1,5 @@
 #include "component_internal.h"
+#include "frame_internal.h"
 #include "panel_transform_internal.h"
 #include "surface_internal.h"
 #include "text_paint_internal.h"
@@ -32,6 +33,33 @@ static bool inside(NtExtentRange limits, uint32_t value)
     return value >= limits.min && (!limits.bounded || value <= limits.max);
 }
 
+static bool same_range(NtExtentRange a, NtExtentRange b)
+{
+    return a.min == b.min && a.max == b.max && a.bounded == b.bounded;
+}
+
+/* The size a closed leaf last answered for these limits. Measuring one lays its text out, which on a screen of
+ * controls was most of what a changed frame cost. */
+static bool recall(const NtNode *node, NtConstraints limits, NtCellSize *out)
+{
+    if (!node->closed || node->children) return false;
+    for (unsigned i = 0; i < node->measures; ++i)
+        if (same_range(node->measured[i].limits.columns, limits.columns) &&
+            same_range(node->measured[i].limits.rows, limits.rows)) {
+            *out = node->measured[i].size;
+            return true;
+        }
+    return false;
+}
+
+static void remember(NtNode *node, NtConstraints limits, NtCellSize size)
+{
+    if (!node->closed || node->children) return;
+    node->measured[1] = node->measured[0];
+    node->measured[0] = (NtMeasured){limits, size};
+    if (node->measures < 2) ++node->measures;
+}
+
 static NtResult measure(NtMeasureContext *caller, uint32_t slot, NtConstraints constraints,
                          NtCellSize *out)
 {
@@ -41,13 +69,17 @@ static NtResult measure(NtMeasureContext *caller, uint32_t slot, NtConstraints c
     context.depth = caller->depth + 1;
     context.invocation = ++*caller->sequence;
     context.failure = NT_RESULT_OK;
-    const NtNode *node = &context.tree->nodes[slot];
+    NtNode *node = &context.tree->nodes[slot];
     NtCellSize preferred = {0};
-    NtResult result = node->ops.measure(node->state, &context, constraints, &preferred);
-    if (result == NT_RESULT_OK) result = context.failure;
-    if (result != NT_RESULT_OK) return result;
-    if (!inside(constraints.columns, preferred.columns) || !inside(constraints.rows, preferred.rows))
-        return NT_RESULT_OUT_OF_RANGE;
+    if (!recall(node, constraints, &preferred)) {
+        if (!node->children) ++context.tree->render.leaves_measured;
+        NtResult result = node->ops.measure(node->state, &context, constraints, &preferred);
+        if (result == NT_RESULT_OK) result = context.failure;
+        if (result != NT_RESULT_OK) return result;
+        if (!inside(constraints.columns, preferred.columns) || !inside(constraints.rows, preferred.rows))
+            return NT_RESULT_OUT_OF_RANGE;
+        remember(node, constraints, preferred);
+    }
     NtPlacement *place = &context.snapshot->placements[slot];
     place->measurement = context.invocation;
     place->measured_by = caller->invocation;
@@ -265,6 +297,7 @@ NtResult nt_paint_glyph(NtPaintContext *paint, NtCellPoint lead, NtByteView glyp
 
 NtTimeUs nt_paint_time(const NtPaintContext *paint)
 {
+    if (paint && paint->read_time) *paint->read_time = true;
     return paint ? paint->now : 0;
 }
 
@@ -309,7 +342,8 @@ void nt_component_attach_paint_data(NtPaintContext *paint, void *data, void (*di
     paint->placement->dispose_paint_data = dispose;
 }
 
-void nt_snapshot_destroy(const NtTree *tree, NtSnapshot *snapshot)
+/* What a snapshot's placements own: paint data and clip masks. */
+static void release_placements(const NtTree *tree, NtSnapshot *snapshot)
 {
     if (snapshot->placements) for (size_t i = 0; i < snapshot->slots; ++i) {
         const NtPlacement *place = &snapshot->placements[i];
@@ -317,19 +351,47 @@ void nt_snapshot_destroy(const NtTree *tree, NtSnapshot *snapshot)
         const NtSurfaceMask *mask = &place->surface.mask;
         nt_release(&tree->allocator, (void *)mask->alpha, mask->count, 1);
     }
+}
+
+void nt_snapshot_destroy(const NtTree *tree, NtSnapshot *snapshot)
+{
+    release_placements(tree, snapshot);
     nt_release(&tree->allocator, snapshot->placements,
                snapshot->slots * sizeof(*snapshot->placements), NT_ALIGNMENT(NtPlacement));
     nt_release(&tree->allocator, snapshot->order,
                snapshot->slots * sizeof(*snapshot->order), NT_ALIGNMENT(NtPaintOrder));
+    nt_release(&tree->allocator, snapshot->list.bytes, snapshot->list.capacity, 8);
     nt_frame_destroy(snapshot->frame);
     *snapshot = (NtSnapshot){0};
+}
+
+/* The spare snapshot, with its placements emptied, when it fits this publish: the same size and the same node slots.
+ * Publishing at a steady size then allocates no frame and no placements. Its frame still holds the cells of the
+ * generation before the shown one: a publish that paints every node empties it first, and one that paints some
+ * nodes in the shown frame never writes it. */
+static bool reuse_spare(NtTree *tree, NtCellSize size, NtSnapshot *snapshot)
+{
+    NtSnapshot *spare = &tree->spare;
+    const bool fits = spare->frame && tree->root != NT_NO_SLOT && spare->placements && spare->order &&
+                      spare->slots == tree->slots && spare->frame->size.columns == size.columns &&
+                      spare->frame->size.rows == size.rows;
+    /* A spare that does not fit is kept until a publish succeeds, so a failed one frees nothing it did not allocate. */
+    if (!fits) return false;
+    *snapshot = *spare;
+    *spare = (NtSnapshot){0};
+    release_placements(tree, snapshot);
+    memset(snapshot->placements, 0, snapshot->slots * sizeof(*snapshot->placements));
+    snapshot->count = 0;
+    return true;
 }
 
 static NtResult begin_snapshot(NtTree *tree, NtCellSize size, NtSnapshot *snapshot)
 {
     const NtAllocator *allocator = tree->allocator.allocate ? &tree->allocator : NULL;
     NtResult result = nt_frame_create(allocator, size, &snapshot->frame);
-    if (result != NT_RESULT_OK || tree->root == NT_NO_SLOT) return result;
+    if (result != NT_RESULT_OK) return result;
+    snapshot->frame->render = &tree->render;
+    if (tree->root == NT_NO_SLOT) return NT_RESULT_OK;
     const size_t slots = tree->slots;
     if (slots > SIZE_MAX / sizeof(NtPlacement) || slots > SIZE_MAX / sizeof(NtPaintOrder))
         return NT_RESULT_OUT_OF_RANGE;
@@ -393,15 +455,6 @@ static NtResult arrange(NtTree *tree, NtSnapshot *snapshot, NtCellSize size)
     return NT_RESULT_OK;
 }
 
-static uint32_t next_paint(const NtSnapshot *snapshot, uint32_t slot)
-{
-    const NtPlacement *placements = snapshot->placements;
-    if (placements[slot].paint_first != NT_NO_SLOT) return placements[slot].paint_first;
-    while (placements[slot].parent.tree && placements[slot].paint_next == NT_NO_SLOT)
-        slot = placements[slot].parent.slot;
-    return placements[slot].paint_next;
-}
-
 /* A node's paint hook listens on its surface, so every write the
  * component makes is offered, whichever paint call made it. */
 typedef struct HookTap {
@@ -447,59 +500,165 @@ static NtResult hook_blend(void *user, NtSurfaceBlend *cell)
     return result;
 }
 
-static NtResult paint(NtTree *tree, NtSnapshot *snapshot)
+NtResult nt_render_paint_node(NtTree *tree, NtPlacement *place)
 {
-    for (uint32_t slot = tree->root; slot != NT_NO_SLOT; slot = next_paint(snapshot, slot)) {
-        NtPlacement *place = &snapshot->placements[slot];
-        const NtNode *node = &tree->nodes[slot];
-        const NtCellSize assigned = place->surface.bounds.size;
-        NtPaintContext context = {&place->surface, nt_node_owner(place->id), place,
-                                  assigned, tree->watermark, tree->motion};
-        const NtPaintHook *hook = node->hooked ? &node->hook : NULL;
-        NtResult result = NT_RESULT_OK;
-        if (hook && hook->before) result = hook->before(hook->user, &context, assigned);
-        if (result == NT_RESULT_OK && !(hook && hook->replace)) {
-            HookTap listener = {hook, assigned, tree->watermark, tree->motion, 0};
-            const NtSurfaceTap tap = {.glyph = hook && hook->glyph ? hook_glyph : NULL,
-                                      .fill = hook && hook->fill ? hook_fill : NULL,
-                                      .user = &listener, .origin = place->surface.bounds.origin,
-                                      .blend = hook && hook->blend ? hook_blend : NULL};
-            NtSurfaceView tapped = place->surface;
-            if (tap.glyph || tap.fill || tap.blend) {
-                tapped.tap = &tap;
-                context.surface = &tapped;
-            }
-            result = node->ops.paint(node->state, &context, assigned);
-            context.surface = &place->surface;
+    const NtNode *node = &tree->nodes[place->id.slot];
+    const NtCellSize assigned = place->surface.bounds.size;
+    NtPaintContext context = {&place->surface, nt_node_owner(place->id), place,
+                              assigned, tree->watermark, tree->motion, &tree->painting_read_time};
+    const NtPaintHook *hook = node->hooked ? &node->hook : NULL;
+    if (hook) tree->painting_read_time = true;   /* Its records carry the time. */
+    NtResult result = NT_RESULT_OK;
+    if (hook && hook->before) result = hook->before(hook->user, &context, assigned);
+    if (result == NT_RESULT_OK && !(hook && hook->replace)) {
+        HookTap listener = {hook, assigned, tree->watermark, tree->motion, 0};
+        const NtSurfaceTap tap = {.glyph = hook && hook->glyph ? hook_glyph : NULL,
+                                  .fill = hook && hook->fill ? hook_fill : NULL,
+                                  .user = &listener, .origin = place->surface.bounds.origin,
+                                  .blend = hook && hook->blend ? hook_blend : NULL};
+        NtSurfaceView tapped = place->surface;
+        if (tap.glyph || tap.fill || tap.blend) {
+            tapped.tap = &tap;
+            context.surface = &tapped;
         }
-        if (result == NT_RESULT_OK && hook && hook->after) result = hook->after(hook->user, &context, assigned);
-        if (result != NT_RESULT_OK) return result;
-        snapshot->order[snapshot->count++].slot = slot;
+        result = node->ops.paint(node->state, &context, assigned);
+        context.surface = &place->surface;
     }
-    return NT_RESULT_OK;
+    if (result == NT_RESULT_OK && hook && hook->after) result = hook->after(hook->user, &context, assigned);
+    return result;
+}
+
+static bool same_rect(NtCellRect a, NtCellRect b)
+{
+    return a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.size.columns == b.size.columns &&
+           a.size.rows == b.size.rows;
+}
+
+static bool same_node(NtNodeId a, NtNodeId b)
+{
+    return a.tree == b.tree && a.slot == b.slot && a.generation == b.generation;
+}
+
+/* Whether two snapshots place every node alike: the same nodes, each with the same bounds, clip, mask, depth and
+ * place in the paint order. A paint invalidation does not promise it: nothing checked a component's word that
+ * only its paint changed, so every publish arranges the tree and this decides whether the shown frame's cells
+ * are still where the nodes are. */
+static bool same_arrangement(const NtSnapshot *shown, const NtSnapshot *arranged)
+{
+    if (shown->slots != arranged->slots) return false;
+    for (size_t i = 0; i < shown->slots; ++i) {
+        const NtPlacement *a = &shown->placements[i], *b = &arranged->placements[i];
+        if (a->placed != b->placed) return false;
+        if (!a->placed) continue;
+        const NtSurfaceMask *m = &a->surface.mask, *n = &b->surface.mask;
+        if (!same_node(a->id, b->id) || !same_node(a->parent, b->parent) || a->enabled != b->enabled || a->z != b->z ||
+            a->paint_first != b->paint_first || a->paint_next != b->paint_next ||
+            a->traversal_next != b->traversal_next || a->preferred.columns != b->preferred.columns ||
+            a->preferred.rows != b->preferred.rows || !same_rect(a->surface.bounds, b->surface.bounds) ||
+            !same_rect(a->surface.clip, b->surface.clip) || a->surface.masked != b->surface.masked)
+            return false;
+        if (a->surface.masked && (m->kind != n->kind || !same_rect(m->bounds, n->bounds) || m->radius != n->radius ||
+                                  m->stride != n->stride || m->count != n->count ||
+                                  (m->count && memcmp(m->alpha, n->alpha, m->count))))
+            return false;
+    }
+    return true;
 }
 
 NtResult nt_tree_publish(NtTree *tree, NtCellSize size)
 {
     if (!tree) return NT_RESULT_INVALID_ARGUMENT;
     if (tree->busy) return NT_RESULT_WRONG_PHASE;
+    if (tree->render.publishes == UINT64_MAX) return NT_RESULT_OUT_OF_RANGE;
     tree->busy = true;
+    tree->painting_read_time = false;
+    /* The invalidated nodes are painted alone, in the frame the tree shows, when every invalidation named its node
+     * and nothing lies over those nodes; any other publish paints every node into a new snapshot, and counts why. */
+    uint32_t named[NT_DAMAGE_RECTS];
+    size_t count = 0;
+    NtDamageReason reason = nt_render_plan(tree, size, named, &count);
     NtSnapshot candidate = {0};
-    NtResult result = begin_snapshot(tree, size, &candidate);
+    const bool reused = reuse_spare(tree, size, &candidate);
+    NtResult result = reused ? NT_RESULT_OK : begin_snapshot(tree, size, &candidate);
     if (result == NT_RESULT_OK && tree->root != NT_NO_SLOT) result = arrange(tree, &candidate, size);
-    if (result == NT_RESULT_OK && tree->root != NT_NO_SLOT) result = paint(tree, &candidate);
-    if (result == NT_RESULT_OK && tree->post_process && candidate.frame)
-        result = tree->post_process(tree->post_user, candidate.frame, tree->watermark, tree->motion);
+    if (result == NT_RESULT_OK && reason == NT_DAMAGE_NONE && !same_arrangement(&tree->committed, &candidate))
+        reason = NT_DAMAGE_LAYOUT;
+    if (result == NT_RESULT_OK && reason == NT_DAMAGE_NONE) {
+        NtSnapshot *shown = &tree->committed;
+        bool replan = false;
+        result = nt_render_record_cpu(tree, shown, size, named, count);
+        if (result == NT_RESULT_OK)
+            result = nt_render_execute_cpu(tree, shown, shown->list.bytes, shown->list.length, &replan);
+        if (replan) {
+            reason = NT_DAMAGE_REPLAN;
+            tree->painting_read_time = false;
+        }
+    }
+    if (result == NT_RESULT_OK && reason != NT_DAMAGE_NONE) {
+        if (reused) nt_frame_empty(candidate.frame);
+        /* A tree without a root has no node to paint, so no list is made for it. */
+        if (tree->root != NT_NO_SLOT) result = nt_render_record_cpu(tree, &candidate, size, NULL, 0);
+        if (result == NT_RESULT_OK && tree->root != NT_NO_SLOT)
+            result = nt_render_execute_cpu(tree, &candidate, candidate.list.bytes, candidate.list.length, NULL);
+        if (result == NT_RESULT_OK && tree->post_process && candidate.frame)
+            result = tree->post_process(tree->post_user, candidate.frame, tree->watermark, tree->motion);
+    }
     if (result == NT_RESULT_OK) {
-        const NtSnapshot previous = tree->committed;
-        tree->committed = candidate;
-        candidate = previous;
+        tree->damage = (NtTreeDamage){.generation = ++tree->render.publishes, .reason = reason};
+        if (reason == NT_DAMAGE_NONE) {
+            /* The shown snapshot stays, with those nodes painted again. What reads the time is every node of it. */
+            const NtSnapshot *shown = &tree->committed;
+            ++tree->render.partial;
+            for (size_t i = 0; i < count; ++i) {
+                const NtCellRect clip = nt_render_clip(&shown->placements[named[i]], size);
+                if (clip.size.columns && clip.size.rows) tree->damage.rects[tree->damage.count++] = clip;
+            }
+            tree->painting_read_time = false;
+            for (size_t i = 0; i < shown->count && !tree->painting_read_time; ++i)
+                tree->painting_read_time = shown->placements[shown->order[i].slot].marks & NT_PAINT_READ_TIME;
+        } else {
+            const NtSnapshot previous = tree->committed;
+            ++tree->render.full[reason];
+            tree->committed = candidate;
+            candidate = previous;
+        }
+        if (tree->dirty_nodes) for (size_t i = 0; i < tree->slots; ++i) tree->nodes[i].dirty = false;
+        tree->dirty_nodes = 0;
+        tree->dirty_whole = false;
+        tree->dirty_stock = false;
         tree->dirty = NT_INVALIDATE_NONE;
+        tree->published_motion = tree->motion;
+        tree->published_at = tree->watermark;
+        tree->published_read_time = tree->painting_read_time;
         nt_tree_prune_input(tree);
     }
-    nt_snapshot_destroy(tree, &candidate);
+    /* What is left is the snapshot that is not shown: the one before (after a publish that painted every node), the
+     * one this publish arranged and did not paint (after one that painted some), or the failed one. A snapshot
+     * this publish allocated and could not use is freed, so a failure leaves the allocations as they were; any
+     * other is kept to reuse, in place of a spare that did not fit. */
+    if (result == NT_RESULT_OK && !reused) nt_snapshot_destroy(tree, &tree->spare);
+    if (candidate.frame && (result == NT_RESULT_OK || reused)) {
+        release_placements(tree, &candidate);
+        if (candidate.placements) memset(candidate.placements, 0, candidate.slots * sizeof(*candidate.placements));
+        tree->spare = candidate;
+    } else {
+        nt_snapshot_destroy(tree, &candidate);
+    }
     tree->busy = false;
     return result;
+}
+
+const NtTreeDamage *nt_tree_damage_record(const NtTree *tree)
+{
+    return tree ? &tree->damage : NULL;
+}
+
+bool nt_tree_current(const NtTree *tree, NtCellSize size)
+{
+    const NtFrame *frame = tree->committed.frame;
+    return frame && frame->size.columns == size.columns && frame->size.rows == size.rows &&
+           tree->dirty == NT_INVALIDATE_NONE && !tree->post_process && tree->motion == tree->published_motion &&
+           (tree->watermark == tree->published_at || !tree->published_read_time);
 }
 
 const NtFrame *nt_tree_frame(const NtTree *tree)

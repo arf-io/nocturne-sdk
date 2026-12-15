@@ -2953,7 +2953,7 @@ static const char *const op_scene_art_nested[] = {"controls.accent", "controls.b
 
 static const NtSceneField op_schedule_fields[] = {
     {.name = "atUs", .type = NT_SCENE_NUMBER, .flags = 0,
-     .help = "Type: number. Default: Required. Absolute integer scene microseconds, 0..86400000000, at or after the current clock. Past times and fractions reject. Execution belongs to clock advancement; rendering does not fire it."},
+     .help = "Type: number. Default: Required. Absolute integer scene microseconds, 0..9007199254740991, at or after the current clock. Past times and fractions reject. Execution belongs to clock advancement; rendering does not fire it."},
     {.name = "command", .type = NT_SCENE_JSON, .flags = 0,
      .help = "Type: SceneEdit | { op: \"batch\"; commands: readonly SceneEdit[]; }. Default: Required. Owned native command object or allowed batch, at most 4095 UTF-8 bytes. Invalid current-state dependencies and operations excluded from scheduling reject; see the transaction reference for the allowed-operation contract."},
     {.name = "id", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_REQUIRED,
@@ -2961,7 +2961,7 @@ static const NtSceneField op_schedule_fields[] = {
 };
 static const NtSceneField op_schedule_record[] = {
     {.name = "atUs", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
-     .help = "Type: number. Default: Required. Absolute integer scene microseconds, 0..86400000000, at or after the current clock. Past times and fractions reject. Execution belongs to clock advancement; rendering does not fire it."},
+     .help = "Type: number. Default: Required. Absolute integer scene microseconds, 0..9007199254740991, at or after the current clock. Past times and fractions reject. Execution belongs to clock advancement; rendering does not fire it."},
     {.name = "command", .type = NT_SCENE_JSON, .flags = NT_SCENE_NULLABLE,
      .help = "Type: SceneEdit | { op: \"batch\"; commands: readonly SceneEdit[]; }. Default: Required. Owned native command object or allowed batch, at most 4095 UTF-8 bytes. Invalid current-state dependencies and operations excluded from scheduling reject; see the transaction reference for the allowed-operation contract."},
     {.name = "old.atUs", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
@@ -3285,7 +3285,7 @@ static const NtSceneField op_status_fields[] = {
     {.name = "priority", .type = NT_SCENE_NUMBER, .flags = 0,
      .help = "Type: number | undefined. Integer 0–100; chooses next queued record, not preemption"},
     {.name = "startTimeUs", .type = NT_SCENE_NUMBER, .flags = 0,
-     .help = "Type: number | undefined. Exact integer native timestamp, 0–86400000000; defaults to current time"},
+     .help = "Type: number | undefined. Exact integer native timestamp, 0–9007199254740991; defaults to current time"},
     {.name = "text", .type = NT_SCENE_STRING, .flags = 0,
      .help = "Type: string. Required retained message source"},
     {.name = "x", .type = NT_SCENE_NUMBER, .flags = 0,
@@ -3317,7 +3317,7 @@ static const NtSceneField op_status_record[] = {
     {.name = "priority", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
      .help = "Type: number | undefined. Integer 0–100; chooses next queued record, not preemption"},
     {.name = "startTimeUs", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
-     .help = "Type: number | undefined. Exact integer native timestamp, 0–86400000000; defaults to current time"},
+     .help = "Type: number | undefined. Exact integer native timestamp, 0–9007199254740991; defaults to current time"},
     {.name = "text", .type = NT_SCENE_STRING, .flags = NT_SCENE_NULLABLE,
      .help = "Type: string. Required retained message source"},
     {.name = "x", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
@@ -4061,13 +4061,13 @@ static const NtSceneField op_time_fields[] = {
     {.name = "budget", .type = NT_SCENE_NUMBER, .flags = 0,
      .help = "Type: number | undefined. Default: 240. Integer 1..4096; maximum simulation steps for this command."},
     {.name = "timeUs", .type = NT_SCENE_NUMBER, .flags = 0,
-     .help = "Type: number. Default: Existing target at the raw boundary. Integer microseconds, 0..86400000000, at least the current scene time. Supply an explicit target in application code."},
+     .help = "Type: number. Default: Existing target at the raw boundary. Integer microseconds, 0..9007199254740991, at least the current scene time. Supply an explicit target in application code."},
 };
 static const NtSceneField op_time_record[] = {
     {.name = "budget", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
      .help = "Type: number | undefined. Default: 240. Integer 1..4096; maximum simulation steps for this command."},
     {.name = "timeUs", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
-     .help = "Type: number. Default: Existing target at the raw boundary. Integer microseconds, 0..86400000000, at least the current scene time. Supply an explicit target in application code."},
+     .help = "Type: number. Default: Existing target at the raw boundary. Integer microseconds, 0..9007199254740991, at least the current scene time. Supply an explicit target in application code."},
     {.name = "old.atUs", .type = NT_SCENE_NUMBER, .flags = NT_SCENE_NULLABLE,
      .help = "Scene time the object was created or replayed at."},
 };
@@ -4443,7 +4443,7 @@ static const NtSceneField op_window_fields[] = {
     {.name = "shape", .type = NT_SCENE_STRING, .flags = 0,
      .help = "Type: string | undefined. Default: `rectangle`. Rectangle, rounded, ellipse, hexagon, diamond, capsule, ticket, squircle, petal, wave, cloud or polygon"},
     {.name = "sourceGeometry", .type = NT_SCENE_BOOLEAN, .flags = 0,
-     .help = "Type: boolean | undefined. Default: `false`. Boolean; opts into preserved source geometry"},
+     .help = "Type: boolean | undefined. False stands a window with window-content in the scene's camera; true or absent keeps the geometry of its source."},
     {.name = "sourcePresentation", .type = NT_SCENE_BOOLEAN, .flags = 0,
      .help = "Type: boolean | undefined."},
     {.name = "text", .type = NT_SCENE_STRING, .flags = 0,
@@ -4525,7 +4525,7 @@ static const NtSceneField op_window_record[] = {
     {.name = "shape", .type = NT_SCENE_STRING, .flags = NT_SCENE_NULLABLE,
      .help = "Type: string | undefined. Default: `rectangle`. Rectangle, rounded, ellipse, hexagon, diamond, capsule, ticket, squircle, petal, wave, cloud or polygon"},
     {.name = "sourceGeometry", .type = NT_SCENE_BOOLEAN, .flags = NT_SCENE_NULLABLE,
-     .help = "Type: boolean | undefined. Default: `false`. Boolean; opts into preserved source geometry"},
+     .help = "Type: boolean | undefined. False stands a window with window-content in the scene's camera; true or absent keeps the geometry of its source."},
     {.name = "sourcePresentation", .type = NT_SCENE_BOOLEAN, .flags = NT_SCENE_NULLABLE,
      .help = "Type: boolean | undefined."},
     {.name = "text", .type = NT_SCENE_STRING, .flags = NT_SCENE_NULLABLE,

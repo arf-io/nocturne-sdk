@@ -30,11 +30,12 @@ typedef struct Sky {
     NtJsonWriter *writer;
     double value[KNOBS];
     int selected;
-    bool changed, held, hidden, hidden_sent, dragging, clicked;
+    bool changed, held, hidden, hidden_sent, dragging, clicked, last_flow;
     int drag_x, drag_y;
     double look_yaw, look_pitch;       /* where dragging has turned the camera, and where it is now */
     double yaw, pitch;
     double clock;                      /* the camera's own time: it stops while held */
+    double flow[3], along[3];          /* the stars' velocity, and how far the camera has gone with them when it changed */
     NtTimeUs last, last_read, last_sky;
     uint64_t last_intent;
 } Sky;
@@ -199,12 +200,20 @@ static void show_settings(Exhibit *exhibit, Sky *s)
 }
 
 /* The sky, from the settings and the camera. */
-static void send_sky(Exhibit *exhibit, Sky *s)
+static void send_sky(Exhibit *exhibit, Sky *s, NtTimeUs now)
 {
     const double rad = 3.14159265358979323846 / 180.0;
     const double yaw = s->value[HEADING] * rad, pitch = s->value[SLANT] * rad, speed = s->value[SPEED];
     /* The camera looks along +z; stars heading for it travel toward -z. */
     const double vx = nt_sin(yaw) * nt_cos(pitch) * speed, vy = nt_sin(pitch) * speed, vz = -nt_cos(yaw) * nt_cos(pitch) * speed;
+    /* The field has been carried by velocity times time. When the velocity changes, the camera goes as far as that moves
+     * the field, so every star stays where it is seen and only its course changes. */
+    const double flow[3] = {vx, vy, vz};
+    for (int k = 0; k < 3; ++k) {
+        if (s->last_flow) s->along[k] += (flow[k] - s->flow[k]) * (double)now / 1e6;
+        s->flow[k] = flow[k];
+    }
+    s->last_flow = true;
     const double r = s->value[ROAM], c = s->clock;
     const double cam_yaw = s->yaw + nt_sin(c * 0.05) * 1.5 * r, cam_pitch = s->pitch + nt_cos(c * 0.04) * 0.7 * r, roll = nt_sin(c * 0.03) * 0.85 * r;
     const double floor_level = 1.0 - 0.8 * s->value[TWINKLE] / 100.0;
@@ -220,7 +229,7 @@ static void send_sky(Exhibit *exhibit, Sky *s)
         "\"fovDegrees\":70,\"nearDepth\":0.2,\"farDepth\":400}}",
         s->value[HAZE] / 100.0, s->value[TURN], clamp(cam_yaw * 2.0, -3600, 3600), (int)s->value[DENSITY],
         s->value[TWINKLE] > 0 ? "\"sine\"" : "\"none\"", floor_level, vx, vy, vz, speed > 0 ? (int)s->value[STREAK] * 1000 : 0,
-        nt_sin(c * 0.021) * 6.0, nt_cos(c * 0.017) * 2.0, c * 0.35, cam_yaw, cam_pitch, roll);
+        nt_sin(c * 0.021) * 6.0 + s->along[0], nt_cos(c * 0.017) * 2.0 + s->along[1], c * 0.35 + s->along[2], cam_yaw, cam_pitch, roll);
     char look[48] = "";
     if (fabs(s->look_yaw) >= 1 || fabs(s->look_pitch) >= 1)
         snprintf(look, sizeof look, "  look %+d\\u00b0 %+d\\u00b0", (int)lround(s->look_yaw), (int)lround(s->look_pitch));
@@ -247,9 +256,9 @@ static void feed(Exhibit *exhibit, NtTimeUs now)
         s->changed = false;
         show_settings(exhibit, s);
     }
-    if (!s->last_sky || now - s->last_sky >= 33000) {
+    if (!s->last_sky || now - s->last_sky >= nk_app_step(33000)) {
         s->last_sky = now;
-        send_sky(exhibit, s);
+        send_sky(exhibit, s, now);
     }
 }
 

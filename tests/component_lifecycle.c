@@ -380,7 +380,9 @@ static void masked_order_and_allocation_rollback(void)
     Node root = {0};
     Node back = {.placement=RECT(1,0,4,1),.glyph={"B",1},.columns=1};
     /* The front glyph is too long to be held in its cell, so publishing copies it: one of the allocations below.
-     * The back glyph is held in its cell and costs none. */
+     * The back glyph is held in its cell and costs none. The others are the frame and its cells, the placements,
+     * the paint order, the list of nodes to paint and the front node's clip mask: seven in all, each of which the
+     * loop below fails in turn. */
     Node front = {.placement=RECT(0,0,5,1),.z=1,.mask=true,.spans=spans,.span_count=COUNT(spans),
                   .glyph={"界\xcc\x81\xcc\x81\xcc\x81",9},.columns=2,.glyph_at=POINT(3,0)};
     mount(tree, ID_EMPTY, &root, (NtMountOptions){.enabled=true,.focusable=false,.hit_testable=false});
@@ -409,7 +411,7 @@ static void masked_order_and_allocation_rollback(void)
         CHECK(cell(old,4,0).glyph.data == borrow.glyph.data && heap.bytes == bytes && heap.live == live);
         hit(tree,1,0,front.id);
     }
-    CHECK(failures == 6 && nt_tree_pending(tree) == NT_INVALIDATE_NONE);
+    CHECK(failures == 7 && nt_tree_pending(tree) == NT_INVALIDATE_NONE);
     heap.fail_at = 0;
     hit(tree,1,0,back.id);
     front.omit = true;

@@ -3,7 +3,7 @@
 # panned with the wheel, Shift+wheel and a right-button drag, then a label
 # placed at the centre of what shows.
 wait 200
-click-on SCREEN
+click-on DETAILS
 wait 100
 click-on Width of the screen
 text 400
@@ -21,3 +21,6 @@ key enter
 wait 1500
 dump big1.cells
 key s ctrl
+wait 200
+key enter
+wait 200

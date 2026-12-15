@@ -4,9 +4,18 @@ add_library(nocturne_exhibits STATIC exhibit.c)
 target_include_directories(nocturne_exhibits PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(nocturne_exhibits PUBLIC nocturne_kit Nocturne::graph Nocturne::simulation)
 nocturne_app_target(nocturne_exhibits)
+# A room that keeps files (Starwrite's journal) keeps them in the page's storage on the web.
+if(NK_WEB_PAGE)
+    target_compile_definitions(nocturne_exhibits PRIVATE NK_WEB_PAGE)
+endif()
 
-add_executable(nocturne-gallery main.c hall.c)
+add_executable(nocturne-gallery main.c hall.c side.c)
 target_link_libraries(nocturne-gallery PRIVATE nocturne_exhibits)
+if(NOT NK_WEB_PAGE)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+    target_link_libraries(nocturne-gallery PRIVATE Threads::Threads)
+endif()
 nocturne_app_program(nocturne-gallery)
 
 add_executable(nocturne-play ../players/c/main.c)
@@ -15,7 +24,7 @@ nocturne_app_program(nocturne-play)
 
 # An exhibit is a directory under apps/exhibits: scene.json (the document),
 # feed.c (its ExhibitSpec and live data) and, optionally, the same feed in
-# other languages for the placard. apps/exhibits/ORDER lists what hangs, in
+# other languages for the source code sheet. apps/exhibits/ORDER lists what hangs, in
 # order. Adding an exhibit changes no file here.
 set(EXHIBITS ${CMAKE_CURRENT_SOURCE_DIR}/../exhibits)
 set(NOCTURNE_EXHIBIT_ORDER "${EXHIBITS}/ORDER" CACHE FILEPATH "The list of exhibits to hang")
@@ -27,7 +36,9 @@ set(list_source "#include \"exhibit_embed.h\"\n")
 set(list_items "")
 foreach(id IN LISTS exhibit_ids)
     nocturne_embed(nocturne_exhibits doc_${id} ${EXHIBITS}/${id}/scene.json)
-    target_sources(nocturne_exhibits PRIVATE ${EXHIBITS}/${id}/feed.c)
+    # feed.c, and what else of C it is made of.
+    file(GLOB feed_files CONFIGURE_DEPENDS ${EXHIBITS}/${id}/*.c)
+    target_sources(nocturne_exhibits PRIVATE ${feed_files})
     string(APPEND embed_header "extern const char doc_${id}[];\n")
     set(sources "")
     foreach(pair IN LISTS feed_languages)
@@ -55,10 +66,14 @@ target_sources(nocturne_exhibits PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/exhibit_li
 # and `hang`: every exhibit in ORDER opens at 72x22, 120x36 and 240x70 with
 # no command refused.
 if(NOT NK_WEB_PAGE AND Python3_Interpreter_FOUND)
-    set(gallery_tests hang prompts oblique palettes palette_hall palette_swatches ramps radio writing tidewatch typed_once)
+    set(gallery_tests hang options prompts oblique palettes palette_hall palette_swatches ramps radio writing tidewatch logbook logbook_open typed_once starwrite starwrite_first)
     foreach(test ${gallery_tests})
         add_test(NAME gallery_${test}
                  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/run.py --gallery $<TARGET_FILE:nocturne-gallery>
                          --source ${CMAKE_CURRENT_SOURCE_DIR}/test --test ${test})
     endforeach()
+    # The same program in a terminal, where pieces are drawn on a second thread.
+    if(UNIX)
+        add_test(NAME gallery_live COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/test/live.py --gallery $<TARGET_FILE:nocturne-gallery>)
+    endif()
 endif()

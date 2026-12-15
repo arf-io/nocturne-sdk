@@ -4,6 +4,7 @@
 #include <nocturne/controls.h>
 
 #include "component_internal.h"
+#include <string.h>
 
 typedef struct NtControlPress {
     NtPointerId pointer;
@@ -16,6 +17,16 @@ NtResult nt_control_leaf(const void *state, NtLayoutContext *context, NtCellSize
 NtCellSize nt_control_fit(NtCellSize size, NtConstraints constraints);
 NtCellStyle nt_control_colors(NtNodeId node, NtControlStyle style, bool engaged);
 bool nt_control_style_valid(NtControlStyle style);
+/* Whether two records draw alike. Bytes past a mark's length may differ, which only makes two marks count as two. */
+bool nt_control_style_same(const NtControlStyle *a, const NtControlStyle *b);
+static inline bool nt_cell_style_same(NtCellStyle a, NtCellStyle b)
+{
+    return !memcmp(&a,&b,sizeof(a));
+}
+static inline bool nt_bytes_same(NtByteView a, NtByteView b)
+{
+    return a.count == b.count && (!a.count || !memcmp(a.data,b.data,a.count));
+}
 /* The marks a style draws with: its own when custom, the stock set otherwise. */
 const NtControlMarks *nt_control_marks(const NtControlStyle *style);
 uint32_t nt_mark_columns(const NtMark *mark);

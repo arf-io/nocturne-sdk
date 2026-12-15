@@ -2,7 +2,8 @@
 # size 120x36
 # The oblique sky: change the heading and the slant with the keys, the
 # haze with a click in the list and the wheel, turn the camera by dragging,
-# hold it with space, hide the panel with h and bring it back.
+# hold it with space, hide the panel with h and bring it back, then change the
+# speed while the stars stream.
 wait 3000
 dump oblique-0.cells
 key right
@@ -31,3 +32,14 @@ dump oblique-6.cells
 key h
 wait 600
 dump oblique-7.cells
+key up
+key up
+key up
+key up
+wait 33
+dump oblique-8.cells
+key right
+key right
+key right
+wait 100
+dump oblique-9.cells

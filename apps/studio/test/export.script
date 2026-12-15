@@ -30,3 +30,5 @@ drag 113 22 128 33 200
 wait 500
 key s ctrl
 wait 200
+key enter
+wait 200

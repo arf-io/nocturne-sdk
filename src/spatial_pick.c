@@ -20,24 +20,23 @@ static void ray_scores(const NtSpatialProjection *projection, const NtVec3 view[
     }
 }
 
-/* The exact test below decides every hit. This is the same arithmetic in
- * doubles with a bound on its error, used only to leave out candidates the
- * exact test is certain to refuse:
+/* The exact test's own arithmetic in doubles, with a bound on its error. It
+ * says only what the exact test is certain to say:
  *
  *   miss    one weight is certainly positive and another certainly
  *           negative, so whichever sign the divisor takes, one normalized
  *           weight is negative, which is the exact test's own reason
+ *   hit     all three weights certainly have one sign
  *   range   [low, high] certainly contains the candidate's depth, so one
  *           whose low is beyond another's high is certainly behind it
  *
  * Anything uncertain is reported as neither, and goes to the exact
- * arithmetic. No result depends on this function. */
-typedef struct Approximate { bool miss, ranged; double low, high; } Approximate;
-
-static Approximate approximate(const NtSpatialProjection *projection, NtSpatialScreenRatio screen, const NtVec3 view[3])
+ * arithmetic, so no result depends on which of the two answered. */
+NtSpatialEstimate nt_spatial_estimate(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                                      const NtVec3 view[3])
 {
     const double tiny = 4*DBL_EPSILON, least = 1e-290;
-    Approximate out = {false,false,0,0};
+    NtSpatialEstimate out = {false,false,false,0,0};
     double h[3], v[3], eh[3], ev[3], w[3], ew[3];
     const double slope_x = screen.numerator.x*projection->half_width, slope_y = screen.numerator.y*projection->half_height;
     for (unsigned i = 0; i < 3; ++i) {
@@ -47,7 +46,7 @@ static Approximate approximate(const NtSpatialProjection *projection, NtSpatialS
         h[i] = ax-bx; eh[i] = tiny*(fabs(ax)+fabs(bx));
         v[i] = ay-by; ev[i] = tiny*(fabs(ay)+fabs(by));
     }
-    bool positive = false, negative = false;
+    unsigned positive = 0, negative = 0;
     for (unsigned i = 0; i < 3; ++i) {
         const unsigned j = (i+1)%3, k = (i+2)%3;
         const double first = h[j]*v[k], second = h[k]*v[j];
@@ -56,10 +55,11 @@ static Approximate approximate(const NtSpatialProjection *projection, NtSpatialS
             2*(fabs(h[j])*ev[k]+fabs(v[k])*eh[j]+eh[j]*ev[k]+fabs(h[k])*ev[j]+fabs(v[j])*eh[k]+eh[k]*ev[j]);
         if (!isfinite(w[i]) || !isfinite(ew[i])) return out;
         /* The least keeps products that underflowed out of the decision. */
-        positive |= w[i] > ew[i]+least;
-        negative |= w[i] < -ew[i]-least;
+        positive += w[i] > ew[i]+least;
+        negative += w[i] < -ew[i]-least;
     }
     if (positive && negative) { out.miss = true; return out; }
+    out.hit = positive == 3 || negative == 3;
     double divisor = 0, e_divisor = 0, depth = 0, e_depth = 0;
     for (unsigned i = 0; i < 3; ++i) {
         const double term = w[i]*-view[i].z;
@@ -78,8 +78,123 @@ static Approximate approximate(const NtSpatialProjection *projection, NtSpatialS
     return out;
 }
 
-static bool ray_weights(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
-                        const NtVec3 view[3], NtSpatialWeights *weights)
+/* ---- the weights in pairs of doubles -----------------------------------
+ *
+ * A pair is an unevaluated sum of two doubles, the second at most half a
+ * unit in the last place of the first: about 106 bits. With u = 2^-53, a sum
+ * of two pairs below is off by at most 3u^2 times the sum of the magnitudes
+ * and a product by at most 8u^2 times the product's magnitude; PAIR is
+ * 16u^2. A quotient adds at most 38u^2 of itself; QUOTIENT is 64u^2. What a
+ * value inherits from its operands is carried beside it. The bounds are
+ * themselves computed in doubles, which SLACK covers.
+ *
+ * This is what makes a picture quick: nearly every depth, coordinate and
+ * color has one possible rounding within its bound, which is then the one
+ * the exact arithmetic finds, and the rest go to the exact arithmetic. */
+#if defined(__FAST_MATH__) || (defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0)
+#define NT_PLAIN_DOUBLES 0          /* Pairs need every operation rounded to a double, in the order written. */
+#else
+#define NT_PLAIN_DOUBLES 1
+#endif
+#define PAIR (DBL_EPSILON*DBL_EPSILON*4)
+#define QUOTIENT (DBL_EPSILON*DBL_EPSILON*16)
+#define SLACK 1.001
+
+static NtSpatialPair pair_sum(double a, double b)
+{
+    const double sum = a+b, part = sum-a;
+    return (NtSpatialPair){sum,(a-(sum-part))+(b-part)};
+}
+
+static NtSpatialPair pair_product(double a, double b)
+{
+    const double split = 134217729, ca = split*a, cb = split*b;      /* 2^27+1 halves a significand. */
+    const double ah = ca-(ca-a), al = a-ah, bh = cb-(cb-b), bl = b-bh, product = a*b;
+    return (NtSpatialPair){product,((ah*bh-product)+ah*bl+al*bh)+al*bl};
+}
+
+static NtSpatialPair pair_add(NtSpatialPair a, NtSpatialPair b)
+{
+    const NtSpatialPair sum = pair_sum(a.high,b.high);
+    return pair_sum(sum.high,sum.low+(a.low+b.low));
+}
+
+static NtSpatialPair pair_multiply(NtSpatialPair a, NtSpatialPair b)
+{
+    const NtSpatialPair product = pair_product(a.high,b.high);
+    return pair_sum(product.high,product.low+(a.high*b.low+a.low*b.high));
+}
+
+static NtSpatialPair pair_negate(NtSpatialPair a) { return (NtSpatialPair){-a.high,-a.low}; }
+
+/* Products of six of these neither overflow nor lose bits at the bottom. */
+static bool mild(double value)
+{
+    const double size = fabs(value);
+    return size == 0 || (size > 1e-50 && size < 1e50);
+}
+
+/* position*denominator - slope*scale, as ray_scores has it. */
+static NtSpatialPair quick_score(double position, double denominator, NtSpatialPair slope, double scale, double *error)
+{
+    const NtSpatialPair first = pair_product(position,denominator), second = pair_multiply(slope,(NtSpatialPair){scale,0});
+    *error = 2*PAIR*(fabs(first.high)+fabs(second.high));
+    return pair_add(first,pair_negate(second));
+}
+
+bool nt_spatial_quick_weights(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                              const NtVec3 view[3], NtSpatialQuick *out)
+{
+    if (!NT_PLAIN_DOUBLES || !mild(projection->half_width) || !mild(projection->half_height)) return false;
+    const NtSpatialPair slope_x = pair_product(screen.numerator.x,projection->half_width);
+    const NtSpatialPair slope_y = pair_product(screen.numerator.y,projection->half_height);
+    NtSpatialPair h[3], v[3];
+    double eh[3], ev[3];
+    for (unsigned i = 0; i < 3; ++i) {
+        if (!mild(view[i].x) || !mild(view[i].y) || !mild(view[i].z)) return false;
+        const double scale = projection->kind == NT_SPATIAL_PERSPECTIVE ? -view[i].z : 1;
+        h[i] = quick_score(view[i].x,screen.denominator.x,slope_x,scale,&eh[i]);
+        v[i] = quick_score(view[i].y,screen.denominator.y,slope_y,scale,&ev[i]);
+    }
+    out->divisor = (NtSpatialPair){0,0};
+    out->divisor_error = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        const unsigned j = (i+1)%3, k = (i+2)%3;
+        const NtSpatialPair first = pair_multiply(h[j],v[k]), second = pair_multiply(h[k],v[j]);
+        out->weight[i] = pair_add(first,pair_negate(second));
+        out->error[i] = 2*PAIR*(fabs(first.high)+fabs(second.high)) +
+            2*(fabs(h[j].high)*ev[k]+fabs(v[k].high)*eh[j]+eh[j]*ev[k]+
+               fabs(h[k].high)*ev[j]+fabs(v[j].high)*eh[k]+eh[k]*ev[j]);
+        out->divisor_error += out->error[i]+PAIR*(fabs(out->divisor.high)+fabs(out->weight[i].high));
+        out->divisor = pair_add(out->divisor,out->weight[i]);
+    }
+    return fabs(out->divisor.high) > 4*out->divisor_error;
+}
+
+bool nt_spatial_quick_mean(const NtSpatialQuick *quick, double a, double b, double c, double *out)
+{
+    const double values[3] = {a,b,c};
+    NtSpatialPair sum = {0,0};
+    double error = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        if (!mild(values[i])) return false;
+        const NtSpatialPair term = pair_multiply(quick->weight[i],(NtSpatialPair){values[i],0});
+        error += quick->error[i]*fabs(values[i])+PAIR*(fabs(sum.high)+2*fabs(term.high));
+        sum = pair_add(sum,term);
+    }
+    const double first = sum.high/quick->divisor.high;
+    const NtSpatialPair left = pair_add(sum,pair_negate(pair_multiply(quick->divisor,(NtSpatialPair){first,0})));
+    const NtSpatialPair mean = pair_sum(first,left.high/quick->divisor.high);
+    const double size = fabs(mean.high);
+    if (!(size > 1e-200) || !(size < 1e200)) return false;
+    const double bound = SLACK*(QUOTIENT*size+2*(error+size*quick->divisor_error)/fabs(quick->divisor.high));
+    if (mean.high+(mean.low+bound) != mean.high || mean.high+(mean.low-bound) != mean.high) return false;
+    *out = mean.high;
+    return true;
+}
+
+bool nt_spatial_ray_weights(const NtSpatialProjection *projection, NtSpatialScreenRatio screen,
+                            const NtVec3 view[3], NtSpatialWeights *weights)
 {
     NtSpatialExact horizontal[3], vertical[3];
     ray_scores(projection, view, screen.numerator.x, screen.denominator.x, true, horizontal);
@@ -134,7 +249,7 @@ static bool consider(const NtSpatialProjection *projection, NtSpatialScreenRatio
 {
     const NtVec3 *view = triangles[i].view;
     NtSpatialWeights weights;
-    if (!ray_weights(projection, screen, view, &weights)) return false;
+    if (!nt_spatial_ray_weights(projection, screen, view, &weights)) return false;
     NtSpatialExact depth;
     nt_spatial_weighted(&weights, -view[0].z, -view[1].z, -view[2].z, &depth);
     if (nt_spatial_exact_compare_scaled(&depth, &weights.divisor, projection->near_depth) < 0 ||
@@ -164,9 +279,6 @@ bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpati
      * The exact ratio is still needed for triangle and depth predicates. */
     const NtSpatialScreen rounded = {.x=screen.numerator.x/screen.denominator.x,
                                       .y=screen.numerator.y/screen.denominator.y};
-#define OUTSIDE(i) (bounds && (bounds[i].empty || \
-    rounded.x < bounds[i].minimum.x || rounded.x > bounds[i].maximum.x || \
-    rounded.y < bounds[i].minimum.y || rounded.y > bounds[i].maximum.y))
     bool found = false;
     /* Whatever is nearest by the estimate goes first, so the rest can be
      * left out as certainly behind it without their exact arithmetic. */
@@ -175,8 +287,8 @@ bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpati
     if (count > 1 && !floor_depth)
         for (size_t at = 0; at < count; ++at) {
             const size_t i = candidates ? candidates[at] : at;
-            if (OUTSIDE(i)) continue;
-            const Approximate estimate = approximate(projection, screen, triangles[i].view);
+            if (bounds && nt_spatial_outside(&bounds[i],rounded)) continue;
+            const NtSpatialEstimate estimate = nt_spatial_estimate(projection, screen, triangles[i].view);
             if (!estimate.miss && estimate.ranged && estimate.low >= projection->near_depth && estimate.high < first_high) {
                 first_high = estimate.high;
                 first = at;
@@ -190,8 +302,8 @@ bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpati
     }
     for (size_t at = 0; at < count; ++at) {
         const size_t i = candidates ? candidates[at] : at;
-        if (at == first || OUTSIDE(i)) continue;
-        const Approximate estimate = approximate(projection, screen, triangles[i].view);
+        if (at == first || (bounds && nt_spatial_outside(&bounds[i],rounded))) continue;
+        const NtSpatialEstimate estimate = nt_spatial_estimate(projection, screen, triangles[i].view);
         if (estimate.miss || (found && estimate.ranged && estimate.low > best_high)) continue;
         if (consider(projection, screen, triangles, i, floor_depth, floor_divisor, floor_index, found,
                      index, selected, best_depth)) {
@@ -199,7 +311,6 @@ bool nt_spatial_nearest_candidate(const NtSpatialProjection *projection, NtSpati
             best_high = estimate.ranged ? estimate.high : INFINITY;
         }
     }
-#undef OUTSIDE
     return found;
 }
 

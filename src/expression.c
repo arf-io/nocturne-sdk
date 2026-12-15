@@ -1,5 +1,6 @@
 #include <nocturne/expression.h>
 
+#include "expression_internal.h"
 #include "heap_internal.h"
 
 #include <stdio.h>
@@ -20,7 +21,14 @@ struct NtStore {
     uint32_t count, capacity;
 };
 
-static bool bounded(double x) { return x >= -NT_DATA_NUMBER_LIMIT && x <= NT_DATA_NUMBER_LIMIT; }
+/* Numbers stay within +-1e12 (NT_DATA_NUMBER_LIMIT). A formula that reads
+ * a clock is wider, because a time in microseconds passes 1e12 after eleven
+ * and a half days: its result may be any exact whole number of a double, and
+ * its intermediates leave room to scale one. */
+#define EXACT_LIMIT 9007199254740991.0
+#define CLOCK_LIMIT 1e18
+static bool within(double x, double limit) { return x >= -limit && x <= limit; }
+static bool bounded(double x) { return within(x, NT_DATA_NUMBER_LIMIT); }
 
 NtResult nt_store_create(const NtAllocator *allocator, NtStore **out)
 {
@@ -71,24 +79,27 @@ NtResult nt_store_clone(const NtStore *store, NtStore **out)
     return NT_RESULT_OK;
 }
 
-static int payload_depth(const NtJson *j, uint32_t at, int depth)
+static int payload_depth(const NtJson *j, uint32_t at, int depth, int most)
 {
     const NtJsonToken *t = nt_json_token(j, at);
-    if (!t || depth > NT_DATA_PAYLOAD_DEPTH) return 0;
+    if (!t || depth > most) return 0;
     if (t->type == NT_JSON_ARRAY || t->type == NT_JSON_OBJECT)
         for (uint32_t child = at + 1; child < t->next; child = nt_json_token(j, child)->next)
-            if (!payload_depth(j, child, depth + 1)) return 0;
+            if (!payload_depth(j, child, depth + 1, most)) return 0;
     return 1;
 }
 
 /* The payload contract: 1..4095 bytes, at most 128 tokens and 8 levels,
- * and every string decodable within 4096 scalars. */
-static bool payload_valid(const NtJson *j, uint32_t at)
+ * and every string decodable within 4096 scalars. hosted_bytes and
+ * hosted_tokens are what an expression's host claimed of it: those leaves
+ * are the host's to bound (a track's 64 keys are more than 128 tokens). */
+static bool payload_bounded(const NtJson *j, uint32_t at, uint32_t hosted_bytes, uint32_t hosted_tokens, int levels)
 {
     const NtJsonToken *t = nt_json_token(j, at);
     if (!t) return false;
     const uint32_t length = t->end - t->start;
-    if (length < 1 || length > NT_DATA_PAYLOAD_BYTES || t->next - at > NT_DATA_PAYLOAD_TOKENS || !payload_depth(j, at, 1))
+    if (length < 1 || length - hosted_bytes > NT_DATA_PAYLOAD_BYTES || t->next - at - hosted_tokens > NT_DATA_PAYLOAD_TOKENS ||
+        !payload_depth(j, at, 1, levels))
         return false;
     for (uint32_t i = at; i < t->next; i++) {
         size_t count;
@@ -97,6 +108,12 @@ static bool payload_valid(const NtJson *j, uint32_t at)
     }
     return true;
 }
+
+/* An operator is an object and the array or the object of its operands: two levels of JSON for one of the formula, which
+ * the compiler counts, and at the bottom a literal with levels of its own. */
+enum { EXPRESSION_LEVELS = 2 * NT_EXPRESSION_DEPTH + NT_DATA_PAYLOAD_DEPTH };
+
+static bool payload_valid(const NtJson *j, uint32_t at) { return payload_bounded(j, at, 0, 0, NT_DATA_PAYLOAD_DEPTH); }
 
 static bool path_valid(const char *path)
 {
@@ -193,6 +210,14 @@ NtResult nt_store_set_number(NtStore *store, uint32_t slot, double value)
 {
     if (!nt_store_used(store, slot) || store->slots[slot].kind != NT_DATA_NUMBER) return NT_RESULT_INVALID_ARGUMENT;
     if (!bounded(value)) return NT_RESULT_OUT_OF_RANGE;
+    store->slots[slot].number = value;
+    return NT_RESULT_OK;
+}
+
+NtResult nt_store_set_clock(NtStore *store, uint32_t slot, double value)
+{
+    if (!nt_store_used(store, slot) || store->slots[slot].kind != NT_DATA_NUMBER) return NT_RESULT_INVALID_ARGUMENT;
+    if (!within(value, EXACT_LIMIT)) return NT_RESULT_OUT_OF_RANGE;
     store->slots[slot].number = value;
     return NT_RESULT_OK;
 }
@@ -303,6 +328,8 @@ struct NtExpression {
     NtJson *source;
     int count;
     bool intent, host;
+    unsigned reads;                /* NT_EXPRESSION_CLOCK and _MOTION, as its host marked it. */
+    NtExpressionSample sample;
     Node nodes[NT_EXPRESSION_NODES];
 };
 
@@ -311,6 +338,7 @@ typedef struct Compiler {
     const NtJson *j;
     const NtExpressionHost *host;
     NtExpression *f;
+    uint32_t hosted_bytes, hosted_tokens;   /* of the leaves the host has claimed */
 } Compiler;
 
 typedef struct Unit { const char *name; int dimension; double scale, offset; } Unit;
@@ -386,6 +414,9 @@ static int claim_host(Compiler *c, uint32_t at, bool numeric_only, Node *n)
     n->ref = (int)at;
     n->kind = numeric ? K_NUMERIC_HOST : K_DATA_HOST;
     c->f->host = true;
+    const NtJsonToken *leaf = nt_json_token(c->j, at);
+    c->hosted_bytes += leaf->end - leaf->start;
+    c->hosted_tokens += leaf->next - at;
     return 1;
 }
 
@@ -537,7 +568,7 @@ static int compile_data(Compiler *c, uint32_t at, int depth)
     }
     uint32_t arg = field(j, at, "literal");
     if (arg != NT_JSON_NONE) {
-        if (!allowed(j, at, "literal")) return -1;
+        if (!allowed(j, at, "literal") || !payload_depth(j, arg, 1, NT_DATA_PAYLOAD_DEPTH)) return -1;
         n->ref = (int)arg;
         return index;
     }
@@ -569,7 +600,13 @@ static int compile_data(Compiler *c, uint32_t at, int depth)
         Node numeric[NT_EXPRESSION_NODES];
         int count = 0;
         bool intent = false;
-        if (compile_numeric(c, numeric, &count, at, 1, &intent) != 0) return numeric_children(c, at, depth, index);
+        const uint32_t hosted_bytes = c->hosted_bytes, hosted_tokens = c->hosted_tokens;
+        if (compile_numeric(c, numeric, &count, at, depth, &intent) != 0) {
+            /* Not all numbers: what was claimed on the way is claimed again below. */
+            c->hosted_bytes = hosted_bytes;
+            c->hosted_tokens = hosted_tokens;
+            return numeric_children(c, at, depth, index);
+        }
         if (index + count > NT_EXPRESSION_NODES) return -1;
         for (int k = 0; k < count; k++) {
             Node copy = numeric[k];
@@ -621,14 +658,13 @@ NtResult nt_expression_compile(const NtAllocator *allocator, const NtStore *stor
     NtAllocator a;
     if (!store || !out || !nt_json_token(json, token) || language > NT_EXPRESSION_DATA || !nt_allocator_get(allocator, &a))
         return NT_RESULT_INVALID_ARGUMENT;
-    if (language == NT_EXPRESSION_DATA && !payload_valid(json, token)) return NT_RESULT_INVALID_ARGUMENT;
     NtExpression *f = (NtExpression *)nt_heap_zalloc(&a, sizeof *f);
     if (!f) return NT_RESULT_ALLOCATION_FAILED;
     f->allocator = a;
     f->language = language;
     NtResult r = copy_json(&a, json, token, &f->source);
     if (r) { nt_heap_free(&a, f); return r; }
-    Compiler c = {store, f->source, host, f};
+    Compiler c = {store, f->source, host, f, 0, 0};
     bool ok;
     if (language == NT_EXPRESSION_NUMERIC) {
         int count = 0;
@@ -636,7 +672,7 @@ NtResult nt_expression_compile(const NtAllocator *allocator, const NtStore *stor
         ok = compile_numeric(&c, f->nodes, &count, 0, 1, &intent) == 0;
         f->count = count;
         f->intent = intent;
-    } else ok = compile_data(&c, 0, 1) == 0;
+    } else ok = compile_data(&c, 0, 1) == 0 && payload_bounded(json, token, c.hosted_bytes, c.hosted_tokens, EXPRESSION_LEVELS);
     if (!ok) { nt_expression_destroy(f); return NT_RESULT_INVALID_ARGUMENT; }
     *out = f;
     return NT_RESULT_OK;
@@ -666,6 +702,28 @@ NtExpressionLanguage nt_expression_language(const NtExpression *e) { return e ? 
 size_t nt_expression_nodes(const NtExpression *e) { return e ? (size_t)e->count : 0; }
 bool nt_expression_uses_intent(const NtExpression *e) { return e && e->intent; }
 bool nt_expression_uses_host(const NtExpression *e) { return e && e->host; }
+void nt_expression_mark(NtExpression *e, unsigned reads, NtExpressionSample sample)
+{
+    if (!e) return;
+    e->reads |= reads;
+    e->sample = sample;
+}
+bool nt_expression_moves(const NtExpression *e) { return e && e->reads; }
+
+/* A clock is read, or a value that holds one (only a clock's formula writes
+ * a value beyond 1e12). */
+bool nt_expression_wide(const NtExpression *e, const NtStore *store)
+{
+    if (!e) return false;
+    if (e->reads & NT_EXPRESSION_CLOCK) return true;
+    for (int i = 0; i < e->count; i++) {
+        const Node *n = &e->nodes[i];
+        const bool numeric = e->language == NT_EXPRESSION_NUMERIC;
+        if (n->kind == (numeric ? 2 : K_SPLICE + 2) && n->ref == 5) return true;
+        if ((n->kind == 1 || (!numeric && n->kind == K_SPLICE + 1)) && !bounded(nt_store_number(store, (uint32_t)n->ref))) return true;
+    }
+    return false;
+}
 NtByteView nt_expression_source(const NtExpression *e) { return e ? nt_json_text(e->source) : (NtByteView){0}; }
 
 bool nt_expression_uses_slot(const NtExpression *e, uint32_t slot)
@@ -680,13 +738,13 @@ bool nt_expression_uses_slot(const NtExpression *e, uint32_t slot)
 }
 
 /* Bounded operators shared by both languages. kind is the numeric kind. */
-static bool operation(int kind, int ref, const double *args, int count, double *out)
+static bool operation(int kind, int ref, const double *args, int count, double limit, double *out)
 {
     if (kind < 3 || kind > 17 || count < 1 || count > 16) return false;
     if ((kind == 9 || kind == 10 || (kind >= 12 && kind <= 14) || kind == 17) ? count != 1 :
         (kind == 11 || kind == 15) ? count != 3 : kind == 16 ? count != 5 :
         (kind == 4 || kind == 6) ? count != 2 : count < 2) return false;
-    for (int k = 0; k < count; k++) if (!bounded(args[k])) return false;
+    for (int k = 0; k < count; k++) if (!within(args[k], limit)) return false;
     double x = 0;
     if (kind == 9) x = -args[0];
     else if (kind == 10) x = args[0] == 0 ? 0 : args[0] < 0 ? -args[0] : args[0];
@@ -701,19 +759,19 @@ static bool operation(int kind, int ref, const double *args, int count, double *
         if (kind == 14 && args[0] - fl >= .5) x += 1;
     } else if (kind == 15) {
         const double span = args[1] - args[0], scaled = span * args[2];
-        if (!bounded(span) || !bounded(scaled)) return false;
+        if (!within(span, limit) || !within(scaled, limit)) return false;
         x = args[0] + scaled;
     } else if (kind == 16) {
         const double input = args[2] - args[1], output = args[4] - args[3], delta = args[0] - args[1];
-        if (input == 0 || !bounded(input) || !bounded(output) || !bounded(delta)) return false;
+        if (input == 0 || !within(input, limit) || !within(output, limit) || !within(delta, limit)) return false;
         const double fraction = delta / input, scaled = fraction * output;
-        if (!bounded(fraction) || !bounded(scaled)) return false;
+        if (!within(fraction, limit) || !within(scaled, limit)) return false;
         x = args[3] + scaled;
     } else if (kind == 17) {
         if (!unit_pair(ref)) return false;
         const Unit *from = &units[ref / 16], *to = &units[ref % 16];
         const double scaled = args[0] * from->scale, canonical = scaled + from->offset, delta = canonical - to->offset;
-        if (!bounded(scaled) || !bounded(canonical) || !bounded(delta)) return false;
+        if (!within(scaled, limit) || !within(canonical, limit) || !within(delta, limit)) return false;
         x = delta / to->scale;
     } else {
         x = args[0];
@@ -727,10 +785,10 @@ static bool operation(int kind, int ref, const double *args, int count, double *
             case 8: if (args[k] > x) x = args[k]; break;
             default: return false;
             }
-            if (!bounded(x)) return false;
+            if (!within(x, limit)) return false;
         }
     }
-    if (!bounded(x)) return false;
+    if (!within(x, limit)) return false;
     *out = x;
     return true;
 }
@@ -767,11 +825,13 @@ typedef struct Eval {
     NtJson *arena[NT_EXPRESSION_NODES + 1];
     int arena_count;
     NtJsonWriter *scratch;
+    double limit;
 } Eval;
 
 static bool host_value(Eval *e, const Node *n, NtJson **out)
 {
     if (!e->host || !e->host->evaluate || e->arena_count > NT_EXPRESSION_NODES) return false;
+    if (!e->scratch && nt_json_writer_create(nt_allocator_arg(&e->f->allocator), 0, &e->scratch)) return false;
     nt_json_writer_reset(e->scratch);
     if (e->host->evaluate(e->host->context, e->f->source, (uint32_t)n->ref, n->host, e->scratch) ||
         nt_json_writer_status(e->scratch)) return false;
@@ -780,6 +840,15 @@ static bool host_value(Eval *e, const Node *n, NtJson **out)
     if (nt_json_parse(nt_allocator_arg(&e->f->allocator), nt_json_writer_view(e->scratch), &limits, &json, NULL)) return false;
     e->arena[e->arena_count++] = json;
     *out = json;
+    return true;
+}
+
+static bool host_number(Eval *e, const Node *n, double *out)
+{
+    if (e->host && e->f->sample && e->f->sample(e->host->context, e->f->source, (uint32_t)n->ref, n->host, out)) return true;
+    NtJson *json;
+    if (!host_value(e, n, &json) || nt_json_token(json, 0)->type != NT_JSON_NUMBER) return false;
+    *out = nt_json_token(json, 0)->number;
     return true;
 }
 
@@ -793,16 +862,13 @@ static bool numeric_eval(Eval *e, int at, double *out)
         x = nt_store_number(e->values, (uint32_t)n->ref);
     } else if (n->kind == 2) { if (!intent_field(e->intent, n->ref, &x)) return false; }
     else if (n->kind == 18) { if (!payload_number(e->intent, n->path, &x)) return false; }
-    else if (n->kind == K_NUMERIC_HOST) {
-        NtJson *json;
-        if (!host_value(e, n, &json) || nt_json_token(json, 0)->type != NT_JSON_NUMBER) return false;
-        x = nt_json_token(json, 0)->number;
-    } else {
+    else if (n->kind == K_NUMERIC_HOST) { if (!host_number(e, n, &x)) return false; }
+    else {
         double args[16];
         for (int k = 0; k < n->count; k++) if (!numeric_eval(e, n->children[k], &args[k])) return false;
-        return operation(n->kind, n->ref, args, n->count, out);
+        return operation(n->kind, n->ref, args, n->count, e->limit, out);
     }
-    if (!bounded(x)) return false;
+    if (!within(x, e->limit)) return false;
     *out = x;
     return true;
 }
@@ -911,7 +977,7 @@ static bool data_eval(Eval *e, int at, Result *out)
             number = nt_store_number(e->values, (uint32_t)n->ref);
         }
         if (n->kind == K_SPLICE + 2 && !intent_field(e->intent, n->ref, &number)) return false;
-        if (!bounded(number)) return false;
+        if (!within(number, e->limit)) return false;
         *out = (Result){NT_JSON_NUMBER, number, NULL, 0};
         return true;
     }
@@ -919,12 +985,13 @@ static bool data_eval(Eval *e, int at, Result *out)
         uint32_t selected;
         if (!e->intent || !e->intent->payload || nt_payload_resolve(e->intent->payload, 0, n->path, &selected) ||
             !token_result(e->intent->payload, selected, out)) return false;
-        return out->type == NT_JSON_NUMBER && bounded(out->number);
+        return out->type == NT_JSON_NUMBER && within(out->number, e->limit);
     }
     if (n->kind == K_SPLICE + K_NUMERIC_HOST) {
-        NtJson *json;
-        if (!host_value(e, n, &json) || !token_result(json, 0, out)) return false;
-        return out->type == NT_JSON_NUMBER && bounded(out->number);
+        double number;
+        if (!host_number(e, n, &number) || !within(number, e->limit)) return false;
+        *out = (Result){NT_JSON_NUMBER, number, NULL, 0};
+        return true;
     }
     Result args[16];
     if (n->kind == 8) {
@@ -957,7 +1024,7 @@ static bool data_eval(Eval *e, int at, Result *out)
             if (args[k].type != NT_JSON_NUMBER) return false;
             numbers[k] = args[k].number;
         }
-        if (!operation(n->kind - K_SPLICE, n->ref, numbers, n->count, &result)) return false;
+        if (!operation(n->kind - K_SPLICE, n->ref, numbers, n->count, e->limit, &result)) return false;
         *out = (Result){NT_JSON_NUMBER, result, NULL, 0};
         return true;
     }
@@ -1003,12 +1070,12 @@ NtResult nt_expression_evaluate(const NtExpression *expression, const NtStore *v
                                 NtJsonWriter *out)
 {
     if (!expression || !values || !out || expression->count < 1) return NT_RESULT_INVALID_ARGUMENT;
-    Eval e = {expression, values, intent, host, {0}, 0, NULL};
-    NtResult r = nt_json_writer_create(nt_allocator_arg(&expression->allocator), 0, &e.scratch);
-    if (r) return r;
+    const bool wide = nt_expression_wide(expression, values);
+    Eval e = {expression, values, intent, host, {0}, 0, NULL, wide ? CLOCK_LIMIT : NT_DATA_NUMBER_LIMIT};
+    NtResult r;
     if (expression->language == NT_EXPRESSION_NUMERIC) {
         double x;
-        r = numeric_eval(&e, 0, &x) ? nt_json_write_number(out, x) : NT_RESULT_OUT_OF_RANGE;
+        r = numeric_eval(&e, 0, &x) && (!wide || within(x, EXACT_LIMIT)) ? nt_json_write_number(out, x) : NT_RESULT_OUT_OF_RANGE;
     } else {
         Result result;
         if (!data_eval(&e, 0, &result)) r = NT_RESULT_OUT_OF_RANGE;
@@ -1023,17 +1090,17 @@ NtResult nt_expression_number(const NtExpression *expression, const NtStore *val
                               const NtExpressionIntent *intent, const NtExpressionHost *host, double *out)
 {
     if (!expression || !values || !out || expression->count < 1) return NT_RESULT_INVALID_ARGUMENT;
-    Eval e = {expression, values, intent, host, {0}, 0, NULL};
-    NtResult r = nt_json_writer_create(nt_allocator_arg(&expression->allocator), 0, &e.scratch);
-    if (r) return r;
+    const bool wide = nt_expression_wide(expression, values);
+    Eval e = {expression, values, intent, host, {0}, 0, NULL, wide ? CLOCK_LIMIT : NT_DATA_NUMBER_LIMIT};
     double x = 0;
     bool ok;
     if (expression->language == NT_EXPRESSION_NUMERIC) ok = numeric_eval(&e, 0, &x);
     else {
         Result result;
-        ok = data_eval(&e, 0, &result) && result.type == NT_JSON_NUMBER && bounded(result.number);
+        ok = data_eval(&e, 0, &result) && result.type == NT_JSON_NUMBER && within(result.number, e.limit);
         x = result.number;
     }
+    if (wide && !within(x, EXACT_LIMIT)) ok = false;
     eval_finish(&e);
     if (!ok) return NT_RESULT_OUT_OF_RANGE;
     *out = x;

@@ -172,7 +172,7 @@ A scene document names one on the `material` resource:
 pattern member (`kind`, `focus`, `scale`, `rotation`, `wrap`, `color`, ...);
 the resource's other fields, when present, replace the stock's. A `paint`
 resource takes `stock` and `stockOptions` for the ink alone. The Studio's
-MATERIALS shelf has a starter for each.
+MATERIALS group has a starter for each.
 
 ## Options
 

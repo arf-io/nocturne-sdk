@@ -16,6 +16,17 @@ test('a page names its script and stylesheet by the versions the build gives', (
     assert.match(notFound(), /site\.css"/);
 });
 
+test('every page names the whole version it was built from', async () => {
+    const {readFileSync} = await import('node:fs');
+    const {home} = await import('../pages.mjs');
+    const version = /project\(Nocturne VERSION ([\d.]+)/.exec(readFileSync(new URL('../../CMakeLists.txt', import.meta.url), 'utf8'))[1];
+    for (const html of [home({feeds: [], exhibits: [], entries: 0, media: path => path}), appPage('studio', {}), appPage('gallery', {exhibits: []}), notFound()]) {
+        const footer = /<footer class="site">[\s\S]*?<\/footer>/.exec(html);
+        if (footer) assert.ok(footer[0].includes(`/releases/tag/Nocturne-v${version}">Nocturne SDK ${version}</a>`), footer[0]);
+    }
+    assert.match(home({feeds: [], exhibits: [], entries: 0, media: path => path}), /<footer class="site">/);
+});
+
 test('only the Studio page may reach the font host; every other page reaches the site alone', () => {
     const policy = html => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(html)[1];
     const connect = html => /connect-src ([^;]*)/.exec(policy(html))[1];
@@ -50,7 +61,7 @@ test("the front page's Studio is a demonstration that opens the Studio page, and
     // The page no longer tells a visitor to work in the small one, or lists its keys there.
     assert.doesNotMatch(section, /it is yours/);
     assert.doesNotMatch(section, /<kbd>/);
-    assert.match(section, /click it to open the Studio in the whole window/);
+    assert.match(section, /Click it to open the Studio\./);
     // The other stages of the front page are as they were: none of them sits under an opening link.
     assert.equal([...html.matchAll(/class="opens"/g)].length, 1);
 });

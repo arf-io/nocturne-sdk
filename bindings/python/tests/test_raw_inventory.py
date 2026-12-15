@@ -18,6 +18,8 @@ HEADERS = {"posix_host.h": "posix_host", "web_host.h": "web_host", "gtk_host.h":
            "spatial_surface.h": "spatial", "model_view.h": "spatial", "camera_rig.h": "spatial",
            "backdrop.h": "spatial", "layer_raster.h": "spatial", "spatial_ribbon.h": "spatial",
            "graph_spatial.h": "spatial", "layer_view.h": "spatial", "scene_spatial.h": "spatial",
+           "window_background_warp.h": "spatial", "weather.h": "spatial", "sky.h": "spatial",
+           "stage_background.h": "spatial",
            "simulation.h": "simulation", "simulation_view.h": "simulation", "scene_simulation.h": "simulation"}
 COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 FUNCTION = re.compile(r"\b(nt_[a-z0-9_]+)\s*\(")

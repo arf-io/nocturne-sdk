@@ -1,5 +1,6 @@
 /* Stock text transitions: the named schedules, pose formulas, trails and
  * inks of <nocturne/text_transition.h>, painted by the text effect. */
+#include <nocturne/text.h>
 #include <nocturne/text_transition.h>
 
 #include <nocturne/animation.h>
@@ -72,6 +73,7 @@ struct NtTextTransition {
     size_t text_bytes;
     uint32_t *points;               /* Code points; '\n' takes an index. */
     int *rank, *point_at_byte, *column, *row;
+    int *run, span;                 /* Columns before each code point with every line in one row, and in all. */
     Glyph *shown;                   /* SOURCE_PAINT: each code point's glyph while painting. */
     int x, y, width, easing, batch, trail_length, hide, reverse, random_order, local, phase_model;
     uint32_t seed;
@@ -80,6 +82,7 @@ struct NtTextTransition {
     NtRgba ink;
     Glyph alphabet[MAX_ALPHABET];
     uint32_t alphabet_points[MAX_ALPHABET];
+    uint8_t alphabet_columns[MAX_ALPHABET];
     int alphabet_count;
     int screen_columns, screen_rows;
     NtTimeUs start_us;
@@ -121,6 +124,22 @@ static int decode(const char *s, size_t n, uint32_t *out, int capacity)
         i += 1 + extra;
     }
     return count;
+}
+
+static uint8_t columns_of(NtByteView glyph)
+{
+    const NtWidthPolicy policy = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO};
+    NtGlyphMetrics metrics;
+    return nt_glyph_measure(glyph, policy, &metrics) == NT_RESULT_OK && metrics.columns == 2 ? 2 : 1;
+}
+
+/* The alphabet's entry k, or the next that is as wide as a cluster; -1 when
+ * none is. A glyph of another width cannot stand in the cluster's place. */
+static int letter(const struct NtTextTransition *q, int k, unsigned columns)
+{
+    for (int n = 0; n < q->alphabet_count; ++n, k = (k + 1) % q->alphabet_count)
+        if (q->alphabet_columns[k] == columns) return k;
+    return -1;
 }
 
 /* ---- numbers ---- */
@@ -220,9 +239,20 @@ static const Glyph ash[4] = {{{'\xc2', '\xb7'}, 2}, {{'\xe2', '\x88', '\x99'}, 3
                              {{'\xe2', '\xa0', '\x88'}, 3}};
 static const uint32_t ash_points[4] = {0xb7, 0x2219, 0x2801, 0x2808};
 
-static void set_glyph(NtTextPose *pose, const Glyph *glyph)
+/* A mark in the cluster's place. The marks are one column wide: a wide
+ * cluster stays itself. */
+static void set_mark(const NtTextEffectSample *sample, NtTextPose *pose, const Glyph *glyph)
 {
-    pose->glyph = (NtByteView){glyph->bytes, glyph->count};
+    if (sample->cluster.columns == 1) pose->glyph = (NtByteView){glyph->bytes, glyph->count};
+}
+
+/* The alphabet's entry k, if one is as wide as the cluster. Where it is the
+ * cluster's own letter without its accents, the cluster stays whole. */
+static void set_letter(const Run *q, int i, const NtTextEffectSample *sample, NtTextPose *pose, int k)
+{
+    k = letter(q, k, sample->cluster.columns);
+    if (k < 0 || (q->alphabet_points[k] == q->points[i] && q->alphabet[k].count != sample->cluster.glyph.count)) return;
+    pose->glyph = (NtByteView){q->alphabet[k].bytes, q->alphabet[k].count};
 }
 
 static NtResult ink_of(const Run *q, int i, NtTimeUs elapsed, int trail, double hue, NtRgba *color, double *alpha)
@@ -264,6 +294,8 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
     const double raw = sample->progress, p = ease(q, raw), away = hide ? p : 1 - p;
     const double r = rnd(q->seed, profile ? (uint32_t)i * 7 : (uint32_t)i + 811);
     const double b = rnd(q->seed, profile ? (uint32_t)i * 7 + 1 : (uint32_t)i + 1901);
+    const bool wide = sample->cluster.columns != 1;
+    bool gone = false;                  /* A wide cluster where a narrow one would be a space. */
     out.alpha = hide ? 1 - p : p;
     if (profile) {
         const double visibility = hide ? 1 - raw : raw, sign = hide ? 1 : -1;
@@ -277,8 +309,8 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             break;
         case 3:
             if (age >= 0)
-                set_glyph(pose, &q->alphabet[(int)(rnd(q->seed ^ (uint32_t)i,
-                    (uint32_t)(since * q->scramble_hz / 1000)) * q->alphabet_count)]);
+                set_letter(q, i, sample, pose, (int)(rnd(q->seed ^ (uint32_t)i,
+                    (uint32_t)(since * q->scramble_hz / 1000)) * q->alphabet_count));
             out.alpha = hide ? 1 - raw : dmin(1, raw * 5);
             break;
         case 4: {
@@ -291,8 +323,8 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             const int steps = (int)(since * q->scramble_hz / 1000);
             const int start = ((target - total) % n + n) % n;
             const int index = (start + (steps < total ? steps : total)) % n;
-            if (index != q->alphabet_count) set_glyph(pose, &q->alphabet[index]);
-            else if (hide) set_glyph(pose, &space);
+            if (index != q->alphabet_count) set_letter(q, i, sample, pose, index);
+            else if (hide) { set_mark(sample, pose, &space); gone = wide; }
             out.y += sind(since * q->scramble_hz * .18) * away * .35;
             out.alpha = hide ? 1 - raw : dmin(1, raw * 7);
             break;
@@ -302,8 +334,8 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             out.y += (alg == 18 ? 1 : -1) * q->distance * away * (hide ? -1 : 1);
             out.alpha = eased(NT_SMOOTH, visibility);
             break;
-        case 7: out.x += (hide ? -1 : 1) * (q->count + q->scatter) * away; break;
-        case 19: out.x = (q->count - 1) * .5 + (column - (q->count - 1) * .5) * (1 - away) - column; break;
+        case 7: out.x += (hide ? -1 : 1) * (q->span + q->scatter) * away; break;
+        case 19: out.x = (q->span - 1) * .5 + (column - (q->span - 1) * .5) * (1 - away) - column; break;
         case 9: {
             const double a = r * 360 + away * q->cycles * 360;
             out.x += cosd(a) * q->scatter * away;
@@ -352,7 +384,7 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
         }
         case 3: {
             const uint32_t tick = (uint32_t)(since * q->scramble_hz / 1000);
-            set_glyph(pose, &q->alphabet[(int)(rnd(q->seed ^ ((uint32_t)(i + 1) * 919u), tick) * q->alphabet_count)]);
+            set_letter(q, i, sample, pose, (int)(rnd(q->seed ^ ((uint32_t)(i + 1) * 919u), tick) * q->alphabet_count));
             out.alpha = hide ? 1 - p : dmin(1, p * 4);
             break;
         }
@@ -362,7 +394,7 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             int target = 0;
             for (int k = 0; k < n; k++) if (q->alphabet_points[k] == glyph) { target = k; break; }
             const double steps = n * q->cycles + (target - start + n) % n, pos = start + raw * steps;
-            set_glyph(pose, &q->alphabet[(int)pos % n]);
+            set_letter(q, i, sample, pose, (int)pos % n);
             const double flip = .18 + .82 * fabs(cosd((pos - floor(pos)) * 180));
             out.alpha = (hide ? 1 - p : dmin(1, p * 4)) * (.65 + .35 * flip);
             break;
@@ -385,7 +417,7 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             const double travel = source ? p : hide ? p : 1 - p;
             out.x += (r - .5) * q->scatter * travel + sind((travel * 7 + b * 5) * 180 / PI) * travel;
             out.y += -q->distance * travel * (.3 + .7 * b) + q->distance * travel * travel * .8;
-            if (travel > .3) set_glyph(pose, &ash[i % 4]);
+            if (travel > .3) set_mark(sample, pose, &ash[i % 4]);
             out.alpha = source ? 1 - p : hide ? 1 - p : p;
             break;
         }
@@ -401,7 +433,7 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
             break;
         case 12:
             out.x += (i % 2 ? 1 : -1) * 2 * away;
-            if (raw < .18) set_glyph(pose, &rule);
+            if (raw < .18) set_mark(sample, pose, &rule);
             out.alpha = hide ? 1 - p : dmin(1, p * 5);
             break;
         case 13:
@@ -418,9 +450,10 @@ static NtResult pose_main(const Run *q, int i, const NtTextEffectSample *sample,
         if (profile) {
             out.alpha = hide ? 1 : 0;
             if (hide) { out.x = 0; out.y = 0; pose->glyph = sample->cluster.glyph; }
-            else if (alg == 4) set_glyph(pose, &space);
+            else if (alg == 4) { set_mark(sample, pose, &space); gone = wide; }
         } else if (!hide) out.alpha = 0;
     }
+    if (gone) out.alpha = 0;
     pose->offset = (NtPoint){out.x, out.y};
     pose->opacity = clamp(out.alpha, 0, 1);
     pose->color.foreground = hue_shift(q->ink, out.hue);
@@ -465,12 +498,20 @@ static uint32_t paint_glyph(const Run *q, uint32_t g)
     return g < 32 || (g >= 127 && g <= 159) ? (q->identity->profile || g == 10 ? 32 : '?') : g;
 }
 
-/* The pose in screen cells. */
-static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
+/* The alphabet's entry k as set_letter takes it, or the cluster's own point. */
+static uint32_t paint_letter(const Run *q, int k, unsigned columns, uint32_t own)
+{
+    k = letter(q, k, columns);
+    return k < 0 ? own : q->alphabet_points[k];
+}
+
+/* The pose in screen cells, of a cluster that begins at code point i and is
+ * so many columns wide. glyph is its own first point or a mark of its width. */
+static PaintPose paint_pose(const Run *q, int i, unsigned columns, double age, int reduced)
 {
     const int alg = q->identity->algorithm, profile = q->identity->profile, hide = q->hide;
     PaintPose out = {q->x + q->column[i], q->y + q->row[i], 1, 0, q->points[i]};
-    if (profile) { out.x = q->x + i; out.y = q->y; }
+    if (profile) { out.x = q->x + q->run[i]; out.y = q->y; }
     double delay, duration;
     timing(q, i, &delay, &duration);
     const double raw = age < delay ? 0 : duration == 0 ? 1 : clamp((age - delay) / duration, 0, 1);
@@ -495,7 +536,7 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             break;
         case 3:
             if (age >= delay)
-                out.glyph = q->alphabet_points[(int)(rnd(q->seed ^ (uint32_t)i, (uint32_t)((age - delay) * q->scramble_hz / 1000)) * q->alphabet_count)];
+                out.glyph = paint_letter(q, (int)(rnd(q->seed ^ (uint32_t)i, (uint32_t)((age - delay) * q->scramble_hz / 1000)) * q->alphabet_count), columns, out.glyph);
             out.alpha = hide ? 1 - raw : dmin(1, raw * 5);
             break;
         case 4: {
@@ -507,15 +548,15 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             if (total < 1) total = 1;
             const int steps = (int)(dmax(0, age - delay) * q->scramble_hz / 1000), start = ((target - total) % n + n) % n;
             const int index = (start + (steps < total ? steps : total)) % n;
-            out.glyph = index == q->alphabet_count ? target_glyph : q->alphabet_points[index];
+            out.glyph = index == q->alphabet_count ? target_glyph : paint_letter(q, index, columns, out.glyph);
             out.y += ssin(dmax(0, age - delay) * q->scramble_hz * .18) * away * .35;
             out.alpha = hide ? 1 - raw : dmin(1, raw * 7);
             break;
         }
         case 5: case 6: out.x += (alg == 5 ? -1 : 1) * q->scatter * away; out.alpha = eased(NT_SMOOTH, visibility); break;
         case 18: case 16: out.y += (alg == 18 ? 1 : -1) * q->distance * away * (hide ? -1 : 1); out.alpha = eased(NT_SMOOTH, visibility); break;
-        case 7: out.x += (hide ? -1 : 1) * (q->count + q->scatter) * away; break;
-        case 19: out.x = q->x + (q->count - 1) * .5 + (i - (q->count - 1) * .5) * (1 - away); break;
+        case 7: out.x += (hide ? -1 : 1) * (q->span + q->scatter) * away; break;
+        case 19: out.x = q->x + (q->span - 1) * .5 + (q->run[i] - (q->span - 1) * .5) * (1 - away); break;
         case 9: {
             const double a = r * 360 + away * q->cycles * 360;
             out.x += scos(a) * q->scatter * away;
@@ -556,7 +597,7 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             break;
         case 3: {
             const uint32_t tick = (uint32_t)(dmax(0, age - delay) * q->scramble_hz / 1000);
-            out.glyph = q->alphabet_points[(int)(rnd(q->seed ^ ((uint32_t)(i + 1) * 919u), tick) * q->alphabet_count)];
+            out.glyph = paint_letter(q, (int)(rnd(q->seed ^ ((uint32_t)(i + 1) * 919u), tick) * q->alphabet_count), columns, out.glyph);
             out.alpha = hide ? 1 - p : dmin(1, p * 4);
             break;
         }
@@ -566,7 +607,7 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             int target = 0;
             for (int k = 0; k < n; k++) if (q->alphabet_points[k] == glyph) { target = k; break; }
             const double steps = n * q->cycles + (target - start + n) % n, pos = start + raw * steps;
-            out.glyph = q->alphabet_points[(int)pos % n];
+            out.glyph = paint_letter(q, (int)pos % n, columns, out.glyph);
             const double flip = .18 + .82 * fabs(scos((pos - floor(pos)) * 180));
             out.alpha = (hide ? 1 - p : dmin(1, p * 4)) * (.65 + .35 * flip);
             break;
@@ -588,7 +629,7 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
         case 17:
             out.x += (r - .5) * q->scatter * p + ssin((p * 7 + b * 5) * 180 / PI) * p;
             out.y += -q->distance * p * (.3 + .7 * b) + q->distance * p * p * .8;
-            if (p > .3) out.glyph = ash_points[i % 4];
+            if (p > .3 && columns == 1) out.glyph = ash_points[i % 4];
             out.alpha = 1 - p;
             break;
         case 10:
@@ -601,7 +642,7 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             out.y += (hide ? 1 : -1) * q->distance * (.5 + .5 * b) * (hide ? p * p : 1 - p);
             out.alpha = hide ? 1 - p : dmin(1, p * 2.5);
             break;
-        case 12: out.x += (i % 2 ? 1 : -1) * 2 * away; if (raw < .18) out.glyph = 0x2500; out.alpha = hide ? 1 - p : dmin(1, p * 5); break;
+        case 12: out.x += (i % 2 ? 1 : -1) * 2 * away; if (raw < .18 && columns == 1) out.glyph = 0x2500; out.alpha = hide ? 1 - p : dmin(1, p * 5); break;
         case 13: out.y += (hide ? 1 : -1) * q->distance * away + ssin(raw * 540) * q->overshoot * q->distance * (1 - raw); break;
         case 15: out.x += (i % q->width < q->width * .5 ? -1 : 1) * q->scatter * away; out.alpha = hide ? 1 - p : dmin(1, p * 2); break;
         default: break;
@@ -614,12 +655,13 @@ static PaintPose paint_pose(const Run *q, int i, double age, int reduced)
             else if (alg == 4) out.glyph = ' ';
         } else if (!hide) out.alpha = 0;
     }
+    if (columns != 1 && out.glyph == ' ') out.alpha = 0;
     out.alpha = clamp(out.alpha, 0, 1);
     return out;
 }
 
 /* A trail layer of a sequenced run: false when the layer does not exist. */
-static int paint_trail(const Run *q, int i, int trail, double age, PaintPose *out)
+static int paint_trail(const Run *q, int i, unsigned columns, int trail, double age, PaintPose *out)
 {
     const int alg = q->identity->algorithm, profile = q->identity->profile;
     if (trail >= q->trail_length || q->local || !has_trails(alg)) return 0;
@@ -628,7 +670,7 @@ static int paint_trail(const Run *q, int i, int trail, double age, PaintPose *ou
     const double raw = age < delay ? 0 : duration == 0 ? 1 : clamp((age - delay) / duration, 0, 1);
     if (profile && raw >= 1) return 0;
     const double progress = profile ? ease(q, raw) : raw, away = q->hide ? progress : 1 - progress;
-    *out = paint_pose(q, i, age, 0);
+    *out = paint_pose(q, i, columns, age, 0);
     const int ordinal = trail + 1;
     out->x -= q->wind * ordinal * .15;
     out->y -= (q->hide ? 1 : -1) * ordinal * .45;
@@ -654,22 +696,25 @@ static NtResult paint_transform(Run *q, int i, const NtTextEffectSample *sample,
 {
     const int reduced = sample->motion == NT_MOTION_REDUCED;
     const double age = (double)sample->elapsed_us / 1000.0;
+    const unsigned columns = sample->cluster.columns;
     PaintPose p;
     pose->opacity = 0;
     pose->stamp = false;
     pose->placed = true;
     if (sample->trail) {
-        if (reduced || !q->identity->profile || !paint_trail(q, i, (int)sample->trail - 1, age, &p)) return NT_RESULT_OK;
+        if (reduced || !q->identity->profile || columns != 1 ||
+            !paint_trail(q, i, columns, (int)sample->trail - 1, age, &p)) return NT_RESULT_OK;
         p.glyph = 0xb7;
     } else {
-        p = paint_pose(q, i, age, reduced);
+        p = paint_pose(q, i, columns, age, reduced);
         if (!(p.alpha > 0)) return NT_RESULT_OK;
     }
     if (q->identity->profile && q->screen_columns && q->screen_rows) {
         int wrap = q->screen_columns - 10;
         if (wrap < 10) wrap = 10;
-        p.x = p.x - i + i % wrap;
-        p.y += (i / wrap) * 3;
+        const int run = q->run[i];
+        p.x = p.x - run + run % wrap;
+        p.y += (run / wrap) * 3;
         if (p.y < 5 || p.y >= q->screen_rows - 8) return NT_RESULT_OK;
     }
     double alpha = 1;
@@ -679,6 +724,9 @@ static NtResult paint_transform(Run *q, int i, const NtTextEffectSample *sample,
     const Glyph *shown = sample->trail ? &dot : &q->shown[i];
     if (!sample->trail) q->shown[i] = encode(p.glyph);
     pose->glyph = (NtByteView){shown->bytes, shown->count};
+    /* A cluster of several code points is drawn whole, not as its first. */
+    if (!sample->trail && p.glyph == q->points[i] && p.glyph >= 32 && shown->count != sample->cluster.glyph.count)
+        pose->glyph = sample->cluster.glyph;
     pose->offset = (NtPoint){p.x, p.y};
     pose->opacity = clamp(p.alpha * alpha, 0, 1);
     pose->stamp = true;
@@ -768,7 +816,7 @@ static NtResult validate(const NtTextTransitionOptions *o)
 /* Block layout: the record, then each array, 8-byte aligned. */
 static size_t up8(size_t n) { return (n + 7) & ~(size_t)7; }
 
-typedef struct Layout { size_t points, rank, at_byte, column, row, shown, order, keys, total; } Layout;
+typedef struct Layout { size_t points, rank, at_byte, column, row, run, shown, order, keys, total; } Layout;
 
 static Layout layout_of(size_t count, size_t text_bytes)
 {
@@ -779,6 +827,7 @@ static Layout layout_of(size_t count, size_t text_bytes)
     l.at_byte = at; at += up8((text_bytes + 1) * sizeof(int));
     l.column = at; at += up8(count * sizeof(int));
     l.row = at; at += up8(count * sizeof(int));
+    l.run = at; at += up8(count * sizeof(int));
     l.shown = at; at += up8(count * sizeof(Glyph));
     l.order = at; at += up8(count * 2 * sizeof(int));
     l.keys = at; at += up8(count * sizeof(double));
@@ -819,6 +868,31 @@ static void sort_by_key(int *order, int *scratch, const double *keys, int n)
     }
 }
 
+/* Give every code point the place of its cluster: a letter and its accents
+ * share one, and a wide cluster takes two columns. Text that is not UTF-8
+ * is laid out a code point a column. */
+static void lay_out(Run *q, NtByteView text)
+{
+    NtGraphemeIterator it;
+    bool clusters = nt_grapheme_iterator_init(&it, text) == NT_RESULT_OK;
+    for (int i = 0, row = 0, col = 0; i < q->count;) {
+        NtByteSpan span = {0};
+        int points = 1, columns = 1;
+        if (clusters && (nt_grapheme_iterator_next(&it, &span, &clusters) != NT_RESULT_OK)) clusters = false;
+        if (clusters) {
+            points = (span.end < text.count ? q->point_at_byte[span.end] : q->count) - i;
+            if (points < 1) points = 1;
+            columns = columns_of((NtByteView){text.data + span.begin, span.end - span.begin});
+        }
+        const bool line = q->points[i + points - 1] == '\n';
+        if (line) columns = points;                 /* A line's end takes an index, as any point does. */
+        if (col && col + (line ? 1 : columns) > q->width) { row++; col = 0; }
+        for (int k = 0; k < points; ++k, ++i) { q->column[i] = col; q->row[i] = row; q->run[i] = q->span; }
+        q->span += columns;
+        if (line) { row++; col = 0; } else col += columns;
+    }
+}
+
 NtResult nt_text_transition_build_(void *memory, size_t bytes, const char *name, uint32_t seed, NtByteView text,
                                    const NtTextTransitionOptions *options)
 {
@@ -842,6 +916,7 @@ NtResult nt_text_transition_build_(void *memory, size_t bytes, const char *name,
     q->point_at_byte = (int *)(void *)(base + l.at_byte);
     q->column = (int *)(void *)(base + l.column);
     q->row = (int *)(void *)(base + l.row);
+    q->run = (int *)(void *)(base + l.run);
     q->shown = (Glyph *)(void *)(base + l.shown);
     q->seed = seed;
     q->x = o->position.x;
@@ -880,7 +955,10 @@ NtResult nt_text_transition_build_(void *memory, size_t bytes, const char *name,
     if (o->alphabet.count) q->alphabet_count = decode(o->alphabet.data, o->alphabet.count, q->alphabet_points, MAX_ALPHABET);
     else
         for (const char *a = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *a; ++a) q->alphabet_points[q->alphabet_count++] = (uint8_t)*a;
-    for (int k = 0; k < q->alphabet_count; ++k) q->alphabet[k] = encode(q->alphabet_points[k]);
+    for (int k = 0; k < q->alphabet_count; ++k) {
+        q->alphabet[k] = encode(q->alphabet_points[k]);
+        q->alphabet_columns[k] = columns_of((NtByteView){q->alphabet[k].bytes, q->alphabet[k].count});
+    }
     /* Code points, the point of each byte, the layout and the ranks. */
     q->text_bytes = text.count;
     q->count = decode(text.data, text.count, q->points, count);
@@ -890,12 +968,7 @@ NtResult nt_text_transition_build_(void *memory, size_t bytes, const char *name,
         for (size_t k = 0; k < n && at + k <= text.count; ++k) q->point_at_byte[at + k] = (int)i;
         at += n;
     }
-    for (int i = 0, row = 0, col = 0; i < q->count; ++i) {
-        if (col >= q->width) { row++; col = 0; }
-        q->column[i] = col;
-        q->row[i] = row;
-        if (q->points[i] == '\n') { row++; col = 0; } else col++;
-    }
+    lay_out(q, text);
     if (q->random_order) {
         int *order = (int *)(void *)(base + l.order), *scratch = order + q->count;
         double *keys = (double *)(void *)(base + l.keys);

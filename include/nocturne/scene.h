@@ -46,15 +46,24 @@ NtTree *nt_scene_tree(NtScene *scene);
 /* One command object, or an array of them, as one transaction. */
 NtResult nt_scene_command(NtScene *scene, NtByteView json);
 /* "where: why" for the last failure, or "" after a success. where is a
- * path into the command, such as "$[2].fill". */
+ * path into the command, such as "$[2].fill". After an advance that dropped
+ * a scheduled command it says which and why, although the advance succeeded. */
 const char *nt_scene_error(const NtScene *scene);
 
 /* Run value steps up to now (scheduled commands, then triggers, in steps
  * of 1/steps_per_second), then tick the tree. Time is monotonic. A failing
- * scheduled command or trigger rolls the whole advance back. */
+ * trigger rolls the whole advance back. A scheduled command that is refused
+ * when it falls due is dropped and the time goes on: the advance succeeds,
+ * and nt_scene_error says "schedule <id>: why" until the next call. */
 NtResult nt_scene_advance(NtScene *scene, NtTimeUs now, NtMotionPolicy motion);
 NtTimeUs nt_scene_time(const NtScene *scene);
-/* Publish the tree at size. The frame borrows from the tree. */
+/* Publish the tree at size. The frame borrows from the tree. When nothing was
+ * invalidated since the last render, at the same size and motion, the last
+ * frame is returned as it is, without painting it again, unless the scene's
+ * time has moved and that paint read the time (nt_paint_time, a shade or a
+ * paint hook). A scene that has used an operation or callback from outside
+ * nt_scene_register_stock is painted at every render: what those draw may
+ * change for reasons the scene cannot see. */
 NtResult nt_scene_render(NtScene *scene, NtCellSize size, const NtFrame **out);
 /* Route one input event through the tree, then turn the intents it raised
  * into scene events ("/element/<id>/<what>") and run one value tick. */
@@ -62,7 +71,9 @@ NtResult nt_scene_dispatch(NtScene *scene, const NtEvent *event, NtByteView key_
                            const NtDispatchPolicy *policy, NtDispatchResult *out);
 
 /* JSON descriptions. info: elements, values, valueDescriptors, triggers,
- * intents and pending schedules. help: every registered op with its
+ * intents and pending schedules. A text-effect element has endsUs, the
+ * scene time its last cluster settles, which can be later than the
+ * transition's durationUs: that is each cluster's own duration. help: every registered op with its
  * fields, and every registered callback. A snapshot holds the whole model
  * and runtime state, including property-backed component state that input
  * changed and the focused element; restore replaces the scene with it in a

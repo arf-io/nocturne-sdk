@@ -20,26 +20,81 @@
 
 NW_IMPORT(park) void nw_host_park(void);
 NW_IMPORT(open) void nw_host_open(const char *url, size_t length);
+NW_IMPORT(copy) int nw_host_copy(const char *text, size_t length);
 
 static struct {
     NkAppOptions options;
-    bool running, quit, reduced, published, published_reduced, every;
+    bool running, quit, reduced, published, published_reduced, every, clear;
     NtTimeUs now;
     uint32_t *cells;
     size_t capacity;
+    int32_t *changed;           /* two to a row: the first changed column, and the one after the last */
+    size_t changed_rows;
     NtCellSize size;
     const char *text;
     size_t length;
 } web;
 
+/* The parts the page draws itself: their numbers as last handed over, and how often they have changed. */
+static struct { float *numbers; size_t count, capacity; uint32_t version; } parts[NK_PART_COUNT];
+static const char *const *part_names;
+static size_t part_name_count;
+
+/* The page says which parts it draws in the program's environment, before main runs: NK_DRAWS="sky word screens". */
+bool nk_app_draws(NkPart part)
+{
+    static const char *const names[NK_PART_COUNT] = {"sky", "sky", "sky", "word", "word", "word", "screens"};
+    const char *said = getenv("NK_DRAWS");
+    return said && part >= 0 && part < NK_PART_COUNT && strstr(said, names[part]);
+}
+
+void nk_app_part(NkPart part, const float *numbers, size_t count)
+{
+    if (part < 0 || part >= NK_PART_COUNT || (!numbers && count)) return;
+    if (parts[part].version && parts[part].count == count && (!count || !memcmp(parts[part].numbers, numbers, count * sizeof *numbers))) return;
+    if (count > parts[part].capacity) {
+        float *grown = realloc(parts[part].numbers, count * sizeof *grown);
+        if (!grown) return;     /* the page goes on showing the last numbers */
+        parts[part].numbers = grown;
+        parts[part].capacity = count;
+    }
+    if (count) memcpy(parts[part].numbers, numbers, count * sizeof *numbers);
+    parts[part].count = count;
+    ++parts[part].version;
+}
+
+void nk_app_names(const char *const *names, size_t count) { part_names = names; part_name_count = count; }
+
+NW_EXPORT(nw_part) const float *nw_part(int part) { return part >= 0 && part < NK_PART_COUNT ? parts[part].numbers : NULL; }
+NW_EXPORT(nw_part_count) size_t nw_part_count(int part) { return part >= 0 && part < NK_PART_COUNT ? parts[part].count : 0; }
+/* Counts the part's changes; 0 while nothing was handed over. */
+NW_EXPORT(nw_part_version) uint32_t nw_part_version(int part) { return part >= 0 && part < NK_PART_COUNT ? parts[part].version : 0; }
+NW_EXPORT(nw_name) const char *nw_name(size_t index) { return index < part_name_count ? part_names[index] : ""; }
+NW_EXPORT(nw_name_length) size_t nw_name_length(size_t index) { return index < part_name_count ? strlen(part_names[index]) : 0; }
+
 void nk_app_quit(void) { web.quit = true; }
 bool nk_app_reduced(void) { return web.reduced; }
+bool nk_app_every_frame(void) { return web.every; }
 bool nk_app_headless(void) { return false; }
+bool nk_app_truecolor(void) { return true; }
+NtTimeUs nk_app_step(NtTimeUs usual)
+{
+    const char *pace = getenv("NK_PACE");
+    return pace && !strcmp(pace, "display") ? 1 : usual;
+}
 void nk_app_open(const char *url) { nw_host_open(url, strlen(url)); }
+bool nk_app_copy(const char *text, size_t bytes) { return nw_host_copy(text, bytes) != 0; }
 bool nk_dump_frame(const NtFrame *frame, NtRgba matte, const char *path)
 {
     (void)frame; (void)matte; (void)path;
     return false;
+}
+
+/* A page has no command line. */
+int nk_app_options(const char *program, const char *usage, const char *const *own, int argc, char **argv)
+{
+    (void)program; (void)usage; (void)own; (void)argc; (void)argv;
+    return -1;
 }
 
 int nk_app_run(const NkAppOptions *options, int *argc, char **argv)
@@ -58,12 +113,35 @@ NW_EXPORT(nw_running) int nw_running(void) { return web.running && !web.quit; }
 NW_EXPORT(nw_reduced) void nw_reduced(int reduced) { web.reduced = reduced != 0; }
 /* Publish every frame, changed or not: for tests that the unchanged-frame skip shows the same frames. */
 NW_EXPORT(nw_every_frame) void nw_every_frame(int every) { web.every = every != 0; }
+/* Scene renders so far, or those that kept the scene's last frame: for the speed measurement. */
+NW_EXPORT(nw_scene_renders) uint32_t nw_scene_renders(int kept) { return (uint32_t)nk_scene_renders(kept != 0); }
 
 static uint32_t rgb(NtRgba c) { return (uint32_t)c.red << 16 | (uint32_t)c.green << 8 | c.blue; }
 
 static size_t scalar_bytes(unsigned char lead)
 {
     return lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+}
+
+/* A page that shows the cells over something else keeps their alpha: see nw_frame. */
+NW_EXPORT(nw_clear) void nw_clear(int clear) { web.clear = clear != 0; web.published = false; }
+
+static bool room_for(uint32_t columns, uint32_t rows)
+{
+    const size_t need = (size_t)columns * rows * 4;
+    if (need > web.capacity) {
+        uint32_t *grown = realloc(web.cells, need * sizeof *grown);
+        if (!grown) return false;
+        web.cells = grown;
+        web.capacity = need;
+    }
+    if (rows > web.changed_rows) {
+        int32_t *grown = realloc(web.changed, (size_t)rows * 2 * sizeof *grown);
+        if (!grown) return false;
+        web.changed = grown;
+        web.changed_rows = rows;
+    }
+    return true;
 }
 
 /* One frame at now (microseconds, as a double so the page needs no 64-bit
@@ -74,7 +152,13 @@ static size_t scalar_bytes(unsigned char lead)
  * foreground and the background as 0xRRGGBB flattened over the matte, and
  * flags: bit 0 the cell holds a glyph, bit 1 it is not the glyph's lead
  * column, bit 2 the glyph is more than one scalar (nw_glyph has its text),
- * bits 8..15 the glyph's columns. */
+ * bits 8..15 the glyph's columns.
+ * Only the cells that differ from the last frame's are written, and
+ * nw_changed says where they are. A glyph of more than one scalar counts as
+ * changed whenever its cell is painted, since its text is not in the cell.
+ * After nw_clear(1) nothing is flattened over the matte: the colours are the
+ * cell's own, with the background's alpha in bits 16..23 of the flags and the
+ * foreground's in bits 24..31. */
 #define NW_UNCHANGED (-1)
 
 NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
@@ -83,52 +167,63 @@ NW_EXPORT(nw_frame) int nw_frame(double now_us, uint32_t columns, uint32_t rows)
     if (columns < 8) columns = 8;
     if (rows < 4) rows = 4;
     web.now = (NtTimeUs)(now_us < 0 ? 0 : now_us);
-    const bool same = web.published && web.size.columns == columns && web.size.rows == rows &&
-                      web.published_reduced == web.reduced;
+    const bool sized = web.published && web.size.columns == columns && web.size.rows == rows;
+    const bool same = sized && web.published_reduced == web.reduced;
     web.size = (NtCellSize){columns, rows};
+    if (!sized) web.published = false;      /* until the cells are of this size */
     if (web.options.frame) web.options.frame(web.options.user, web.now, web.size);
     NtResult r = nt_tree_tick(web.options.tree, web.now, web.reduced ? NT_MOTION_REDUCED : NT_MOTION_FULL);
     if (r != NT_RESULT_OK) return (int)r;
     /* Nothing changed: no component asked to be laid out or painted again. */
     if (same && !web.every && nt_tree_pending(web.options.tree) == NT_INVALIDATE_NONE) return NW_UNCHANGED;
     if ((r = nt_tree_publish(web.options.tree, web.size)) != NT_RESULT_OK) return (int)r;
-    web.published = true;
-    web.published_reduced = web.reduced;
+    if (!room_for(columns, rows)) { web.published = false; return NT_RESULT_ALLOCATION_FAILED; }
     const NtFrame *frame = nt_tree_frame(web.options.tree);
-    const size_t need = (size_t)columns * rows * 4;
-    if (need > web.capacity) {
-        uint32_t *grown = realloc(web.cells, need * sizeof *grown);
-        if (!grown) return NT_RESULT_ALLOCATION_FAILED;
-        web.cells = grown;
-        web.capacity = need;
-    }
     NtRgba matte = web.options.matte;
     matte.alpha = 255;
     uint32_t *c = web.cells;
-    for (int32_t y = 0; y < (int32_t)rows; ++y)
+    for (int32_t y = 0; y < (int32_t)rows; ++y) {
+        int32_t first = (int32_t)columns, last = 0;
         for (int32_t x = 0; x < (int32_t)columns; ++x, c += 4) {
             NtCellView cell;
-            c[0] = 32; c[1] = c[2] = rgb(matte); c[3] = 0;
-            if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) != NT_RESULT_OK) continue;
-            NtCellBackground background = {0};
-            (void)nt_frame_background(frame, (NtCellPoint){x, y}, &background);
-            const NtRgba bg = nk_flatten(matte, background.color);
-            const bool glyph = cell.glyph.count > 0 && cell.style.foreground.alpha > 0;
-            uint32_t scalar = 32;
-            if (glyph) {
-                size_t offset = 0;
-                (void)nt_utf8_decode(cell.glyph, &offset, &scalar);
+            uint32_t scalar = 32, ink = rgb(matte), paper = rgb(matte), flags = 0;
+            if (nt_frame_cell(frame, (NtCellPoint){x, y}, &cell) == NT_RESULT_OK) {
+                NtCellBackground background = {0};
+                (void)nt_frame_background(frame, (NtCellPoint){x, y}, &background);
+                const bool glyph = cell.glyph.count > 0 && cell.style.foreground.alpha > 0;
+                if (glyph) {
+                    size_t offset = 0;
+                    (void)nt_utf8_decode(cell.glyph, &offset, &scalar);
+                }
+                flags = (glyph ? 1u : 0u) | (cell.lead.x != x ? 2u : 0u) |
+                        (glyph && cell.glyph.count > scalar_bytes(*(const unsigned char *)cell.glyph.data) ? 4u : 0u) |
+                        ((uint32_t)cell.glyph_columns << 8);
+                if (web.clear) {
+                    ink = rgb(cell.style.foreground);
+                    paper = rgb(background.color);
+                    flags |= (uint32_t)background.color.alpha << 16 | (uint32_t)cell.style.foreground.alpha << 24;
+                } else {
+                    const NtRgba below = nk_flatten(matte, background.color);
+                    ink = rgb(nk_flatten(below, cell.style.foreground));
+                    paper = rgb(below);
+                }
             }
-            c[0] = scalar;
-            c[1] = rgb(nk_flatten(bg, cell.style.foreground));
-            c[2] = rgb(bg);
-            c[3] = (glyph ? 1u : 0u) | (cell.lead.x != x ? 2u : 0u) |
-                   (glyph && cell.glyph.count > scalar_bytes(*(const unsigned char *)cell.glyph.data) ? 4u : 0u) |
-                   ((uint32_t)cell.glyph_columns << 8);
+            if (sized && c[0] == scalar && c[1] == ink && c[2] == paper && c[3] == flags && !(flags & 4u)) continue;
+            c[0] = scalar; c[1] = ink; c[2] = paper; c[3] = flags;
+            if (x < first) first = x;
+            last = x + 1;
         }
+        web.changed[y * 2] = last ? first : 0;
+        web.changed[y * 2 + 1] = last;
+    }
+    web.published = true;
+    web.published_reduced = web.reduced;
     return 0;
 }
 
+/* For each row of the frame that nw_frame last returned 0 for: the first column whose cell differs from the frame
+ * before, and the column after the last; equal where the row is as it was. */
+NW_EXPORT(nw_changed) const int32_t *nw_changed(void) { return web.changed; }
 NW_EXPORT(nw_cells) const uint32_t *nw_cells(void) { return web.cells; }
 
 NW_EXPORT(nw_glyph) const char *nw_glyph(int32_t x, int32_t y)

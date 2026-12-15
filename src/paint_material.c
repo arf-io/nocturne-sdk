@@ -7,6 +7,7 @@
 #include "paint_internal.h"
 #include "paint_material_internal.h"
 #include "component_internal.h"
+#include "surface_internal.h"
 
 static NtResult animation_status(NtStatus status)
 {
@@ -349,7 +350,7 @@ static NtResult material_before(void *user, NtPaintContext *paint, NtCellSize as
                 const bool glyph = seen && beneath.glyph.count && beneath.glyph_columns == 1;
                 if (glyph) result = compose(m->fill_composite, beneath.style.foreground, color, at, assigned.columns, &ink);
                 if (result == NT_RESULT_OK) result = compose(m->fill_composite, backdrop, color, at, assigned.columns, &color);
-                if (result == NT_RESULT_OK && color.alpha) result = nt_paint_fill(paint, (NtCellRect){at, {1, 1}}, color);
+                if (result == NT_RESULT_OK && color.alpha) result = nt_surface_ground(paint->surface, (NtCellRect){at, {1, 1}}, color, paint->owner);
                 /* The glyph beneath shows through the same composite. */
                 if (result == NT_RESULT_OK && glyph && ink.alpha == 255)
                     result = nt_paint_glyph(paint, at, beneath.glyph, 1, (NtCellStyle){.foreground = ink, .background = {0}});

@@ -214,5 +214,6 @@ void example_feed_close(ExampleFeed *feed)
 {
     if (!feed) return;
     if (feed->exhibit.spec->close) feed->exhibit.spec->close(&feed->exhibit);
+    free(feed->exhibit.words);
     free(feed);
 }

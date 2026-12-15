@@ -3,6 +3,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr,"particle program consumer line %d: %s\n",__LINE__,#condition); \
@@ -97,6 +98,74 @@ static NtResult integrate(void *context, const NtParticleContext *at, NtParticle
     return NT_RESULT_OK;
 }
 
+/* A particle's born_step keeps the low 32 bits of a step, which an emitter at
+ * 120 steps a second outgrows after 414 days: lives and ages are the same on
+ * either side. And an emitter with nothing left to do passes over the steps. */
+static bool two_births(void *context, uint64_t ordinal, NtTimeUs *time_us)
+{
+    const NtTimeUs *start = context;
+    *time_us = *start+ordinal*20000;
+    return ordinal < 2;
+}
+
+static NtResult five_steps(void *context, const NtParticleContext *at, NtParticleState *state)
+{
+    (void)context;
+    (void)at;
+    state->life_steps = 5;
+    return NT_RESULT_OK;
+}
+
+static NtTimeUs shown_age;
+static NtResult show_age(void *context, const NtParticleContext *at, const NtParticleSample *sample, NtParticleSink *sink)
+{
+    (void)context;
+    (void)at;
+    (void)sink;
+    shown_age = sample->age_us;
+    return NT_RESULT_OK;
+}
+
+static void long_run(void)
+{
+    const uint64_t edge = (uint64_t)1 << 32, starts[] = {10,edge-4,edge-1,edge*9-2};
+    char lives[4][128] = {{0}};
+    for (size_t k = 0; k < 4; ++k) {
+        NtTimeUs start = (starts[k]+1)*10000;
+        const NtParticleProgram program = {.context=&start,.birth=two_births,.spawn=five_steps,.emit=show_age};
+        NtParticleEmitterOptions options = nt_particle_emitter_options_default();
+        options.capacity = 4;
+        options.program = &program;
+        options.stepping.rate = 100;
+        NtParticleEmitter *emitter;
+        CHECK(nt_particle_emitter_create(NULL,&options,&emitter) == NT_RESULT_OK);
+        CHECK(nt_particle_emitter_restore(emitter,&(NtParticleClock){.step=starts[k]},NULL,0) == NT_RESULT_OK);
+        NtCellLayer *layer;
+        CHECK(nt_cell_layer_create(NULL,(NtCellSize){4,2},&layer) == NT_RESULT_OK);
+        NtParticleLayerPaint paint_options = nt_particle_layer_paint_default();
+        size_t n = 0, count;
+        for (uint64_t step = 1; step <= 10; ++step) {
+            const NtTimeUs now = (starts[k]+step)*10000;
+            CHECK(nt_particle_emitter_advance(emitter,now) == NT_RESULT_OK);
+            CHECK(nt_particle_emitter_states(emitter,NULL,0,&count) == NT_RESULT_OK);
+            shown_age = 999999;
+            CHECK(nt_particle_emitter_paint(emitter,now,layer,&paint_options) == NT_RESULT_OK);
+            n += (size_t)snprintf(lives[k]+n,sizeof lives[k]-n,"%d:%u ",(int)count,(unsigned)shown_age);
+        }
+        CHECK(!strcmp(lives[k],lives[0]) && strstr(lives[k],"2:20000 "));
+        if (k < 3) {
+            nt_cell_layer_destroy(layer);
+            nt_particle_emitter_destroy(emitter);
+            continue;
+        }
+        NtParticleClock clock;
+        CHECK(nt_particle_emitter_advance(emitter,UINT64_C(3153600000000000)) == NT_RESULT_OK);   /* A hundred years. */
+        CHECK(nt_particle_emitter_clock(emitter,&clock) == NT_RESULT_OK && clock.step == UINT64_C(315360000000));
+        nt_cell_layer_destroy(layer);
+        nt_particle_emitter_destroy(emitter);
+    }
+}
+
 static void stepped(void)
 {
     int calls = 0;
@@ -166,6 +235,7 @@ static void stepped(void)
 int main(void)
 {
     stepped();
+    long_run();
     Calls calls = {0};
     NtParticleProgram program = {.context=&calls,.evaluate=evaluate,.emit_shared=emit_shared,.paint=paint};
     NtParticleEmitterOptions options = nt_particle_emitter_options_default();

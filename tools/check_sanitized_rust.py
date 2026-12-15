@@ -5,7 +5,8 @@ The SDK's archives call the sanitizer runtime's handlers, so the test
 executables link only when the binding's build script names that runtime
 where the linker keeps it. This builds the tests against PREFIX and runs
 them. A PREFIX that publishes no -fsanitize link option fails, since the run
-would prove nothing about the runtime.
+would prove nothing about the runtime. The app kit must be installed in PREFIX
+too (apps/kit): the binding's feature "kit" links it.
 
 usage: check_sanitized_rust.py PREFIX [TARGET_DIR]
 
@@ -31,6 +32,8 @@ def main():
     if not sanitizers:
         sys.exit(f'{prefix} publishes no -fsanitize link option: build the SDK with -DNOCTURNE_SANITIZE=ON')
     print('sanitizer options published by the SDK:', sanitizers)
+    if not (prefix / 'lib' / 'cmake' / 'NocturneKit' / 'NocturneKitConfig.cmake').is_file():
+        sys.exit(f'{prefix} has no app kit: install apps/kit into it')
     target = Path(sys.argv[2]) if len(sys.argv) == 3 else prefix.parent / (prefix.name + '-cargo-target')
     env = dict(os.environ, NOCTURNE_SDK_PREFIX=str(prefix), CARGO_TARGET_DIR=str(target))
     env.setdefault('ASAN_OPTIONS', 'detect_leaks=0')

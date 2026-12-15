@@ -71,9 +71,14 @@ static const NtComponentOps stage_ops = {.measure = stage_measure, .layout = sta
 static void frame(void *user, NtTimeUs now, NtCellSize size)
 {
     Player *player = user;
+    const unsigned long renders = nk_scene_renders(false), kept = nk_scene_renders(true);
+    const bool failed = player->exhibit.failed;
     player->now = now;
     exhibit_advance(&player->exhibit, now, size);
     if (!nt_tree_focus(player->tree).tree) (void)nt_tree_set_focus(player->tree, player->stage);
+    /* The exhibit's last frame stands where nothing in it asked to be drawn again. */
+    if (nk_scene_renders(false) - renders == nk_scene_renders(true) - kept && renders &&
+        failed == player->exhibit.failed && !nk_app_every_frame()) return;
     (void)nt_tree_invalidate(player->tree, player->stage, NT_INVALIDATE_PAINT);
 }
 

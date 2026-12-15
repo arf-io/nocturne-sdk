@@ -25,9 +25,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static void frame(void *user, NtTimeUs now, NtCellSize size)
 {
+    /* The colours of a screen are kept whole, but a terminal that says it shows fewer is sent fewer: said once. */
+    static bool told;
+    if (!told && !nk_app_truecolor())
+        studio_status(user, false, "This terminal says it does not show true colour, so fewer colours are drawn. If it does: --color truecolor.");
+    told = true;
     studio_frame(user, now, size);
 }
 
@@ -129,10 +135,10 @@ static int check_starters(Studio *studio)
             if (!strcmp(starter->op, op->name)) where = starter->label;
             else if (starter->commands && strstr(starter->commands, quoted)) where = starter->label;
         }
-        if (!where) { ++missing; printf("MISSING  %-16s is not on the shelf\n", op->name); }
+        if (!where) { ++missing; printf("MISSING  %-16s is not under BUILD\n", op->name); }
         else if (strcmp(starter_at(0)->op, op->name)) printf("kind     %-16s %s\n", op->name, where);
     }
-    printf("%d element kinds are not on the shelf\n", missing);
+    printf("%d element kinds are not under BUILD\n", missing);
     if (missing) failed = 1;
     return failed ? 1 : 0;
 }
@@ -155,7 +161,7 @@ static char *frame_text(NtScene *scene, double seconds, int columns, int rows)
 {
     const NtFrame *frame;
     if (nt_scene_advance(scene, (NtTimeUs)(seconds * 1e6), NT_MOTION_FULL) != NT_RESULT_OK ||
-        nt_scene_render(scene, (NtCellSize){(uint32_t)columns, (uint32_t)rows}, &frame) != NT_RESULT_OK) return NULL;
+        nk_scene_render(scene, (NtCellSize){(uint32_t)columns, (uint32_t)rows}, &frame) != NT_RESULT_OK) return NULL;
     SjBuffer out = {0};
     for (int y = 0; y < rows; ++y)
         for (int x = 0; x < columns; ++x) {
@@ -561,13 +567,77 @@ static bool joined_is(const Form *form, int row, char part, const char *want, in
     return !strcmp(a, b);
 }
 
+/* Words for a person, not for a program: no name of a function, a type or a header, no name run together out of words,
+ * and no count of microseconds. */
+static bool in_plain_words(const char *text)
+{
+    if (strstr(text, "nt_") || strstr(text, "<nocturne/") || strstr(text, "icrosecond")) return false;
+    for (const char *p = text; *p; ++p) {
+        if (p[0] == 'N' && p[1] == 't' && p[2] >= 'A' && p[2] <= 'Z') return false;
+        /* A word that starts small and has a capital in it, but for sRGB. */
+        if (p != text && ((p[-1] >= 'a' && p[-1] <= 'z') || (p[-1] >= 'A' && p[-1] <= 'Z') || (p[-1] >= '0' && p[-1] <= '9'))) continue;
+        if (!strncmp(p, "sRGB", 4) || *p < 'a' || *p > 'z') continue;
+        for (const char *q = p; (*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z'); ++q)
+            if (*q >= 'A' && *q <= 'Z') return false;
+    }
+    return true;
+}
+
+/* Whether another row under the same option, as deep, is called the same. */
+static bool called_twice(const Form *form, int row)
+{
+    const Row *one = &form->rows[row];
+    const char *dot = strrchr(one->path, '.');
+    const size_t lead = dot ? (size_t)(dot - one->path) + 1 : 0;
+    /* The rows of one option lie together, under a row less deep: the space of a foreground is not that of a background. */
+    for (int r = row - 1; r >= 0 && form->rows[r].depth >= one->depth; --r) {
+        const Row *other = &form->rows[r];
+        if (!other->field || other->kind == ROW_ITEM || one->kind == ROW_ITEM || other->depth != one->depth || strcmp(other->label, one->label)) continue;
+        const char *at = strrchr(other->path, '.');
+        if ((at ? (size_t)(at - other->path) + 1 : 0) == lead && !strncmp(one->path, other->path, lead) && strcmp(one->path, other->path)) return true;
+    }
+    return false;
+}
+
+/* What the Studio says of timed commands the scene drops when they fall due. No design holds such a command, so they are
+ * sent to the live scene, after each time it is built, as a drag sends its own. Three turns of a timeline of two
+ * seconds, the design changed before the third; what comes to the bottom line, with the turn it came in. */
+static int check_dropped(Studio *studio)
+{
+    static const char timed[] = "[{\"op\":\"label\",\"id\":\"late\",\"parent\":\"__layers\",\"text\":\"late\",\"foreground\":\"#ffffff\"},"
+        "{\"op\":\"schedule\",\"id\":1,\"atUs\":500000,\"command\":{\"op\":\"remove\",\"id\":\"late\"}},"
+        "{\"op\":\"schedule\",\"id\":2,\"atUs\":1000000,\"command\":{\"op\":\"focus\",\"id\":\"late\"}},"
+        "{\"op\":\"schedule\",\"id\":3,\"atUs\":1500000,\"command\":{\"op\":\"label\",\"id\":\"late\",\"text\":\"back\"}}]";
+    studio->project.seconds = 2.0;
+    const NtScene *scene = NULL;
+    int turn = 0;
+    NtTimeUs now = 0;
+    for (studio->playing = true; turn <= 3 && now < 60000000; now += 40000) {
+        studio->status[0] = 0;
+        stage_update(studio, now);
+        if (studio->scene != scene) {
+            scene = studio->scene;
+            if (++turn == 3) {
+                snprintf(studio->project.background, sizeof studio->project.background, "#101820");
+                studio->rebuild = true;
+                stage_update(studio, now);
+                scene = studio->scene;
+            }
+            if (!stage_command(studio, timed)) { printf("the timed commands were refused: %s\n", studio->scene_error); return 1; }
+        }
+        if (studio->status[0] && turn <= 3) printf("turn %d: %s\n", turn, studio->status);
+    }
+    return 0;
+}
+
 /* Every op's every field, laid out at the width of the bar and of the All
- * options sheet at 100x30, 150x44 and 220x60: each label, value and
- * description must be there whole, within its column. */
+ * options sheet at 80x24, 100x30, 150x44 and 220x60: each label, value and
+ * description must be there whole, within its column, and every number must
+ * have its track, whole too and long enough to place a value on. */
 static int check_layout(Studio *studio)
 {
-    static const int sizes[3][2] = {{100, 30}, {150, 44}, {220, 60}};
-    int problems = 0, rows_checked = 0, ops = 0;
+    static const int sizes[4][2] = {{80, 24}, {100, 30}, {150, 44}, {220, 60}};
+    int problems = 0, rows_checked = 0, ops = 0, tracks = 0, shortest = 1 << 20;
     for (int o = 0; o < vocab_count(); ++o) {
         const Op *op = vocab_at(o);
         if (!op->element && !op->resource) continue;
@@ -597,7 +667,7 @@ static int check_layout(Studio *studio)
         }
         free(fields);
         studio->part = -1;
-        for (int z = 0; z < 3; ++z) {
+        for (int z = 0; z < 4; ++z) {
             const int w = sizes[z][0];
             const int bar = w >= 200 ? 66 : w >= 150 ? 54 : w >= 120 ? 46 : w >= 100 ? 40 : 36;
             const int sheet = (w - 6 < 150 ? w - 6 : 150) - 2;
@@ -648,7 +718,15 @@ static int check_layout(Studio *studio)
                         const bool has_value = row->kind == ROW_VALUE || (row->kind == ROW_ITEM && row->value_kind != FIELD_OBJECT && row->value_kind != FIELD_TUPLE);
                         const char *what = !joined_is(form, r, 'l', row->label, text_end, &widest) ? "label"
                                          : has_value && !joined_is(form, r, 'v', value, text_end - 8, &widest) ? "value"
-                                         : row->kind != ROW_ITEM && !joined_is(form, r, 'd', help, text_end, &widest) ? "description" : NULL;
+                                         : row->kind != ROW_ITEM && !joined_is(form, r, 'd', help, text_end, &widest) ? "description"
+                                         : row_slides(row) && (form->track_line[r] < form->row_line[r] || form->track_w[r] < 18 ||
+                                                               form->track_x[r] + form->track_w[r] > text_end) ? "track" : NULL;
+                        /* Once for each: the words do not change with the width. */
+                        if (!z && !k && (!in_plain_words(row->label) || !in_plain_words(help) || called_twice(form, r))) {
+                            if (problems < 40) printf("WORDS     %s %s is called \"%s\": %s\n", op->name, row->path, row->label, help);
+                            ++problems;
+                        }
+                        if (row_slides(row)) { ++tracks; if (form->track_w[r] < shortest) shortest = form->track_w[r]; }
                         if (what) {
                             if (problems < 40) printf("CLIPPED   %s %s at %dx%d (%s, %d columns): its %s\n", op->name, row->path, w, sizes[z][1], k ? "sheet" : "bar", widths[k], what);
                             ++problems;
@@ -658,7 +736,8 @@ static int check_layout(Studio *studio)
             }
         }
     }
-    printf("%d element and resource kinds, %d rows laid out at three sizes, %d clipped\n", ops, rows_checked, problems);
+    printf("%d element and resource kinds, %d rows laid out at four sizes, %d numbers with a track of %d cells or more, %d clipped or not in plain words\n", ops, rows_checked,
+           tracks, shortest, problems);
     studio->selected = studio->resource = -1;
     return problems ? 1 : 0;
 }
@@ -848,11 +927,72 @@ static int play_dump(Studio *studio, double seconds, double fps, const char *pat
     return 0;
 }
 
+/* ---- the command line -------------------------------------------------- */
+
+static const char usage[] =
+    "nocturne-studio [DESIGN.json]\n"
+    "\n"
+    "Opens the Studio: full screens for the terminal, made by hand and exported as programs.\n"
+    "DESIGN.json is opened where it is and saved there; without one, screens are kept in your library.\n"
+    "Ctrl+Q leaves; ? inside lists every key.\n"
+    "\n"
+    "  --sample NAME           start on a sample (a wrong name lists them)\n"
+    "  --import FILE           start on a design, or on a program in C, Rust, Go, Python or TypeScript\n"
+    "  --library FOLDER        keep screens there instead of the usual library\n"
+    "  --export FOLDER         write the programs of the screen there and leave; what is there is replaced\n"
+    "  --scene-dump FILE       draw the screen without a window and write its cells\n"
+    "  --scene-seconds N       at this time, 4 if not given;  --scene-fps N  at this rate, 30 if not given\n"
+    "\n"
+    "  --size CxR              the size without a terminal;  --fps N  frames a second;  --color mono|indexed|truecolor\n"
+    "  --reduced               less motion;  --help  this\n"
+    "  --serve [HOST:PORT]     show it in a browser too;  --web-only [HOST:PORT]  in a browser alone\n"
+    "  --tui  --gui            in the terminal, or in a window where the build has one\n"
+    "  --script FILE           play input from a file;  --dump FILE  --record FILE  --seconds N  what it drew\n"
+    "\n"
+    "  --starters  --preview FOLDER  --check-packs  --check-examples  --check-fields  --check-ops  --check-layout\n"
+    "  --check-choices  --check-dropped  --check-open FILE  --check-submission FILE    for building and testing it\n";
+
+/* The options the kit takes itself (nk_run.c): 1 with a value, -1 where the value may be left out. */
+static const struct { const char *name; int value; } kit_options[] = {
+    {"--size", 1}, {"--script", 1}, {"--dump", 1}, {"--record", 1}, {"--fps", 1}, {"--seconds", 1}, {"--color", 1},
+    {"--serve", -1}, {"--web-only", -1}, {"--reduced", 0}, {"--tui", 0}, {"--gui", 0},
+};
+
+/* How many arguments a kit option and its value are; 0 when it is none of them. */
+static int kit_option(int argc, char **argv, int i)
+{
+    for (size_t k = 0; k < sizeof kit_options / sizeof kit_options[0]; ++k)
+        if (!strcmp(argv[i], kit_options[k].name)) return kit_options[k].value && i + 1 < argc && argv[i + 1][0] != '-' ? 2 : 1;
+    return 0;
+}
+
+/* Why an argument was not taken, on stderr. */
+static int not_taken(const char *argument)
+{
+    static const char *const valued[] = {"--check-open", "--check-submission", "--preview", "--export", "--sample", "--import", "--library",
+                                         "--scene-dump", "--scene-seconds", "--scene-fps"};
+    for (size_t k = 0; k < sizeof valued / sizeof valued[0]; ++k)
+        if (!strcmp(argument, valued[k])) { fprintf(stderr, "nocturne-studio: %s needs a value; --help lists the options\n", argument); return 2; }
+    if (argument[0] == '-') fprintf(stderr, "nocturne-studio: there is no option %s; --help lists them\n", argument);
+    else fprintf(stderr, "nocturne-studio: %s is not a design (.json); --import reads a program\n", argument);
+    return 2;
+}
+
+/* A number of seconds, from none, or of frames, from one. */
+static bool amount(const char *text, double least, double *out)
+{
+    char *end = NULL;
+    const double value = strtod(text, &end);
+    if (end == text || *end || !(value >= least) || value > 1e6) { fprintf(stderr, "nocturne-studio: %s is not a number from %g up\n", text, least); return false; }
+    *out = value;
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     static Studio studio;
     const char *file = NULL, *export_to = NULL, *sample = NULL, *library = NULL, *import = NULL;
-    bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false, ops = false;
+    bool starters = false, fields = false, layout = false, choices = false, packs = false, examples = false, ops = false, dropped = false;
     const char *examples_export = NULL;
     const char *tdf = NULL, *otf = NULL, *check_open = NULL, *play_to = NULL;
 #ifndef NK_WEB_PAGE
@@ -860,6 +1000,9 @@ int main(int argc, char **argv)
 #endif
     double play_seconds = 4.0, play_fps = 30.0;
     for (int i = 1; i < argc; ++i) {
+        const int kit = kit_option(argc, argv, i);
+        if (kit) { i += kit - 1; continue; }
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { fputs(usage, stdout); return 0; }
         if (!strcmp(argv[i], "--starters")) starters = true;
         else if (!strcmp(argv[i], "--check-packs")) packs = true;
         else if (!strcmp(argv[i], "--check-examples")) {
@@ -869,6 +1012,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--check-fields")) fields = true;
         else if (!strcmp(argv[i], "--check-ops")) ops = true;
         else if (!strcmp(argv[i], "--check-layout")) layout = true;
+        else if (!strcmp(argv[i], "--check-dropped")) dropped = true;
         else if (!strcmp(argv[i], "--check-open") && i + 1 < argc) check_open = argv[++i];
 #ifndef NK_WEB_PAGE
         else if (!strcmp(argv[i], "--check-submission") && i + 1 < argc) submission = argv[++i];
@@ -883,9 +1027,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--import") && i + 1 < argc) import = argv[++i];
         else if (!strcmp(argv[i], "--library") && i + 1 < argc) library = argv[++i];
         else if (!strcmp(argv[i], "--scene-dump") && i + 1 < argc) play_to = argv[++i];
-        else if (!strcmp(argv[i], "--scene-seconds") && i + 1 < argc) play_seconds = atof(argv[++i]);
-        else if (!strcmp(argv[i], "--scene-fps") && i + 1 < argc) play_fps = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--scene-seconds") && i + 1 < argc) { if (!amount(argv[++i], 0.0, &play_seconds)) return 2; }
+        else if (!strcmp(argv[i], "--scene-fps") && i + 1 < argc) { if (!amount(argv[++i], 1.0, &play_fps)) return 2; }
         else if (argv[i][0] != '-' && !file && strstr(argv[i], ".json")) file = argv[i];
+        else return not_taken(argv[i]);
     }
 
     /* The vocabulary comes from a scene with everything registered. */
@@ -916,6 +1061,7 @@ int main(int argc, char **argv)
         printf("opened %s: %d pieces, drawn at 0 to 3 s\n", check_open, studio.project.count);
         return 0;
     }
+    if (dropped) return check_dropped(&studio);
     if (choices) {
         studio.desk.index = 0;
         studio.options.index = 1;
@@ -946,9 +1092,8 @@ int main(int argc, char **argv)
     studio.file_given = file != NULL;
     if (file && !studio_open(&studio, file)) {
         /* A file that is there and does not load is refused: it is not replaced by a new screen of its name. */
-        FILE *there = fopen(file, "rb");
-        if (there) {
-            fclose(there);
+        struct stat there;
+        if (stat(file, &there) == 0) {
             fprintf(stderr, "nocturne-studio: %s\n", studio.status);
             return 1;
         }
@@ -960,6 +1105,10 @@ int main(int argc, char **argv)
         char *dot = strchr(name, '.');
         if (dot) *dot = 0;
         project_name_from(name, studio.project.name, sizeof studio.project.name);
+    }
+    if (file) {
+        const char *slash = strrchr(file, '/');
+        studio_status(&studio, false, "%s is outside your library. Saving writes the file itself; \"save as\" in the menu keeps it in the library.", slash ? slash + 1 : file);
     }
     if (sample) {
         const int index = sample_find(sample);
@@ -998,11 +1147,14 @@ int main(int argc, char **argv)
     const NkAppOptions options = {.name = "Nocturne Studio", .tree = studio.tree, .matte = nk_now()->ink,
                                   .frame = frame, .user = &studio, .size = {170, 50}};
     const int status = nk_app_run(&options, &argc, argv);
+    if (studio.colors.paints && getenv("NK_SCRIPT_TRACE")) fprintf(stderr, "colour picker: %u samples in %u paints\n", studio.colors.samples, studio.colors.paints);
+    colors_free(&studio.colors);
     nt_tree_destroy(studio.tree);
     nk_sky_free(studio.sky);
     if (studio.scene) nt_scene_destroy(studio.scene);
     project_clear(&studio.project);
     history_clear(&studio.history);
+    free(studio.drag_state);
     vocab_free();
     free(studio.code);
     return status;

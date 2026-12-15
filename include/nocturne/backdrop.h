@@ -158,8 +158,13 @@ typedef struct NtStarStyle {
 
 /* Stars that move under a still camera. Every star, stock or from a
  * callback, is carried along velocity (world units a second) by the view's
- * time and wrapped into the cube of half-size wrap around the camera (zero:
- * the layer's radius), so the field never runs out. With trail_us the star
+ * time, and the field never runs out: a lattice moves as a whole, and the
+ * cells around the camera are the ones it has reached by then; a list is
+ * wrapped into the cube of half-size wrap around the camera (zero: the
+ * layer's radius), which for a lattice only leaves out the stars beyond it
+ * (zero: none). A velocity changed at some time changes where the field
+ * has been carried by then: move the camera by the same amount to keep the
+ * stars in their places. With trail_us the star
  * also reports where it was that much earlier, which a look's trail (or
  * the style's trail_alpha) draws as a streak. */
 typedef struct NtStarDrift {

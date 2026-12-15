@@ -186,9 +186,30 @@ absence when none remain. The tree never sleeps.
 Invalidation is paint or layout. Layout invalidation also requests a repaint
 and may propagate size changes through ancestors. A late event may dirty the
 tree for the next frame. A successful frame clears the invalidations it
-processed. The host supplies new terminal bounds at resize. Host time and
-motion policy are explicit; reduced motion lets the component settle a
-transition and stop requesting ticks.
+processed.
+
+A paint invalidation made with `nt_tree_invalidate` names the node whose
+paint changed. When every invalidation since the last frame is one of those,
+the publish may paint the named nodes alone, over what the frame already
+holds, instead of painting the tree. Name every node whose paint changed: a
+node that was not named keeps the cells of its last paint. An invalidation
+from an update reply, an application's component's event reply or a property
+an application defined names no node and paints the tree, as does a layout
+invalidation and a publish with nothing invalidated. So does a stock
+component, except those listed here, whose setters, properties and event
+replies name their own node: the progress bar, the scroll bar, the button, the item, the checkbox, the choice,
+and a label's colours. With such a node the publish also paints every node the
+tree cannot follow, because it may draw from the value the program has just
+set: an application's own components, and stock components with a callback or
+a paint hook of the application's. Setting one of these components, or a
+label, to what it already holds does nothing: no invalidation, no publish,
+and a press or a focus in progress stays. A program that wants a frame
+painted says so with `nt_tree_invalidate`. A paint can run twice in one publish:
+when a node painted alone turns out to read the frame, or to change cells
+outside its clip, what it did is put back and the tree is painted. A paint
+therefore does not advance state of its own. The host supplies new terminal
+bounds at resize. Host time and motion policy are explicit; reduced motion
+lets the component settle a transition and stop requesting ticks.
 
 ## Input, focus and capture
 
@@ -231,6 +252,8 @@ also withholds any text it derives from the same reserved chord.
 
 Starting capture requires an active gesture. An owner can renew its own
 capture. An attempt to replace an active owner fails and leaves it intact.
+A request to release capture from a component that does not hold it does
+nothing: the press may have gone to a component that has closed since.
 A pointer release uses the capture and path at dispatch start. A final
 release always ends capture. If the owner was skipped or failed its
 release callback, clear ownership and send it a target-only cancellation

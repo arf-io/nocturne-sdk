@@ -29,7 +29,8 @@ void nt_frame_destroy(NtFrame *frame);
 NtCellSize nt_frame_size(const NtFrame *frame);
 
 /* Preserve complete glyphs at their existing coordinates. Drop any glyph
- * that would lose part of its footprint. New cells are empty. */
+ * that would lose part of its footprint. New cells are empty. While a tree
+ * paints a node into the frame another size is NT_RESULT_WRONG_PHASE. */
 NtResult nt_frame_resize(NtFrame *frame, NtCellSize size);
 
 /* A continuation resolves the lead coordinates, glyph and foreground.

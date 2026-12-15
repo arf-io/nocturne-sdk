@@ -176,8 +176,66 @@ static const char *const build =
     "{\"op\":\"trigger\",\"id\":1,\"source\":\"/n\",\"threshold\":0,\"event\":\"/element/check/checkbox-changed\","
     "\"target\":\"/clicks\",\"action\":\"increment\",\"value\":1}]";
 
+static NtRgba behind(NtScene *scene, int32_t x, int32_t y)
+{
+    const NtFrame *frame;
+    NtCellView c;
+    CHECK(nt_scene_render(scene,size,&frame) == NT_RESULT_OK && nt_frame_cell(frame,(NtCellPoint){x,y},&c) == NT_RESULT_OK);
+    return c.style.background;
+}
+
+static int is(NtRgba color, unsigned rgb)
+{
+    return color.red == rgb >> 16 && color.green == (rgb >> 8 & 255) && color.blue == (rgb & 255);
+}
+
+/* A panel shows what it was given last, its own fill or a material that
+ * fills; a material without a fill leaves the panel's own. */
+static void panel_fill(void)
+{
+    NtScene *scene = fresh();
+    ok(scene,"[{\"op\":\"paint\",\"id\":\"red\",\"kind\":\"solid\",\"solid\":{\"space\":\"srgb\",\"channels\":[1,0,0]}},"
+             "{\"op\":\"paint\",\"id\":\"blue\",\"kind\":\"solid\",\"solid\":{\"space\":\"srgb\",\"channels\":[0,0,1]}},"
+             "{\"op\":\"material\",\"id\":\"warm\",\"fill\":\"red\"},{\"op\":\"material\",\"id\":\"cool\",\"fill\":\"blue\"},"
+             "{\"op\":\"material\",\"id\":\"inked\",\"ink\":\"blue\"},"
+             "{\"op\":\"panel\",\"id\":\"p\",\"material\":\"warm\"}]");
+    CHECK(is(behind(scene,3,3),0xff0000));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"fill\":\"#205020\"}");
+    CHECK(is(behind(scene,3,3),0x205020));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"padding\":{\"left\":1}}");
+    CHECK(is(behind(scene,3,3),0x205020));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"material\":\"inked\"}");
+    CHECK(is(behind(scene,3,3),0x205020));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"material\":\"cool\"}");
+    CHECK(is(behind(scene,3,3),0x0000ff));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"material\":\"warm\",\"fill\":\"#205020\"}");
+    CHECK(is(behind(scene,3,3),0x205020));   /* Both at once: the panel's own lies over the material's. */
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"fill\":null}");
+    CHECK(is(behind(scene,3,3),0xff0000));
+    ok(scene,"{\"op\":\"panel\",\"id\":\"p\",\"fill\":\"#205020\"}");
+    bad(scene,"[{\"op\":\"panel\",\"id\":\"p\",\"material\":\"cool\"},{\"op\":\"panel\",\"id\":\"p\",\"title\":3}]","$[1].title");
+    CHECK(is(behind(scene,3,3),0x205020));   /* A refused transaction keeps the fill. */
+    bad(scene,"{\"op\":\"panel\",\"id\":\"p\",\"material\":\"none\"}",NULL);
+    nt_scene_destroy(scene);
+    puts("panel fill: the later of a fill and a material that fills is shown");
+}
+
+/* Edges take their points in pairs; a point left over is named, not drawn. */
+static void plot_edges(void)
+{
+    NtScene *scene = fresh();
+    ok(scene,"{\"op\":\"plot\",\"id\":\"e\",\"kind\":\"edges\",\"data\":[{\"x\":0,\"y\":0},{\"x\":1,\"y\":1}]}");
+    bad(scene,"{\"op\":\"plot\",\"id\":\"e\",\"data\":[{\"x\":0,\"y\":0},{\"x\":1,\"y\":1},{\"x\":2,\"y\":0}]}",NULL);
+    CHECK(strstr(nt_scene_error(scene),"data") && strstr(nt_scene_error(scene),"two points"));
+    ok(scene,"{\"op\":\"plot\",\"id\":\"e\",\"kind\":\"line\",\"data\":[{\"x\":0,\"y\":0},{\"x\":1,\"y\":1},{\"x\":2,\"y\":0}]}");
+    nt_scene_destroy(scene);
+    puts("plot edges: an odd number of points is refused at data");
+}
+
 int main(void)
 {
+    panel_fill();
+    plot_edges();
     NtScene *scene = fresh();
     ok(scene,build);
     CHECK(row_has(scene,0,"name=lamp"));
@@ -375,6 +433,38 @@ int main(void)
         char *a = observe(scene), *b = observe(copy);
         CHECK(!strcmp(a,b) && any_row(copy,"loud"));
         free(a); free(b);
+        nt_scene_destroy(copy);
+        nt_json_writer_destroy(w);
+    }
+    nt_scene_destroy(scene);
+
+    /* A list with nothing picked survives a snapshot, and stays as it is when something else in it changes. */
+    scene = fresh();
+    ok(scene,"{\"op\":\"choice\",\"id\":\"list\",\"kind\":\"list\",\"selected\":-1,\"entries\":[{\"label\":\"one\"},{\"label\":\"two\"}]}");
+    ok(scene,"{\"op\":\"choice\",\"id\":\"list\",\"entries\":[{\"label\":\"three\"},{\"label\":\"four\"}]}");
+    {
+        NtJsonWriter *w;
+        CHECK(nt_json_writer_create(NULL,0,&w) == NT_RESULT_OK && nt_scene_snapshot(scene,w) == NT_RESULT_OK);
+        NtScene *copy = fresh();
+        const NtResult back = nt_scene_restore(copy,nt_json_writer_view(w));
+        if (back) fprintf(stderr,"a list with nothing picked: %s\n",nt_scene_error(copy));
+        CHECK(back == NT_RESULT_OK);
+        char *a = observe(scene), *b = observe(copy);
+        CHECK(!strcmp(a,b) && any_row(copy,"three"));
+        free(a); free(b);
+        /* An older snapshot holds "none" as the number it is in memory. */
+        const NtByteView now = nt_json_writer_view(w);
+        char *old = malloc(now.count + 32);
+        const char *none = old ? strstr(now.data,"\"selected\":-1") : NULL, *live = strstr(now.data,"\"live\"");
+        while (none && live && none < live) none = strstr(none + 1,"\"selected\":-1");
+        CHECK(none && live);
+        if (none && live) {
+            const size_t before = (size_t)(none - now.data) + 11;
+            memcpy(old,now.data,before);
+            const size_t count = before + (size_t)sprintf(old + before,"18446744073709551616%.*s",(int)(now.count - before - 2),none + 13);
+            CHECK(nt_scene_restore(copy,(NtByteView){old,count}) == NT_RESULT_OK && any_row(copy,"three"));
+        }
+        free(old);
         nt_scene_destroy(copy);
         nt_json_writer_destroy(w);
     }

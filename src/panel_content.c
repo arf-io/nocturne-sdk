@@ -76,7 +76,7 @@ NtResult nt_panel_content_set(NtTree *tree, NtNodeId node, const NtPanelContentP
     if (tree->busy) return NT_RESULT_WRONG_PHASE;
     NtResult result = nt_node_validate(tree,node);
     if (result != NT_RESULT_OK) return result;
-    const NtNode *n = &tree->nodes[node.slot];
+    NtNode *n = &tree->nodes[node.slot];
     if (n->ops.measure != measure_content) return NT_RESULT_INVALID_ARGUMENT;
     ContentState *state = n->state;
     if (!state->provider.update != !provider->update || !state->provider.event != !provider->event)
@@ -88,6 +88,9 @@ NtResult nt_panel_content_set(NtTree *tree, NtNodeId node, const NtPanelContentP
         old.dispose(old.context);
         tree->busy = false;
     }
+    /* The new provider is updated at the next tick, whatever the old one had asked for: from the start if its context is new. */
+    if (old.context != provider->context) n->updated = false;
+    n->deadline = (NtDeadline){.scheduled = true, .at = tree->watermark};
     nt_tree_dirty(tree,NT_INVALIDATE_LAYOUT);
     return NT_RESULT_OK;
 }

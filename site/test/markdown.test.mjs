@@ -252,3 +252,35 @@ for (const rel of inputs) {
         assert.ok(!stray.test(text), `unrendered markup in ${rel}: ${text.match(new RegExp(`.{0,30}(${stray.source}).{0,30}`))?.[0]}`);
     });
 }
+
+test('a quote that opens with a bold Note, Warning or Tip is a callout', () => {
+    assert.equal(html('> **Note** read this\n> and this'),
+        '<blockquote class="callout callout-note">\n<p class="callout-title">Note</p>\n<p>read this\nand this</p>\n</blockquote>');
+    assert.equal(html('> **Warning:** it bites'),
+        '<blockquote class="callout callout-warning">\n<p class="callout-title">Warning</p>\n<p>it bites</p>\n</blockquote>');
+    assert.equal(html('> **Tip**\n>\n> first\n>\n> second'),
+        '<blockquote class="callout callout-tip">\n<p class="callout-title">Tip</p>\n<p>first</p>\n<p>second</p>\n</blockquote>');
+    assert.match(html('> **tip.** lower case'), /callout-tip/);
+});
+
+test('GitHub alert lines make callouts, keeping the blocks under them', () => {
+    assert.equal(html('> [!NOTE]\n> text with `code`'),
+        '<blockquote class="callout callout-note">\n<p class="callout-title">Note</p>\n<p>text with <code>code</code></p>\n</blockquote>');
+    assert.match(html('> [!warning]\n> - a\n> - b'), /callout-warning">\n<p class="callout-title">Warning<\/p>\n<ul>/);
+    assert.match(html('> [!IMPORTANT]\n> x'), /callout-important/);
+    assert.match(html('> [!CAUTION]\n> x'), /callout-caution/);
+    assert.match(html('> [!TIP]'), /callout-tip">\n<p class="callout-title">Tip<\/p>\n<\/blockquote>/);
+});
+
+test('other quotes stay plain quotes', () => {
+    for (const src of ['> Notes on this', '> **Notes** on this', '> a **Note** in the middle', '> [!NOTES]\n> x', '> [!BOGUS]\n> x', '> *Note* x',
+                       'text\n\n> [!NOTE] same line']) {
+        assert.ok(!html(src).includes('callout'), src);
+    }
+    assert.equal(html('> a\n> b'), '<blockquote>\n<p>a\nb</p>\n</blockquote>');
+});
+
+test('a callout nested in a quote or a list item is still a callout', () => {
+    assert.match(html('> > **Note** inner'), /^<blockquote>\n<blockquote class="callout callout-note">/);
+    assert.match(html('- item\n\n  > **Tip** in a list'), /<blockquote class="callout callout-tip">/);
+});

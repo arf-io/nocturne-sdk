@@ -67,7 +67,7 @@ In a scene document, a `layer-view` draw or paint item takes `weather` and
  "frameUs": 33000}
 ```
 
-The Studio's WEATHER shelf has six starters built this way.
+The Studio's WEATHER group has six starters built this way.
 
 ## Options
 

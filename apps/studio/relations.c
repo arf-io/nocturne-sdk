@@ -217,7 +217,9 @@ static void clear(char **target, const char *op, const char *object, const char 
     char *next = sj_set(*target, path, NULL);
     if (next) { free(*target); *target = next; }
     const size_t used = strlen(note);
-    snprintf(note + used, capacity - used, "%s%s", used ? ", " : "", member);
+    char words[80];
+    path_words(member, words, sizeof words);
+    snprintf(note + used, capacity - used, "%s%s", used ? ", " : "", words);
     char pattern[112], name[48];
     int indexes[8], count;
     split(path, pattern, sizeof pattern, name, sizeof name, indexes, &count);

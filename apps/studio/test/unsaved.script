@@ -3,7 +3,8 @@
 # has changed a screen, opening a sample, importing a program, opening or
 # restoring a library screen and leaving the Studio each ask first: save and
 # go on, go on without saving, or stay. A click beside the question and
-# Ctrl+Q are not answers; a click on an answer is one. A path dropped on the
+# Ctrl+Q are not answers; a click on an answer is one. Saving a screen that has
+# no file yet asks its name first. A path dropped on the
 # desk, Ctrl+Q from the sheet of all options and sharing another library
 # screen ask as well. Nothing is asked when nothing was changed: a sample over
 # a screen just saved, or over a program just imported, opens at once.
@@ -16,7 +17,9 @@ key escape
 key escape
 key s ctrl
 wait 400
-key n
+key tab
+key left
+key enter
 wait 300
 key o ctrl
 wait 300
@@ -41,6 +44,9 @@ wait 200
 key q ctrl
 wait 200
 dump unsaved-still.cells
+key escape
+wait 300
+dump unsaved-list.cells
 key escape
 wait 300
 dump unsaved-stayed.cells
@@ -88,6 +94,9 @@ key enter
 wait 400
 dump unsaved-library-asked.cells
 key s
+wait 300
+dump unsaved-library-named.cells
+key enter
 wait 800
 dump unsaved-library-saved.cells
 key /
@@ -112,9 +121,6 @@ key down
 key enter
 wait 600
 dump unsaved-restored.cells
-key n
-wait 400
-dump unsaved-restore-answered.cells
 key /
 text Button
 key enter

@@ -15,6 +15,7 @@ void nt_property_release_table(const NtTree *tree, NtNode *node);
 void nt_property_release_provider(const NtTree *tree, NtNode *node);
 typedef struct NtAttachedProperty {
     NtPropertyInfo info;
+    uint32_t slot;              /* Its node's. */
     const NtPropertyDescriptor *descriptor;
     void *state;
     const NtPropertyProvider *provider;

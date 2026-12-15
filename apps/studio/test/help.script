@@ -4,6 +4,8 @@
 # through it and its last row says how much is left; any other key closes
 # it. In a window tall enough it shows everything at once.
 wait 300
+click-on BUILD
+wait 200
 key /
 text Label
 key enter
@@ -28,7 +30,7 @@ dump help-home.cells
 key x
 wait 300
 dump help-closed.cells
-size 200 60
+size 200 76
 wait 300
 key ?
 wait 300
@@ -43,7 +45,7 @@ wait 300
 dump help-120.cells
 key escape
 wait 200
-size 60 20
+size 60 24
 wait 300
 key ?
 wait 300

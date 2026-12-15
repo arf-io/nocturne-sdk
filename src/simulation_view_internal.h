@@ -130,7 +130,7 @@ static inline NtSamplingMode sim_dictated(NtSamplingMode policy, NtSamplingMode 
 {
     return policy == NT_SAMPLE_HYBRID ? family : policy;
 }
-static inline NtTimeUs sim_step_time(const NtSimulation *s, uint64_t step) { return step*1000000/s->rate; }
+static inline NtTimeUs sim_step_time(const NtSimulation *s, uint64_t step) { return step/s->rate*1000000+step%s->rate*1000000/s->rate; }
 
 const NtSimSurface *sim_surface(const NtSimulation *s, uint32_t id);
 const NtSimFlow *sim_flow(const NtSimulation *s, uint32_t id);

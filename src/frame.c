@@ -3,6 +3,7 @@
 #include <nocturne/text.h>
 
 #include "allocator.h"
+#include "text_internal.h"
 #include <string.h>
 
 NT_DECLARE_ALIGNMENT(NtFrame);
@@ -53,11 +54,11 @@ NtResult nt_frame_create(const NtAllocator *allocator, NtCellSize size, NtFrame 
 
     NtFrame *frame = nt_allocate(&resolved, sizeof(*frame), NT_ALIGNMENT(NtFrame));
     if (!frame) {
-        const NtFrame unpublished = { resolved, size, cells };
+        const NtFrame unpublished = { resolved, size, cells, NULL, NULL };
         release_cells(&unpublished);
         return NT_RESULT_ALLOCATION_FAILED;
     }
-    *frame = (NtFrame){ resolved, size, cells };
+    *frame = (NtFrame){ resolved, size, cells, NULL, NULL };
     *out = frame;
     return NT_RESULT_OK;
 }
@@ -80,6 +81,7 @@ NtResult nt_frame_resize(NtFrame *frame, NtCellSize size)
     if (!frame) return NT_RESULT_INVALID_ARGUMENT;
     if (size.columns == frame->size.columns && size.rows == frame->size.rows)
         return NT_RESULT_OK;
+    if (frame->watch) return NT_RESULT_WRONG_PHASE; /* A node is painting into it, and every node was placed for its size. */
     FrameCell *cells;
     NtResult result = allocate_cells(&frame->allocator, size, &cells);
     if (result != NT_RESULT_OK) return result;
@@ -117,6 +119,7 @@ NtResult nt_frame_cell(const NtFrame *frame, NtCellPoint position, NtCellView *o
 {
     if (!frame || !out) return NT_RESULT_INVALID_ARGUMENT;
     if (!contains(frame, position)) return NT_RESULT_OUT_OF_RANGE;
+    nt_frame_watch_read(frame);
 
     const FrameCell *cell = &frame->cells[nt_frame_index(frame, position)];
     const FrameCell *lead = cell - cell->continuation;
@@ -133,6 +136,7 @@ NtResult nt_frame_background(const NtFrame *frame, NtCellPoint position, NtCellB
 {
     if (!frame || !out) return NT_RESULT_INVALID_ARGUMENT;
     if (!contains(frame, position)) return NT_RESULT_OUT_OF_RANGE;
+    nt_frame_watch_read(frame);
     *out = frame->cells[nt_frame_index(frame, position)].background;
     return NT_RESULT_OK;
 }
@@ -141,6 +145,11 @@ void nt_frame_remove_glyph(NtFrame *frame, size_t index, bool preserve_backgroun
 {
     FrameCell *lead = &frame->cells[nt_frame_lead(frame, index)];
     const unsigned count = lead->columns == 2 ? 2 : 1;
+    if (frame->watch) {
+        /* The node painting now loses what was beneath it: another node's glyph, or the cell's background. */
+        nt_frame_watch_write(frame, index, lead->columns ? lead->glyph_owner : frame->watch->owner);
+        if (!preserve_background) frame->watch->marks |= NT_PAINT_ENTANGLED;
+    }
     release_glyph(&frame->allocator, lead);
     for (unsigned i = 0; i < count; ++i) {
         const NtCellBackground background = preserve_background ?
@@ -151,6 +160,8 @@ void nt_frame_remove_glyph(NtFrame *frame, size_t index, bool preserve_backgroun
 
 NtResult nt_frame_validate_glyph(NtByteView glyph)
 {
+    /* A frame takes every plain glyph: no need to measure. */
+    if (glyph.data && glyph.count && nt_plain_glyph(glyph, 0) == glyph.count) return NT_RESULT_OK;
     NtGlyphMetrics metrics;
     const NtWidthPolicy policy = { .ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_ONE };
     const NtResult result = nt_glyph_measure(glyph, policy, &metrics);
@@ -192,6 +203,7 @@ void nt_frame_store_glyph(NtFrame *frame, size_t index, FrameGlyph glyph, size_t
                           uint8_t columns, NtRgba foreground, NtOwnerToken owner,
                           bool preserve_background)
 {
+    nt_frame_watch_write(frame, index, owner);
     nt_frame_remove_glyph(frame, index, preserve_background);
     if (columns == 2) {
         nt_frame_remove_glyph(frame, index + 1, preserve_background);
@@ -216,6 +228,8 @@ NtResult nt_frame_set_glyph(NtFrame *frame, NtCellPoint lead, NtByteView glyph,
     NtResult result = nt_frame_validate_glyph(glyph);
     if (result != NT_RESULT_OK) return result;
 
+    if (nt_frame_watch_beyond(frame, index, columns)) return NT_RESULT_OK;
+
     FrameGlyph copy = {0};
     result = nt_frame_copy_glyph(frame, glyph, &copy);
     if (result != NT_RESULT_OK) return result;
@@ -232,13 +246,14 @@ NtResult nt_frame_clear_glyph(NtFrame *frame, NtCellPoint cell)
 {
     if (!frame) return NT_RESULT_INVALID_ARGUMENT;
     if (!contains(frame, cell)) return NT_RESULT_OUT_OF_RANGE;
+    if (nt_frame_watch_beyond(frame, nt_frame_index(frame, cell), 1)) return NT_RESULT_OK;
     nt_frame_remove_glyph(frame, nt_frame_index(frame, cell), false);
     return NT_RESULT_OK;
 }
 
 NtResult nt_frame_stage(const NtFrame *frame, NtFrame *out)
 {
-    NtFrame stage = {frame->allocator, frame->size, NULL};
+    NtFrame stage = {frame->allocator, frame->size, NULL, frame->render, NULL};
     NtResult result = allocate_cells(&stage.allocator, stage.size, &stage.cells);
     if (result != NT_RESULT_OK) return result;
     const size_t count = (size_t)stage.size.columns * stage.size.rows;
@@ -253,8 +268,24 @@ NtResult nt_frame_stage(const NtFrame *frame, NtFrame *out)
         }
         stage.cells[i] = cell;
     }
+    if (count && frame->render) {
+        ++frame->render->full_frame_copies;
+        frame->render->cells_copied += count;
+    }
+    /* What the painting node writes into the copy is not followed cell by cell. */
+    nt_frame_watch_read(frame);
     *out = stage;
     return NT_RESULT_OK;
+}
+
+void nt_frame_empty(NtFrame *frame)
+{
+    if (!frame->cells) return;
+    const size_t count = (size_t)frame->size.columns * frame->size.rows;
+    for (size_t i = 0; i < count; ++i) {
+        release_glyph(&frame->allocator, &frame->cells[i]);
+        frame->cells[i] = (FrameCell){0};
+    }
 }
 
 void nt_frame_discard(NtFrame *frame)
@@ -270,10 +301,34 @@ void nt_frame_publish(NtFrame *frame, NtFrame *stage)
     release_cells(stage);
 }
 
+NtResult nt_frame_save_cell(const NtFrame *frame, size_t index, FrameCell *out)
+{
+    FrameCell cell = frame->cells[index];
+    if (cell.bytes && !nt_frame_glyph_small(cell.bytes)) {
+        const NtResult result = nt_frame_copy_glyph(frame, nt_frame_glyph_view(&frame->cells[index]), &cell.glyph);
+        if (result != NT_RESULT_OK) return result;
+    }
+    *out = cell;
+    return NT_RESULT_OK;
+}
+
+void nt_frame_restore_cell(NtFrame *frame, size_t index, const FrameCell *saved)
+{
+    release_glyph(&frame->allocator, &frame->cells[index]);
+    frame->cells[index] = *saved;
+}
+
+void nt_frame_drop_cell(const NtFrame *frame, const FrameCell *saved)
+{
+    release_glyph(&frame->allocator, saved);
+}
+
 NtResult nt_frame_map_colors(NtFrame *frame, NtFrameColorMap map, void *user)
 {
     if (!frame || !map) return NT_RESULT_INVALID_ARGUMENT;
     const size_t count = (size_t)frame->size.columns * frame->size.rows;
+    if (nt_frame_watch_beyond(frame, 0, SIZE_MAX)) return NT_RESULT_OK;
+    nt_frame_watch_read(frame);
     /* Two passes, so a failing callback changes nothing. */
     for (int commit = 0; commit < 2; ++commit) {
         for (size_t i = 0; i < count; ++i) {

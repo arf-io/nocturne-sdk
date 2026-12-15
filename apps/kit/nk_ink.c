@@ -1,6 +1,7 @@
 #include "nk.h"
 
 #include <nocturne/panel_transform.h>
+#include <nocturne/scene.h>
 #include <nocturne/text.h>
 
 #include <math.h>
@@ -46,6 +47,53 @@ static bool inside(const NkInk *ink, int x, int y)
     return x >= ink->x0 && x < ink->x1 && y >= ink->y0 && y < ink->y1;
 }
 
+/* ---- what is laid over a cell ----------------------------------------- */
+
+static uint8_t lerp8(uint8_t a, uint8_t b, double t) { return (uint8_t)((double)a + ((double)b - (double)a) * t + 0.5); }
+
+/* The target over the colour. Where there is none (a cell the host draws under), the target itself, that thick. */
+static NtRgba toward(NtRgba c, NtRgba target, double t)
+{
+    if (c.alpha != 255) {
+        const double rest = c.alpha / 255.0 * (1.0 - t), alpha = t + rest;
+        if (alpha <= 0.0) return c;
+        NtRgba over = toward((NtRgba){c.red, c.green, c.blue, 255}, target, t / alpha);
+        over.alpha = (uint8_t)(alpha * 255.0 + 0.5);
+        return over;
+    }
+    return (NtRgba){lerp8(c.red, target.red, t), lerp8(c.green, target.green, t), lerp8(c.blue, target.blue, t), 255};
+}
+
+/* Blocks, braille, the corners U+25E2 and U+25E3, octants (U+1CD00 to 1CDE5), sextants and wedges (U+1FB00 to 1FB6F) carry colour the way a background does, so
+ * they take the full pull. */
+static bool is_fill_glyph(NtByteView glyph)
+{
+    const unsigned char *at = (const unsigned char *)glyph.data;
+    if (glyph.count == 3) return at[0] == 0xe2 && ((at[1] == 0x96 && at[2] >= 0x80 && at[2] <= 0x9f) || (at[1] == 0x97 && (at[2] == 0xa2 || at[2] == 0xa3)) ||
+                                                   (at[1] >= 0xa0 && at[1] <= 0xa3));
+    return glyph.count == 4 && at[0] == 0xf0 && ((at[1] == 0x9c && at[2] >= 0xb4 && at[2] <= 0xb7) || (at[1] == 0x9f && at[2] >= 0xac && at[2] <= 0xad));
+}
+
+/* Where a shape has come to the colour it stands on, nothing is left to draw. */
+static void let_go(NtShadeCell *cell)
+{
+    const NtRgba a = cell->style.foreground, b = cell->style.background;
+    if (abs(a.red - b.red) < 2 && abs(a.green - b.green) < 2 && abs(a.blue - b.blue) < 2 && abs(a.alpha - b.alpha) < 2)
+        cell->glyph = (NtByteView){" ", 1};
+}
+
+/* A fill that is seen through goes over the characters there as it does over the background. The SDK does that to what
+ * is beneath a component, and everything here is of one. */
+static NtResult cover(void *context, const NtShadeSample *sample, NtShadeCell *out, bool *keep)
+{
+    const NtRgba *color = context;
+    (void)sample;
+    if (!(*keep = out->glyph.count != 0)) return NT_RESULT_OK;
+    out->style.foreground = toward(out->style.foreground, (NtRgba){color->red, color->green, color->blue, 255}, color->alpha / 255.0);
+    if (is_fill_glyph(out->glyph)) let_go(out);
+    return NT_RESULT_OK;
+}
+
 void nk_fill(const NkInk *ink, int x, int y, int w, int h, NtRgba color)
 {
     if (!color.alpha) return;
@@ -55,7 +103,9 @@ void nk_fill(const NkInk *ink, int x, int y, int w, int h, NtRgba color)
     if (x1 > ink->x1) x1 = ink->x1;
     if (y1 > ink->y1) y1 = ink->y1;
     if (x >= x1 || y >= y1) return;
-    (void)nt_paint_fill(ink->paint, (NtCellRect){{x + ink->ox, y + ink->oy}, {(uint32_t)(x1 - x), (uint32_t)(y1 - y)}}, color);
+    const NtCellRect at = {{x + ink->ox, y + ink->oy}, {(uint32_t)(x1 - x), (uint32_t)(y1 - y)}};
+    (void)nt_paint_fill(ink->paint, at, color);
+    if (color.alpha != 255) (void)nt_paint_shade(ink->paint, at, cover, &color);
 }
 
 static void put(const NkInk *ink, int x, int y, const char *bytes, size_t count, uint8_t columns, NtRgba fg, NtRgba bg)
@@ -233,27 +283,15 @@ void nk_frame(const NkInk *ink, int x, int y, int w, int h, const NkFrame *frame
 
 typedef struct Glass { NtRgba tint; double veil; } Glass;
 
-static uint8_t lerp8(uint8_t a, uint8_t b, double t) { return (uint8_t)((double)a + ((double)b - (double)a) * t + 0.5); }
-
-static NtRgba toward(NtRgba c, NtRgba target, double t)
-{
-    return (NtRgba){lerp8(c.red, target.red, t), lerp8(c.green, target.green, t), lerp8(c.blue, target.blue, t), 255};
-}
-
-/* Block elements carry colour the way a background does, so they take the full pull. */
-static bool is_fill_glyph(NtByteView glyph)
-{
-    return glyph.count == 3 && (unsigned char)glyph.data[0] == 0xe2 && (unsigned char)glyph.data[1] == 0x96 &&
-           (unsigned char)glyph.data[2] >= 0x80 && (unsigned char)glyph.data[2] <= 0x9f;
-}
-
 static NtResult glass_shade(void *context, const NtShadeSample *sample, NtShadeCell *out, bool *keep)
 {
     const Glass *glass = context;
     (void)sample; (void)keep;
     out->style.background = toward(out->style.background, glass->tint, glass->veil);
-    if (out->glyph.count)
-        out->style.foreground = toward(out->style.foreground, glass->tint, is_fill_glyph(out->glyph) ? glass->veil : glass->veil * 0.82);
+    if (out->glyph.count) {
+        out->style.foreground = toward(out->style.foreground, glass->tint, glass->veil);
+        if (is_fill_glyph(out->glyph)) let_go(out);
+    }
     return NT_RESULT_OK;
 }
 
@@ -287,7 +325,11 @@ static NtResult glow_shade(void *context, const NtShadeSample *sample, NtShadeCe
     if (d >= 1.0) { *keep = false; return NT_RESULT_OK; }
     const double k = (1.0 - d) * (1.0 - d) * glow->strength;
     out->style.background = toward(out->style.background, glow->color, k);
-    if (out->glyph.count) out->style.foreground = toward(out->style.foreground, glow->color, is_fill_glyph(out->glyph) ? k : k * 0.5);
+    if (out->glyph.count) {
+        const bool fill = is_fill_glyph(out->glyph);
+        out->style.foreground = toward(out->style.foreground, glow->color, fill ? k : k * 0.5);
+        if (fill) let_go(out);
+    }
     return NT_RESULT_OK;
 }
 
@@ -408,6 +450,31 @@ const NkHit *nk_hits_at(const NkHits *hits, int x, int y)
 }
 
 /* ---- frames inside frames -------------------------------------------- */
+
+static unsigned long scene_renders, scene_kept;
+
+unsigned long nk_scene_renders(bool kept) { return kept ? scene_kept : scene_renders; }
+
+NtResult nk_scene_render(struct NtScene *scene, NtCellSize size, const NtFrame **frame)
+{
+    NtTree *tree = scene ? nt_scene_tree(scene) : NULL;
+    const NtFrame *before = tree ? nt_tree_frame(tree) : NULL;
+    /* With nothing pending the scene would keep its frame: paint it anyway. A pending change is painted by the
+     * render itself, so either way the scene is painted once. */
+    if (tree && nk_app_every_frame() && nt_tree_pending(tree) == NT_INVALIDATE_NONE) {
+        const NtResult result = nt_tree_publish(tree, size);
+        if (result != NT_RESULT_OK) return result;
+    }
+    const bool pending = tree && nt_tree_pending(tree) != NT_INVALIDATE_NONE;
+    const NtResult result = nt_scene_render(scene, size, frame);
+    /* A scene painted whole comes back in the frame before its last one. One of which some nodes were painted comes
+     * back in the same frame, as a kept one does, but something was pending. */
+    if (result == NT_RESULT_OK && frame) {
+        __atomic_fetch_add(&scene_renders, 1, __ATOMIC_RELAXED);   /* the Gallery renders on two threads */
+        if (*frame == before && !pending) __atomic_fetch_add(&scene_kept, 1, __ATOMIC_RELAXED);
+    }
+    return result;
+}
 
 void nk_clear(const NkInk *ink, int x, int y, int w, int h, NtRgba color)
 {

@@ -81,11 +81,15 @@ typedef struct NtPosixHostTuning {
     NtPosixPresentMode present;  /* zero: differential */
     bool unsynchronized;         /* zero: bracket each frame with synchronized output (DEC 2026) */
     bool hover;                  /* report pointer motion with no button held (DEC 1003 instead of 1002) */
+    uint8_t color_tolerance;     /* nt_ansi_diff_set_tolerance, while the picture moves; zero: every color exactly */
 } NtPosixHostTuning;
 /* An open host behaves as a zero tuning: each frame is one write of the
  * cells that changed, bracketed by DEC 2026, and pointer reporting needs a
  * held button. Full presentation clears and repaints every frame, also in
  * one write. Hover applies when capabilities.pointer is set.
+ * With a color_tolerance, a step that finds nothing to draw a quarter of a
+ * second after the last frame writes the exact colors of what was let be.
+ * More than NT_ANSI_TOLERANCE_LIMIT is INVALID_ARGUMENT.
  * May be called any time while open; mode changes are written to the terminal and restored on close.
  * Each call also makes the next frame a full repaint: call it after
  * anything else drew on the terminal. A failed mode write returns

@@ -28,8 +28,9 @@ const expect = (condition, message) => { if (!condition) failures.push(message);
 const browser = await launch({width: 1500, height: 900, scale: 1});
 
 // The front page, scrolled to its Studio and with that stage running.
-async function front() {
+async function front(still = false) {
     const page = await browser.page('about:blank', {width: 1500, height: 900});
+    if (still) await page.call('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
     await page.call('Page.navigate', {url: base});
     await page.waitFor(`document.querySelector('#studio .stage')`, 30000);
     // A stage starts when it comes into view, and the page above it goes on taking its size after the first
@@ -110,6 +111,36 @@ try {
     const typed = await page.evaluate(`${frames}.typed`);
     expect(typed === 0, `refuse: a key typed at the front page reached the demonstration (${typed} times)`);
     expect((await where(page)) === '/', `refuse: typing at the front page left it: ${await where(page)}`);
+    await page.close();
+
+    // 5. A visitor who has asked for reduced motion sees the finished screen, standing still: the steps are taken out
+    // of sight, and the playing and the code view that end the demonstration are left out.
+    page = await front(true);
+    const made = await page.waitFor(`document.querySelector('#studio .stage').dataset.made === 'true'`, 30000).then(() => true, () => false);
+    expect(made, 'still: with reduced motion the demonstration never finishes its screen');
+    await wait(400);
+    const rows = () => page.evaluate(`(() => {
+        const f = document.querySelector('#studio .stage').stage.app.shown, out = [];
+        for (let y = 0; y < f.rows; y++) {
+            let line = '';
+            for (let x = 0; x < f.columns; x++) { const c = f.cells[(y * f.columns + x) * 4]; line += c >= 32 ? String.fromCodePoint(c) : ' '; }
+            out.push(line);
+        }
+        return out;
+    })()`);
+    const first = await rows();
+    expect(first.some(line => /value\W+96\b/.test(line)), `still: the finished screen does not hold the bar's value of 96:\n${first.join('\n')}`);
+    expect(await page.evaluate(`getComputedStyle(document.querySelector('#studio .stage canvas')).visibility === 'visible'`), 'still: the finished screen is not shown');
+    // What the last step said leaves the bottom line after a few seconds, once. After that nothing changes any more.
+    let before = first, moved = [];
+    for (let look = 0; look < 12; look++) {
+        await wait(1500);
+        const now = await rows();
+        moved = now.flatMap((line, y) => line === before[y] ? [] : [`${y}: ${before[y].trim()} -> ${line.trim()}`]);
+        if (!moved.length) break;
+        before = now;
+    }
+    expect(!moved.length, `still: the screen went on moving for a visitor who has asked for reduced motion:\n${moved.join('\n')}`);
     await page.close();
 } catch (error) {
     failures.push(`the run stopped: ${error.message}`);

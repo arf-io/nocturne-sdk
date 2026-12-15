@@ -371,6 +371,8 @@ int nocturne_app_main(int argc, char **argv, const char *title, const char *step
         .alternate_screen = true, .hide_cursor = true, .report_focus = true, .catch_signals = true,
     };
     if (nt_posix_host_open(tree, 0, NULL, &options, &host) != NT_RESULT_OK) goto done;
+    /* Placed and focused before any input is read: what is typed before the first picture reaches the screen. */
+    if (nt_tree_publish(tree, app.design) == NT_RESULT_OK) (void)nt_tree_set_focus(tree, stage);
     const NtDispatchPolicy policy = {.traverse_focus = false};
     const NtTimeUs epoch = nocturne_app_clock();
     status = 0;

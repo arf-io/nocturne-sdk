@@ -194,6 +194,8 @@ bool nt_window_transition_contains(const NtWindowTransition *transition, double 
  * it, lets the glyph beneath show through a blank texel, and draws a dot
  * (U+2219) on the rim of shapes other than RECTANGLE and ROUNDED, its ink
  * at 1.6 times the opacity. Mixes round as NT_MIX_ROUND_WEIGHTED.
+ * A cluster keeps all its code points and its width; a wide one shows only
+ * where the shape holds both its cells, off the rim.
  * The splat's place moves the texel and hides it by shape, roll and clip;
  * its shade mixes the texel's background in at fade x alpha x opacity and
  * its glyph (blanks skipped) over the colour beneath at fade x opacity,

@@ -2,6 +2,7 @@
 #include <nocturne/text.h>
 
 #include "controls_internal.h"
+#include "surface_internal.h"
 
 #include <math.h>
 #include <string.h>
@@ -72,7 +73,7 @@ NtResult nt_paint_mix_fill(NtPaintContext *paint, NtCellRect bounds, NtRgba colo
             NtCellView cell;
             if (!nt_paint_peek(paint,local,&cell)) continue;
             const NtRgba background = opaque(mix_with(options,cell.style.background,color,alpha));
-            NtResult result = nt_surface_fill(paint->surface,(NtCellRect){local,{1,1}},background,paint->owner);
+            NtResult result = nt_surface_ground(paint->surface,(NtCellRect){local,{1,1}},background,paint->owner);
             if (result != NT_RESULT_OK) return result;
             if (!cell.glyph.count || cell.lead.x != paint->surface->bounds.origin.x + local.x) continue;
             const NtGlyphInk kind = classify(options,cell.glyph);

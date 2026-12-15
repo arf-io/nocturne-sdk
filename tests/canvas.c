@@ -77,6 +77,25 @@ static void reducers(void)
     CHECK(nt_cell_sample(&samples,NT_SAMPLE_CELL,&out) == NT_RESULT_OK && out.style.background.red == 6);
 }
 
+/* A cell that is clear in places is never the color of the rest alone: with no ink its character is not drawn, and the
+ * background would be all of it. */
+static void clear_samples(void)
+{
+    const NtRgba white = {255,255,255,255};
+    for (int mode = NT_SAMPLE_CELL + 1; mode <= NT_SAMPLE_HYBRID; ++mode)
+        for (unsigned mask = 0; mask < 256; ++mask) {
+            NtCellSamples samples = {0};
+            NtSampledCell out;
+            for (unsigned i = 0; i < 8; ++i) if (mask & (1u<<i)) samples.pixels[i].color = white;
+            CHECK(nt_cell_sample(&samples,(NtSamplingMode)mode,&out) == NT_RESULT_OK);
+            CHECK(mask == 255 || out.style.foreground.alpha || out.style.background.alpha < 255);
+            if (mode == NT_SAMPLE_HALF_BLOCK && mask == 0xf0)
+                CHECK(glyph(out) == 0x2584 && out.style.foreground.alpha == 255 && !out.style.background.alpha);
+            if (mode == NT_SAMPLE_HALF_BLOCK && mask == 0x0f)
+                CHECK(glyph(out) == 0x2580 && out.style.foreground.alpha == 255 && !out.style.background.alpha);
+        }
+}
+
 static void shapes(void)
 {
     NtCanvas *canvas = canvas_new(5,5);
@@ -216,6 +235,7 @@ static void rollback(void)
 int main(void)
 {
     reducers();
+    clear_samples();
     shapes();
     render_and_dissolve();
     rollback();

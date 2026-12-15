@@ -52,6 +52,16 @@
 #endif
 #endif
 
+/* GCC says it sanitizes by __SANITIZE_ADDRESS__ and __SANITIZE_UNDEFINED__; Clang (before 18) only by __has_feature. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(undefined_behavior_sanitizer)
+#define SANITIZED_BY_CLANG 1
+#endif
+#endif
+#ifndef SANITIZED_BY_CLANG
+#define SANITIZED_BY_CLANG 0
+#endif
+
 #define CHECK(condition) do { if (!(condition)) { \
     fprintf(stderr, "gtk host probe line %d: %s\n", __LINE__, #condition); \
     exit(EXIT_FAILURE); \
@@ -237,6 +247,11 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
     (void)nt_paint_glyph(context, (NtCellPoint){0, 6}, BYTES("\xe2\x94\x8c"), 1, (NtCellStyle){rgba(255, 255, 255, 255), rgba(0, 0, 0, 255)});
     (void)nt_paint_glyph(context, (NtCellPoint){1, 6}, BYTES("\xe2\x94\x80"), 1, (NtCellStyle){rgba(255, 255, 255, 255), rgba(0, 0, 0, 255)});
     (void)nt_paint_glyph(context, (NtCellPoint){2, 6}, BYTES("\xe2\x94\x90"), 1, (NtCellStyle){rgba(255, 255, 255, 255), rgba(0, 0, 0, 255)});
+    /* Rounded corners, and the three diagonals in the row of the braille. */
+    static const char *const curves[7] = {"\xe2\x95\xad", "\xe2\x95\xae", "\xe2\x95\xb0", "\xe2\x95\xaf", "\xe2\x95\xb1", "\xe2\x95\xb2", "\xe2\x95\xb3"};
+    for (int i = 0; i < 7; ++i)
+        (void)nt_paint_glyph(context, i < 4 ? (NtCellPoint){3 + i, 6} : (NtCellPoint){i - 1, 4}, (NtByteView){curves[i], 3}, 1,
+                             (NtCellStyle){rgba(255, 255, 255, 255), rgba(0, 0, 0, 255)});
     return NT_RESULT_OK;
 }
 
@@ -567,7 +582,7 @@ static void answer(Loop *loop, const char *line)
         say(app, "SLOW %u", app->slow_us);
     } else if (!strncmp(line, "build", 5)) {
         /* Whether the code measured is optimised: a frame budget is a statement about a release build. */
-#if defined(__OPTIMIZE__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_UNDEFINED__)
+#if defined(__OPTIMIZE__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_UNDEFINED__) && !SANITIZED_BY_CLANG
         say(app, "BUILD optimized");
 #else
         say(app, "BUILD unoptimized");

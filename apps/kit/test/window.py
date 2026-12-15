@@ -592,6 +592,49 @@ def window_input(work, env, x):
           [line for line in text.splitlines() if "wheel" in line])
 
 
+def window_own_loop(work, env, x):
+    """--gui stepped by a loop of the application's own: the window paints and takes input."""
+    log, capture, final = (os.path.join(work, n) for n in ("own.log", "own.png", "own.cells"))
+    proc = subprocess.Popen([PROBE, "--log", log, "--fixture", "--final", final, "--steps", "100000", "--own-loop", "--gui",
+                             "--size", "80x24"], env=dict(env, NK_GTK_CAPTURE=capture), cwd=work, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=open(os.path.join(work, "own.err"), "w"))
+    window = x.find("nk-probe")
+    if not check("own loop: the window is on the display", window is not None):
+        proc.kill()
+        return
+    # No GLib loop runs, so this is the run's own step taking the window's events.
+    check("own loop: the window takes input", ready(x, window, log))
+    left, top, _, _ = x.geometry(window)
+    x.focus(window)
+    x.key("a")
+    x.move(left + 10 * CELL_W + 4, top + 3 * CELL_H + 9)
+    x.button(1, True)
+    x.button(1, False)
+    # The capture is written a second after the window first paints, and again as it closes.
+    time.sleep(1.5)
+    x.key("q")
+    try:
+        status = proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        status = None
+    text = open(log).read() if os.path.exists(log) else ""
+    s = summary(text)
+    check("own loop: q (reserved) quits, exit 0", status == 0, status)
+    check("own loop: a typed key reaches the focused component with its text",
+          "event key=97 modifiers=0" in text and "event text=a" in text, text[-1500:])
+    check("own loop: a click lands on cell (10, 3)", "event pointer=down id=1 x=10 y=3 button=1 pressed=1" in text,
+          [line for line in text.splitlines() if "pointer" in line][:6])
+    span = int(s.get("span_us", "0"))
+    rate = (int(s.get("steps", "1")) - 1) / (span / 1e6) if span else 0
+    print("     the application's loop ran %s steps over %.2f s: %.1f steps per second" % (s.get("steps"), span / 1e6, rate))
+    check("own loop: steps follow the frame clock, not a busy loop (75 per second at most)", 0 < rate <= 75, rate)
+    if not check("own loop: NK_GTK_CAPTURE wrote the window", os.path.exists(capture)):
+        return
+    picture = Picture(capture, 80, 24)
+    compare_fixture(picture, read_cells(final), "own loop", (10, 12, 20), translucent_row=5)
+
+
 def window_close(work, env, x):
     """The user closes the window: the run ends cleanly."""
     log = os.path.join(work, "close.log")
@@ -854,7 +897,7 @@ def main():
         try:
             x = X(libs, display)
             env = environment(display)
-            for case in (window_alone, window_input, window_close, both, focus_report, lend_while_pressed, attach_later,
+            for case in (window_alone, window_input, window_own_loop, window_close, both, focus_report, lend_while_pressed, attach_later,
                          detach_in_step, motion):
                 print("-- " + case.__doc__.strip().splitlines()[0])
                 case(work, env, x)

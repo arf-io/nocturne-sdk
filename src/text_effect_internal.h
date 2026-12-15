@@ -1,6 +1,7 @@
 #ifndef NOCTURNE_INTERNAL_TEXT_EFFECT_H
 #define NOCTURNE_INTERNAL_TEXT_EFFECT_H
 
+#include <nocturne/component.h>
 #include <nocturne/text_effect.h>
 
 typedef struct EffectEntry {
@@ -35,6 +36,9 @@ NtResult nt_text_effect_sample(const EffectWork *work, const EffectEntry *entry,
 NtResult nt_text_effect_echo(const EffectWork *work, const EffectEntry *entry, NtTimeUs elapsed,
                              NtMotionPolicy motion, uint32_t layer, const NtTextPose *current,
                              NtTextPose *pose);
+/* The tree time from which a mounted text effect view draws its settled
+ * words: the end of its last cluster, and of the trail behind it. */
+NtResult nt_text_effect_view_ends_(const NtTree *tree, NtNodeId node, NtTimeUs *out);
 /* Rotate hue, and for OVER ink scale both alphas by opacity. */
 NtResult nt_text_effect_color(const NtTextEffect *effect, NtCellStyle *color, const NtTextPose *pose,
                               double opacity);

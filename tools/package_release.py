@@ -11,14 +11,14 @@ import shutil
 import subprocess
 import tempfile
 
-from package_support import archive_prefix, check_markdown_links, native_sdk_version
+from package_support import archive_prefix, check_markdown_links, native_sdk_version, point_outside_links
 
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = (
     "ABI.md", "BINDINGS.md", "COMPATIBILITY.md", "COMPONENT-PROTOCOL.md", "COMPONENTS.md",
     "CONTRACTS.md", "CONTROL-REFERENCE.md", "CUSTOM-COMPONENT.md",
-    "PACKAGE-DEPENDENCIES.md", "PACKS.md", "PANEL-RECIPES.md", "QUICKSTART.md",
+    "PACK-CONTENTS.md", "PACKAGE-DEPENDENCIES.md", "PACKS.md", "PANEL-RECIPES.md", "QUICKSTART.md",
     "RELEASES.md", "TEXT-RECIPES.md", "WINDOWS-HOST.md", "component-contract.schema.json",
     "component-contracts.json", "package-dependencies.json",
 )
@@ -97,6 +97,8 @@ def install_consumer_material(source, prefix):
     shutil.copyfile(source / "NOTICE", material / "NOTICE")
     (material / "tools").mkdir()
     shutil.copyfile(source / "tools/check_presentation.py", material / "tools/check_presentation.py")
+    version = re.search(r"^project\(\w+ VERSION ([0-9.]+) ", (source / "CMakeLists.txt").read_text(), re.M).group(1)
+    point_outside_links(material, source, "https://github.com/arf-io/nocturne-sdk", "Nocturne-v" + version)
     check_markdown_links(material)
     check_component_contract_links(material)
 

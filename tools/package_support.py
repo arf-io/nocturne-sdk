@@ -15,6 +15,35 @@ def native_sdk_version(cmake_source):
     return match[1]
 
 
+def point_outside_links(root, source, repository, ref):
+    """A document in the archive that links to a file of the repository the archive does not carry links to that file
+    in the release's source on GitHub instead (repository, at ref: the release's tag). root and source hold the same
+    paths: root/docs/X.md came from source/docs/X.md."""
+    root, source = root.resolve(), source.resolve()
+    pattern = re.compile(r"(\]\()([^\s)#]+)((?:#[^\s)]*)?\))")
+    for file in root.rglob("*.md"):
+        body = file.read_text(encoding="utf-8")
+
+        def outside(match):
+            link = match.group(2)
+            if "://" in link or link.startswith("mailto:"):
+                return match.group(0)
+            target = (file.parent / link).resolve()
+            if target.is_relative_to(root) and target.exists():
+                return match.group(0)
+            if not target.is_relative_to(root):
+                return match.group(0)
+            relative = target.relative_to(root).as_posix()
+            if not (source / relative).exists():
+                return match.group(0)
+            kind = "tree" if (source / relative).is_dir() else "blob"
+            return match.group(1) + "%s/%s/%s/%s" % (repository, kind, ref, relative) + match.group(3)
+
+        changed = pattern.sub(outside, body)
+        if changed != body:
+            file.write_text(changed, encoding="utf-8")
+
+
 def check_markdown_links(root):
     root = root.resolve()
     for file in root.rglob("*.md"):

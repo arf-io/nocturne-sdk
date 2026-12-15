@@ -510,6 +510,9 @@ static gboolean close_request(GtkWindow *window, gpointer data)
     return TRUE;   /* the run closes it at the end of the step */
 }
 
+/* The most GLib events a step takes for a run without a GLib loop. */
+enum { PENDING_PER_STEP = 256 };
+
 /* The buttons held are counted as the tree receives them, not as GTK
  * reports them: when the terminal closes (it is lent, detached or fails)
  * the tree cancels every press, the window's too, and the release of a
@@ -518,6 +521,12 @@ static NtResult input(NkHarness *harness, NkRun *run, NtTimeUs now)
 {
     (void)now;
     Gtk *g = (Gtk *)harness;
+    /* A run its application steps from a loop of its own (nk_run_step, not
+     * nk_run_glib_source) has no GLib loop to deliver the window's events,
+     * tick its frame clock and paint it: each step takes what is pending,
+     * up to a bound, so a flood of events cannot hold the step. */
+    if (!nk_run_glib_driven(run))
+        for (int n = 0; n < PENDING_PER_STEP && g_main_context_pending(NULL); ++n) g_main_context_iteration(NULL, FALSE);
     if (g->cancels != nk_run_cancels(run)) {
         g->cancels = nk_run_cancels(run);
         g->held = 0;

@@ -226,9 +226,46 @@ typedef struct NkAppOptions {
  * --web-only. Unknown flags are left in argv (argc is updated) for the
  * application. */
 int nk_app_run(const NkAppOptions *options, int *argc, char **argv);
+
+/* The command line before anything opens: --help and -h print usage, and an
+ * argument that is none of the kit's options and none of the program's own is
+ * refused with a sentence. own lists the program's options, each with a '='
+ * after it when it takes a value ("--exhibit="), and ends with NULL. Returns
+ * -1 to go on, or the status to leave with. */
+int nk_app_options(const char *program, const char *usage, const char *const *own, int argc, char **argv);
 void nk_app_quit(void);
 /* Ask the host to open an address: a page opens it; a terminal has nowhere to. */
 void nk_app_open(const char *url);
+/* Text to the clipboard of where the last key or press came from: the terminal's, the window's or the page's. False
+ * where there is none. */
+bool nk_app_copy(const char *text, size_t bytes);
+/* ---- what a host draws itself ---------------------------------------- *
+ *
+ * A host may have something finer than cells. A web page has the screen's own
+ * pixels, so its presenter can draw a starry sky from a camera and a list of
+ * stars, a word from the strokes of its pen, and hang other programs in the
+ * places a program keeps for them. nk_app_draws says whether this host takes a
+ * part. If it does, the program leaves that part out of its cells and hands
+ * over its numbers; if not (every terminal and window, and a page that says
+ * nothing), the program draws the part in cells. The picture is the same one
+ * either way: the same camera, stars, strokes and clock. */
+typedef enum NkPart {
+    NK_PART_SKY,                /* what nk_sky.h says: the camera, the drift, the haze */
+    NK_PART_STARS,              /* its stars, NK_STAR_NUMBERS each */
+    NK_PART_HAZE,               /* its haze's colours, a table */
+    NK_PART_WORD,               /* a word being written: the program's own numbers */
+    NK_PART_STROKES,            /* the word's strokes */
+    NK_PART_LIGHTS,             /* soft lights on the sky, NK_LIGHT_NUMBERS each: x, y and radius in cells, strength, red, green, blue */
+    NK_PART_SCREENS,            /* places for other programs, NK_SCREEN_NUMBERS each */
+    NK_PART_COUNT
+} NkPart;
+enum { NK_LIGHT_NUMBERS = 7, NK_SCREEN_NUMBERS = 9 };
+/* NK_PART_STARS and NK_PART_HAZE go with NK_PART_SKY, NK_PART_STROKES and NK_PART_LIGHTS with NK_PART_WORD. */
+bool nk_app_draws(NkPart part);
+/* The part's numbers from now on. The host copies them, and draws again only if they differ from the last. */
+void nk_app_part(NkPart part, const float *numbers, size_t count);
+/* The names that numbers refer to by index (a screen's program). Borrowed for the program's life. */
+void nk_app_names(const char *const *names, size_t count);
 /* True for a key that types a character. The tree delivers a key's text only
  * when the key was not consumed, so a component that wants the text (it is
  * editing, or it forwards input to a scene) must leave such a key unconsumed.
@@ -242,6 +279,25 @@ static inline bool nk_key_types(const NtEvent *event)
 }
 bool nk_app_reduced(void);
 bool nk_app_headless(void);
+/* Whether what is drawn goes out in true colour: false where the terminal says it shows fewer, or --color says so. */
+bool nk_app_truecolor(void);
+/* True while a check asks for every frame to be drawn whether or not anything changed: the page's nw_every_frame,
+ * or NK_EVERY_FRAME=1 in a terminal program's environment. */
+bool nk_app_every_frame(void);
+/* How long a program waits between two steps of a motion it paces itself: usual, except where the host has a processor
+ * to give it and asks for a step in every picture its display shows (NK_PACE=display in the program's environment, as
+ * the exhibits on the front page have it). Then it is the shortest time there is. In a terminal it is a whole number of
+ * the pictures that are shown, less a half so that it is over when the last of them comes, and one in each where they
+ * come less often than sixty a second. */
+NtTimeUs nk_app_step(NtTimeUs usual);
+/* A scene's frame at size: nt_scene_render, except that under nk_app_every_frame the scene is painted whether or not
+ * anything changed, as every render was before a scene kept its unchanged frame. The unchanged-frame checks compare
+ * the two. */
+struct NtScene;
+NtResult nk_scene_render(struct NtScene *scene, NtCellSize size, const NtFrame **frame);
+/* How many scene renders there have been, or how many of them kept the scene's last frame instead of painting: for
+ * the speed measurement. */
+unsigned long nk_scene_renders(bool kept);
 /* Write a frame as "x y scalar fg bg lead" rows, colours flattened over matte. */
 bool nk_dump_frame(const NtFrame *frame, NtRgba matte, const char *path);
 

@@ -68,11 +68,34 @@ static NtResult stock_shade(const NtMeshFragment *fragment, NtShadeCell *out, bo
     return NT_RESULT_OK;
 }
 
+/* A wide glyph spans two cells that were each drawn, or will be, with their
+ * own background: writing the glyph keeps the second cell's. */
 static NtResult write_cell(const MeshTarget *target, NtCellPoint local, const NtShadeCell *cell,
                            NtOwnerToken owner)
 {
     const NtCellPoint at = {target->origin.x+local.x,target->origin.y+local.y};
-    return nt_shade_write(target->stage,at,target->origin.x+right(target->clip),cell,owner);
+    const int64_t limit = target->origin.x+right(target->clip);
+    const bool wide = cell->glyph.count && cell->columns == 2 && (int64_t)at.x+1 < limit;
+    FrameCell *second = wide ? &target->stage->cells[nt_frame_index(target->stage,at)+1] : NULL;
+    const NtCellBackground background = wide ? second->background : (NtCellBackground){0};
+    const NtResult result = nt_shade_write(target->stage,at,limit,cell,owner);
+    if (result == NT_RESULT_OK && wide) second->background = background;
+    return result;
+}
+
+/* A cell as a shade reads it: a continuation has no glyph and two columns,
+ * which tells it from an empty cell. */
+static NtShadeCell cell_at(const NtFrame *frame, NtCellPoint at)
+{
+    const size_t index = nt_frame_index(frame,at);
+    NtShadeCell cell = nt_shade_cell_at(frame,index);
+    if (frame->cells[index].continuation) cell.columns = 2;
+    return cell;
+}
+
+static void without_glyph(NtShadeCell *cell)
+{
+    *cell = (NtShadeCell){.style={.background=cell->style.background}};
 }
 
 static bool finite_point(const MeshPoint *p)
@@ -83,15 +106,16 @@ static bool finite_point(const MeshPoint *p)
 
 typedef struct Barycentric { double aa, bb, cc, z, u, v, opacity; } Barycentric;
 
-/* One for a covered center, zero for uncovered and -1 for unusable arithmetic. */
-static int barycentric(const MeshPoint t[3], double denominator, int64_t x, int64_t y, Barycentric *out)
+/* One for a covered center, zero for uncovered and -1 for unusable arithmetic.
+ * beyond reads the triangle's plane at a center outside it. */
+static int barycentric(const MeshPoint t[3], double denominator, int64_t x, int64_t y, bool beyond, Barycentric *out)
 {
     const double px = (double)x+.5, py = (double)y+.5;
     out->aa = ((t[1].y-t[2].y)*(px-t[2].x)+(t[2].x-t[1].x)*(py-t[2].y))/denominator;
     out->bb = ((t[2].y-t[0].y)*(px-t[2].x)+(t[0].x-t[2].x)*(py-t[2].y))/denominator;
     out->cc = 1.0-out->aa-out->bb;
     if (!isfinite(out->aa) || !isfinite(out->bb) || !isfinite(out->cc)) return -1;
-    if (out->aa < -0.0001 || out->bb < -0.0001 || out->cc < -0.0001) return 0;
+    if (!beyond && (out->aa < -0.0001 || out->bb < -0.0001 || out->cc < -0.0001)) return 0;
     const double inverse = out->aa/t[0].z+out->bb/t[1].z+out->cc/t[2].z;
     if (!isfinite(inverse) || inverse == 0.0) return -1;
     out->z = 1.0/inverse;
@@ -110,8 +134,34 @@ static int32_t texel(double coordinate, uint32_t limit)
     return (int32_t)value;
 }
 
-static NtResult fragment(const MeshTarget *target, const NtPanelMesh *mesh, NtCellRect clip,
-                         int64_t x, int64_t y, const Barycentric *b)
+/* Whether the other half of the wide glyph a texel belongs to is drawn at
+ * the cell beside this one, so that the glyph can be written whole. side is
+ * 1 from the glyph's first cell and -1 from its second. The cell beside may
+ * lie in the next triangle, so it is read on this one's plane; in a torn
+ * mesh (one with a seam) only within the same quad. */
+static bool paired(const MeshTarget *target, const NtPanelMesh *mesh, NtCellRect clip, const MeshPoint t[3],
+                   double denominator, int64_t x, int64_t y, NtCellPoint at, int side)
+{
+    const int64_t other = x+side;
+    Barycentric b;
+    if (at.x+side < 0 || at.x+side >= (int64_t)mesh->region.size.columns || other < clip.origin.x || other >= right(clip) ||
+        barycentric(t,denominator,other,y,true,&b) < 0 || !(b.z > 0) ||
+        floor(b.u*mesh->region.size.columns) != at.x+side || floor(b.v*mesh->region.size.rows) != at.y) return false;
+    if (mesh->seam > 0) {
+        const double left = fmin(t[0].u,fmin(t[1].u,t[2].u)), far = fmax(t[0].u,fmax(t[1].u,t[2].u));
+        const double top = fmin(t[0].v,fmin(t[1].v,t[2].v)), low = fmax(t[0].v,fmax(t[1].v,t[2].v));
+        if (b.u < left || b.u > far || b.v < top || b.v > low) return false;
+    }
+    double weight;
+    if (nt_surface_coverage(target->view,(NtCellPoint){(int32_t)other,(int32_t)y},&weight) != NT_RESULT_OK || !(weight > 0))
+        return false;
+    if (!target->depth) return true;
+    const double stored = target->depth->values[(size_t)y*target->bounds.columns+(size_t)other];
+    return !(b.z > stored+target->depth->tolerance+1e-9*b.z);
+}
+
+static NtResult fragment(const MeshTarget *target, const NtPanelMesh *mesh, NtCellRect clip, const MeshPoint t3[3],
+                         double denominator, int64_t x, int64_t y, const Barycentric *b)
 {
     const NtCellPoint local = {(int32_t)x,(int32_t)y};
     double *stored = NULL;
@@ -129,9 +179,10 @@ static NtResult fragment(const MeshTarget *target, const NtPanelMesh *mesh, NtCe
     NtMeshFragment f = {
         .position=local, .uv={b->u,b->v}, .depth=b->z, .opacity=b->opacity, .texel=t,
         .region_size=mesh->region.size,
-        .source=nt_shade_cell_at(mesh->source,nt_frame_index(mesh->source,from)),
-        .destination=nt_shade_cell_at(target->stage,nt_frame_index(target->stage,at))
+        .source=cell_at(mesh->source,from), .destination=cell_at(target->stage,at)
     };
+    if (f.source.columns == 2 && !paired(target,mesh,clip,t3,denominator,x,y,t,f.source.glyph.count ? 1 : -1))
+        without_glyph(&f.source);
     NtShadeCell out = f.destination;
     bool keep = true;
     result = stock_shade(&f,&out,&keep);
@@ -143,7 +194,6 @@ static NtResult fragment(const MeshTarget *target, const NtPanelMesh *mesh, NtCe
         if (result != NT_RESULT_OK) return result;
     }
     if (!keep) return NT_RESULT_OK;
-    (void)clip;
     result = write_cell(target,local,&out,target->forced ? target->forced_owner : mesh->owner);
     if (result != NT_RESULT_OK) return result;
     if (stored) *stored = b->z;
@@ -174,11 +224,11 @@ static NtResult triangle(const MeshTarget *target, const NtPanelMesh *mesh, NtCe
     Barycentric b;
     for (int64_t y = y0; y <= y1; ++y)
         for (int64_t x = x0; x <= x1; ++x)
-            if (barycentric(t,denominator,x,y,&b) < 0) return NT_RESULT_OK;
+            if (barycentric(t,denominator,x,y,false,&b) < 0) return NT_RESULT_OK;
     for (int64_t y = y0; y <= y1; ++y) {
         for (int64_t x = x0; x <= x1; ++x) {
-            if (barycentric(t,denominator,x,y,&b) <= 0) continue;
-            const NtResult result = fragment(target,mesh,clip,x,y,&b);
+            if (barycentric(t,denominator,x,y,false,&b) <= 0) continue;
+            const NtResult result = fragment(target,mesh,clip,t,denominator,x,y,&b);
             if (result != NT_RESULT_OK) return result;
         }
     }
@@ -209,6 +259,7 @@ static NtResult draw_mesh(const MeshTarget *target, const NtPanelMesh *mesh)
         mesh->seam*2*(mesh->columns > mesh->rows ? mesh->columns : mesh->rows) >= 1)
         return NT_RESULT_INVALID_ARGUMENT;
     if (!region_fits(mesh->source,mesh->region)) return NT_RESULT_OUT_OF_RANGE;
+    nt_frame_watch_read(mesh->source);
     const NtCellRect clip = intersect(target->clip,mesh->viewport);
     if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
     for (uint32_t row = 0; row < mesh->rows; ++row) {
@@ -326,8 +377,7 @@ static NtResult splat_cell(const MeshTarget *target, const NtPanelSplat *s, NtSp
     const NtCellPoint from = {s->region.origin.x+texel.x,s->region.origin.y+texel.y};
     const NtCellPoint at = {target->origin.x+local.x,target->origin.y+local.y};
     NtSplatFragment f = {.pass=pass,.position=local,.texel=texel,.depth=point->depth,.opacity=point->opacity,
-                         .source=nt_shade_cell_at(s->source,nt_frame_index(s->source,from)),
-                         .destination=nt_shade_cell_at(target->stage,nt_frame_index(target->stage,at))};
+                         .source=cell_at(s->source,from),.destination=cell_at(target->stage,at)};
     /* The stock shade is the mesh's: source-over at the clamped opacity. */
     const NtMeshFragment m = {.position=local,.depth=point->depth,.opacity=point->opacity,.texel=texel,
                               .region_size=s->region.size,.destination=f.destination,
@@ -356,6 +406,7 @@ static NtResult draw_splat(const MeshTarget *target, const NtPanelSplat *s)
 {
     if (!s->source || !s->place) return NT_RESULT_INVALID_ARGUMENT;
     if (!region_fits(s->source,s->region)) return NT_RESULT_OUT_OF_RANGE;
+    nt_frame_watch_read(s->source);
     const NtCellRect clip = intersect(target->clip,s->viewport);
     if (!clip.size.columns || !clip.size.rows) return NT_RESULT_OK;
     const double max_w = s->max_extent.columns ? s->max_extent.columns : 1;
@@ -370,6 +421,17 @@ static NtResult draw_splat(const MeshTarget *target, const NtPanelSplat *s)
                 if (!visible) continue;
                 const NtCellPoint texel = {(int32_t)xx,(int32_t)yy};
                 if (pass) {
+                    const NtFrame *source = s->source;
+                    const NtCellPoint from = {s->region.origin.x+texel.x,s->region.origin.y+texel.y};
+                    if (source->cells[nt_frame_index(source,from)].columns == 2) {
+                        /* A wide glyph is drawn where its second cell lands beside its first, or past that. */
+                        NtSplatPoint second;
+                        if (xx+1 >= s->region.size.columns || floor(p.position.x)+1 >= (double)right(clip)) continue;
+                        result = splat_place(s,xx+1.5,yy+.5,false,&second,&visible);
+                        if (result != NT_RESULT_OK) return result;
+                        if (!visible || floor(second.position.y) != floor(p.position.y) ||
+                            floor(second.position.x) < floor(p.position.x)+1) continue;
+                    }
                     result = splat_cell(target,s,NT_SPLAT_GLYPH,clip,(int64_t)floor(p.position.x),
                                         (int64_t)floor(p.position.y),texel,&p);
                     if (result != NT_RESULT_OK) return result;

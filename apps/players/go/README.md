@@ -37,7 +37,7 @@ sdk_profile=$(mktemp)
 rm "$sdk_profile"
 
 go vet -C apps/players/go -tags "$NOCTURNE_GO_TAGS" ./...
-go build -C apps/players/go -tags "$NOCTURNE_GO_TAGS" -ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries -o nocturne-play-go .
+go build -C apps/players/go -tags "$NOCTURNE_GO_TAGS" -o nocturne-play-go .
 
 apps/players/go/nocturne-play-go --list
 apps/players/go/nocturne-play-go signal
@@ -46,10 +46,10 @@ go test -C apps/players/go -tags "$NOCTURNE_GO_TAGS" ./...
 ```
 
 `nocturne-config` prints the cgo flags for the installed SDK; the tags it
-prints (`NOCTURNE_GO_TAGS`) must be passed to every `go` command. With Apple's
-linker the profile makes `ld` warn about duplicate libraries (the same warning
-appears for `bindings/go/examples`); silence it with
-`-ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries`.
+prints (`NOCTURNE_GO_TAGS`) must be passed to every `go` command. On a Mac
+`ld` warns about duplicate libraries (for `bindings/go/examples` too), which
+does no harm. `-ldflags=-extldflags=-Wl,-no_warn_duplicate_libraries` stops
+it; other linkers do not know that option.
 
 To compare with the reference player (`nocturne-play`, built from `apps/players/c`):
 

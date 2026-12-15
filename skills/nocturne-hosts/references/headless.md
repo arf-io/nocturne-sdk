@@ -88,7 +88,9 @@ A script is one step per line: `wait MS`, `key NAME [ctrl] [shift] [alt]`,
 `text WORDS`, `move X Y`, `down X Y`, `up X Y`, `click X Y`, `drag X0 Y0 X1
 Y1 [MS]`, `wheel X Y DY`, `size C R`, `dump PATH`, and `click-on TEXT` /
 `drag-on @by=DX,DY TEXT`, which find where text is drawn and fail when it is
-not. `NK_PROFILE=1` prints the time spent per frame.
+not. `dump-whole PATH` after a `dump` writes the same moment with every node
+painted again; the two files differ where a node changed its paint and no
+invalidation named it. `NK_PROFILE=1` prints the time spent per frame.
 
 Two programs are called `nocturne-gallery`: the one above
 (`apps/gallery`, the exhibits, text scripts) and the catalogue browser

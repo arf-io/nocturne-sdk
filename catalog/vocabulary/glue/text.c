@@ -212,17 +212,14 @@ static NtResult text_check(NtSceneContext *c, const NtSceneArgs *a, void *user)
     if (!nt_scene_present(nt_scene_get(a, "id"))) return nt_scene_context_fail(c, "id", "Text id required");
     char id[64];
     catalog_record_id("text", nt_scene_number(nt_scene_get(a, "id")), id);
-    const NtJson *previous = catalog_record(c, id);
-    if (previous)
-        return nt_scene_context_fail(c, "id", "a second text command for a live run would retarget it; "
-                                              "retargeting is not supported by the catalog vocabulary so far");
+    const bool fresh = !catalog_record(c, id);
     size_t texts = 0;
     for (size_t i = 0; i < nt_scene_context_element_count(c); i++) {
         const char *op = NULL;
         nt_scene_context_element_at(c, i, &op);
         texts += !strcmp(op, "catalog.text");
     }
-    if (texts >= 24) return nt_scene_context_fail(c, "id", "Component capacity reached");
+    if (fresh && texts >= 24) return nt_scene_context_fail(c, "id", "Component capacity reached");
     const NtSceneArg effect = nt_scene_get(a, "effect");
     int effect_index = 1;   /* text/ink-dissolve */
     if (nt_scene_present(effect) && (r = screen_choice_in(c, a, "effect", effects, &effect_index)))
@@ -273,6 +270,11 @@ static NtResult text_apply(NtSceneContext *c, const NtSceneArgs *a, void *user)
     (void)user;
     char id[64];
     catalog_record_id("text", nt_scene_number(nt_scene_get(a, "id")), id);
+    /* A command for a text that is there changes the fields it has. New words or another way of
+     * writing them start the run again; a place, a width or a material leaves it where it is. */
+    bool starts = catalog_number(catalog_record(c, id), "old.atUs", -1) < 0 || nt_scene_present(nt_scene_get(a, "text"));
+    for (size_t k = 0; !starts && k < sizeof run_keys / sizeof *run_keys; k++) starts = nt_scene_present(nt_scene_get(a, run_keys[k]));
+    if (!starts) return text_emit(c, id);
     CatalogText t = {0};
     catalog_put(&t, "{\"op\":\"catalog.text\",\"id\":\"%s\",\"old.atUs\":%lld}", id, (long long)nt_scene_context_time(c));
     NtResult r = catalog_run(c, &t);

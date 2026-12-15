@@ -17,9 +17,21 @@ fn header_component(header: &str) -> Option<&'static str> {
         "gtk_host.h" => Some("gtk_host"),
         "windows_host.h" => Some("windows_host"),
         "graph.h" | "scene_graph.h" => Some("graph"),
-        "spatial.h" | "spatial_mesh.h" | "spatial_surface.h" | "model_view.h" | "camera_rig.h"
-        | "backdrop.h" | "layer_raster.h" | "spatial_ribbon.h" | "graph_spatial.h"
-        | "layer_view.h" | "scene_spatial.h" => Some("spatial"),
+        "spatial.h"
+        | "spatial_mesh.h"
+        | "spatial_surface.h"
+        | "model_view.h"
+        | "camera_rig.h"
+        | "backdrop.h"
+        | "layer_raster.h"
+        | "spatial_ribbon.h"
+        | "graph_spatial.h"
+        | "layer_view.h"
+        | "scene_spatial.h"
+        | "window_background_warp.h"
+        | "weather.h"
+        | "sky.h"
+        | "stage_background.h" => Some("spatial"),
         "simulation.h" | "simulation_view.h" | "scene_simulation.h" => Some("simulation"),
         _ => None,
     }
@@ -45,6 +57,9 @@ fn main() {
         .iter()
         .filter_map(|&(feature, name)| env::var_os(feature).map(|_| name))
         .collect();
+    // The app kit is a package of its own (NocturneKit), not a component of
+    // the SDK's: native/CMakeLists.txt finds it in the same prefix.
+    let kit = env::var_os("CARGO_FEATURE_KIT").is_some();
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
     let source = out.join("native-config");
     fs::create_dir_all(&source).expect("create CMake discovery source directory");
@@ -60,12 +75,16 @@ fn main() {
         .arg(&source)
         .arg("-B")
         .arg(&resolved)
-        .args(["-U", "Nocturne_DIR"])
+        .args(["-U", "Nocturne_DIR", "-U", "NocturneKit_DIR"])
         .arg("-DCMAKE_BUILD_TYPE=Release")
         .arg(format!("-DNOCTURNE_SDK_PREFIX={}", prefix.display()))
         .arg(format!(
             "-DNOCTURNE_RUST_COMPONENTS={}",
             components.join(";")
+        ))
+        .arg(format!(
+            "-DNOCTURNE_RUST_KIT={}",
+            if kit { "ON" } else { "OFF" }
         ));
     if let Some(toolchain) = env::var_os("CMAKE_TOOLCHAIN_FILE") {
         let toolchain = PathBuf::from(toolchain);
@@ -88,6 +107,12 @@ fn main() {
         .derive_default(true)
         .derive_partialeq(true)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
+    if kit {
+        builder = builder
+            .allowlist_type("Nk.*")
+            .allowlist_function("nk_.*")
+            .allowlist_var("NK_.*");
+    }
     let mut headers = Vec::new();
     for dir in includes.lines().filter(|line| !line.is_empty()) {
         let namespace = Path::new(dir).join("nocturne");
@@ -118,14 +143,47 @@ fn main() {
             }
         }
     }
-    println!(
-        "cargo:rustc-env=NOCTURNE_RAW_HEADERS={}",
-        header_paths.join(";")
-    );
     let mut umbrella = headers
         .into_iter()
         .map(|name| format!("#include <nocturne/{name}>\n"))
         .collect::<String>();
+    // The kit's run session and the interface a harness implements; nk_glib.h
+    // is left out: it names GLib's types, and an application that owns its loop
+    // needs only nk_run_poll_fds, nk_run_next_deadline and nk_run_step.
+    if kit {
+        let mut found = Vec::new();
+        for dir in read_file(&resolved.join("kit-include-dirs"))
+            .lines()
+            .filter(|line| !line.is_empty())
+        {
+            println!("cargo:rerun-if-changed={dir}");
+            builder = builder.clang_arg(format!("-I{dir}"));
+            for name in ["nk_run.h", "nk_harness.h"] {
+                let path = Path::new(dir).join(name);
+                if path.is_file() && !found.contains(&name) {
+                    header_paths.push(path.display().to_string());
+                    umbrella.push_str(&format!("#include <{name}>\n"));
+                    found.push(name);
+                }
+            }
+        }
+        assert!(
+            found.len() == 2,
+            "the kit's headers nk_run.h and nk_harness.h are not installed beside the SDK \
+             (install apps/kit into the SDK prefix: cmake -S apps/kit, then cmake --install)"
+        );
+        let gtk = read_file(&resolved.join("kit-gtk")).trim().to_owned();
+        println!("cargo:rustc-env=NOCTURNE_KIT_GTK={gtk}");
+        // The kit installed again, with or without its window harness, is read again.
+        let config = read_file(&resolved.join("kit-config")).trim().to_owned();
+        if !config.is_empty() {
+            println!("cargo:rerun-if-changed={config}");
+        }
+    }
+    println!(
+        "cargo:rustc-env=NOCTURNE_RAW_HEADERS={}",
+        header_paths.join(";")
+    );
     // Clang evaluates the installed ABI macro even when bindgen does not
     // emit the UINT32_C expansion as a Rust constant.
     umbrella.push_str("enum { NT_RUST_HEADER_ABI_VERSION = NT_ABI_VERSION };\n");
@@ -158,6 +216,14 @@ fn main() {
         };
         println!("cargo:rustc-link-lib=static={library}");
     }
+    if kit {
+        for library in read_file(&resolved.join("kit-libraries"))
+            .lines()
+            .filter(|line| !line.is_empty())
+        {
+            link_kit_library(library);
+        }
+    }
     // An instrumented SDK needs its sanitizer runtime at the final link. The
     // runtime is named after the archives: rustc passes --as-needed, and GNU ld
     // drops a shared library that no earlier object has asked for, so a runtime
@@ -180,6 +246,55 @@ fn main() {
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         println!("cargo:rustc-link-lib=m");
+    }
+}
+
+/// One library the kit's package names beyond the SDK's archives: a library
+/// found by its full path (GTK 4 and what it needs, through pkg-config), a
+/// system library by name, or a framework.
+fn link_kit_library(library: &str) {
+    if library == "m" {
+        // Named for every target below.
+        return;
+    }
+    let path = Path::new(library);
+    if path.is_absolute() {
+        let file = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_else(|| panic!("the kit names a library with no file name: {library}"));
+        let (stem, kind) = if let Some(stem) = file.strip_suffix(".a") {
+            (stem, "static")
+        } else if let Some(stem) = file
+            .strip_suffix(".dylib")
+            .or_else(|| file.strip_suffix(".tbd"))
+        {
+            (stem, "dylib")
+        } else if let Some(at) = file.find(".so") {
+            (&file[..at], "dylib")
+        } else {
+            panic!("the kit names a library this build cannot link: {library}");
+        };
+        let name = stem.strip_prefix("lib").unwrap_or(stem);
+        println!(
+            "cargo:rustc-link-search=native={}",
+            path.parent().unwrap().display()
+        );
+        println!("cargo:rustc-link-lib={kind}={name}");
+    } else if let Some(folder) = library.strip_prefix("-L") {
+        println!("cargo:rustc-link-search=native={folder}");
+    } else if let Some(name) = library.strip_prefix("-framework ") {
+        println!("cargo:rustc-link-lib=framework={name}");
+    } else if let Some(name) = library.strip_prefix("-l") {
+        println!("cargo:rustc-link-lib={name}");
+    } else if !library.is_empty()
+        && library
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+    {
+        println!("cargo:rustc-link-lib={library}");
+    } else {
+        panic!("the kit names a library this build cannot link: {library}");
     }
 }
 

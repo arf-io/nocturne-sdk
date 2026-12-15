@@ -16,14 +16,17 @@ typedef enum FieldKind {
 
 typedef struct Field {
     char name[40], help[200];
+    const char *label;          /* what the desk calls it, where its name in words would not do */
     char type[16];              /* the help document's type name */
     FieldKind kind;
     bool list, bounded, required;
     bool hex_only;              /* a colour the format takes only as #rrggbb (palettes.json) */
+    bool parts_only;            /* a colour the scene takes only as its space, channels and alpha (a paint's own colours) */
     double minimum, maximum;
     /* choice: its names; resource: the ops it may name; callback: its kind. */
     char **choices;
     int choice_count;
+    bool flags;                /* choice: its names false and true are JSON's, the others text */
     char fallback[64];          /* the default the SDK applies when absent, as JSON; "" when none */
     int min_items, max_items;   /* lists */
     /* object: its members; tuple: its positions, in order. */

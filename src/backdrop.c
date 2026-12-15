@@ -448,6 +448,19 @@ static NtVec3 drifted(const NtStarfield *l, const NtBackdropView *v, NtVec3 at, 
     return (NtVec3){wrap_axis(moved.x, c.x, half), wrap_axis(moved.y, c.y, half), wrap_axis(moved.z, c.z, half)};
 }
 
+static double cell_size_of(const NtStarfield *l) { return l->cell_size ? l->cell_size : STOCK_CELL; }
+
+/* How far a lattice has been carried by the view's time. After 2^30 cells along an axis it starts over, so a cell's number
+ * stays one at any velocity and time. */
+static NtVec3 carried(const NtStarfield *l, const NtBackdropView *v)
+{
+    const double seconds = (double)v->time / 1e6, most = cell_size_of(l) * 1073741824.0;
+    const double way[3] = {l->drift.velocity.x * seconds, l->drift.velocity.y * seconds, l->drift.velocity.z * seconds};
+    double out[3];
+    for (int k = 0; k < 3; ++k) out[k] = isfinite(way[k]) && isfinite(most) ? fmod(way[k], most) : 0;
+    return (NtVec3){out[0], out[1], out[2]};
+}
+
 static NtResult generate_still(const NtStarfield *l, const NtBackdropView *v, int32_t x, int32_t y, int32_t z, uint32_t i,
                                NtStar *out);
 
@@ -458,6 +471,16 @@ static NtResult generate(const NtStarfield *l, const NtBackdropView *v, int32_t 
     const NtResult r = generate_still(l, v, x, y, z, i, out);
     if (r != NT_RESULT_OK || !drifts(&l->drift)) return r;
     const NtVec3 home = out->position;
+    if (l->source == NT_STARS_LATTICE) {
+        /* The whole lattice moves as one: run_stars visits the cells the camera is among now. */
+        out->position = v_add(home, carried(l, v));
+        if (l->drift.trail_us) {
+            const NtTimeUs shown = v->time > l->drift.trail_us ? l->drift.trail_us : v->time;
+            out->previous = v_sub(out->position, v_scale(l->drift.velocity, (double)shown / 1e6));
+            out->has_previous = true;
+        }
+        return NT_RESULT_OK;
+    }
     const double now = (double)v->time / 1e6, half = l->drift.wrap > 0 ? l->drift.wrap : l->radius > 0 ? l->radius : STOCK_RADIUS;
     out->position = drifted(l, v, home, now);
     if (l->drift.trail_us) {
@@ -477,7 +500,7 @@ static NtResult generate_still(const NtStarfield *l, const NtBackdropView *v, in
 {
     if (!l->star) {
         const NtResult r = nt_star_hash(NULL, v, x, y, z, i, out);
-        const double size = l->cell_size ? l->cell_size : STOCK_CELL;
+        const double size = cell_size_of(l);
         out->position = l->source == NT_STARS_LIST ?
             v_add(v->camera.position, v_scale(v_sub(out->position, (NtVec3){.5, .5, .5}), 2 * (l->radius ? l->radius : STOCK_RADIUS))) :
             (NtVec3){(x + out->position.x) * size, (y + out->position.y) * size, (l->mirror_z ? -1 : 1) * (z + out->position.z) * size};
@@ -485,6 +508,8 @@ static NtResult generate_still(const NtStarfield *l, const NtBackdropView *v, in
     }
     return l->star(l->user, v, x, y, z, i, out);
 }
+
+static bool beyond(NtVec3 d, double half) { return fabs(d.x) > half || fabs(d.y) > half || fabs(d.z) > half; }
 
 static NtResult run_stars(const StarRun *run)
 {
@@ -499,8 +524,10 @@ static NtResult run_stars(const StarRun *run)
         }
         return NT_RESULT_OK;
     }
-    const double s = l->cell_size ? l->cell_size : STOCK_CELL, cx = v->camera.position.x, cy = v->camera.position.y,
-                 cz = l->mirror_z ? -v->camera.position.z : v->camera.position.z, rr = l->radius ? l->radius : STOCK_RADIUS;
+    /* Where the camera is among the lattice's cells: a drift carries them past it. */
+    const NtVec3 among = drifts(&l->drift) ? v_sub(v->camera.position, carried(l, v)) : v->camera.position;
+    const double s = cell_size_of(l), cx = among.x, cy = among.y, cz = l->mirror_z ? -among.z : among.z,
+                 rr = l->radius ? l->radius : STOCK_RADIUS;
     const unsigned per_cell = l->per_cell ? l->per_cell : 1;
     int64_t lo[3], hi[3];
     if (l->cull == NT_STARS_SPHERE) {
@@ -523,6 +550,7 @@ static NtResult run_stars(const StarRun *run)
         for (uint32_t i = 0; i < per_cell; ++i) {
             if (generate(l, v, (int32_t)x, (int32_t)y, (int32_t)z, i, &star) != NT_RESULT_OK)
                 return NT_RESULT_CALLBACK_FAILED;
+            if (l->drift.wrap > 0 && drifts(&l->drift) && beyond(v_sub(star.position, v->camera.position), l->drift.wrap)) continue;
             const NtResult r = draw_star(run, &star);
             if (r != NT_RESULT_OK) return r;
         }

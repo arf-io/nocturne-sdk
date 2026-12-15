@@ -68,7 +68,7 @@ describes what it draws and how it is tested.
    value it was made for (checked by the op, counted apart in coverage).
 2. `catalog_implement(scene, &op)` from the family's `catalog_register_<family>`.
 3. Check it with `catalog_run --probe` and `catalog_run --coverage`, and run
-   `node --test gallery/test/`.
+   `node --test gallery/test/*.test.mjs`.
 
 ## Building and running
 

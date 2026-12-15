@@ -1,5 +1,6 @@
 /* Nocturne Gallery: where the work is shown. */
 #include "gallery.h"
+#include "side.h"
 
 #include <nocturne/page_palette.h>
 
@@ -19,10 +20,43 @@ static void frame(void *user, NtTimeUs now, NtCellSize size)
     (void)nt_tree_invalidate(gallery->tree, gallery->hall, NT_INVALIDATE_PAINT);
 }
 
+static const char usage[] =
+    "nocturne-gallery [options]\n"
+    "\n"
+    "Opens the Gallery: finished pieces on a wall, each running, each to be stepped into.\n"
+    "The arrows walk, Enter steps in, Esc steps out, Ctrl+Q leaves.\n"
+    "\n"
+    "  --exhibit NAME          start at a piece;  --inside  and step into it\n"
+    "  --palette NAME          draw everything in one of the page palettes\n"
+    "  --log FILE              open the Logbook on a file, a folder, or a log of the system\n";
+
 int main(int argc, char **argv)
 {
+    static const char *const own[] = {"--exhibit=", "--inside", "--palette=", "--log=", NULL};
+    const int left = nk_app_options("nocturne-gallery", usage, own, argc, argv);
+    if (left >= 0) return left;
+    for (int i = 1; i + 1 < argc; ++i) {
+        size_t k = 0;
+        if (!strcmp(argv[i], "--palette") && nt_page_palette_find(argv[i + 1], &k) != NT_RESULT_OK) {
+            fprintf(stderr, "nocturne-gallery: there is no palette %s; there are", argv[i + 1]);
+            for (NtPagePalette palette; nt_page_palette_get(k, &palette) == NT_RESULT_OK; ++k) fprintf(stderr, " %s", palette.name);
+            fputc('\n', stderr);
+            return 2;
+        }
+        if (strcmp(argv[i], "--exhibit")) continue;
+        while (k < exhibit_count() && strcmp(exhibit_spec(k)->id, argv[i + 1])) ++k;
+        if (k < exhibit_count()) continue;
+        fprintf(stderr, "nocturne-gallery: there is no piece %s; there are", argv[i + 1]);
+        for (k = 0; k < exhibit_count(); ++k) fprintf(stderr, " %s", exhibit_spec(k)->id);
+        fputc('\n', stderr);
+        return 2;
+    }
     Gallery gallery = {0};
     gallery.palette = -1;
+    /* --log WHAT opens the Logbook on a file, a folder, or a log of the system: journal and kernel, or on macOS log and eslogger. */
+    const char *log = NULL;
+    for (int i = 1; i + 1 < argc; ++i) if (!strcmp(argv[i], "--log")) log = argv[i + 1];
+    if (log) (void)setenv("NOCTURNE_LOG", log, 1);
     if (nt_tree_create(NULL, &gallery.tree) != NT_RESULT_OK) return 1;
     NtNodeId shell;
     if (nk_shell_mount(gallery.tree, &shell) != NT_RESULT_OK) {
@@ -53,9 +87,13 @@ int main(int argc, char **argv)
                     for (int j = 1; j < argc; ++j) inside |= !strcmp(argv[j], "--inside");
                     hall_goto(&gallery, (int)k, inside, 0);
                 }
+    if (log)
+        for (size_t k = 0; k < gallery.count; ++k)
+            if (!strcmp(gallery.exhibits[k].spec->id, "logbook")) hall_goto(&gallery, (int)k, true, 0);
     const int status = nk_app_run(&options, &argc, argv);
-    if (getenv("NK_PROFILE")) exhibit_profile();
+    side_close();
     for (size_t i = 0; i < gallery.count; ++i) exhibit_close(&gallery.exhibits[i]);
+    if (getenv("NK_PROFILE")) exhibit_profile();
     nt_tree_destroy(gallery.tree);
     nk_sky_free(gallery.sky);
     return status;

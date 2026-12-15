@@ -94,7 +94,7 @@ list); its own `layers` then draw on cells over it. A `color-reduction`
 element (`reduction`: `ansi16` or `xterm256`, or `colors`) reduces every
 frame while it exists. A `paint` resource takes `stageInk` (one of the four
 inks) and `stageInkOptions`; as a material's ink with `indexStep` 1 it walks
-along a label's glyphs. A `digits` element takes `"face": "stage"`. The Studio's STAGE shelf has five stage backgrounds,
+along a label's glyphs. A `digits` element takes `"face": "stage"`. The Studio's STAGE group has five stage backgrounds,
 three reductions, three inked texts, a pulsing caret and stage digits.
 
 ## Headers involved

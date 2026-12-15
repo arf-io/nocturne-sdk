@@ -5,6 +5,7 @@
  * is text from a stranger: it is read, never compiled or run. */
 #include "studio.h"
 
+#include <errno.h>
 #include <nocturne/scene_feed.h>
 #include <nocturne/scene_graph.h>
 #include <nocturne/scene_simulation.h>
@@ -575,7 +576,7 @@ static bool nesting_within(const NtJson *j, uint32_t commands, char *why, size_t
 static char *read_source(const char *path, size_t *count, char *why, size_t capacity)
 {
     struct stat info;
-    if (stat(path, &info) != 0) { snprintf(why, capacity, "Cannot read %s.", path); return NULL; }
+    if (stat(path, &info) != 0) { file_unseen(path, strerror(errno), why, capacity); return NULL; }
     if (S_ISDIR(info.st_mode)) { snprintf(why, capacity, "%s is a folder, not a file.", path); return NULL; }
     if (!S_ISREG(info.st_mode)) { snprintf(why, capacity, "%s is not a regular file.", path); return NULL; }
     if (info.st_size > (off_t)NT_SCENE_IMPORT_BYTES) {
@@ -667,9 +668,9 @@ bool import_source(const char *name, const char *source, size_t length, Project 
         const bool decoded = text && nt_json_string(j, text_at, text, span.count + 1, &n) == NT_RESULT_OK;
         Project loaded = {0};
         if (decoded && project_load(&loaded, text, error, sizeof error)) {
-            char *their_steps = project_steps(&loaded), *their_live = project_feeds(&loaded);
-            const bool same = same_json(their_steps, read_steps) && same_json(their_live, read_live);
-            free(their_steps); free(their_live);
+            char *their_steps = project_steps(&loaded), *earlier = project_steps_earlier(&loaded), *their_live = project_feeds(&loaded);
+            const bool same = (same_json(their_steps, read_steps) || same_json(earlier, read_steps)) && same_json(their_live, read_live);
+            free(their_steps); free(earlier); free(their_live);
             if (same) {
                 project_clear(&project);
                 project = loaded;
@@ -940,6 +941,25 @@ bool import_source(const char *name, const char *source, size_t length, Project 
     return true;
 }
 
+bool studio_design_path(const char *path)
+{
+    const size_t n = strlen(path);
+    return n > 5 && !strcmp(path + n - 5, ".json");
+}
+
+/* A design saved by the Studio, or its project.json beside an export: the screen as it was, and one line of report. */
+static bool import_design(const char *path, const char *source, Project *made, char **report, char *why, size_t capacity)
+{
+    const char *slash = strrchr(path, '/'), *name = slash ? slash + 1 : path;
+    char error[200] = "", line[500];
+    if (!project_load(made, source, error, sizeof error)) { snprintf(why, capacity, "%s: %s", name, error); return false; }
+    /* Whether the public Gallery may show it is asked again, as for any screen from outside the library. */
+    made->share[0] = made->share_date[0] = 0;
+    snprintf(line, sizeof line, "%s opened as a new screen, %s. The file itself stays as it is.\n", name, made->name);
+    *report = sj_dup(line);
+    return true;
+}
+
 bool studio_import(Studio *studio, const char *path)
 {
     char why[600] = "";
@@ -947,7 +967,8 @@ bool studio_import(Studio *studio, const char *path)
     char *source = read_source(path, &n, why, sizeof why);
     Project made = {0};
     char *report = NULL;
-    const bool ok = source && import_source(path, source, n, &made, &report, why, sizeof why);
+    const bool ok = source && (studio_design_path(path) ? import_design(path, source, &made, &report, why, sizeof why)
+                                                        : import_source(path, source, n, &made, &report, why, sizeof why));
     free(source);
     if (!ok) { printable(why); studio_status(studio, true, "%s", why); return false; }
     project_clear(&studio->project);
@@ -961,12 +982,10 @@ bool studio_import(Studio *studio, const char *path)
     snprintf(studio->file, sizeof studio->file, "%s.nocturne.json", slug);
     studio->file_given = false;
     studio->library_file[0] = 0;
-    studio->share_asked = false;
+    studio_save_forget(studio);
     history_clear(&studio->history);
     history_push(&studio->history, &studio->project);
-    studio->selected = -1;
-    studio->part = -1;
-    studio->resource = -1;
+    studio_show_screen(studio);
     studio->rebuild = true;
     studio->code_stale = true;
     studio->unsaved = true;
@@ -984,7 +1003,7 @@ bool studio_import(Studio *studio, const char *path)
 
 bool looks_like_source_path(const char *text, size_t length)
 {
-    static const char *const endings[] = {".c", ".h", ".rs", ".go", ".py", ".ts", ".mts", ".tsx"};
+    static const char *const endings[] = {".json", ".c", ".h", ".rs", ".go", ".py", ".ts", ".mts", ".tsx"};
     char path[1024], full[1024];
     const char *newline = length ? memchr(text, '\n', length) : NULL;
     if (!length || length >= sizeof path || (newline && newline != text + length - 1)) return false;

@@ -4,7 +4,7 @@
 # foreground keyed: its colour at 0 s, and "oklch 0.8 0.15 30" typed at the
 # playhead near 2.2 s. Frames at both times, then the project is saved.
 wait 200
-click-on SCREEN
+click-on DETAILS
 wait 200
 click-on + new resource
 wait 300
@@ -13,7 +13,7 @@ key enter
 wait 300
 key escape
 key escape
-click-on SCREEN
+click-on DETAILS
 wait 200
 click-on + new resource
 wait 300
@@ -31,13 +31,7 @@ wait 300
 key tab
 key tab
 wait 100
-key down
-key down
-key down
-key down
-key down
-key down
-key enter
+click-on @from=12 @to=20 material
 wait 300
 key enter
 wait 300
@@ -64,7 +58,7 @@ click-on @from=56 @top=40 @dx=2 0s
 wait 600
 click-on @to=14 foreground
 wait 100
-text oklch 0.8 0.15 30
+text #oklch 0.8 0.15 30
 key enter
 wait 300
 dump resources-later.cells
@@ -73,5 +67,5 @@ wait 300
 dump resources-start.cells
 key s ctrl
 wait 200
-key escape
+key enter
 wait 200

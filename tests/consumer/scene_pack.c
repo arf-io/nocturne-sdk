@@ -265,6 +265,43 @@ static NtResult press(NtScene *scene, int x, int y)
     return nt_scene_command(scene, text(command));
 }
 
+/* One press sets the text of a note inside a group that is hidden, focuses a
+ * button there, shows the note and counts itself on a label; the other shows
+ * the group. */
+static void test_hidden_targets(void)
+{
+#define GO(id, words) "{\"op\": \"button\", \"id\": \"$id-" id "\", \"parent\": \"$id\", \"label\": \"" words "\"},"
+#define ON(source, action, target, more) "{\"when\": \"activated\", \"source\": \"$id-" source "\", \"do\": \"" action "\", \"target\": \"$id-" target "\"" more "}"
+    static const char hidden[] = PACK_OF(COMPONENT("a", ", \"commands\": ["
+        "{\"op\": \"box\", \"id\": \"$id\", \"kind\": \"column\"}," GO("go", "go") GO("open", "open")
+        "{\"op\": \"label\", \"id\": \"$id-state\", \"parent\": \"$id\", \"text\": \"off\", \"foreground\": \"$text\"},"
+        "{\"op\": \"box\", \"id\": \"$id-group\", \"parent\": \"$id\", \"kind\": \"column\"},"
+        "{\"op\": \"label\", \"id\": \"$id-note\", \"parent\": \"$id-group\", \"text\": \"written\", \"foreground\": \"$text\"},"
+        "{\"op\": \"button\", \"id\": \"$id-late\", \"parent\": \"$id-group\", \"label\": \"late\"}],"
+        "\"hidden\": [\"$id-group\", \"$id-note\"], \"rules\": ["
+        ON("go", "set", "note", ", \"field\": \"text\", \"value\": \"changed\"") "," ON("go", "focus", "late", "") ","
+        ON("go", "show", "note", "") "," ON("go", "set", "state", ", \"field\": \"text\", \"value\": \"on\"") ","
+        ON("open", "show", "group", "") "]"));
+    NtScene *scene = new_scene();
+    const NtCellSize size = {20, 8};
+    const NtFrame *frame;
+    char line[200];
+    OK(nt_scene_register_pack(scene, text(hidden)));
+    OK(nt_scene_command(scene, text("{\"op\": \"place\", \"pack\": \"p\", \"component\": \"a\", \"id\": \"x\"}")));
+    CHECK(nt_scene_render(scene, size, &frame) == NT_RESULT_OK);
+    OK(press(scene, 1, 0));
+    row_text(scene, size, 2, line, sizeof line);
+    CHECK(!strcmp(line, "on"));
+    row_text(scene, size, 3, line, sizeof line);
+    CHECK(!strcmp(line, ""));
+    OK(press(scene, 1, 1));
+    row_text(scene, size, 3, line, sizeof line);
+    CHECK(!strcmp(line, "changed"));
+    row_text(scene, size, 4, line, sizeof line);
+    CHECK(strstr(line, "late") != NULL);
+    nt_scene_destroy(scene);
+}
+
 /* Two switches answer their own presses; the hidden note arrives on the first. */
 static void test_rules(void)
 {
@@ -298,6 +335,11 @@ static void test_rules(void)
     CHECK(cell_at(scene, size, 14, 2, glyph, &ink, NULL) && same(ink, role("moss", NT_PAGE_LINE)));
     CHECK(cell_at(scene, size, 0, 1, glyph, NULL, &paper) && same(paper, role("velvet", NT_PAGE_WARN)));
     CHECK(cell_at(scene, size, 14, 1, glyph, NULL, &paper) && same(paper, role("moss", NT_PAGE_INK)));
+    /* Pressed again, the note that is shown stays as it is now. */
+    OK(nt_scene_command(scene, text("{\"op\": \"label\", \"id\": \"one-note\", \"text\": \"changed\"}")));
+    OK(press(scene, 1, 0));
+    row_text(scene, size, 3, line, sizeof line);
+    CHECK(!strcmp(line, "changed"));
     OK(press(scene, 15, 0));
     row_text(scene, size, 1, line, sizeof line);
     CHECK(!strcmp(line, "on            on"));
@@ -351,6 +393,9 @@ static void test_event_values(void)
     free(info);
     row_text(scene, size, 0, line, sizeof line);
     CHECK(strstr(line, "Arm") != NULL);
+    /* Pressed again, with the part hidden already, the other rules still run. */
+    OK(press(scene, 1, 0));
+    CHECK(cell_at(scene, size, 0, 1, glyph, &ink, NULL) && same(ink, role("velvet", NT_PAGE_LINE)));
     nt_scene_destroy(scene);
 }
 
@@ -466,6 +511,7 @@ int main(void)
 {
     test_refusals();
     test_place();
+    test_hidden_targets();
     test_rules();
     test_event_values();
     test_target();

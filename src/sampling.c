@@ -195,6 +195,11 @@ NtResult nt_cell_sample_rule(const NtCellSamples *samples, NtSampleOptions optio
         set_glyph(&cell, UINT32_C(0x2580));
         cell.style.foreground = average(pixels, 15, rule);
         cell.style.background = average(pixels, 240, rule);
+        /* What is clear above is drawn from below: a character without ink would leave the cell to its background. */
+        if (!cell.style.foreground.alpha && cell.style.background.alpha) {
+            set_glyph(&cell, UINT32_C(0x2584));
+            cell.style = (NtCellStyle){.foreground = cell.style.background};
+        }
     } else if (mode == NT_SAMPLE_CELL && rule_cell == NT_CELL_RULE_BLOCK && geometry) {
         set_glyph(&cell, UINT32_C(0x2588));
         cell.style.foreground = rule == NT_AVERAGE_NEWEST ? newest(samples, geometry) : average(pixels, geometry, rule);

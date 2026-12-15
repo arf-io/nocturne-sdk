@@ -6,14 +6,20 @@
  * edits the document it is compiled from. */
 #include "studio.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifndef NK_WEB_PAGE
+#include <unistd.h>
+#endif
 
 enum { HIT_SHELF = 1, HIT_LAYER, HIT_STAGE, HIT_HANDLE, HIT_MODE, HIT_LANG, HIT_SHEET, HIT_DESK, HIT_SHELF_AREA, HIT_BUTTON,
-       HIT_SHELF_GROUP, HIT_SHELF_FILTER, HIT_BAR_TAB, HIT_SHELF_PACK };
-enum { AREA_STAGE, AREA_DESK, AREA_TIME };
+       HIT_SHELF_GROUP, HIT_SHELF_FILTER, HIT_BAR_TAB, HIT_SHELF_PACK, HIT_NAME };
+enum { HIT_LAYERS_ALL = 60, HIT_LAYERS_AREA, HIT_PIECE_NAME };  /* the pieces under the bar: their heading, the list, the name */
+enum { AREA_STAGE, AREA_DESK, AREA_TIME, AREA_CODE };
 
 int timeline_hit_time(void);
 int timeline_hit_key(void);
@@ -64,23 +70,94 @@ static int piece_under(const Studio *studio, int cx, int cy, int below)
 
 static int piece_at(const Studio *studio, int cx, int cy) { return piece_under(studio, cx, cy, -1); }
 
+void studio_show_desk(Studio *studio)
+{
+    if (studio->selected < 0 && studio->resource < 0 && !studio->pending_op[0]) {
+        studio->bar_back = studio->bar_shelf;
+        studio->screen_scroll = studio->desk.scroll;
+    }
+    studio->bar_shelf = false;
+}
+
+void studio_deeper(Studio *studio)
+{
+    const int most = (int)(sizeof studio->under / sizeof studio->under[0]);
+    if (studio->under_count == most) memmove(&studio->under[0], &studio->under[1], (size_t)--studio->under_count * sizeof studio->under[0]);
+    struct Under under = {.part = studio->part, .focus = studio->desk.focus, .scroll = studio->desk.scroll, .shelf = studio->bar_shelf};
+    if (studio->selected >= 0 && studio->selected < studio->project.count)
+        snprintf(under.piece, sizeof under.piece, "%s", studio->project.pieces[studio->selected].id);
+    if (studio->resource >= 0 && studio->resource < studio->project.command_count)
+        command_op_id(studio->project.commands[studio->resource], NULL, 0, under.resource, sizeof under.resource);
+    studio->under[studio->under_count++] = under;
+}
+
+void studio_back(Studio *studio)
+{
+    struct Under under = {.part = -1, .focus = -1, .scroll = studio->screen_scroll, .shelf = studio->bar_back};
+    if (studio->under_count) under = studio->under[--studio->under_count];
+    studio->selected = under.piece[0] ? project_find(&studio->project, under.piece) : -1;
+    studio->resource = under.resource[0] ? project_command_find(&studio->project, under.resource) : -1;
+    studio->part = studio->selected >= 0 ? under.part : -1;
+    studio->desk.focus = under.focus;
+    if (under.focus >= 0) area = AREA_DESK;
+    studio->desk.scroll = under.scroll;
+    studio->bar_shelf = under.shelf;
+    studio->pending_op[0] = 0;
+    studio->editing = false;
+    studio->key_lane = studio->key_index = -1;
+}
+
+void studio_show_screen(Studio *studio)
+{
+    studio->selected = studio->part = studio->resource = studio->hover = -1;
+    studio->key_lane = studio->key_index = -1;
+    studio->pending_op[0] = 0;
+    studio->editing = studio->naming = studio->pieces.naming = studio->shelf_typing = studio->length_focus = studio->length_typing = false;
+    studio->desk.focus = -1;
+    studio->desk.scroll = 0;
+    studio->drag = DRAG_NONE;
+    studio->bar_shelf = studio->bar_back = false;
+    studio->under_count = studio->screen_scroll = 0;
+}
+
 static void select_piece(Studio *studio, int index)
 {
+    const bool had = studio->selected >= 0 || studio->resource >= 0 || studio->pending_op[0];
+    if (index >= 0) studio_show_desk(studio);
+    else if (had) studio->bar_shelf = studio->bar_back;       /* the tab that was there before */
     if (studio->resource >= 0 || studio->pending_op[0]) {
         studio->resource = -1;
         studio->pending_op[0] = 0;
         studio->desk.focus = -1;
         studio->editing = false;
     }
-    studio->bar_shelf = index < 0;
+    studio->under_count = 0;
+    if (index < 0 && had) studio->desk.scroll = studio->screen_scroll;        /* the screen's own rows, where they were */
     if (studio->selected != index) {
         studio->part = -1;
         studio->desk.focus = -1;
-        studio->desk.scroll = 0;
+        if (index >= 0) studio->desk.scroll = 0;
         studio->editing = false;
         studio->key_lane = studio->key_index = -1;
+        studio->lane_scroll = 0;
     }
     studio->selected = index;
+}
+
+void studio_deselect(Studio *studio) { select_piece(studio, -1); }
+
+void studio_row_leave(Studio *studio)
+{
+    studio->desk.focus = -1;
+    area = AREA_STAGE;         /* the arrows move the piece again */
+}
+
+void studio_select(Studio *studio, int index) { select_piece(studio, index); }
+
+void studio_desk_focus(Studio *studio, int row)
+{
+    studio->desk.focus = row;
+    area = AREA_DESK;
 }
 
 /* Pull a moving edge onto anything it nearly lines up with. */
@@ -114,11 +191,43 @@ static void snap_piece(Studio *studio, Piece *piece)
 
 /* ---- edits ----------------------------------------------------------- */
 
-typedef struct Placement { const Starter *starter; int x, y; bool under; } Placement;
+/* Whether a piece is a background: a picture that fills its box, made to have others in front of it. */
+static bool is_background(const Piece *piece)
+{
+    static const char *const ops[] = {"backdrop", "layer-view", "particle-view", "particle-effect"};
+    for (size_t i = 0; i < sizeof ops / sizeof ops[0]; ++i) if (!strcmp(piece->op, ops[i])) return true;
+    if (strcmp(piece->op, "shade")) return false;
+    char *background = sj_get(piece->fields, "background");
+    const bool is = background != NULL;
+    free(background);
+    return is;
+}
+
+bool studio_settle_background(Studio *studio, bool always)
+{
+    Project *project = &studio->project;
+    if (studio->selected < 0 || studio->selected >= project->count) return false;
+    if (!always && !is_background(&project->pieces[studio->selected])) return false;
+    bool beneath = false;
+    while (studio->selected > 0 && !is_background(&project->pieces[studio->selected - 1])) {
+        studio->selected = project_reorder(project, studio->selected, -1);
+        beneath = true;
+    }
+    return beneath;
+}
+
+bool studio_full(Studio *studio, const char *what)
+{
+    if (studio->project.count < PROJECT_PIECES) return false;
+    studio_status(studio, true, "%s: the screen holds %d pieces, the most it can. Remove one first.", what, PROJECT_PIECES);
+    return true;
+}
+
+typedef struct Placement { const Starter *starter; int x, y; bool under, beneath; } Placement;
 
 static void apply_place(Studio *studio, void *context)
 {
-    const Placement *placement = context;
+    Placement *placement = context;
     const Starter *starter = placement->starter;
     /* A piece larger than the screen is cut to it. */
     const int w = starter->w < studio->project.columns ? starter->w : studio->project.columns;
@@ -139,9 +248,22 @@ static void apply_place(Studio *studio, void *context)
         free(parts);
     }
     studio->selected = studio->project.count - 1;
-    /* Atmosphere goes beneath everything already placed, so it never covers the work. */
-    if (placement->under)
-        while (studio->selected > 0) studio->selected = project_reorder(&studio->project, studio->selected, -1);
+    /* A background goes beneath what is already placed, so it never covers the work. */
+    placement->beneath = studio_settle_background(studio, placement->under);
+}
+
+/* The piece just placed is what the desk shows, in place of a row, a part, a resource or a file asked for; what it showed
+ * before is where Escape goes back to. */
+void studio_placed(Studio *studio, int before, int scroll, bool shelf)
+{
+    if (before < 0 && !studio->under_count) { studio->bar_back = shelf; studio->screen_scroll = scroll; }
+    studio->under_count = 0;
+    studio->part = studio->resource = -1;
+    studio->pending_op[0] = 0;
+    studio->editing = false;
+    studio->desk.focus = -1;
+    studio->desk.scroll = 0;
+    studio->bar_shelf = false;
 }
 
 /* Place a starter at the centre of what the stage shows, selected. */
@@ -149,16 +271,18 @@ static void place(Studio *studio, int starter_index)
 {
     const Starter *starter = starter_at(starter_index);
     if (!starter) return;
+    char refused[96];
+    snprintf(refused, sizeof refused, "%s was not placed", starter->label);
+    if (studio_full(studio, refused)) return;
     const int view_cols = studio->view_cols > 0 ? studio->view_cols : studio->project.columns;
     const int view_rows = studio->view_rows > 0 ? studio->view_rows : studio->project.rows;
-    Placement placement = {starter, studio->pan_x + view_cols / 2, studio->pan_y + view_rows / 2, !strcmp(starter->group, "ATMOSPHERE")};
-    const int before = studio->selected;
+    Placement placement = {starter, studio->pan_x + view_cols / 2, studio->pan_y + view_rows / 2, !strcmp(starter->group, "ATMOSPHERE"), false};
+    const int before = studio->selected, scroll = studio->desk.scroll;
+    const bool shelf = studio->bar_shelf;
     if (stage_try(studio, apply_place, &placement, starter->label)) {
-        studio->desk.focus = -1;
-        studio->desk.scroll = 0;
-        studio->bar_shelf = false;
-        studio_status(studio, false, placement.under ? "%s placed beneath the other pieces. Drag it, pull its handles, or change it on the desk."
-                                                     : "%s placed. Drag it, pull its handles, or change it on the desk.", starter->label);
+        studio_placed(studio, before, scroll, shelf);
+        studio_status(studio, false, placement.beneath ? "%s placed beneath the other pieces; ] brings it forward. Drag it, pull its handles, or change it on the desk."
+                                                       : "%s placed. Drag it, pull its handles, or change it on the desk.", starter->label);
     } else studio->selected = before;
 }
 
@@ -255,12 +379,12 @@ bool model_load_obj(Studio *studio, const char *path)
             if (data[j] == 'v' && !colored) {
                 /* "v x y z r g b": six numbers. */
                 int words = 0;
-                for (size_t k = j + 1; k < count && data[k] != '\n' && data[k] != '#'; ++k)
-                    words += (data[k] != ' ' && data[k] != '\t' && data[k] != '\r') && (data[k - 1] == ' ' || data[k - 1] == '\t');
+                for (size_t k = j + 1; k < count && data[k] != '\n' && data[k] != '\r' && data[k] != '#'; ++k)
+                    words += data[k] != ' ' && data[k] != '\t' && (data[k - 1] == ' ' || data[k - 1] == '\t');
                 colored = words == 6;
             }
         }
-        while (i < count && data[i] != '\n') ++i;
+        while (i < count && data[i] != '\n' && data[i] != '\r') ++i;
         ++i;
     }
     if (!faces) {
@@ -326,6 +450,15 @@ static void apply_remove(Studio *studio, void *context)
     studio->selected = -1;
 }
 
+static void remove_piece(Studio *studio)
+{
+    char name[sizeof studio->project.pieces[0].id];
+    const int was = studio->selected;
+    snprintf(name, sizeof name, "%s", studio->project.pieces[was].id);
+    if (stage_try(studio, apply_remove, NULL, "remove")) studio_status(studio, false, "%s is removed. Ctrl+Z brings it back.", name);
+    else studio->selected = was;
+}
+
 static void apply_duplicate(Studio *studio, void *context)
 {
     (void)context;
@@ -341,18 +474,46 @@ static void apply_duplicate(Studio *studio, void *context)
     char *parts = piece_parts_json(&source);
     piece_set_parts(copy, parts);
     free(parts);
-    piece_rename(copy, id);
+    piece_rename_alone(copy, id);
     studio->selected = studio->project.count - 1;
 }
 
-static void apply_nothing(Studio *studio, void *context) { (void)studio; (void)context; }
+static void duplicate(Studio *studio)
+{
+    if (studio->selected < 0 || studio->selected >= studio->project.count) return;
+    char name[sizeof studio->project.pieces[0].id], refused[96];
+    snprintf(name, sizeof name, "%s", studio->project.pieces[studio->selected].id);
+    snprintf(refused, sizeof refused, "%s was not copied", name);
+    const int was = studio->selected;
+    if (studio_full(studio, refused)) return;
+    if (!stage_try(studio, apply_duplicate, NULL, "duplicate")) { studio->selected = was; return; }
+    studio_status(studio, false, "%s is a copy of %s, in front of the others and selected. Drag it to its place.",
+                  studio->project.pieces[studio->selected].id, name);
+}
+
+static void apply_reorder(Studio *studio, void *context)
+{
+    studio->selected = project_reorder(&studio->project, studio->selected, *(const int *)context);
+}
+
+/* One step towards the front (1) or the back (-1), and where that leaves the piece. */
+static void reorder(Studio *studio, int step)
+{
+    const int count = studio->project.count, was = studio->selected, other = was + step;
+    const char *name = studio->project.pieces[was].id;
+    if (other < 0 || other >= count) {
+        studio_status(studio, false, count < 2 ? "%s is the only piece." : step > 0 ? "%s is the front piece already." : "%s is the back piece already.", name);
+        return;
+    }
+    if (!stage_try(studio, apply_reorder, &step, "reorder")) { studio->selected = was; return; }
+    studio_status(studio, false, "%s is %s %s now, %d of %d from the front.", studio->project.pieces[other].id, step > 0 ? "in front of" : "behind",
+                  studio->project.pieces[was].id, count - other, count);
+}
 
 static void commit(Studio *studio)
 {
     timeline_settle(studio);
-    history_push(&studio->history, &studio->project);
-    studio->unsaved = studio->edited = true;
-    studio->code_stale = true;
+    edit_record(studio);
 }
 
 static void slot_update(Studio *studio, const Piece *piece)
@@ -362,9 +523,16 @@ static void slot_update(Studio *studio, const Piece *piece)
     free(json);
 }
 
-static void undo(Studio *studio, bool redo)
+void studio_undo(Studio *studio, bool redo)
 {
+    edits_release(studio);
+    /* The answer about the Gallery is not one of the changes: it stays as it is. */
+    char share[sizeof studio->project.share], share_date[sizeof studio->project.share_date];
+    snprintf(share, sizeof share, "%s", studio->project.share);
+    snprintf(share_date, sizeof share_date, "%s", studio->project.share_date);
     const bool ok = redo ? history_redo(&studio->history, &studio->project) : history_undo(&studio->history, &studio->project);
+    snprintf(studio->project.share, sizeof studio->project.share, "%s", share);
+    snprintf(studio->project.share_date, sizeof studio->project.share_date, "%s", share_date);
     if (!ok) { studio_status(studio, false, redo ? "Nothing to redo." : "Nothing to undo."); return; }
     if (studio->selected >= studio->project.count) studio->selected = -1;
     studio->rebuild = true;
@@ -379,11 +547,12 @@ bool studio_save(Studio *studio)
     char *text = project_save(&studio->project);
     char *pretty = text ? sj_pretty(text, 1) : NULL;
     FILE *file = pretty ? fopen(studio->file, "w") : NULL;
-    const bool ok = file && fputs(pretty, file) >= 0;
-    if (file) fclose(file);
+    bool ok = file && fputs(pretty, file) >= 0;
+    if (file && fclose(file)) ok = false;      /* a full disk is told of here */
     free(text);
     free(pretty);
-    if (ok) { studio->unsaved = studio->edited = false; studio_status(studio, false, "Saved %s", studio->file); }
+    studio_saved(studio, ok);
+    if (ok) studio_status(studio, false, "Saved %s, a file outside your library.", studio->file);
     else studio_status(studio, true, "Could not write %s", studio->file);
     return ok;
 }
@@ -391,8 +560,15 @@ bool studio_save(Studio *studio)
 bool studio_open(Studio *studio, const char *path)
 {
     studio->natural = 0.0;
+    /* A library file is told by its name: the folder is the library's own. */
+    const char *slash = strrchr(path, '/'), *shown = slash && library_holds(path) ? slash + 1 : path;
     FILE *file = fopen(path, "r");
-    if (!file) return false;
+    if (!file) {
+        const bool gone = errno == ENOENT;
+        if (slash && !strncmp(path, library_path(), strlen(library_path()))) shown = slash + 1;
+        studio_status(studio, true, gone ? "%s is not there any more, so it cannot be opened." : "%s cannot be read.", shown);
+        return false;
+    }
     SjBuffer text = {0};
     char chunk[4096];
     size_t n;
@@ -401,7 +577,7 @@ bool studio_open(Studio *studio, const char *path)
     char *json = sj_take(&text), error[120] = "";
     const bool ok = json && project_load(&studio->project, json, error, sizeof error);
     free(json);
-    if (!ok) { studio_status(studio, true, "%s: %s", path, error); return false; }
+    if (!ok) { studio_status(studio, true, "%s: %s", shown, error); return false; }
     /* Whether the public Gallery may show it is the person's answer, kept with their screens in the library: a
      * file from anywhere else does not answer it for them. */
     if (!library_holds(path)) studio->project.share[0] = studio->project.share_date[0] = 0;
@@ -409,9 +585,10 @@ bool studio_open(Studio *studio, const char *path)
     free(studio->import_report);
     studio->import_report = NULL;
     snprintf(studio->file, sizeof studio->file, "%s", path);
+    studio_save_forget(studio);
     history_clear(&studio->history);
     history_push(&studio->history, &studio->project);
-    studio->selected = -1;
+    studio_show_screen(studio);
     studio->rebuild = true;
     studio->code_stale = true;
     studio->unsaved = studio->edited = false;
@@ -477,6 +654,24 @@ int sample_find(const char *slug)
     return -1;
 }
 
+void studio_opened(Studio *studio)
+{
+    studio->opened_at = studio->now;
+    studio->opened_lit = true;
+}
+
+void studio_press(Studio *studio, NtCellPoint at)
+{
+    studio->pressed = true;
+    studio->press_at = studio->now;
+    studio->press_cell = at;
+}
+
+bool studio_press_again(const Studio *studio, NtCellPoint at)
+{
+    return studio->pressed && studio->now - studio->press_at < 500000 && abs(at.x - studio->press_cell.x) <= 1 && at.y == studio->press_cell.y;
+}
+
 bool studio_open_sample(Studio *studio, int index)
 {
     char path[16], slug[48], error[240] = "";
@@ -504,35 +699,26 @@ bool studio_open_sample(Studio *studio, int index)
     snprintf(studio->file, sizeof studio->file, "%s.nocturne.json", slug);
     studio->file_given = false;
     studio->library_file[0] = 0;
-    studio->share_asked = false;
+    studio_save_forget(studio);
     history_clear(&studio->history);
     history_push(&studio->history, &studio->project);
-    studio->selected = -1;
-    studio->part = -1;
+    studio_show_screen(studio);
     studio->rebuild = true;
     studio->code_stale = true;
     studio->unsaved = studio->edited = false;
     studio->pan_x = studio->pan_y = 0;
     studio->playhead = studio->play_from = 0.0;
     studio->play_from_wall = studio->now;
-    studio->desk.focus = -1;
-    studio->desk.scroll = 0;
     timeline_settle(studio);
     nk_story_set(studio->project.story, studio->now);
-    studio_status(studio, false, "%s: what it shows and how is on the desk. Tab uses it; F2 comes back.", studio->project.name);
+    studio_opened(studio);
+    studio_status(studio, false, "%s is open as a new screen; the sample itself stays as it is. Tab uses it; Escape or F2 comes back.", studio->project.name);
     return true;
 }
 
-static void export_project(Studio *studio)
+void studio_export_to(Studio *studio, const char *directory)
 {
-    char directory[700], message[900];
-    char base[600];
-    snprintf(base, sizeof base, "%s", studio->file_given ? studio->file : studio->project.name);
-    if (!studio->file_given)
-        for (char *p = base; *p; ++p) *p = (char)((*p >= 'A' && *p <= 'Z') ? *p - 'A' + 'a' : (*p == ' ' || *p == '/') ? '-' : *p);
-    char *dot = strstr(base, ".nocturne.json");
-    if (dot) *dot = 0;
-    snprintf(directory, sizeof directory, "%s-export", base);
+    char message[1400];
     codegen_export(&studio->project, directory, message, sizeof message);
 #ifdef NK_WEB_PAGE
     /* The page hands the directory over as one zip of its name (site/src/js/downloads.mjs). */
@@ -543,7 +729,48 @@ static void export_project(Studio *studio)
         return;
     }
 #endif
-    studio_status(studio, strncmp(message, "exported", 8) != 0, "%s", message);
+    const bool ok = !strncmp(message, "exported", 8);
+    if (ok) message[0] = 'E';
+    studio_status(studio, !ok, "%s", message);
+}
+
+void studio_export_beside(const char *directory, char *out, size_t capacity)
+{
+    struct stat held;
+    int number = 2;
+    do snprintf(out, capacity, "%s-%d", directory, number); while (stat(out, &held) == 0 && ++number < 10000);
+}
+
+static void export_project(Studio *studio)
+{
+    char directory[1000], base[600];
+    snprintf(base, sizeof base, "%s", studio->file_given ? studio->file : studio->project.name);
+    if (!studio->file_given)
+        for (char *p = base; *p; ++p) *p = (char)((*p >= 'A' && *p <= 'Z') ? *p - 'A' + 'a' : strchr(" /\\:*?\"<>|", *p) ? '-' : *p);
+    /* A file's own ending goes: design.nocturne.json and design.json both export to design-export. */
+    static const char *const endings[] = {".nocturne.json", ".json"};
+    for (size_t i = 0; i < sizeof endings / sizeof endings[0]; ++i) {
+        const size_t n = strlen(base), e = strlen(endings[i]);
+        if (n > e && !strcmp(base + n - e, endings[i])) { base[n - e] = 0; break; }
+    }
+    snprintf(directory, sizeof directory, "%s-export", base);
+#ifndef NK_WEB_PAGE
+    /* Where it goes is said whole: the folder the Studio was started in is nowhere on the screen. */
+    char from[400];
+    if (directory[0] != '/' && getcwd(from, sizeof from)) snprintf(directory, sizeof directory, "%s/%.500s-export", strcmp(from, "/") ? from : "", base);
+    struct stat held;
+    if (stat(directory, &held) == 0) { studio_ask(studio, LEAVE_EXPORT, directory); return; }
+#endif
+    studio_export_to(studio, directory);
+}
+
+/* Try the screen out (keys, Tab and the pointer go to it), or design it again. How to come back is said at once,
+ * whatever the line at the bottom was saying. */
+void studio_use_screen(Studio *studio, bool use)
+{
+    studio->interact = use;
+    studio->escape_taken = false;
+    studio_status(studio, false, use ? "Using the screen: keys, Tab and the pointer go to it. Escape or F2 comes back to the design." : "Back to the design. Tab uses the screen again.");
 }
 
 static void set_playing(Studio *studio, bool playing)
@@ -552,6 +779,8 @@ static void set_playing(Studio *studio, bool playing)
     studio->play_from = studio->playhead;
     studio->play_from_wall = studio->now;
 }
+
+void studio_hold_still(Studio *studio) { if (studio->playing) set_playing(studio, false); }
 
 static void seek(Studio *studio, double seconds)
 {
@@ -621,8 +850,7 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
         nk_type(ink, x + 4, y + 2, "type to filter", &hint);
     }
     nk_hits_add(&studio->hits, ink, x + 1, y + 2, w - 2, 1, HIT_SHELF_FILTER, 0);
-    const int layers_h = studio->project.count ? (studio->project.count + 3 < h / 3 ? studio->project.count + 3 : h / 3) : 0;
-    const int list_y = y + 4, list_h = h - 4 - layers_h;
+    const int list_y = y + 4, list_h = h - 4;
     /* Keep the scroll within the list. */
     int total = 0, group_index = -1;
     const char *group = "";
@@ -708,35 +936,20 @@ static void paint_shelf(Studio *studio, const NkInk *ink, int x, int y, int w, i
         const NkType quiet = {.fg = s->faint, .max = w - 4};
         nk_type(ink, x + 2, list_y, "Nothing by that name.", &quiet);
     }
-    if (!layers_h) return;
-    const int ly = y + h - layers_h;
-    for (int i = 0; i < w - 4; ++i) nk_glyph(ink, x + 2 + i, ly, "\xe2\x94\x80", s->line, none);
-    nk_spaced(ink, x + 2, ly + 1, "LAYERS", s->dim);
-    for (int k = 0; k < layers_h - 3 && k < studio->project.count; ++k) {
-        const int index = studio->project.count - 1 - k;
-        const Piece *piece = &studio->project.pieces[index];
-        const bool chosen = index == studio->selected;
-        if (chosen) nk_fill(ink, x + 1, ly + 3 + k, w - 2, 1, nk_alpha(s->raised, 0.95));
-        const NkType label = {.fg = chosen ? s->bright : s->text, .max = w - 5};
-        nk_type(ink, x + 2, ly + 3 + k, piece->id, &label);
-        if (piece->motion || strstr(piece->fields, "\"track\"")) nk_glyph(ink, x + w - 3, ly + 3 + k, "\xe2\x97\x86", s->d, none);
-        nk_hits_add(&studio->hits, ink, x + 1, ly + 3 + k, w - 2, 1, HIT_LAYER, index);
-    }
 }
 
-/* The bar: tabs (the shelf, and the screen or the selection), then the shelf or the configurator. */
+/* The bar: tabs (the shelf, and the screen or the selection), then the shelf or the configurator, and under either the
+ * pieces of the screen, so that choosing one does not put the others out of sight. */
 static void paint_bar(Studio *studio, const NkInk *ink, int x, int y, int w, int h)
 {
     const NkStory *s = nk_now();
     nk_glass(ink, x, y, w, h, s->deep, 0.80);
+    pieces_paint(studio, ink, x, y, w, h, HIT_LAYER, HIT_LAYERS_ALL, HIT_LAYERS_AREA);
+    h -= pieces_height(studio, h);
     const bool shelf = studio->bar_shelf || studio->shelf_typing;
-    char second[80];
-    if (studio->pending_op[0]) snprintf(second, sizeof second, "new %s", studio->pending_op);
-    else if (studio->resource >= 0 && studio->resource < studio->project.command_count)
-        command_op_id(studio->project.commands[studio->resource], NULL, 0, second, sizeof second);
-    else if (studio->selected >= 0 && studio->selected < studio->project.count) snprintf(second, sizeof second, "%s", studio->project.pieces[studio->selected].id);
-    else snprintf(second, sizeof second, "SCREEN");
-    const char *tabs[2] = {"SHELF", second};
+    /* What a person does with each: put components on the screen, and change what is chosen. The words never change; what
+     * the details are of is the first line inside. */
+    const char *tabs[2] = {"BUILD", "DETAILS"};
     int tx = x + 1;
     for (int i = 0; i < 2; ++i) {
         char tab[96];
@@ -753,6 +966,14 @@ static void paint_bar(Studio *studio, const NkInk *ink, int x, int y, int w, int
     if (shelf) { paint_shelf(studio, ink, x, y, w, h); return; }
     nk_hits_add(&studio->hits, ink, x, y + 2, w, h - 2, HIT_DESK, 0);
     desk_paint(studio, ink, x, y + 3, w, h - 3);
+    /* The heading of a piece's details is its name, typed over where it stands. */
+    if (studio->selected >= 0 && studio->selected < studio->project.count && studio->part < 0) {
+        const char *offer = "rename";
+        if (studio->pieces.naming) (void)piece_name_paint(studio, ink, x + 2, y + 3, w - 4, s->bright);
+        else if (w >= 4 + nk_measure(studio->project.pieces[studio->selected].id, 0) + 2 + nk_measure(studio->project.pieces[studio->selected].op, 0) + 2 + 6)
+            nk_text(ink, x + w - 2 - nk_measure(offer, 0), y + 3, offer, s->c);
+        nk_hits_add(&studio->hits, ink, x + 1, y + 3, w - 2, 1, HIT_PIECE_NAME, 0);
+    }
 }
 
 static NtRgba parse_color(const char *text, NtRgba fallback)
@@ -869,6 +1090,16 @@ static void paint_stage(Studio *studio, const NkInk *ink, int x, int y, int w, i
         const int hx[3] = {box[0], box[0] + box[2] / 2, box[0] + box[2] - 1}, hy[3] = {box[1], box[1] + box[3] / 2, box[1] + box[3] - 1};
         const int tb[4] = {(int)target[0], (int)target[1], (int)target[2], (int)target[3]};
         const int tx[3] = {tb[0], tb[0] + tb[2] / 2, tb[0] + tb[2] - 1}, ty[3] = {tb[1], tb[1] + tb[3] / 2, tb[1] + tb[3] - 1};
+        /* A handle is taken from the cell beside it too, along the frame or outside it, never over the piece; its own
+         * cell is its own where two are close together. */
+        for (int j = 0, k = 0; j < 3; ++j)
+            for (int i = 0; i < 3; ++i) {
+                if (i == 1 && j == 1) continue;
+                const int from = j == 1 && i == 2 ? tx[i] : tx[i] > 0 ? tx[i] - 1 : 0, to = j == 1 && i == 0 ? tx[i] : tx[i] < vc + 1 ? tx[i] + 1 : vc + 1;
+                const bool shown = tx[i] >= 0 && tx[i] < vc + 2 && ty[j] >= 0 && ty[j] < vr + 3 && (i != 1 || tb[2] >= 7) && (j != 1 || tb[3] >= 4);
+                if (shown) nk_hits_add(&studio->hits, &marks, from, ty[j], to - from + 1, 1, HIT_HANDLE, k);
+                ++k;
+            }
         int handle = 0;
         for (int j = 0; j < 3; ++j)
             for (int i = 0; i < 3; ++i) {
@@ -887,6 +1118,47 @@ static void paint_stage(Studio *studio, const NkInk *ink, int x, int y, int w, i
     }
 }
 
+/* How many bytes of a line of source fit a width: at least one letter, and no letter cut. */
+static size_t code_fit(const char *p, size_t n, int width)
+{
+    size_t k = 0;
+    int used = 0;
+    while (k < n) {
+        size_t step = 1;
+        while (k + step < n && ((unsigned char)p[k + step] & 0xc0) == 0x80) ++step;
+        char letter[8] = "";
+        if (step < sizeof letter) memcpy(letter, p + k, step);
+        const int cells = step == 1 ? 1 : nk_measure(letter, 0);
+        if (k && used + cells > width) break;
+        used += cells;
+        k += step;
+    }
+    return k;
+}
+
+/* The line the view starts on when it shows the end. */
+static int code_last_page(const char *code, int width, int room)
+{
+    int lines = 0, rows = 0, first = 0;
+    for (const char *p = code; *p; ++lines) {
+        const size_t n = strcspn(p, "\n");
+        p += n + (p[n] == '\n');
+    }
+    /* Back from the end, a line at a time, while the rows fit. */
+    const char *p = code + strlen(code);
+    for (first = lines; first > 0; --first) {
+        const char *start = p > code && p[-1] == '\n' ? p - 1 : p;
+        const char *end = start;
+        while (start > code && start[-1] != '\n') --start;
+        int takes = 0;
+        for (size_t at = 0, n = (size_t)(end - start); at < n || !takes; ++takes) at += code_fit(start + at, n - at, width);
+        if (rows + takes > room) break;
+        rows += takes;
+        p = start;
+    }
+    return first < lines ? first : lines > 0 ? lines - 1 : 0;
+}
+
 static void paint_sheet(Studio *studio, const NkInk *ink, int w, int h, double open)
 {
     const NkStory *s = nk_now();
@@ -903,70 +1175,106 @@ static void paint_sheet(Studio *studio, const NkInk *ink, int w, int h, double o
         free(studio->code);
         studio->code = codegen(&studio->project, studio->language);
         studio->code_stale = false;
+        studio->code_width = 0;         /* measured again below */
     }
     if (!studio->code) {
         const NkType quiet = {.fg = s->dim, .max = sw - 8};
         nk_type(ink, sx + 4, sy + 4, "The program could not be written: the screen does not compile.", &quiet);
         return;
     }
+    /* A line longer than the view goes on in the next row, without a number. */
+    const int room = sh - 5, width = sw - 10;
+    if (studio->code_width != width || studio->code_rows != room) {
+        studio->code_width = width;
+        studio->code_rows = room;
+        studio->code_last = code_last_page(studio->code, width, room);
+    }
+    if (studio->code_scroll > studio->code_last) studio->code_scroll = studio->code_last;
+    if (studio->code_scroll < 0) studio->code_scroll = 0;
     int number = 0, row = sy + 3;
-    for (const char *p = studio->code; *p && row < sy + sh - 1;) {
+    for (const char *p = studio->code; *p && row < sy + 3 + room;) {
         const char *end = strchr(p, '\n');
         const size_t n = end ? (size_t)(end - p) : strlen(p);
         if (number >= studio->code_scroll) {
             nk_textf(ink, sx + 2, row, s->faint, "%4d", number + 1);
-            nk_code(ink, sx + 8, row, p, n, sw - 10);
-            ++row;
+            size_t at = 0;
+            do {
+                const size_t take = code_fit(p + at, n - at, width);
+                nk_code(ink, sx + 8, row++, p + at, take, width);
+                at += take;
+            } while (at < n && row < sy + 3 + room);
         }
         ++number;
         p += n + (end ? 1 : 0);
     }
+    const NkType hint = {.fg = s->text, .max = sw - 6};
+    nk_type(ink, sx + 3, sy + sh - 2, "esc closes \xc2\xb7 \xe2\x86\x90 \xe2\x86\x92 language \xc2\xb7 \xe2\x86\x91 \xe2\x86\x93 pages move", &hint);
 }
 
 /* What the help says: what a person does, and what it does. The descriptions are plain ASCII: they are wrapped by
  * the byte. */
 static const char *const help_lines[][2] = {
-    {"click a material", "place it at the centre of the stage, selected"},
-    {"/  then type", "filter the shelf; enter places the first match"},
+    {"click a component", "place it at the centre of the stage, selected; they are under BUILD"},
+    {"/  then type", "filter the components; enter places the first match"},
     {"drag a piece", "move it; edges snap to their neighbours"},
     {"click a piece again", "select the one beneath it"},
-    {"wheel  shift+wheel", "pan a screen larger than the stage"},
+    {"wheel  shift+wheel", "pan a screen larger than the stage; over the desk or a sheet, move its rows; over a number being typed on, step it"},
     {"right-drag  ctrl+drag", "pan; ctrl+arrows and page up/down too"},
     {"drag a \xe2\x97\x86 handle", "resize it"},
     {"arrows / shift+arrows", "nudge / resize by a cell"},
-    {"desk", "click a value to edit; drag a number to scrub it"},
+    {"desk", "click a value to edit it; press or drag on a number's line to slide it"},
+    {"left  right", "on a number: step it; shift steps ten times as far, alt a tenth"},
+    {"click a colour", "the colour picker: seven spaces, alpha, the colours that go with it, the eight colour stories and the palettes of the SDK; enter opens it too"},
+    {"in the picker", "tab and arrows move; o l r i h v c go to a space, s to the stories and palettes, where u gives the screen the story that is shown; m to the colours that go with it, where space or a click takes one and ctrl+c or a right-click copies it; # types a colour; n takes the nearest a screen shows; enter keeps it, escape puts back what there was"},
+    {"#  on a colour row", "types a colour: #3366cc, or # and a space with its channels, #oklch 0.7 0.12 250"},
     {"enter  backspace", "on a desk row: edit its value; clear it or put it back to its default"},
+    {"while typing", "a value opens chosen whole: type over it, or arrows, home, end and a click put the caret in it; ctrl+a chooses all, ctrl+u clears, ctrl+z puts the value back; enter or a click elsewhere keeps what is typed, escape does not"},
+    {"ctrl+c  ctrl+x", "copy or cut the value of the desk row in focus, what is being typed, or a colour in the picker; on the code sheet copy the program; a paste goes into the row or the field"},
     {"o  or  All options", "every option of the piece, in layers"},
-    {"k", "key the focused number at the playhead"},
+    {"k", "key the focused number at the playhead, or with none in focus where the piece is; again removes the key"},
+    {"click a \xe2\x97\x86 key", "another way to move from it; drag it to retime it; delete removes it"},
     {"w", "make the focused number a wave (again: hold it still)"},
-    {"click the length", "type the timeline's length; arrows step it"},
-    {"space  , .  home", "play or pause; step the playhead; rewind"},
+    {"click the length", "type the timeline's length; arrows step it, and the line beside it slides it"},
+    {"space  , .  home", "play or pause; step the playhead (< and > too, as on a number that takes a point); rewind"},
     {"[  ]", "send the piece back or forward"},
+    {"n  b", "select the next piece down the layers, or the one above; alt+down and alt+up too, from inside the details"},
+    {"enter", "go into the details of the selected piece; escape comes back"},
+    {"r", "name the selected piece"},
+    {"l  or  Layers", "all the pieces on a sheet, the front one first"},
     {"ctrl+d  delete", "duplicate; remove the selected piece"},
-    {"escape", "select nothing; close what is open"},
-    {"tab  f2", "use the screen (keys, tab, pointer go to it); f2 comes back"},
+    {"escape", "leave one thing: what is typed, dragged or open, then what is selected"},
+    {"tab  f2", "use the screen (keys, tab, pointer go to it); escape or f2 comes back"},
     {"c", "the code sheet: the program this screen is"},
     {"ctrl+s  ctrl+e", "save to the library; export applications"},
     {"ctrl+z  ctrl+y", "undo; redo"},
-    {"1 2 3 4", "colour story for new pieces"},
+    {"1 to 8", "the colours of the Studio, and those that pieces placed from then on start with"},
     {"ctrl+o", "the sample screens: open one to see how it is made"},
-    {"i", "import a program in C, Rust, Go, Python or TypeScript; a source file dropped on the terminal is imported too"},
+    {"i", "open a design (.json), or import a program in C, Rust, Go, Python or TypeScript; a file dropped on the Studio is read too"},
     {"p  or  packs", "ready components: preview, place, apply a flight"},
     {"ctrl+l", "the library: saved screens, their history, share"},
     {"m  or  menu", "the menu: every function of the top bar"},
-    {"ctrl+q  ctrl+c", "leave; asks first when changes are not saved"},
+    {"ctrl+q", "leave; asks first when changes are not saved. ctrl+c too, when no row is in focus"},
 };
 enum { HELP_LINES = (int)(sizeof help_lines / sizeof help_lines[0]) };
 
 /* How many bytes of text go on a line of width cells, broken at a space; *next is where the line after it starts. */
 static int help_piece(const char *text, int width, const char **next)
 {
-    const int n = (int)strlen(text);
-    if (width < 1) width = 1;
-    if (n <= width) { *next = text + n; return n; }
-    int cut = width;
-    while (cut > 0 && text[cut] != ' ') --cut;
-    if (cut == 0) cut = width;            /* one word longer than the line: broken where the line ends */
+    int end = 0, space = 0, cells = 0;
+    while (text[end]) {
+        /* By whole characters, of the width each one has. */
+        char one[8] = "";
+        int n = 1;
+        while (n < 7 && ((unsigned char)text[end + n] & 0xc0) == 0x80) ++n;
+        memcpy(one, text + end, (size_t)n);
+        const int wide = nk_measure(one, 0);
+        if (text[end] == ' ') space = end;
+        if (cells + wide > width && end > 0) break;
+        cells += wide;
+        end += n;
+    }
+    if (!text[end]) { *next = text + end; return end; }
+    const int cut = space > 0 ? space : end;            /* one word longer than the line: broken where the line ends */
     const char *after = text + cut;
     while (*after == ' ') ++after;
     *next = after;
@@ -1036,6 +1344,105 @@ static void paint_help(Studio *studio, const NkInk *ink, int w, int h)
     nk_type(ink, bx + 3, by + bh - 2, last, &quiet);
 }
 
+/* The screen's name from column x of the top bar, and whether it is saved: beside it, or on the row under it where the
+ * bar is too narrow. Those words stand on a ground of their own, so that the sky behind the bar never takes their
+ * contrast. A press on the name edits it where it stands; one on the words saves, which is what "not saved" asks for. */
+static void paint_name(Studio *studio, const NkInk *ink, const NkInk *bar, int x)
+{
+    const NkStory *s = nk_now();
+    const int room = nk_w(bar) - x;
+    if (studio->naming) {
+        /* Over the words beside it, or on the row under it where the bar is too narrow to type in. */
+        const bool here = room >= 24;
+        const int most = here ? room + 1 : nk_w(ink) - x - 1, field = most < 46 ? most : 46, y = here ? 1 : 2;
+        if (!here) {
+            const NkType old = {.fg = s->bright, .max = room};
+            nk_type(bar, x, 1, studio->project.name, &old);
+        }
+        name_edit_paint(ink, x - 1, y, field, &studio->name, true);
+        nk_hits_add(&studio->hits, ink, x - 1, y, field, 1, HIT_NAME, 0);
+        return;
+    }
+    const int dot = studio->unsaved ? 2 : 0;
+    /* Just opened, it stands on the accent for a moment: this is the screen that is open now. */
+    const NkType title = {.fg = studio->opened_lit ? s->ink : s->bright, .max = room - dot};
+    const int named = nk_measure(studio->project.name, 0);
+    if (studio->opened_lit) nk_fill(ink, x - 1, 1, (named < title.max ? named : title.max) + 2, 1, s->c);
+    const int n = nk_type(bar, x, 1, studio->project.name, &title);
+    nk_hits_add(&studio->hits, bar, x, 1, n > 8 ? n : 8, 1, HIT_NAME, 0);
+    if (dot) nk_text(bar, x + n + 1, 1, "\xe2\x97\x8f", s->d);
+    char word[40], about[80];
+    NtRgba tone;
+    studio_word(studio, word, sizeof word, &tone);
+    const int wide = nk_measure(word, 0) + 2, after = x + n + dot + 1;
+    const bool beside = after + wide <= nk_w(bar);
+    const int wx = beside ? after : x - 1, wy = beside ? 1 : 2;
+    nk_clear(ink, wx, wy, wide, 1, s->raised);
+    nk_text(ink, wx + 1, wy, word, tone);
+    nk_hits_add(&studio->hits, ink, wx, wy, wide, 1, HIT_BUTTON, BUTTON_SAVE);
+    const int ax = (beside ? after + wide : after) + 2;
+    snprintf(about, sizeof about, "%d\xc3\x97%d  \xc2\xb7  %s", studio->project.columns, studio->project.rows, s->name);
+    if (ax + nk_measure(about, 0) <= nk_w(bar)) nk_text(bar, ax, 1, about, s->dim);
+}
+
+/* What can be done next with what is selected or being done, the most useful first. Returns how many. What Escape does
+ * is not here: its own list says it (escape.c), and it always has its place at the end. */
+static int next_steps(const Studio *studio, const char *out[8])
+{
+    int n = 0;
+    if (studio->naming || studio->pieces.naming) { out[n++] = "enter keeps the name"; return n; }
+    if (studio->editing) { out[n++] = "enter keeps what you typed"; return n; }
+    if (studio->length_focus) { out[n++] = "type the length in seconds"; out[n++] = "up and down step it"; out[n++] = "enter keeps it"; return n; }
+    if (studio->shelf_typing) { out[n++] = "type a name"; out[n++] = "enter places the first one found"; return n; }
+    if (studio->sheet_open && area == AREA_CODE) { out[n++] = "left and right: another language"; out[n++] = "up and down scroll"; return n; }
+    const bool chosen = studio->selected >= 0 && studio->selected < studio->project.count;
+    if (chosen && area == AREA_TIME && studio->key_lane >= 0) {
+        out[n++] = "drag the key to retime it";
+        out[n++] = "click it again for another way to move";
+        out[n++] = "delete removes it";
+        return n;
+    }
+    const Row *row = area == AREA_DESK && studio->desk.focus >= 0 && studio->desk.focus < studio->desk.count ? &studio->desk.rows[studio->desk.focus] : NULL;
+    if (row) {
+        const bool value = row->kind == ROW_VALUE, number = value && (row->value_kind == FIELD_NUMBER || row->value_kind == FIELD_INTEGER);
+        const bool takes_key = value && chosen && !row->special && !row->data && !row->resource && !row->screen;
+        if (number && row->moving) out[n++] = "w holds it still";
+        else if (number) {
+            out[n++] = "type a number";
+            out[n++] = "left and right step it";
+            if (takes_key) out[n++] = "k keys it";
+            if (takes_key && !row->geometry && !row->keyed) out[n++] = "w makes it a wave";
+        } else if (value && row->value_kind == FIELD_COLOR) {
+            out[n++] = "type a colour, as #8fd7e5";
+            if (takes_key && !row->moving) out[n++] = "k keys it";
+        } else if (value && row->value_kind == FIELD_BOOLEAN) out[n++] = "enter turns it on or off";
+        else if (value && row->value_kind == FIELD_CHOICE) { out[n++] = "left and right change it"; out[n++] = "enter lists them all"; }
+        else if (value) out[n++] = "enter changes it";
+        else if (row->kind == ROW_LIST || row->kind == ROW_GROUP || row->kind == ROW_ITEM) {
+            out[n++] = "enter opens or closes it";
+            if (row->kind == ROW_LIST) out[n++] = "+ adds one";
+            if (row->kind == ROW_ITEM) out[n++] = "delete removes it";
+        } else out[n++] = "enter opens it";
+        out[n++] = "up and down: another row";
+        return n;
+    }
+    if (chosen) {
+        out[n++] = "drag it or use the arrows";
+        out[n++] = "shift+arrows resize";
+        out[n++] = "k keys where it is";
+        out[n++] = "enter: its details";
+        out[n++] = "ctrl+d copies";
+        out[n++] = "delete removes";
+        out[n++] = "[ ] back or forward";
+        return n;
+    }
+    if (studio->bar_shelf) { out[n++] = "click a component to place it"; out[n++] = "/ finds one"; }
+    else out[n++] = "/ finds a component to place";
+    if (studio->project.count) { out[n++] = "click a piece to select it"; out[n++] = "l lists them"; }
+    out[n++] = "space plays";
+    return n;
+}
+
 static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
 {
     Studio *studio = (Studio *)state;
@@ -1062,7 +1469,7 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
         if ((i == BUTTON_SAMPLES || i == BUTTON_LIBRARY || i == BUTTON_PACKS) && w < 108) continue;
         if (i == BUTTON_IMPORT && menu) continue;
         rx -= nk_measure(labels[i], 0) + 3;
-        button(studio, &ink, rx, 1, labels[i], HIT_BUTTON, i, i == BUTTON_CODE && studio->sheet_open);
+        button(studio, &ink, rx, 1, labels[i], HIT_BUTTON, i, (i == BUTTON_CODE && studio->sheet_open) || (i == BUTTON_SAVE && studio->save_lit));
     }
     if (menu) {
         rx -= nk_measure("menu", 0) + 3;
@@ -1073,23 +1480,24 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
     {
         const NkInk bar = nk_sub(&ink, 0, 0, rx - 3, 3);
         const NkType mark = {.fg = s->c, .fg_to = s->b, .gradient = true, .spacing = 1};
-        int x = 3 + nk_type(&bar, 3, 1, "NOCTURNE", &mark);
-        if (w >= 128) {
+        /* A name too long to stand beside the product's takes its place: it is the screen the person is working on. */
+        const int mark_w = nk_measure("NOCTURNE", 1), name_w = nk_measure(studio->project.name, 0) + 2;
+        const bool alone = 3 + mark_w + (w >= 128 ? 22 : 3) + name_w > nk_w(&bar);
+        int x = alone ? 3 : 3 + nk_type(&bar, 3, 1, "NOCTURNE", &mark);
+        if (alone) (void)0;
+        else if (w >= 128) {
             x += nk_text(&bar, x + 2, 1, "/", s->faint) + 4;
             const NkType sub = {.fg = s->text, .spacing = 1};
             x += nk_type(&bar, x, 1, "STUDIO", &sub) + 4;
         } else x += 3;
-        x += nk_text(&bar, x, 1, studio->project.name, s->bright);
-        if (studio->unsaved) x += nk_text(&bar, x + 1, 1, "\xe2\x97\x8f", s->d) + 1;
-        if (w >= 100) x += nk_textf(&bar, x + 2, 1, s->dim, "%d\xc3\x97%d  \xc2\xb7  %s", studio->project.columns, studio->project.rows, s->name) + 2;
+        paint_name(studio, &ink, &bar, x);
     }
 
     /* Panels. The stage takes what the shelf and the desk leave, at any window from 80 by 24. */
     /* One bar on the left: the shelf, or the configurator of what is selected. */
     studio->shelf_w = w >= 200 ? 66 : w >= 150 ? 54 : w >= 120 ? 46 : w >= 100 ? 40 : 36;
     studio->desk_w = studio->shelf_w;
-    const int lanes = studio->lane_count > 2 ? studio->lane_count : 2;
-    studio->timeline_h = 3 + (h >= 40 ? lanes : h >= 30 ? (lanes < 3 ? lanes : 3) : 1);
+    studio->timeline_h = timeline_height(studio, h);
     const int top = 3, bottom = h - 2, mid_x = 1 + studio->shelf_w + 1, mid_w = w - mid_x - 1;
     paint_bar(studio, &ink, 1, top, studio->shelf_w, bottom - top);
     const int tl_y = bottom - studio->timeline_h;
@@ -1098,11 +1506,29 @@ static NtResult studio_paint(const void *state, NtPaintContext *paint, NtCellSiz
     timeline_paint(studio, &ink, mid_x, tl_y, mid_w, studio->timeline_h);
 
     /* The line at the bottom: what just happened, or what can happen. */
-    const bool fresh = studio->status[0] && ink.now - studio->status_at < 6000000;
-    if (studio->scene_error[0]) nk_textf(&ink, 3, h - 1, s->bad, "the scene refused: %s", studio->scene_error);
-    else if (fresh) nk_text(&ink, 3, h - 1, studio->status, studio->status_bad ? s->bad : s->text);
-    else if (studio->interact) nk_text(&ink, 3, h - 1, "Using the screen: keys, Tab and the pointer go to it. F2 (or the mode button) returns to design.", s->text);
-    else nk_text(&ink, 3, h - 1, "click a material to place it \xc2\xb7 drag to move \xc2\xb7 click again to reach beneath \xc2\xb7 k keys a number \xc2\xb7 space plays \xc2\xb7 ? help", s->dim);
+    const bool fresh = status_fresh(studio, ink.now);
+    if (studio->scene_error[0]) {
+        char refused[sizeof studio->scene_error + 24];
+        snprintf(refused, sizeof refused, "the scene refused: %s", studio->scene_error);
+        status_lines(&ink, refused, s->bad);
+    } else if (fresh) status_lines(&ink, studio->status, studio->status_bad ? s->bad : s->text);
+    else if (studio->interact) status_lines(&ink, "Using the screen: keys, Tab and the pointer go to it. Escape or F2 comes back to the design.", s->text);
+    else {
+        /* As many of the next steps as there is room for, whole, and where to find the rest. */
+        const char *steps[8], *const leaves = studio_escape_says(studio);
+        const bool typing = studio->naming || studio->pieces.naming || studio->editing || studio->length_focus || studio->shelf_typing;     /* a ? is typed then */
+        const int count = next_steps(studio, steps), end = w - 3 - nk_measure("? help", 0), room = leaves ? end - nk_measure(leaves, 0) - 3 : end;
+        int x = 3;
+        for (int i = 0; i < count && x + (i ? 3 : 0) + nk_measure(steps[i], 0) + 3 <= room; ++i) {
+            if (i) x += nk_text(&ink, x, h - 1, " \xc2\xb7 ", s->dim);
+            x += nk_text(&ink, x, h - 1, steps[i], s->dim);
+        }
+        if (leaves) {
+            if (x > 3) x += nk_text(&ink, x, h - 1, " \xc2\xb7 ", s->dim);
+            x += nk_text(&ink, x, h - 1, leaves, s->dim);
+        }
+        if (!typing) nk_text(&ink, x, h - 1, " \xc2\xb7 ? help", s->dim);
+    }
 
     const double sheet = nk_spring_at(&studio->sheet, ink.now);
     if (sheet > 0.01) paint_sheet(studio, &ink, w, h, sheet);
@@ -1126,7 +1552,10 @@ static bool forward(Studio *studio, const NtEvent *event, const NtCellPoint *at)
     NtDispatchResult result = {0};
     /* Tab moves between the screen's fields while it is being used. */
     const NtDispatchPolicy policy = {.traverse_focus = event->kind == NT_EVENT_KEY && event->data.key.key == NT_KEY_TAB};
-    const bool used = nt_scene_dispatch(studio->scene, &copy, (NtByteView){0}, &policy, &result) == NT_RESULT_OK && result.consumed;
+    const NtResult took = nt_scene_dispatch(studio->scene, &copy, (NtByteView){0}, &policy, &result);
+    const bool used = took == NT_RESULT_OK && result.consumed;
+    /* A rule it set off may ask what the screen cannot do: nothing of it happened, and the press would have no answer. */
+    if (took != NT_RESULT_OK && nt_scene_error(studio->scene)[0]) stage_tell(studio, nt_scene_error(studio->scene), studio->scene_seconds, studio->scene_seconds, false);
     /* A press focuses what it lands on, when that takes focus (a prompt, an editor). */
     if (event->kind == NT_EVENT_POINTER_DOWN && at) {
         NtNodeId hit;
@@ -1177,20 +1606,68 @@ static bool settle_box(Studio *studio, const int box[4])
     return keyed;
 }
 
+/* A piece stays on the canvas: at least one cell of it. */
+static void keep_on_screen(const Studio *studio, int box[2])
+{
+    if (box[0] > studio->project.columns - 1) box[0] = studio->project.columns - 1;
+    if (box[1] > studio->project.rows - 1) box[1] = studio->project.rows - 1;
+    if (box[0] < 0) box[0] = 0;
+    if (box[1] < 0) box[1] = 0;
+}
+
+/* Say where the piece is, or its size, after a move to box from was. keyed: the move was recorded as keys at the
+ * playhead; when one of those was refused, why is already said. */
+static void place_says(Studio *studio, const int was[4], const int box[4], bool keyed)
+{
+    const Piece *piece = &studio->project.pieces[studio->selected];
+    const bool size = box[2] != was[2] || box[3] != was[3];
+    if (!size && box[0] == was[0] && box[1] == was[1]) return;
+    char at[24], when[72] = "";
+    if (keyed) {
+        int is[4];
+        piece_box(studio, piece, is);
+        if (memcmp(is, box, sizeof is)) return;
+        sj_number_text(floor(studio->playhead * 100.0 + 0.5) / 100.0, at, sizeof at);
+        snprintf(when, sizeof when, " at %s s: what of it moves has a key there", at);
+    }
+    if (size) studio_status(studio, false, "%s is %d\xc3\x97%d now%s.", piece->id, box[2], box[3], when);
+    else studio_status(studio, false, "%s is at %d,%d now%s.", piece->id, box[0], box[1], when);
+}
+
+/* The colours of one of the eight stories: the Studio's own, and those that pieces placed from now on start with. It
+ * is kept with the screen, so it is a change like any other. The colours on show follow the project (studio_frame). */
+void studio_take_story(Studio *studio, int story)
+{
+    const char *name = nk_story(story)->name;
+    if (story == studio->project.story) { studio_status(studio, false, "The colours are those of %s already.", name); return; }
+    studio->project.story = story;
+    commit(studio);
+    studio_status(studio, false, "The Studio, and the pieces you place next, have the colours of %s.%s Ctrl+Z goes back.", name,
+                  studio->project.count ? " The ones already here keep theirs." : "");
+}
+
 static void nudge(Studio *studio, int dx, int dy, bool resize)
 {
-    int box[4];
+    int box[4], was[4];
     piece_box(studio, &studio->project.pieces[studio->selected], box);
+    memcpy(was, box, sizeof was);
     if (resize) {
         if (box[2] + dx >= 1) box[2] += dx;
         if (box[3] + dy >= 1) box[3] += dy;
     } else {
-        box[0] = box[0] + dx < 0 ? 0 : box[0] + dx;
-        box[1] = box[1] + dy < 0 ? 0 : box[1] + dy;
+        box[0] += dx;
+        box[1] += dy;
+        keep_on_screen(studio, box);
     }
-    if (settle_box(studio, box)) { studio->rebuild = true; return; }
+    if (!memcmp(box, was, sizeof was)) {
+        studio_status(studio, false, resize ? "%s cannot be smaller than one cell." : "%s is at the edge: a piece stays in sight.",
+                      studio->project.pieces[studio->selected].id);
+        return;
+    }
+    if (settle_box(studio, box)) { studio->rebuild = true; place_says(studio, was, box, true); return; }
     slot_update(studio, &studio->project.pieces[studio->selected]);
     commit(studio);
+    place_says(studio, was, box, false);
 }
 
 /* While a piece is dragged its slot is placed at box, keyed or not; the
@@ -1203,18 +1680,79 @@ static void drag_slot(Studio *studio, const int box[4])
     slot_update(studio, &shown);
 }
 
+/* Whether the keys go to the screen being used: not while the help lies over it or something of the Studio's is typed. */
+static bool screen_has_keys(const Studio *studio)
+{
+    return studio->interact && !studio->help_open && !studio->naming && !studio->pieces.naming && !studio->editing && !studio->shelf_typing && !studio->length_focus;
+}
+
+/* The keys of the code view: which language, and which lines show. What opens a window or a mode of its own still does;
+ * nothing else goes past it. */
+static bool code_key(Studio *studio, uint32_t code)
+{
+    const int page = studio->code_rows > 2 ? studio->code_rows - 1 : 1;
+    if (code == NT_KEY_LEFT || code == NT_KEY_RIGHT) {
+        studio->language = (studio->language + (code == NT_KEY_LEFT ? LANG_COUNT - 1 : 1)) % LANG_COUNT;
+        studio->code_stale = true;
+        studio->code_scroll = 0;
+    } else if (code == NT_KEY_DOWN || code == NT_KEY_UP) studio->code_scroll += code == NT_KEY_DOWN ? 3 : -3;
+    else if (code == NT_KEY_PAGE_DOWN || code == NT_KEY_PAGE_UP) studio->code_scroll += code == NT_KEY_PAGE_DOWN ? page : -page;
+    else if (code == NT_KEY_HOME) studio->code_scroll = 0;
+    else if (code == NT_KEY_END) studio->code_scroll = studio->code_last;
+    else if (code < 0x110000 && strchr("c?mipol/", (int)(code < 128 ? code : 1))) return false;
+    else if (code == NT_KEY_F2) return false;
+    else studio_status(studio, false, "The code view has the keys. Escape closes it.");
+    return true;
+}
+
 static void on_key(Studio *studio, const NtEvent *event)
 {
     const NtKeyInput in = event->data.key;
-    const uint32_t code = in.key;
+    uint32_t code = in.key;
     const bool control = (in.modifiers & NT_MOD_CONTROL) != 0, shift = (in.modifiers & NT_MOD_SHIFT) != 0;
-    if (control && (code == 'q' || code == 'c')) { (void)studio_leave(studio, LEAVE_QUIT, 0, NULL, NULL, false); return; }
-    if (studio->interact) {
-        if (code == NT_KEY_F2) { studio->interact = false; return; }
+    if (code == NT_KEY_ESCAPE) { studio_escape(studio, event); return; }
+    /* The name being typed at the top has every key but the chords, which keep it first. */
+    if (studio->naming) {
+        if (code == NT_KEY_ENTER || code == NT_KEY_TAB) { (void)naming_keep(studio); return; }
+        if (name_edit_key(&studio->name, event) || !control) return;
+        if (!naming_keep(studio)) return;
+    }
+    if (control && (code == 'c' || code == 'x') && !studio->editing && !screen_has_keys(studio)) {
+        /* What there is to copy or cut, else in a terminal Ctrl+C leaves, as everywhere. */
+        if (studio->shelf_typing && studio->shelf_filter[0]) { (void)field_key(studio, event, studio->shelf_filter); return; }
+        if (studio->length_typing && studio->length_text[0]) { (void)field_key(studio, event, studio->length_text); return; }
+        if (studio->sheet_open && studio->code) { (void)studio_copy(studio, studio->code, "the program"); return; }
+        if (area == AREA_DESK && (code == 'c' ? form_copy(studio, &studio->desk) : form_cut(studio, &studio->desk))) return;
+#ifdef NK_WEB_PAGE
+        code = 'x';     /* A page is not left with a key. */
+#endif
+        if (code == 'x') { studio_status(studio, false, "Choose a value on the desk first: the key takes that one."); return; }
+    }
+    if (control && (code == 'q' || (code == 'c' && !studio->editing))) {
+        (void)form_commit(studio, false);
+        (void)studio_leave(studio, LEAVE_QUIT, 0, NULL, NULL, false);
+        return;
+    }
+    /* Ctrl+S saves whatever is being done: what is being typed is kept first. The screen being used has it first. */
+    if (control && code == 's') {
+        if (screen_has_keys(studio)) studio->key_used = forward(studio, event, NULL);
+        if (!studio->key_used) studio_save_asked(studio);
+        return;
+    }
+    if (screen_has_keys(studio)) {
+        if (code == NT_KEY_F2) { studio_use_screen(studio, false); return; }
+        studio->escape_taken = false;
         studio->key_used = forward(studio, event, NULL);
         return;
     }
-    if (studio->editing) { form_key(studio, studio->edit_form ? studio->edit_form : &studio->desk, event); return; }
+    if (studio->editing) {
+        /* A command is not typed: what was typed is taken first, as Enter takes it, and then the command is done. One undo
+         * while a value is being typed takes back the typing. */
+        if (control && code == 'z') { studio->editing = false; studio_status(studio, false, "What was typed is gone; the value is as it was."); return; }
+        if (!control || code >= 128 || !strchr("oelyd", (int)code)) { form_key(studio, studio->edit_form ? studio->edit_form : &studio->desk, event); return; }
+        if (!form_commit(studio, true)) return;
+    }
+    if (piece_naming_key(studio, event)) return;
     if (studio->help_open) {
         /* The keys that move through it; any other closes it. */
         const int page = studio->help_beyond > 6 ? 6 : studio->help_beyond;
@@ -1227,16 +1765,14 @@ static void on_key(Studio *studio, const NtEvent *event)
         if (studio->help_scroll > studio->help_beyond) studio->help_scroll = studio->help_beyond;
         return;
     }
+    /* The code view has the keys from when it opens until a press beside it: none of them may change what it covers. */
+    if (studio->sheet_open && area == AREA_CODE && !control && !studio->shelf_typing && code_key(studio, code)) return;
     if (timeline_key(studio, event)) return;
     if (studio->shelf_typing) {
         /* Typed characters arrive as text; these keys steer the filter. */
-        size_t n = strlen(studio->shelf_filter);
+        if (field_key(studio, event, studio->shelf_filter)) return;
         if (code == NT_KEY_BACKSPACE) {
-            while (n > 0 && ((unsigned char)studio->shelf_filter[n - 1] & 0xc0) == 0x80) --n;
-            if (n > 0) studio->shelf_filter[n - 1] = 0;
-        } else if (code == NT_KEY_ESCAPE) {
-            studio->shelf_typing = false;
-            studio->shelf_filter[0] = 0;
+            line_back(studio->shelf_filter);
         } else if (code == NT_KEY_ENTER) {
             const int first = shelf_first(studio);
             studio->shelf_typing = false;
@@ -1251,22 +1787,15 @@ static void on_key(Studio *studio, const NtEvent *event)
         return;
     }
     if (control) {
-        if (code == 's') studio_save(studio);
-        else if (code == 'o') samples_open(studio);
+        if (code == 'o') samples_open(studio);
         else if (code == 'l') library_sheet_open(studio);
         else if (code == 'e') export_project(studio);
-        else if (code == 'z') undo(studio, shift);
-        else if (code == 'y') undo(studio, true);
-        else if (code == 'd' && studio->selected >= 0) stage_try(studio, apply_duplicate, NULL, "duplicate");
+        else if (code == 'z') studio_undo(studio, shift);
+        else if (code == 'y') studio_undo(studio, true);
+        else if (code == 'd') duplicate(studio);
         return;
     }
-    if (studio->sheet_open) {
-        if (code == NT_KEY_LEFT) { studio->language = (studio->language + LANG_COUNT - 1) % LANG_COUNT; studio->code_stale = true; studio->code_scroll = 0; return; }
-        if (code == NT_KEY_RIGHT) { studio->language = (studio->language + 1) % LANG_COUNT; studio->code_stale = true; studio->code_scroll = 0; return; }
-        if (code == NT_KEY_DOWN) { studio->code_scroll += 3; return; }
-        if (code == NT_KEY_UP) { studio->code_scroll = studio->code_scroll > 3 ? studio->code_scroll - 3 : 0; return; }
-        if (code == NT_KEY_ESCAPE) { studio->sheet_open = false; nk_spring_to(&studio->sheet, 0.0, studio->now); return; }
-    }
+    if ((in.modifiers & NT_MOD_ALT) && (code == NT_KEY_UP || code == NT_KEY_DOWN)) { pieces_step(studio, code == NT_KEY_DOWN ? 1 : -1); return; }
     if (area == AREA_DESK && studio->desk.count > 0 && !control && form_key(studio, &studio->desk, event)) return;
     const bool chosen = studio->selected >= 0 && studio->selected < studio->project.count;
     /* Arrows pan when nothing is chosen, or with Ctrl; Page Up and Down pan by a view. */
@@ -1277,14 +1806,13 @@ static void on_key(Studio *studio, const NtEvent *event)
         return;
     }
     switch (code) {
-    case NT_KEY_ESCAPE:
-        if (studio->desk.focus >= 0) { studio->desk.focus = -1; area = AREA_STAGE; }
-        else select_piece(studio, -1);
-        break;
-    case NT_KEY_TAB: case NT_KEY_F2: studio->interact = true; break;
+    case NT_KEY_TAB: case NT_KEY_F2: studio_use_screen(studio, true); break;
     case ' ': set_playing(studio, !studio->playing); break;
     case ',': set_playing(studio, false); seek(studio, studio->playhead - 0.05); break;
     case '.': set_playing(studio, false); seek(studio, studio->playhead + 0.05); break;
+    /* The same two steps while a number is in focus, where a point begins a number. */
+    case '<': set_playing(studio, false); seek(studio, studio->playhead - 0.05); break;
+    case '>': set_playing(studio, false); seek(studio, studio->playhead + 0.05); break;
     case NT_KEY_HOME: seek(studio, 0.0); studio->rebuild = true; break;
     case 'c': studio_function(studio, BUTTON_CODE); break;
     case '?': studio->help_open = true; studio->help_scroll = 0; break;
@@ -1292,29 +1820,35 @@ static void on_key(Studio *studio, const NtEvent *event)
     case 'p': packs_open(studio); break;
     case 'i': import_sheet_open(studio); break;
     case 'm': menu_open(studio); break;
+    case 'l': pieces_sheet_open(studio); break;
+    case 'n': pieces_step(studio, 1); break;
+    case 'b': pieces_step(studio, -1); break;
+    case 'r': piece_naming_begin(studio); break;
+    case NT_KEY_ENTER: pieces_details(studio); break;
     case 'w': form_wave(studio, &studio->desk); break;
-    case 'k':
-        if (chosen && studio->desk.focus >= 0 && studio->desk.focus < studio->desk.count) key_toggle(studio, &studio->desk.rows[studio->desk.focus]);
-        else studio_status(studio, false, "Focus a number on the desk first, then K keys it at the playhead.");
-        break;
-    case '1': case '2': case '3': case '4':
-        studio->project.story = (int)code - '1';
-        nk_story_set(studio->project.story, studio->now);
-        studio_status(studio, false, "New pieces take the colours of %s.", nk_story(studio->project.story)->name);
+    case 'k': key_here(studio); break;
+    case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8':
+        studio_take_story(studio, (int)code - '1');
         break;
     case NT_KEY_LEFT: if (chosen) nudge(studio, -1, 0, shift); break;
     case NT_KEY_RIGHT: if (chosen) nudge(studio, 1, 0, shift); break;
     case NT_KEY_UP: if (chosen) nudge(studio, 0, -1, shift); break;
     case NT_KEY_DOWN: if (chosen) nudge(studio, 0, 1, shift); break;
-    case NT_KEY_DELETE: case NT_KEY_BACKSPACE: if (chosen) stage_try(studio, apply_remove, NULL, "remove"); break;
-    case '[': case ']':
-        if (chosen) {
-            const int moved = project_reorder(&studio->project, studio->selected, code == ']' ? 1 : -1);
-            if (moved != studio->selected) { studio->selected = moved; stage_try(studio, apply_nothing, NULL, "reorder"); }
-        }
+    case NT_KEY_DELETE: case NT_KEY_BACKSPACE:
+        /* After a press on a key of the timeline, that key; else the piece. */
+        if (chosen && area == AREA_TIME && studio->key_lane >= 0) { key_remove(studio, studio->key_lane, studio->key_index); break; }
+        if (chosen) remove_piece(studio);
         break;
+    case '[': case ']': if (chosen) reorder(studio, code == ']' ? 1 : -1); break;
     default: break;
     }
+}
+
+void studio_stage_key(Studio *studio, const NtEvent *event)
+{
+    area = AREA_STAGE;
+    studio->desk.focus = -1;
+    on_key(studio, event);
 }
 
 /* What a button of the top bar does, and its row of the menu. */
@@ -1324,24 +1858,91 @@ void studio_function(Studio *studio, int function)
     else if (function == BUTTON_SAMPLES) samples_open(studio);
     else if (function == BUTTON_PACKS) packs_open(studio);
     else if (function == BUTTON_IMPORT) import_sheet_open(studio);
-    else if (function == BUTTON_SAVE) studio_save(studio);
+    else if (function == BUTTON_SAVE) studio_save_asked(studio);
+    else if (function == BUTTON_SAVE_AS) studio_save_as(studio);
     else if (function == BUTTON_EXPORT) export_project(studio);
     else if (function == BUTTON_HELP) { studio->help_open = true; studio->help_scroll = 0; }
     else if (function == BUTTON_MENU) menu_open(studio);
     else if (function == BUTTON_CODE) {
         studio->sheet_open = !studio->sheet_open;
         studio->code_stale = true;
+        area = studio->sheet_open ? AREA_CODE : AREA_STAGE;
         nk_spring_to(&studio->sheet, studio->sheet_open ? 1.0 : 0.0, studio->now);
     }
 }
 
+void studio_drag_start(Studio *studio, int drag)
+{
+    studio->drag = (Drag)drag;
+    studio->drag_playhead = studio->playhead;
+    studio->drag_playing = studio->playing;
+    studio->drag_unsaved = studio->unsaved;
+    studio->drag_edited = studio->edited;
+    free(studio->drag_state);
+    studio->drag_state = NULL;
+    /* These change the screen at every step. */
+    if ((drag == DRAG_SCRUB || drag == DRAG_SLIDE || drag == DRAG_LENGTH || drag == DRAG_KEY) && studio->history.at > 0) studio->drag_state = strdup(studio->history.states[studio->history.at - 1]);
+}
+
+void studio_drag_cancel(Studio *studio)
+{
+    const Drag drag = studio->drag;
+    studio->drag = DRAG_NONE;
+    edits_release(studio);
+    studio->guide_x_on = studio->guide_y_on = false;
+    Piece *piece = studio->selected >= 0 && studio->selected < studio->project.count ? &studio->project.pieces[studio->selected] : NULL;
+    if (drag == DRAG_PAN) {
+        studio->pan_x = studio->pan_from_x;
+        studio->pan_y = studio->pan_from_y;
+    } else if ((drag == DRAG_MOVE || drag == DRAG_RESIZE) && piece) {
+        /* A piece that moves with time was only drawn elsewhere; any other was given the place it was dragged to. */
+        if (!piece->motion) {
+            piece->x = studio->drag_box[0];
+            piece->y = studio->drag_box[1];
+            piece->w = studio->drag_box[2];
+            piece->h = studio->drag_box[3];
+        }
+        studio->rebuild = true;
+    } else if (drag == DRAG_TIME || drag == DRAG_KEY) {
+        seek(studio, studio->drag_playhead);
+        set_playing(studio, studio->drag_playing);
+    }
+    if (studio->drag_state) {
+        char error[64];
+        History *history = &studio->history;
+        while (history->at > 0 && strcmp(history->states[history->at - 1], studio->drag_state)) {
+            free(history->states[--history->at]);
+            history->count = history->at;
+        }
+        (void)project_load(&studio->project, studio->drag_state, error, sizeof error);
+        history_push(history, &studio->project);
+        free(studio->drag_state);
+        studio->drag_state = NULL;
+        studio->unsaved = studio->drag_unsaved;
+        studio->edited = studio->drag_edited;
+        studio->rebuild = true;
+        studio->code_stale = true;
+        timeline_settle(studio);
+    }
+    studio_status(studio, false, "Put back as it was.");
+}
+
+bool studio_forward_key(Studio *studio, const NtEvent *event) { return studio->key_used = forward(studio, event, NULL); }
+
 static void begin_pan(Studio *studio, NtCellPoint at)
 {
-    studio->drag = DRAG_PAN;
+    studio_drag_start(studio, DRAG_PAN);
     studio->pan_grab_x = at.x;
     studio->pan_grab_y = at.y;
     studio->pan_from_x = studio->pan_x;
     studio->pan_from_y = studio->pan_y;
+}
+
+/* The place the piece about to be dragged has in the document. */
+static void drag_box(Studio *studio)
+{
+    const int box[4] = {studio->before.x, studio->before.y, studio->before.w, studio->before.h};
+    memcpy(studio->drag_box, box, sizeof box);
 }
 
 static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t modifiers)
@@ -1349,9 +1950,12 @@ static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t mo
     const bool secondary = (button & NT_BUTTON_SECONDARY) != 0;
     const NkHit *hit = nk_hits_at(&studio->hits, at.x, at.y);
     if (studio->help_open) { studio->help_open = false; return; }
+    /* A press anywhere else keeps the name being typed. One that cannot be a name is let go of, and the bottom line says why. */
+    if (studio->naming && !(hit && hit->id == HIT_NAME) && !naming_keep(studio)) studio->naming = false;
     if (!hit) return;
-    if (studio->editing && hit->id != form_hit()) studio->editing = false;
-    if (hit->id != timeline_hit_loop()) studio->length_focus = studio->length_typing = false;
+    if (studio->editing && hit->id != form_hit()) (void)form_commit(studio, false);
+    if (hit->id != HIT_PIECE_NAME) piece_naming_end(studio, true);
+    if (hit->id != timeline_hit_loop() && hit->id != timeline_hit_length()) studio->length_focus = studio->length_typing = false;
     if (hit->id != HIT_SHELF_FILTER && hit->id != HIT_SHELF) studio->shelf_typing = false;
     if (hit->id == HIT_SHELF) { place(studio, hit->data); area = AREA_STAGE; studio->shelf_typing = false; }
     else if (hit->id == HIT_SHELF_FILTER) { studio->shelf_typing = true; studio->shelf_scroll = 0; }
@@ -1363,19 +1967,27 @@ static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t mo
         packs_open_filtered(studio, first ? first->pack_title : studio->shelf_filter);
         studio->shelf_typing = false;
     }
-    else if (hit->id == HIT_BAR_TAB) { studio->bar_shelf = hit->data == 0; studio->shelf_typing = false; }
+    else if (hit->id == HIT_BAR_TAB) {
+        studio->bar_shelf = hit->data == 0;
+        if (studio->bar_shelf) studio->bar_back = true;       /* it is where the person went, so it is where they come back to */
+        studio->shelf_typing = false;
+    } else if (hit->id == HIT_NAME) naming_start(studio);
     else if (hit->id == HIT_LAYER) { select_piece(studio, hit->data); area = AREA_STAGE; }
-    else if (hit->id == HIT_MODE) studio->interact = !studio->interact;
-    else if (hit->id == HIT_LANG) { studio->language = hit->data; studio->code_stale = true; studio->code_scroll = 0; }
+    else if (hit->id == HIT_LAYERS_ALL) pieces_sheet_open(studio);
+    else if (hit->id == HIT_PIECE_NAME) piece_naming_begin(studio);
+    else if (hit->id == HIT_MODE) studio_use_screen(studio, !studio->interact);
+    else if (hit->id == HIT_LANG) { studio->language = hit->data; studio->code_stale = true; studio->code_scroll = 0; area = AREA_CODE; }
+    else if (hit->id == HIT_SHEET) area = AREA_CODE;
     else if (hit->id == HIT_BUTTON) studio_function(studio, hit->data);
     else if ((hit->id == HIT_HANDLE || hit->id == HIT_STAGE) &&
                (secondary || (button & NT_BUTTON_MIDDLE) || (modifiers & (NT_MOD_CONTROL | NT_MOD_ALT)))) {
         area = AREA_STAGE;
         begin_pan(studio, at);
     } else if (hit->id == HIT_HANDLE && studio->selected >= 0) {
-        studio->drag = DRAG_RESIZE;
+        studio_drag_start(studio, DRAG_RESIZE);
         studio->handle = hit->data;
         studio->before = studio->project.pieces[studio->selected];
+        drag_box(studio);
         piece_box(studio, &studio->before, studio->before_box);
         studio->grab_x = at.x;
         studio->grab_y = at.y;
@@ -1401,34 +2013,38 @@ static void on_down(Studio *studio, NtCellPoint at, uint32_t button, uint32_t mo
         }
         select_piece(studio, index);
         if (index >= 0) {
-            studio->drag = DRAG_MOVE;
+            studio_drag_start(studio, DRAG_MOVE);
             studio->before = studio->project.pieces[index];
+            drag_box(studio);
             piece_box(studio, &studio->before, studio->before_box);
             studio->grab_x = at.x;
             studio->grab_y = at.y;
         }
-    } else if (hit->id == form_hit()) { area = AREA_DESK; form_press(studio, &studio->desk, hit->data, at.x, secondary); }
+    } else if (hit->id == form_hit()) { area = AREA_DESK; form_press(studio, &studio->desk, hit->data, at.x, at.y, secondary); }
     else if (hit->id == timeline_hit_play()) set_playing(studio, !studio->playing);
     else if (hit->id == timeline_hit_loop()) {
-        /* A click focuses the length; a second click types it. */
+        /* A click focuses the length; a second click types it. Its track is beside it. */
         if (studio->length_focus) { studio->length_typing = true; studio->length_text[0] = 0; }
         studio->length_focus = true;
         area = AREA_TIME;
-    } else if (hit->id == timeline_hit_natural()) timeline_length(studio, studio->natural);
+    } else if (hit->id == timeline_hit_length()) { area = AREA_TIME; timeline_length_press(studio, at.x); }
+    else if (hit->id == timeline_hit_natural()) timeline_length(studio, studio->natural);
     else if (hit->id == timeline_hit_key()) {
         area = AREA_TIME;
         studio->key_lane = hit->data / 100;
         studio->key_index = hit->data % 100;
-        studio->drag = DRAG_KEY;
+        studio_drag_start(studio, DRAG_KEY);
         studio->grab_x = at.x;
+        edits_hold(studio);
         set_playing(studio, false);
         if (studio->key_lane < studio->lane_count) seek(studio, (double)studio->lanes[studio->key_lane].keys[studio->key_index].at_us / 1e6);
     } else if (hit->id == timeline_hit_time()) {
         area = AREA_TIME;
-        studio->drag = DRAG_TIME;
+        studio_drag_start(studio, DRAG_TIME);
+        studio->key_lane = studio->key_index = -1;
         set_playing(studio, false);
-        seek(studio, (double)(at.x - studio->lane_x) / (double)(studio->lane_w > 0 ? studio->lane_w : 1) * studio->project.seconds);
-    }
+        seek(studio, timeline_time_at(studio, at.x));
+    } else if (hit->id == timeline_hit_lane()) timeline_lane_press(studio, hit->data);
 }
 
 static void on_move(Studio *studio, NtCellPoint at)
@@ -1446,12 +2062,10 @@ static void on_move(Studio *studio, NtCellPoint at)
         moved.w = studio->before_box[2];
         moved.h = studio->before_box[3];
         snap_piece(studio, &moved);
-        /* A piece stays on the canvas: at least one cell of it. */
-        if (moved.x < 0) moved.x = 0;
-        if (moved.y < 0) moved.y = 0;
-        if (moved.x > studio->project.columns - 1) moved.x = studio->project.columns - 1;
-        if (moved.y > studio->project.rows - 1) moved.y = studio->project.rows - 1;
-        const int box[4] = {moved.x, moved.y, moved.w, moved.h};
+        int box[4] = {moved.x, moved.y, moved.w, moved.h};
+        keep_on_screen(studio, box);
+        moved.x = box[0];
+        moved.y = box[1];
         if (piece->motion) drag_slot(studio, box);
         else if (piece->x != moved.x || piece->y != moved.y) { piece->x = moved.x; piece->y = moved.y; slot_update(studio, piece); }
         studio->before.x = moved.x;     /* where the drag stands, for the end of it */
@@ -1479,12 +2093,13 @@ static void on_move(Studio *studio, NtCellPoint at)
         }
         studio->before.x = box[0]; studio->before.y = box[1]; studio->before.w = box[2]; studio->before.h = box[3];
     } else if (studio->drag == DRAG_SCRUB) form_scrub(studio, at.x);
-    else if (studio->drag == DRAG_TIME)
-        seek(studio, (double)(at.x - studio->lane_x) / (double)(studio->lane_w > 0 ? studio->lane_w : 1) * studio->project.seconds);
+    else if (studio->drag == DRAG_SLIDE) form_slide(studio, at.x);
+    else if (studio->drag == DRAG_LENGTH) timeline_length_slide(studio, at.x);
+    else if (studio->drag == DRAG_TIME) seek(studio, timeline_time_at(studio, at.x));
     else if (studio->drag == DRAG_KEY) {
-        const double seconds = (double)(at.x - studio->lane_x) / (double)(studio->lane_w > 0 ? studio->lane_w : 1) * studio->project.seconds;
+        const double seconds = timeline_time_at(studio, at.x);
         key_move(studio, studio->key_lane, studio->key_index, seconds);
-        seek(studio, floor(nk_clamp(seconds, 0.0, studio->project.seconds) * 20.0 + 0.5) / 20.0);
+        seek(studio, floor(seconds * 20.0 + 0.5) / 20.0);
     } else {
         const int cx = at.x - studio->canvas_x, cy = at.y - studio->canvas_y;
         const NkHit *hit = nk_hits_at(&studio->hits, at.x, at.y);
@@ -1498,6 +2113,7 @@ static void on_up(Studio *studio, NtCellPoint at)
 {
     const Drag drag = studio->drag;
     studio->drag = DRAG_NONE;
+    edits_release(studio);
     studio->guide_x_on = studio->guide_y_on = false;
     if ((drag == DRAG_MOVE || drag == DRAG_RESIZE) && studio->selected >= 0) {
         if (drag == DRAG_MOVE && !studio->down_moved) {
@@ -1515,15 +2131,55 @@ static void on_up(Studio *studio, NtCellPoint at)
                             drag == DRAG_RESIZE ? studio->before.h : studio->before_box[3]};
         const Piece *piece = &studio->project.pieces[studio->selected];
         if (piece->motion) {
-            if (settle_box(studio, box)) { studio->rebuild = true; return; }
+            const bool keyed = settle_box(studio, box);
             studio->rebuild = true;
-            commit(studio);
+            if (!keyed) commit(studio);
+            place_says(studio, studio->before_box, box, keyed);
             return;
         }
-        if (box[0] != studio->before_box[0] || box[1] != studio->before_box[1] || box[2] != studio->before_box[2] || box[3] != studio->before_box[3])
+        if (box[0] != studio->before_box[0] || box[1] != studio->before_box[1] || box[2] != studio->before_box[2] || box[3] != studio->before_box[3]) {
             commit(studio);
+            place_says(studio, studio->before_box, box, false);
+        }
     } else if (drag == DRAG_SCRUB) form_release(studio, at.x);
     else if (drag == DRAG_KEY && at.x == studio->grab_x) key_ease(studio, studio->key_lane, studio->key_index);
+}
+
+/* Pasted text. A file dragged onto the terminal, or dropped on the page, arrives as its path. A row of the desk that asks
+ * for a file and is in use has it first; then what opens by itself does: a model, a font, a program, a design. Any other
+ * file goes to a row that asks for one, and is never taken without a word. The rest is text for what is being typed. */
+static void paste(Studio *studio, const char *data, size_t count)
+{
+    char line[1024], full[1024];
+    while (count && (data[count - 1] == '\n' || data[count - 1] == '\r')) --count;
+    line[0] = full[0] = 0;
+    if (count < sizeof line && !memchr(data, '\n', count)) { memcpy(line, data, count); line[count] = 0; file_path_clean(line, full, sizeof full); }
+    struct stat held;
+    const bool typing = studio->editing || studio->shelf_typing, file = full[0] && strchr(full, '/') && stat(full, &held) == 0 && S_ISREG(held.st_mode);
+    if (file && form_take_file(studio, full, true)) return;
+    const bool model = looks_like_obj_path(data, count), font = line[0] && looks_like_tdf_path(data, count);
+    const bool source = looks_like_source_path(data, count) && !(typing && studio_design_path(full));
+    if (model || font || source) studio->editing = studio->shelf_typing = false;
+    if (model) model_load_obj(studio, line);
+    else if (font) {
+        /* A TheDraw font, dragged or pasted back by the page's fetch: into the selected font, or a new one. */
+        char op[32] = "";
+        if (studio->resource >= 0 && studio->resource < studio->project.command_count)
+            command_op_id(studio->project.commands[studio->resource], op, sizeof op, NULL, 0);
+        tdf_load(studio, line, !strcmp(op, "tdf-font"), NULL);
+    } else if (source) (void)studio_leave(studio, LEAVE_IMPORT, 0, full, NULL, false);
+    else if (file && form_take_file(studio, full, false)) return;
+    else if (studio->shelf_typing) field_take(studio->shelf_filter, sizeof studio->shelf_filter, data, count);
+    else if (studio->length_focus) {
+        if (!studio->length_typing) studio->length_text[0] = 0;
+        studio->length_typing = true;
+        field_take(studio->length_text, sizeof studio->length_text, data, count);
+    } else if ((typing || !file) && form_paste(studio, studio->editing && studio->edit_form ? studio->edit_form : &studio->desk, data, count)) return;
+    else if (!file) studio_status(studio, false, "Choose a value on the desk first, or press / to filter the shelf: a paste goes into it.");
+    else {
+        const char *slash = strrchr(full, '/');
+        studio_status(studio, true, "%.100s was not used. Programs, designs (.json), models (.obj) and fonts (.tdf) open by themselves; for another file, choose a row that asks for one first.", slash + 1);
+    }
 }
 
 static NtResult studio_event(void *state, NtEventContext *context, const NtEvent *event, NtEventReply *reply)
@@ -1553,67 +2209,43 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
     case NT_EVENT_KEY:
     {
         /* The "/" that opens the filter is not typed into it. */
-        const bool was_typing = studio->shelf_typing;
+        const bool was_typing = studio->shelf_typing, was_naming = studio->naming, was_piece = studio->pieces.naming;
         studio->key_used = false;
         if (event->data.key.state != NT_KEY_RELEASE) on_key(studio, event);
         /* The character arrives as text, and only for a key left unconsumed:
          * the screen being tried out may have used the key itself. */
-        if (((studio->interact && !studio->key_used) || studio->editing || (studio->shelf_typing && was_typing)) && nk_key_types(event)) reply->consume = false;
+        if (was_naming) { if (studio->naming && nk_key_types(event)) reply->consume = false; }
+        else if (was_piece) { if (studio->pieces.naming && nk_key_types(event)) reply->consume = false; }
+        else if (((screen_has_keys(studio) && !studio->key_used) || studio->editing || (studio->shelf_typing && was_typing)) && nk_key_types(event)) reply->consume = false;
     }
         break;
     case NT_EVENT_TEXT:
-        if (studio->interact) forward(studio, event, NULL);
+        if (studio->naming) name_edit_text(&studio->name, event->data.text.data, event->data.text.count);
+        else if (studio->pieces.naming) piece_naming_text(studio, event->data.text.data, event->data.text.count);
+        else if (screen_has_keys(studio)) forward(studio, event, NULL);
         else if (studio->shelf_typing) {
-            const size_t n = strlen(studio->shelf_filter), add = event->data.text.count;
-            if (n + add + 1 < sizeof studio->shelf_filter) {
-                memcpy(studio->shelf_filter + n, event->data.text.data, add);
-                studio->shelf_filter[n + add] = 0;
-            }
+            field_take(studio->shelf_filter, sizeof studio->shelf_filter, event->data.text.data, event->data.text.count);
         } else if (studio->editing) {
-            char text[64];
-            const size_t n = event->data.text.count < sizeof text - 1 ? event->data.text.count : sizeof text - 1;
-            memcpy(text, event->data.text.data, n);
-            text[n] = 0;
-            form_text(studio, text);
+            form_text(studio, event->data.text.data, event->data.text.count);
         }
         break;
     case NT_EVENT_PASTE:
-        /* A file dragged onto the terminal arrives as its path: an OBJ file becomes a Model, whatever was being edited. */
-        if (!studio->interact && looks_like_obj_path(event->data.text.data, event->data.text.count)) {
-            char path[1024];
-            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
-            memcpy(path, event->data.text.data, n);
-            path[n] = 0;
-            studio->editing = false;
-            studio->shelf_typing = false;
-            model_load_obj(studio, path);
-        } else if (!studio->interact && looks_like_tdf_path(event->data.text.data, event->data.text.count)) {
-            /* A TheDraw font, dragged or pasted back by the page's fetch: into the selected font, or a new one. */
-            char path[1024], op[32] = "";
-            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
-            memcpy(path, event->data.text.data, n);
-            path[n] = 0;
-            studio->editing = false;
-            studio->shelf_typing = false;
-            if (studio->resource >= 0 && studio->resource < studio->project.command_count)
-                command_op_id(studio->project.commands[studio->resource], op, sizeof op, NULL, 0);
-            tdf_load(studio, path, !strcmp(op, "tdf-font"), NULL);
-        } else if (!studio->interact && looks_like_source_path(event->data.text.data, event->data.text.count)) {
-            /* A program's source, dragged onto the terminal: opened as the project, or refused with the open one left as it is. */
-            char path[1024], full[1024];
-            const size_t n = event->data.text.count < sizeof path - 1 ? event->data.text.count : sizeof path - 1;
-            memcpy(path, event->data.text.data, n);
-            path[n] = 0;
-            file_path_clean(path, full, sizeof full);
-            studio->editing = false;
-            studio->shelf_typing = false;
-            (void)studio_leave(studio, LEAVE_IMPORT, 0, full, NULL, false);
-        } else if (studio->interact) forward(studio, event, NULL);
+        if (studio->naming) name_edit_text(&studio->name, event->data.text.data, event->data.text.count);
+        else if (studio->pieces.naming) piece_naming_text(studio, event->data.text.data, event->data.text.count);
+        else if (studio->interact) forward(studio, event, NULL);
+        else paste(studio, event->data.text.data, event->data.text.count);
         break;
     case NT_EVENT_POINTER_DOWN:
-        if (!positioned) break;
+        if (!positioned || studio_press_again(studio, at)) break;
         reply->capture = NT_CAPTURE_TAKE;
-        if (studio->interact && on_canvas) forward(studio, event, &at);
+        if (studio->interact && on_canvas) {
+            /* A press in the screen gives it the keys again. */
+            if (studio->naming && !naming_keep(studio)) studio->naming = false;
+            piece_naming_end(studio, true);
+            studio->escape_taken = false;       /* it may have opened something: the next Escape is the screen's again */
+            studio->editing = studio->shelf_typing = studio->length_focus = studio->length_typing = false;
+            forward(studio, event, &at);
+        }
         else on_down(studio, at, event->data.pointer.button, event->data.pointer.modifiers);
         break;
     case NT_EVENT_POINTER_MOVE:
@@ -1623,6 +2255,8 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
         break;
     case NT_EVENT_POINTER_UP:
         reply->capture = NT_CAPTURE_RELEASE;
+        /* A number ends where the button came up, whether or not the pointer was seen there before. */
+        if (positioned && (studio->drag == DRAG_SLIDE || studio->drag == DRAG_LENGTH)) on_move(studio, at);
         if (studio->interact && studio->drag == DRAG_NONE) forward(studio, event, positioned ? &at : NULL);
         else on_up(studio, at);
         break;
@@ -1637,15 +2271,17 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
             break;
         }
         if (studio->interact && on_canvas) forward(studio, event, &at);
-        else if (hit && hit->id == HIT_SHEET) { studio->code_scroll += dy * 3; if (studio->code_scroll < 0) studio->code_scroll = 0; }
+        else if (hit && hit->id == HIT_SHEET) { studio->code_scroll += dy * 3; area = AREA_CODE; }
         else if (hit && hit->id == form_hit()) form_wheel(studio, &studio->desk, (hit->data >> 8) & 0xffff, dy);
         else if (hit && hit->id == HIT_DESK) form_wheel(studio, &studio->desk, -1, dy);
         else if (hit && (hit->id == HIT_SHELF || hit->id == HIT_SHELF_AREA || hit->id == HIT_SHELF_GROUP || hit->id == HIT_SHELF_FILTER || hit->id == HIT_SHELF_PACK)) {
             studio->shelf_scroll += dy * 2;
             if (studio->shelf_scroll < 0) studio->shelf_scroll = 0;
         }
+        else if (hit && (hit->id == HIT_LAYER || hit->id == HIT_LAYERS_AREA || hit->id == HIT_LAYERS_ALL)) studio->pieces.scroll += dy * 2;
         else if (hit && (hit->id == timeline_hit_time() || hit->id == timeline_hit_key())) { set_playing(studio, false); seek(studio, studio->playhead + dy * 0.05); }
-        else if (hit && hit->id == timeline_hit_loop()) timeline_length(studio, studio->project.seconds - dy);
+        else if (hit && hit->id == timeline_hit_lane()) studio->lane_scroll += dy;
+        else if (hit && (hit->id == timeline_hit_loop() || hit->id == timeline_hit_length())) timeline_length(studio, studio->project.seconds - dy);
         else if (hit && (hit->id == HIT_STAGE || hit->id == HIT_HANDLE)) {
             /* The wheel pans: down the rows, or across with Shift (or a sideways wheel). */
             const bool across = (event->data.wheel.modifiers & NT_MOD_SHIFT) != 0;
@@ -1654,6 +2290,11 @@ static NtResult studio_event(void *state, NtEventContext *context, const NtEvent
         }
         break;
     }
+    case NT_EVENT_POINTER_CANCEL: case NT_EVENT_HOST_CANCEL:
+        /* A drag of a number that the host cut short ends where it stands. */
+        if (studio->drag == DRAG_SCRUB || studio->drag == DRAG_SLIDE || studio->drag == DRAG_LENGTH || studio->drag == DRAG_KEY) studio->drag = DRAG_NONE;
+        edits_release(studio);
+        break;
     default: break;
     }
     return NT_RESULT_OK;
@@ -1678,7 +2319,6 @@ static const NtComponentOps studio_ops = {.measure = studio_measure, .layout = s
 bool studio_mount(Studio *studio, NtNodeId parent)
 {
     studio->selected = studio->hover = studio->part = studio->resource = -1;
-    studio->bar_shelf = true;
     studio->key_lane = studio->key_index = -1;
     studio->playing = true;
     studio->language = LANG_C;
@@ -1694,15 +2334,19 @@ void studio_frame(Studio *studio, NtTimeUs now, NtCellSize size)
 {
     studio->now = now;
     studio->size = size;
+    if (studio->save_lit && now - studio->saved_at > 1500000) studio->save_lit = false;
+    if (studio->opened_lit && now - studio->opened_at > 2500000) studio->opened_lit = false;
+    nk_story_set(studio->project.story, now);      /* the open screen's, however it changed: a key, undo, another screen */
     nk_story_tick(now);
     nk_sky_update(studio->sky, now);
     stage_update(studio, now);
     layers_frame(studio);
+    studio_states_trace(studio);
     if (!nt_tree_focus(studio->tree).tree) (void)nt_tree_set_focus(studio->tree, studio->node);
     (void)nt_tree_invalidate(studio->tree, studio->node, NT_INVALIDATE_PAINT);
     if (studio->options_node.tree) (void)nt_tree_invalidate(studio->tree, studio->options_node, NT_INVALIDATE_PAINT);
     if (studio->picker_node.tree) (void)nt_tree_invalidate(studio->tree, studio->picker_node, NT_INVALIDATE_PAINT);
     if (studio->samples_node.tree) (void)nt_tree_invalidate(studio->tree, studio->samples_node, NT_INVALIDATE_PAINT);
     if (studio->library_node.tree) (void)nt_tree_invalidate(studio->tree, studio->library_node, NT_INVALIDATE_PAINT);
-    if (studio->question_node.tree) (void)nt_tree_invalidate(studio->tree, studio->question_node, NT_INVALIDATE_PAINT);
+    if (studio->save_node.tree) (void)nt_tree_invalidate(studio->tree, studio->save_node, NT_INVALIDATE_PAINT);
 }

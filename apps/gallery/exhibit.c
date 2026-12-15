@@ -1,5 +1,6 @@
 #include "exhibit.h"
 
+#include <nocturne/content.h>
 #include <nocturne/json.h>
 #include <nocturne/page_palette.h>
 #include <nocturne/scene_graph.h>
@@ -75,24 +76,30 @@ void exhibit_close(Exhibit *exhibit)
 {
     if (exhibit->spec && exhibit->spec->close) exhibit->spec->close(exhibit);
     if (exhibit->scene) nt_scene_destroy(exhibit->scene);
+    nt_frame_destroy(exhibit->still);
+    free(exhibit->words);
+    for (int i = 0; i < 3; ++i) spent[i] += exhibit->spent[i];
+    calls += exhibit->advances;
     memset(exhibit, 0, sizeof *exhibit);
 }
 
 bool exhibit_command(Exhibit *exhibit, const char *format, ...)
 {
-    static char buffer[65536];
+    enum { ROOM = 65536 };
+    if (!exhibit->words) exhibit->words = malloc(2 * ROOM);
+    if (!exhibit->words) return false;
+    char *const buffer = exhibit->words, *const recolored = buffer + ROOM;
     va_list args;
     va_start(args, format);
-    const int count = vsnprintf(buffer, sizeof buffer, format, args);
+    const int count = vsnprintf(buffer, ROOM, format, args);
     va_end(args);
-    if (count < 0 || (size_t)count >= sizeof buffer || !exhibit->scene) return false;
+    if (count < 0 || count >= ROOM || !exhibit->scene) return false;
     NtByteView command = {buffer, (size_t)count};
-    static char recolored[65536];
     NtPagePalette own, now;
     size_t written = 0;
     if (exhibit->palette != exhibit->spec->story && nt_page_palette_get((size_t)exhibit->spec->story, &own) == NT_RESULT_OK &&
         nt_page_palette_get((size_t)exhibit->palette, &now) == NT_RESULT_OK &&
-        nt_page_palette_recolor(&own, &now, command, recolored, sizeof recolored, &written) == NT_RESULT_OK)
+        nt_page_palette_recolor(&own, &now, command, recolored, ROOM, &written) == NT_RESULT_OK)
         command = (NtByteView){recolored, written};
     if (nt_scene_command(exhibit->scene, command) == NT_RESULT_OK) return true;
     snprintf(exhibit->error, sizeof exhibit->error, "%s", nt_scene_error(exhibit->scene));
@@ -118,6 +125,7 @@ bool exhibit_recolor(Exhibit *exhibit, int palette)
          * last rendered belongs to the old one: nothing may read it again.
          * The next advance renders a new frame. */
         exhibit->frame = NULL;
+        exhibit->still_fresh = false;
         ok = nt_scene_restore(exhibit->scene, (NtByteView){text, written}) == NT_RESULT_OK;
     }
     if (ok) exhibit->palette = palette;
@@ -127,9 +135,33 @@ bool exhibit_recolor(Exhibit *exhibit, int palette)
     return ok;
 }
 
+const NtFrame *exhibit_shown(const Exhibit *exhibit) { return exhibit->away ? exhibit->still : exhibit->frame; }
+
+NtFrame *exhibit_picture(const Exhibit *exhibit)
+{
+    if (!exhibit->frame || exhibit->failed) return NULL;
+    const NtCellSize size = nt_frame_size(exhibit->frame);
+    NtContentCell *cells = malloc(((size_t)size.columns * size.rows + 1) * sizeof *cells);
+    NtFrame *picture = NULL;
+    size_t count = 0;
+    bool ok = cells != NULL;
+    for (int32_t y = 0; ok && y < (int32_t)size.rows; ++y)
+        for (int32_t x = 0; ok && x < (int32_t)size.columns; ++x) {
+            NtCellView cell;
+            ok = nt_frame_cell(exhibit->frame, (NtCellPoint){x, y}, &cell) == NT_RESULT_OK;
+            if (!ok || (cell.glyph_columns && (cell.lead.x != x || cell.lead.y != y))) continue;
+            cells[count++] = (NtContentCell){.position = {x, y}, .glyph = cell.glyph, .columns = cell.glyph_columns,
+                                             .style = cell.style, .owner = cell.owner};
+        }
+    if (ok && nt_frame_from_cells(NULL, size, cells, count, &picture) != NT_RESULT_OK) picture = NULL;
+    free(cells);
+    return picture;
+}
+
 void exhibit_advance(Exhibit *exhibit, NtTimeUs now, NtCellSize size)
 {
     if (!exhibit->scene || exhibit->failed) return;
+    exhibit->still_fresh = false;
     if (!exhibit->started) { exhibit->born = now; exhibit->started = true; }
     const NtTimeUs local = now - exhibit->born;
     const double t0 = clock_ms();
@@ -142,9 +174,9 @@ void exhibit_advance(Exhibit *exhibit, NtTimeUs now, NtCellSize size)
     const double t2 = clock_ms();
     if (size.columns < 8) size.columns = 8;
     if (size.rows < 4) size.rows = 4;
-    if (nt_scene_render(exhibit->scene, size, &exhibit->frame) != NT_RESULT_OK) { fail(exhibit, "render"); return; }
-    spent[0] += t1 - t0; spent[1] += t2 - t1; spent[2] += clock_ms() - t2;
-    ++calls;
+    if (nk_scene_render(exhibit->scene, size, &exhibit->frame) != NT_RESULT_OK) { fail(exhibit, "render"); return; }
+    exhibit->spent[0] += t1 - t0; exhibit->spent[1] += t2 - t1; exhibit->spent[2] += clock_ms() - t2;
+    ++exhibit->advances;
     exhibit->size = size;
 }
 

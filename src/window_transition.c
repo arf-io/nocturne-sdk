@@ -92,7 +92,6 @@ struct NtWindowTransition {
     Vec center;
     bool anchor;
     double anchor_x, anchor_y;
-    char glyph[4];
 };
 
 /* ---- arithmetic ---- */
@@ -228,27 +227,19 @@ static uint32_t splat_mix(uint32_t a, uint32_t b, double t)
     return out;
 }
 
+/* The code point of a glyph, 32 for none. A cluster of several, such as a
+ * letter and its accent, is no one code point: it reads as ink that is none
+ * of the marks the programs look for. */
+enum { CLUSTER = 0x110000 };
 static uint32_t decode(NtByteView g)
 {
     const unsigned char *b = (const unsigned char *)g.data;
     if (!g.count) return 32;
+    if (g.count != (b[0] >= 0xf0 ? 4u : b[0] >= 0xe0 ? 3u : b[0] >= 0xc0 ? 2u : 1u)) return CLUSTER;
     if (g.count == 1) return b[0];
     if (g.count == 2) return ((b[0] & 31u) << 6) | (b[1] & 63u);
     if (g.count == 3) return ((b[0] & 15u) << 12) | ((b[1] & 63u) << 6) | (b[2] & 63u);
     return ((b[0] & 7u) << 18) | ((b[1] & 63u) << 12) | ((b[2] & 63u) << 6) | (b[3] & 63u);
-}
-
-static size_t encode(uint32_t c, char out[4])
-{
-    if (c < 0x80) { out[0] = (char)c; return 1; }
-    if (c < 0x800) { out[0] = (char)(0xc0 | (c >> 6)); out[1] = (char)(0x80 | (c & 63)); return 2; }
-    if (c < 0x10000) {
-        out[0] = (char)(0xe0 | (c >> 12)); out[1] = (char)(0x80 | ((c >> 6) & 63)); out[2] = (char)(0x80 | (c & 63));
-        return 3;
-    }
-    out[0] = (char)(0xf0 | (c >> 18)); out[1] = (char)(0x80 | ((c >> 12) & 63));
-    out[2] = (char)(0x80 | ((c >> 6) & 63)); out[3] = (char)(0x80 | (c & 63));
-    return 4;
 }
 
 /* ---- the formulas ---- */
@@ -766,31 +757,53 @@ static uint32_t flattened(const NtShadeCell *cell)
     return packed(cell->style.background);
 }
 
+static const NtByteView blank = {" ", 1}, rim_dot = {"\xe2\x88\x99", 3};
+
+/* The shape, and circular-iris's circle. */
+static bool window_holds(const NtWindowTransition *t, double u, double v)
+{
+    if (!mesh_contains((int)t->o.shape, u, v)) return false;
+    if (t->identity->kind != NT_WINDOW_TRANSITION_THEATRE || t->identity->algorithm != 14) return true;
+    const double dx = (u - .5) * 2, dy = (v - .5) * 2;
+    return !(texture_sqrt(dx * dx + dy * dy) > t->visibility * 1.4142135623730950488);
+}
+
+/* Whether a texel lies on the rim of a shape that draws one. */
+static bool on_rim(const NtWindowTransition *t, double u, double v, double tw, double th)
+{
+    const int shape = (int)t->o.shape;
+    return shape != 0 && shape != 1 &&
+           (!mesh_contains(shape, u - 1.0 / tw, v) || !mesh_contains(shape, u + 1.0 / tw, v) ||
+            !mesh_contains(shape, u, v - 1.0 / th) || !mesh_contains(shape, u, v + 1.0 / th));
+}
+
 NtResult nt_window_transition_shade(void *context, const NtMeshFragment *f, NtShadeCell *out, bool *keep)
 {
-    NtWindowTransition *t = context;
+    const NtWindowTransition *t = context;
     const double u = f->uv.x, v = f->uv.y;
-    const int shape = (int)t->o.shape;
-    if (!mesh_contains(shape, u, v)) { *keep = false; return NT_RESULT_OK; }
-    if (t->identity->kind == NT_WINDOW_TRANSITION_THEATRE && t->identity->algorithm == 14) {
-        const double dx = (u - .5) * 2, dy = (v - .5) * 2;
-        if (texture_sqrt(dx * dx + dy * dy) > t->visibility * 1.4142135623730950488) { *keep = false; return NT_RESULT_OK; }
-    }
+    if (!window_holds(t, u, v)) { *keep = false; return NT_RESULT_OK; }
     const double opacity = f->opacity < 0 ? 0 : f->opacity > 1 ? 1 : f->opacity;
     if (opacity < .005) { *keep = false; return NT_RESULT_OK; }
     const uint32_t below = decode(f->destination.glyph), below_ink = packed(f->destination.style.foreground);
-    const uint32_t source = decode(f->source.glyph), source_ink = packed(f->source.style.foreground);
+    const uint32_t source_ink = packed(f->source.style.foreground);
     const uint32_t background = mix(flattened(&f->destination), packed(f->source.style.background), opacity);
-    uint32_t glyph = source, ink = mix(background, source_ink, opacity * 1.2 > 1 ? 1 : opacity * 1.2);
-    if (source == 32 && opacity < .995 && below > 32) { glyph = below; ink = mix(background, below_ink, 1 - opacity); }
     const double tw = f->region_size.columns, th = f->region_size.rows;
-    if (shape != 0 && shape != 1 &&
-        (!mesh_contains(shape, u - 1.0 / tw, v) || !mesh_contains(shape, u + 1.0 / tw, v) ||
-         !mesh_contains(shape, u, v - 1.0 / th) || !mesh_contains(shape, u, v + 1.0 / th))) {
-        glyph = 0x2219;
+    /* Of a wide glyph each cell asks whether the window holds the other one too, off the rim. */
+    const double beside = f->source.glyph.count ? u + 1.0 / tw : u - 1.0 / tw;
+    const bool whole = f->source.columns != 2 || (window_holds(t, beside, v) && !on_rim(t, beside, v, tw, th));
+    const bool source_blank = !whole || decode(f->source.glyph) == 32;
+    NtShadeCell shown = {.glyph = source_blank ? blank : f->source.glyph, .columns = source_blank ? 1 : f->source.columns};
+    uint32_t ink = mix(background, source_ink, opacity * 1.2 > 1 ? 1 : opacity * 1.2);
+    if (whole && f->source.columns == 2 && !f->source.glyph.count) shown = (NtShadeCell){0};   /* A wide glyph's second cell. */
+    else if (source_blank && opacity < .995 && (below > 32 || f->destination.columns == 2)) {
+        shown = f->destination;                              /* Its second cell keeps the glyph beneath. */
+        ink = mix(background, below_ink, 1 - opacity);
+    }
+    if (on_rim(t, u, v, tw, th)) {
+        shown = (NtShadeCell){.glyph = rim_dot, .columns = 1};
         ink = mix(background, source_ink, opacity * 1.6 > 1 ? 1 : opacity * 1.6);
     }
-    *out = (NtShadeCell){.glyph = {t->glyph, encode(glyph, t->glyph)}, .columns = 1, .style = {.foreground = rgb(ink), .background = rgb(background)}};
+    *out = (NtShadeCell){.glyph = shown.glyph, .columns = shown.columns, .style = {.foreground = rgb(ink), .background = rgb(background)}};
     return NT_RESULT_OK;
 }
 
@@ -856,22 +869,21 @@ static uint32_t splat_flat(uint32_t glyph, uint32_t fg, uint32_t bg)
 
 NtResult nt_window_transition_splat_shade(void *context, const NtSplatFragment *f, NtShadeCell *out, bool *keep)
 {
-    NtWindowTransition *t = context;
-    uint32_t glyph = decode(f->destination.glyph), fg = packed(f->destination.style.foreground), bg = packed(f->destination.style.background);
+    const NtWindowTransition *t = context;
+    NtShadeCell shown = {.glyph = blank, .columns = 1};
+    uint32_t fg = packed(f->destination.style.foreground), bg = packed(f->destination.style.background);
     if (f->pass == NT_SPLAT_BACKGROUND) {
         const uint32_t color = packed(f->source.style.background);
-        glyph = 32;
         fg = color;
         bg = splat_mix(bg, color, t->o.fade * t->o.alpha * f->opacity);
     } else {
-        const uint32_t g = decode(f->source.glyph);
-        if (g == 32) { *keep = false; return NT_RESULT_OK; }
-        const uint32_t b = splat_flat(glyph, fg, bg);
-        glyph = g;
+        if (decode(f->source.glyph) == 32) { *keep = false; return NT_RESULT_OK; }
+        const uint32_t b = splat_flat(decode(f->destination.glyph), fg, bg);
+        shown = f->source;
         fg = splat_mix(b, packed(f->source.style.foreground), t->o.fade * f->opacity);
         bg = b;
     }
-    *out = (NtShadeCell){.glyph = {t->glyph, encode(glyph, t->glyph)}, .columns = 1, .style = {.foreground = rgb(fg), .background = rgb(bg)}};
+    *out = (NtShadeCell){.glyph = shown.glyph, .columns = shown.columns, .style = {.foreground = rgb(fg), .background = rgb(bg)}};
     return NT_RESULT_OK;
 }
 

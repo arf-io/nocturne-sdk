@@ -412,7 +412,7 @@ static NtResult status_plan(NtSceneContext *c, const NtSceneArgs *a, StatusState
     const NtSceneArg start = nt_scene_get(a, "startTimeUs");
     if (nt_scene_present(start)) {
         const double v = nt_scene_number(start);
-        if (!(v >= 0 && v <= 86400000000.0) || v != floor(v)) return nt_scene_context_fail(c, "startTimeUs", "Notification start time");
+        if (!(v >= 0 && v <= CATALOG_LAST_US) || v != floor(v)) return nt_scene_context_fail(c, "startTimeUs", "Notification start time");
         m.ready_us = m.start_us = v;
     }
     const NtSceneArg duration = nt_scene_get(a, "durationMs");

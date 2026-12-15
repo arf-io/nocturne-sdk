@@ -69,8 +69,9 @@ the selected build. [Dependency table](PACKAGE-DEPENDENCIES.md)
 ## Runtime and source compatibility
 
 Match the application to the installed headers and libraries. The CMake
-package uses same-minor compatibility for numeric version requests, with
-the installed version at least as recent as the request. A version-free
+package uses same-major compatibility for numeric version requests, with
+the installed version at least as recent as the request: a program that asks
+for 2.1 takes an installed 2.2. A version-free
 `find_package` resolves the selected prefix. It is appropriate when the
 application already pins that prefix.
 

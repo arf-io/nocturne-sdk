@@ -120,8 +120,73 @@ static int rounding_and_chrome(void)
     return 0;
 }
 
+static NtResult other_paint(const void *value, NtPaintContext *paint, NtCellSize size)
+{
+    ++((Provider *)value)->paints;
+    (void)size;
+    return nt_paint_glyph(paint,(NtCellPoint){0,0},(NtByteView){"B",1},1,
+                              (NtCellStyle){.foreground={255,255,255,255}});
+}
+
+static bool shows(const NtTree *tree, char letter)
+{
+    NtCellView cell;
+    return nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){0,0},&cell) == NT_RESULT_OK &&
+           cell.glyph.count == 1 && cell.glyph.data[0] == letter;
+}
+
+/* A panel's content is replaced in place: the node stays, the old provider is disposed once, and a refusal changes nothing. */
+static int content_replaced(void)
+{
+    const NtMountOptions visible = {.enabled=true,.focusable=true,.hit_testable=true};
+    NtTree *tree;
+    NtNodeId workspace, node, unset = {0};
+    CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
+    Provider first = {0}, second = {0}, plain = {0};
+    NtPanelContentProvider a = {.context=&first,.preferred={8,2},.paint=content_paint,.update=content_update,
+                                    .event=content_event,.dispose=content_dispose}, b = a, bad = a;
+    CHECK(nt_panel_content_mount(tree,unset,visible,NULL,&node) == NT_RESULT_INVALID_ARGUMENT);
+    bad.paint = NULL;
+    CHECK(nt_panel_content_mount(tree,unset,visible,&bad,&node) == NT_RESULT_INVALID_ARGUMENT && !first.disposals);
+    CHECK(nt_panel_content_mount(tree,unset,visible,&a,&node) == NT_RESULT_OK);
+    CHECK(nt_tree_tick(tree,1,NT_MOTION_FULL) == NT_RESULT_OK && first.updates == 1);
+    CHECK(nt_tree_publish(tree,(NtCellSize){8,2}) == NT_RESULT_OK && shows(tree,'A'));
+
+    b.context = &second;
+    b.paint = other_paint;
+    CHECK(nt_panel_content_set(NULL,node,&b) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_panel_content_set(tree,node,NULL) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_panel_content_set(tree,node,&bad) == NT_RESULT_INVALID_ARGUMENT);
+    bad = b, bad.update = NULL;
+    CHECK(nt_panel_content_set(tree,node,&bad) == NT_RESULT_INVALID_ARGUMENT);
+    bad = b, bad.event = NULL;
+    CHECK(nt_panel_content_set(tree,node,&bad) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_panel_content_set(tree,(NtNodeId){.slot=node.slot,.generation=node.generation+1},&b) != NT_RESULT_OK);
+    CHECK(!first.disposals && !second.disposals);
+    CHECK(nt_tree_publish(tree,(NtCellSize){8,2}) == NT_RESULT_OK && shows(tree,'A'));
+
+    CHECK(nt_panel_content_set(tree,node,&b) == NT_RESULT_OK && first.disposals == 1 && !second.disposals);
+    CHECK(nt_tree_tick(tree,2,NT_MOTION_FULL) == NT_RESULT_OK && second.updates == 1 && first.updates == 1);
+    CHECK(nt_tree_publish(tree,(NtCellSize){8,2}) == NT_RESULT_OK && shows(tree,'B'));
+    /* The same context again is still owned, so it is not disposed. */
+    b.paint = content_paint;
+    CHECK(nt_panel_content_set(tree,node,&b) == NT_RESULT_OK && !second.disposals);
+    CHECK(nt_tree_publish(tree,(NtCellSize){8,2}) == NT_RESULT_OK && shows(tree,'A'));
+    nt_tree_destroy(tree);
+    CHECK(first.disposals == 1 && second.disposals == 1);
+
+    /* Another component's node is not panel content. */
+    CHECK(nt_tree_create(NULL,&tree) == NT_RESULT_OK);
+    CHECK(nt_window_workspace_mount(tree,unset,visible,(NtCellSize){8,2},&workspace) == NT_RESULT_OK);
+    const NtPanelContentProvider still = {.context=&plain,.preferred={8,2},.paint=content_paint};
+    CHECK(nt_panel_content_set(tree,workspace,&still) == NT_RESULT_INVALID_ARGUMENT);
+    nt_tree_destroy(tree);
+    return 0;
+}
+
 int main(void)
 {
+    CHECK(content_replaced() == 0);
     CHECK(step_endpoint() == 0);
     CHECK(rounding_and_chrome() == 0);
     const NtMountOptions visible = {.enabled=true,.focusable=true,.hit_testable=true};

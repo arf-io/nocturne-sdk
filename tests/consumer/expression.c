@@ -167,6 +167,18 @@ int main(void)
     NUM("{\"add\":[{\"add\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{\"add\":[1,1,1,1,1,1,1,1,1,1,1,1,1]}]}","28");
     NUM("{\"add\":[{\"add\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]},{\"add\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1]}]}",NULL);
 
+    /* The levels are the formula's, not those of the JSON it is written in: eight operators, each an object and a list. */
+    #define OF7(x) "{\"add\":[1,{\"add\":[1,{\"add\":[1,{\"add\":[1,{\"add\":[1,{\"add\":[1,{\"add\":[1," x "]}]}]}]}]}]}]}"
+    NUM(OF7("{\"path\":\"/a\"}"),"9");
+    DATA(OF7("{\"path\":\"/a\"}"),"9");
+    DATA(OF7("{\"negate\":1}"),NULL);
+    expect(NT_EXPRESSION_DATA,"{\"multiply\":[{\"max\":[0,{\"floor\":{\"divide\":[{\"clock\":\"ms\"},1000]}}]},1000]}","1000",NULL,&host);
+    /* A literal has the eight levels of a value, wherever it stands. */
+    DATA("{\"literal\":[[[[[[[1]]]]]]]}","[[[[[[[1]]]]]]]");
+    DATA("{\"if\":{\"condition\":true,\"then\":{\"literal\":[[[[[[[1]]]]]]]},\"else\":0}}","[[[[[[[1]]]]]]]");
+    DATA("{\"literal\":[[[[[[[[1]]]]]]]]}",NULL);
+    #undef OF7
+
     /* A clone keeps slots; an expression sees the store it evaluates. */
     NtStore *copy;
     CHECK(nt_store_clone(store,&copy) == NT_RESULT_OK);

@@ -1,17 +1,12 @@
 /* The atlas `window` scene: three windows in 3D over the plasma
  * environment and its starfield (the "windows" screen). The sky, stars and glass meshes go through nt_backdrop_render;
- * each window's readable panel is a stock panel, labels and chrome drawn
- * into a frame of their own, then composited with the interface
- * blend; the dock is a translucent shade. Formulas are the example's art. */
+ * each window's readable panel is panel.c's, drawn over the glass; the dock is a translucent shade. Formulas are the example's art. */
 #include "atlas.h"
 #include "look_math.h"
-#include "ui.h"
+#include "panel.h"
 
 #include <nocturne/backdrop.h>
-#include <nocturne/layout.h>
 #include <nocturne/shade.h>
-#include <nocturne/widgets.h>
-#include <nocturne/window_chrome.h>
 #include <nocturne/window_transition.h>
 
 #include <math.h>
@@ -247,83 +242,21 @@ static NtResult draw_glass(NtLayerRaster *raster, const Camera3 *c, NtTimeUs now
     return NT_RESULT_OK;
 }
 
-static NtLabelStyle label(uint32_t color)
-{
-    return (NtLabelStyle){.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .wrap = NT_WRAP_CLUSTER, .tab_stop = 4,
-                          .color = {.foreground = RGB(color), .background = {0}}};
-}
-
-static NtResult publish(NtTree *tree, NtCellSize size) { NtResult r = nt_tree_tick(tree, 0, NT_MOTION_FULL); return r ? r : nt_tree_publish(tree, size); }
-
 static NtResult draw_panel(NtFrame *screen, const AtlasWindow *w, const Camera3 *camera, double vis)
 {
-    if (vis < .002) return NT_RESULT_OK;
     const NtVec3 center = {w->position.x, w->position.y, w->position.z};
     bool visible;
     double x, y, z;
     project_samples((void *)camera, center, &visible, &x, &y, &z);
     if (!visible) return NT_RESULT_OK;
-    const int pad = 2;
-    int width = 30, measure;
-    if ((measure = ui_longest_line(w->text) + 2 * pad) > width) width = measure;
-    if ((measure = ui_longest_line(w->title) + 2 * pad) > width) width = measure;
-    if (3 * 3 + 6 > width) width = 15;
-    if (width > 78) width = 78;
-    if (width > W - 4) width = W - 4;
-    const int inner = width - 2 * pad, title_rows = ui_text_lines(w->title, inner), body_rows = ui_text_lines(w->text, inner);
-    const int height = body_rows + title_rows + 2 * pad + 1;
-    if (height > PROMPT_TOP - 4) return NT_RESULT_OK;
-    const double pw = w->width * (camera->focal / z) / 2, ph = w->height * (camera->focal / z) / 4;
-    double ratio = pw / width;
-    if (ph / height < ratio) ratio = ph / height;
-    const double alpha = vis * look_ease((ratio - .22) / (1 - .22), 3);
-    if (alpha < .01) return NT_RESULT_OK;
-    int xx = (int)(x / 2) - width / 2, yy = (int)(y / 4) - height / 2;
-    if (xx < 1) xx = 1;
-    if (xx + width >= W) xx = W - width - 1;
-    if (yy < 1) yy = 1;
-    if (yy + height > PROMPT_TOP - 3) yy = PROMPT_TOP - 3 - height;
-    if (yy < 1) yy = 1;
-
-    /* Stock components: a framed panel holding the title and the body, and
-     * the three tools as window chrome on the frame's top row. */
-    const uint32_t material = material_color(w->material);
-    NtTree *panel_tree = NULL, *tool_tree = NULL;
-    NtNodeId panel, column, title, body, tools;
-    const NtPanelOptions frame = {.fill = RGB(look_lerp(material, 0x10131d, .78)), .framed = true,
-                                  .border = {.foreground = RGB(material), .background = {0}}, .padding = {.left = 1, .top = 1, .right = 1, .bottom = 1},
-                                  .glyphs = nt_border_glyphs(NT_BORDER_ROUNDED)};
-    const NtBoxItem items[2] = {{.columns = {.min = 0, .max = (uint32_t)inner, .bounded = true}, .rows = {.min = (uint32_t)title_rows, .max = (uint32_t)title_rows, .bounded = true}, .grow_columns = false, .grow_rows = false},
-                                {.columns = {.min = 0, .max = (uint32_t)inner, .bounded = true}, .rows = {.min = (uint32_t)(height - title_rows - 2 * pad - 1),
-                                                              .max = (uint32_t)(height - title_rows - 2 * pad - 1), .bounded = true}, .grow_columns = false, .grow_rows = false}};
-    const NtBoxLayout stack = {.kind = NT_BOX_LAYOUT_COLUMN, .gap = 1, .items = items, .item_count = 2};
-    const NtLabelOptions title_label = {.text = {w->title, strlen(w->title)}, .style = label(0xd7dcca)};
-    const NtLabelOptions body_label = {.text = {w->text, strlen(w->text)}, .style = label(0xe0dcd0)};
-    const uint32_t tool_colors[3] = {0xddbf88, 0xa0d2b2, 0xeb989a};
-    const uint32_t tool_glyphs[3] = {'-', '+', 'x'};
-    const NtWindowAction actions[3] = {NT_WINDOW_ACTION_MINIMIZE, NT_WINDOW_ACTION_MAXIMIZE, NT_WINDOW_ACTION_CLOSE};
-    NtWindowChrome chrome = {.count = 3, .side = NT_WINDOW_CHROME_RIGHT, .control = {3, 1}, .inset = 1, .gap = 1,
-                             .placement = NT_WINDOW_CHROME_TEXT_CENTERED};
-    for (int i = 0; i < 3; ++i)
-        chrome.controls[i] = (NtWindowControl){.action = actions[i], .glyph = nt_glyph_scalar(tool_glyphs[i]),
-                                               .ink = {.foreground = RGB(tool_colors[i]), .background = RGB(tool_colors[i])}};
-    const NtMountOptions plain = {.enabled = true, .focusable = false, .hit_testable = false};
-    NtResult r = nt_tree_create(NULL, &panel_tree);
-    if (r == NT_RESULT_OK) r = nt_panel_mount(panel_tree, (NtNodeId){0}, plain, &frame, &panel);
-    if (r == NT_RESULT_OK) r = nt_box_layout_mount(panel_tree, panel, plain, &stack, &column);
-    if (r == NT_RESULT_OK) r = nt_label_mount(panel_tree, column, plain, &title_label, &title);
-    if (r == NT_RESULT_OK) r = nt_label_mount(panel_tree, column, plain, &body_label, &body);
-    if (r == NT_RESULT_OK) r = publish(panel_tree, (NtCellSize){(uint32_t)width, (uint32_t)height});
-    if (r == NT_RESULT_OK) r = nt_tree_create(NULL, &tool_tree);
-    if (r == NT_RESULT_OK) r = nt_window_chrome_mount(tool_tree, (NtNodeId){0}, plain, &chrome, &tools);
-    if (r == NT_RESULT_OK) r = publish(tool_tree, (NtCellSize){(uint32_t)width, 1});
-    if (r == NT_RESULT_OK) {
-        r = ui_overlay(screen, (NtCellRect){{xx, yy}, {(uint32_t)width, (uint32_t)height}}, nt_tree_frame(panel_tree),
-                       nt_tree_frame(tool_tree), .8 * alpha, alpha);
-    }
-    if (panel_tree) nt_tree_destroy(panel_tree);
-    if (tool_tree) nt_tree_destroy(tool_tree);
-    return r;
+    const ReadablePanel panel = {.title = w->title, .text = w->text, .ink = material_color(w->material), .framed = true,
+                                 .border = NT_BORDER_ROUNDED, .padding = 1, .tool_columns = 3, .min_columns = 30, .max_columns = 78,
+                                 .opacity = .8, .whole = 1, .gone = .22};
+    NtSurfaceView root;
+    const UiTarget target = {.view = &root};
+    const NtResult r = nt_surface_root(screen, &root);
+    return r ? r : panel_draw(&target, &panel, (NtCellSize){W, H}, PROMPT_TOP, (NtPoint){x / 2, y / 4},
+                              w->width * (camera->focal / z) / 2, w->height * (camera->focal / z) / 4, vis);
 }
 
 int atlas_render(NtFrame *screen, NtTimeUs now)

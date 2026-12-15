@@ -26,7 +26,7 @@ typedef struct App {
     int hover_x, hover_y;
     uint32_t last_key;
     char marker;
-    bool fail_after_input;
+    bool fail_after_input, fades;
 } App;
 
 static NtResult after_resize(void *value, NtCellSize size)
@@ -63,7 +63,7 @@ static NtResult update(void *value, NtUpdateInfo info, NtUpdateReply *reply)
     App *app = value;
     CHECK(info.motion == NT_MOTION_REDUCED);
     ++app->updates;
-    app->marker = app->updates == 1 ? 'A' : 'B';
+    app->marker = app->updates == 1 || app->fades ? 'A' : 'B';
     reply->invalidate = NT_INVALIDATE_PAINT;
     if (app->updates == 1) reply->next = (NtDeadline){.scheduled = true, .at = info.now + 100000};
     return NT_RESULT_OK;
@@ -73,7 +73,7 @@ static NtResult paint(const void *value, NtPaintContext *context, NtCellSize ass
 {
     const App *app = value;
     if (!assigned.columns || !assigned.rows) return NT_RESULT_OK;
-    const NtCellStyle style = {.foreground = {125, 220, 80, 255}, .background = {15, 10, 8, 255}};
+    const NtCellStyle style = {.foreground = {app->fades && app->updates > 1 ? 126 : 125, 220, 80, 255}, .background = {15, 10, 8, 255}};
     return nt_paint_glyph(context, (NtCellPoint){0, 0}, (NtByteView){&app->marker, 1}, 1, style);
 }
 
@@ -210,7 +210,8 @@ int main(int argc, char **argv)
     const bool alias_output = argc == 3 && strcmp(argv[2], "alias-output") == 0;
     const bool fail_after_input = argc == 3 && strcmp(argv[2], "after-input-failure") == 0;
     const bool fail_after_resize = argc == 3 && strcmp(argv[2], "after-resize-failure") == 0;
-    CHECK(argc == 2 || alias_input || alias_output || fail_after_input || fail_after_resize);
+    const bool fades = argc == 3 && strcmp(argv[2], "fades") == 0;   /* the second update moves one color by one level */
+    CHECK(argc == 2 || alias_input || alias_output || fail_after_input || fail_after_resize || fades);
     FILE *commands = fdopen(atoi(argv[1]), "r");
     CHECK(commands);
     struct sigaction prior = {0};
@@ -218,7 +219,7 @@ int main(int argc, char **argv)
     sigemptyset(&prior.sa_mask);
     CHECK(sigaction(SIGTERM, &prior, NULL) == 0);
 
-    App app = {.fail_after_input=fail_after_input};
+    App app = {.fail_after_input = fail_after_input, .fades = fades};
     CHECK(nt_tree_create(NULL, &app.tree) == NT_RESULT_OK);
     const NtComponentOps ops = {.measure = measure, .layout = layout, .update = update, .paint = paint, .event = event, .dispose = NULL};
     CHECK(nt_tree_mount(app.tree, (NtNodeId){0}, &ops, &app, (NtMountOptions){.enabled = true, .focusable = true, .hit_testable = true},
@@ -271,6 +272,8 @@ int main(int argc, char **argv)
     CHECK(nt_posix_host_tune(host, NULL) == NT_RESULT_INVALID_ARGUMENT);
     tuning.present = (NtPosixPresentMode)7;
     CHECK(nt_posix_host_tune(host, &tuning) == NT_RESULT_INVALID_ARGUMENT);
+    tuning = (NtPosixHostTuning){.color_tolerance = NT_ANSI_TOLERANCE_LIMIT + 1};
+    CHECK(nt_posix_host_tune(host, &tuning) == NT_RESULT_INVALID_ARGUMENT);
     NtAnsiDiffStats stats;
     CHECK(nt_posix_host_present_stats(NULL, &stats) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_posix_host_present_stats(host, NULL) == NT_RESULT_INVALID_ARGUMENT);
@@ -297,11 +300,12 @@ int main(int argc, char **argv)
             break;
         }
         if (line[0] == 't') {
-            /* t PRESENT UNSYNCHRONIZED HOVER */
-            int present, unsynchronized, hover;
-            CHECK(sscanf(line, "t %d %d %d", &present, &unsynchronized, &hover) == 3);
+            /* t PRESENT UNSYNCHRONIZED HOVER TOLERANCE */
+            int present, unsynchronized, hover, tolerance;
+            CHECK(sscanf(line, "t %d %d %d %d", &present, &unsynchronized, &hover, &tolerance) == 4);
             const NtPosixHostTuning tune = {.present = (NtPosixPresentMode)present,
-                                            .unsynchronized = unsynchronized != 0, .hover = hover != 0};
+                                            .unsynchronized = unsynchronized != 0, .hover = hover != 0,
+                                            .color_tolerance = (uint8_t)tolerance};
             report(&app, host, nt_posix_host_tune(host, &tune), (NtPosixStep){0});
             continue;
         }

@@ -6,6 +6,7 @@
 #include "look_math.h"
 
 #include <nocturne/shade.h>
+#include <nocturne/text_layout.h>
 
 #include <string.h>
 
@@ -66,7 +67,6 @@ typedef struct Overlay {
 static NtResult overlay_shade(void *context, const NtShadeSample *s, NtShadeCell *out, bool *keep)
 {
     Overlay *o = context;
-    (void)keep;
     UiCell c = {ui_decode(s->below.glyph), packed(s->below.style.foreground), packed(s->below.style.background)};
     NtCellView a, b;
     NtResult r = nt_frame_cell(o->panel, s->position, &a);
@@ -76,52 +76,58 @@ static NtResult overlay_shade(void *context, const NtShadeSample *s, NtShadeCell
     c.bg = ui_flattened(c.glyph, c.fg, c.bg);
     c.glyph = ' ';
     c.fg = after;
-    if (a.glyph.count && ui_decode(a.glyph) != ' ') ui_glyph(&c, ui_decode(a.glyph), packed(a.style.foreground), o->alpha);
+    /* A glyph keeps all its code points and its width; its second cell is written with the first. */
+    const bool second = a.glyph_columns == 2 && a.lead.x != s->position.x, inked = a.glyph.count && ui_decode(a.glyph) != ' ';
+    if (inked && o->alpha > 0) ui_glyph(&c, ui_decode(a.glyph), packed(a.style.foreground), o->alpha);
+    NtByteView shown = {o->glyph, 0};
+    uint32_t columns = 1;
+    if (inked && !second && o->alpha > 0) { shown = a.glyph; columns = a.glyph_columns; }
     if (s->position.y == 0 && o->tools) {
         r = nt_frame_cell(o->tools, (NtCellPoint){s->position.x, 0}, &b);
         if (r != NT_RESULT_OK) return r;
         if (b.style.background.alpha) ui_fill(&c, packed(b.style.background), .17 * o->alpha);
-        if (b.glyph.count && ui_decode(b.glyph) != ' ') ui_glyph(&c, ui_decode(b.glyph), packed(b.style.foreground), o->alpha);
+        if (b.glyph.count && ui_decode(b.glyph) != ' ') { ui_glyph(&c, ui_decode(b.glyph), packed(b.style.foreground), o->alpha); shown.count = 0; }
     }
-    *out = (NtShadeCell){.glyph = {o->glyph, ui_encode(c.glyph, o->glyph)}, .columns = 1, .style = {.foreground = RGB(c.fg), .background = RGB(c.bg)}};
+    if (second) { *keep = false; return NT_RESULT_OK; }
+    if (!shown.count) { shown = (NtByteView){o->glyph, ui_encode(c.glyph, o->glyph)}; columns = 1; }
+    *out = (NtShadeCell){.glyph = shown, .columns = columns, .style = {.foreground = RGB(c.fg), .background = RGB(c.bg)}};
     return NT_RESULT_OK;
 }
 
-int ui_text_lines(const char *t, int width)
+static NtTextLayoutOptions wrapped(int width)
 {
-    int line = 1, col = 0;
-    for (; *t; ++t) {
-        if (*t == '\n') { line++; col = 0; }
-        else { if (col >= width) { line++; col = 0; } col++; }
-    }
-    return line;
+    return (NtTextLayoutOptions){.width = {.ambiguous = NT_WIDTH_ONE, .emoji = NT_WIDTH_TWO}, .tab_stop = 4,
+                                 .wrap = width ? NT_WRAP_CLUSTER : NT_WRAP_NONE, .bounds = {.columns = {.max = (uint32_t)width, .bounded = width > 0}}};
 }
 
-int ui_longest_line(const char *t)
+NtCellSize ui_text_size(const char *text, int width)
 {
-    int width = 0, col = 0;
-    for (; *t; ++t) { if (*t == '\n') col = 0; else if (++col > width) width = col; }
-    return width;
+    const NtTextLayoutOptions options = wrapped(width > 0 ? width : 0);
+    NtTextLayout *layout;
+    if (nt_text_layout_create_borrowed(NULL, (NtByteView){text, strlen(text)}, &options, &layout)) return (NtCellSize){0, 1};
+    const NtCellSize size = nt_text_layout_size(layout);
+    nt_text_layout_destroy(layout);
+    return size;
 }
 
+int ui_text_lines(const char *t, int width) { const NtCellSize s = ui_text_size(t, width > 0 ? width : 1); return s.rows ? (int)s.rows : 1; }
 
-NtResult ui_overlay(NtFrame *screen, NtCellRect rect, const NtFrame *panel, const NtFrame *tools, double panel_opacity,
-                    double alpha)
-{
-    Overlay o = {panel, tools, panel_opacity, alpha, {0}};
-    NtSurfaceView root;
-    const NtResult r = nt_surface_root(screen, &root);
-    return r != NT_RESULT_OK ? r : nt_surface_shade(&root, rect, 0, NT_MOTION_FULL, overlay_shade, &o, 0);
-}
+int ui_longest_line(const char *t) { return (int)ui_text_size(t, 0).columns; }
 
 /* ---- Dock ---- */
 
-typedef struct Tab { const char *lines[2]; uint32_t ink[2]; char glyph[4]; } Tab;
+typedef struct Tab { NtTextLayout *lines[2]; uint32_t ink[2]; char glyph[4]; } Tab;
+
+/* A line of text cut to its columns, with wide and joined characters whole. */
+static NtResult tab_line(const char *text, int columns, NtTextLayout **out)
+{
+    const NtTextLayoutOptions options = wrapped(columns > 0 ? columns : 1);
+    return nt_text_layout_create_borrowed(NULL, (NtByteView){text, strlen(text)}, &options, out);
+}
 
 static NtResult tab_shade(void *context, const NtShadeSample *s, NtShadeCell *out, bool *keep)
 {
     Tab *t = context;
-    (void)keep;
     UiCell c = {ui_decode(s->below.glyph), packed(s->below.style.foreground), packed(s->below.style.background)};
     ui_fill(&c, 0x1b2830, .95);
     const uint32_t after = c.bg;
@@ -129,9 +135,18 @@ static NtResult tab_shade(void *context, const NtShadeSample *s, NtShadeCell *ou
     c.glyph = ' ';
     c.fg = after;
     const int col = s->position.x - 1, row = s->position.y;
-    const char *line = t->lines[row];
-    if (line && col >= 0 && col < (int)strlen(line) && col < (int)s->size.columns - 2)
-        ui_glyph(&c, (unsigned char)line[col], t->ink[row], 1);
+    const NtTextLayout *line = t->lines[row];
+    for (size_t i = 0; line && i < nt_text_layout_cluster_count(line); ++i) {
+        NtClusterView v;
+        const NtResult r = nt_text_layout_cluster(line, i, &v);
+        if (r) return r;
+        if (v.position.y || !v.glyph.count || col < v.position.x || col >= v.position.x + (int32_t)v.columns) continue;
+        if (col > v.position.x && v.glyph.data[0] != ' ') { *keep = false; return NT_RESULT_OK; }   /* Written with its first cell. */
+        ui_glyph(&c, ui_decode(v.glyph), t->ink[row], 1);
+        *out = (NtShadeCell){.glyph = v.glyph.data[0] == ' ' ? (NtByteView){" ", 1} : v.glyph, .columns = v.glyph.data[0] == ' ' ? 1 : v.columns,
+                             .style = {.foreground = RGB(c.fg), .background = RGB(c.bg)}};
+        return NT_RESULT_OK;
+    }
     *out = (NtShadeCell){.glyph = {t->glyph, ui_encode(c.glyph, t->glyph)}, .columns = 1, .style = {.foreground = RGB(c.fg), .background = RGB(c.bg)}};
     return NT_RESULT_OK;
 }
@@ -154,6 +169,13 @@ NtResult ui_splats(const UiTarget *target, const NtPanelSplat *splats, size_t co
                          : nt_surface_splat_panels(target->view, splats, count, NULL);
 }
 
+NtResult ui_overlay(const UiTarget *target, NtCellRect rect, const NtFrame *panel, const NtFrame *tools, double panel_opacity,
+                    double alpha)
+{
+    Overlay o = {panel, tools, panel_opacity, alpha, {0}};
+    return ui_shade(target, rect, overlay_shade, &o);
+}
+
 NtResult ui_dock_on(const UiTarget *target, const char *const *titles, size_t count, int prompt_top, int columns, int page)
 {
     int slot = 18;
@@ -167,9 +189,12 @@ NtResult ui_dock_on(const UiTarget *target, const char *const *titles, size_t co
     const int pages = ((int)count + per_page - 1) / per_page, first = (page % pages) * per_page;
     NtResult r = NT_RESULT_OK;
     for (int i = first, x = 2; i < (int)count && i < first + per_page && r == NT_RESULT_OK; ++i, x += slot + 1) {
-        Tab t = {{titles[i], ui_text_lines(titles[i], slot - 2) <= 1 ? "F6: full reader" : NULL},
-                 {0xbad9cd, 0x8ba5b0}, {0}};
-        r = ui_shade(target, (NtCellRect){{x, prompt_top - 2}, {(uint32_t)slot, 2}}, tab_shade, &t);
+        Tab t = {{NULL, NULL}, {0xbad9cd, 0x8ba5b0}, {0}};
+        r = tab_line(titles[i], slot - 2, &t.lines[0]);
+        if (r == NT_RESULT_OK && ui_text_lines(titles[i], slot - 2) <= 1) r = tab_line("F6: full reader", slot - 2, &t.lines[1]);
+        if (r == NT_RESULT_OK) r = ui_shade(target, (NtCellRect){{x, prompt_top - 2}, {(uint32_t)slot, 2}}, tab_shade, &t);
+        nt_text_layout_destroy(t.lines[0]);
+        nt_text_layout_destroy(t.lines[1]);
     }
     return r;
 }

@@ -63,6 +63,74 @@ static void matches_render(NtTree *tree, const NtBackdropLayer *layers, size_t c
     nt_frame_destroy(direct);
 }
 
+/* A program's own node over the sky: one letter, the rest of it lets what is beneath through. */
+typedef struct Mark { const char *letter; unsigned paints; } Mark;
+
+static NtResult mark_measure(const void *state, NtMeasureContext *context, NtConstraints limits, NtCellSize *out)
+{
+    (void)state;
+    (void)context;
+    (void)limits;
+    *out = (NtCellSize){8,4};
+    return NT_RESULT_OK;
+}
+
+static NtResult mark_layout(const void *state, NtLayoutContext *context, NtCellSize assigned)
+{
+    (void)state;
+    (void)context;
+    (void)assigned;
+    return NT_RESULT_OK;
+}
+
+static NtResult mark_paint(const void *state, NtPaintContext *paint, NtCellSize assigned)
+{
+    Mark *mark = (Mark *)state;
+    (void)assigned;
+    ++mark->paints;
+    return nt_paint_glyph(paint,(NtCellPoint){0,0},(NtByteView){mark->letter,1},1,
+                          (NtCellStyle){.foreground={255,255,255,255},.background={0}});
+}
+
+/* What an application with a sky does each frame: set the backdrop, and name only its own node. The frame is the one
+ * every node painted again gives, so the sky is not left as it was. */
+static void set_beneath_a_named_node(NtTree *tree, NtNodeId parent, NtNodeId sky, NtBackdropOptions options)
+{
+    static const NtComponentOps ops = {.measure=mark_measure,.layout=mark_layout,.paint=mark_paint};
+    const NtCellSize size = {8,4};
+    Mark mark = {.letter = "a"};
+    NtNodeId node;
+    CHECK(nt_tree_mount(tree,parent,&ops,&mark,display,&node) == NT_RESULT_OK);
+    CHECK(nt_tree_publish(tree,size) == NT_RESULT_OK);
+    static const char *const letters[] = {"b", "c", "d", "e"};
+    for (size_t frame = 0; frame < 4; ++frame) {
+        const unsigned paints = mark.paints;
+        mark.letter = letters[frame];
+        options.count = 1 + (frame + 1) % 2;     /* With and without the digits. */
+        CHECK(nt_backdrop_set(tree,sky,&options) == NT_RESULT_OK);
+        CHECK(nt_tree_invalidate(tree,node,NT_INVALIDATE_PAINT) == NT_RESULT_OK);
+        CHECK(nt_tree_publish(tree,size) == NT_RESULT_OK && mark.paints == paints + 1);
+        char text[32][4] = {{0}};
+        NtCellStyle style[32];
+        for (int32_t i = 0; i < 32; ++i) {
+            NtCellView cell;
+            CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){i % 8,i / 8},&cell) == NT_RESULT_OK && cell.glyph.count <= 4);
+            if (cell.glyph.count) memcpy(text[i],cell.glyph.data,cell.glyph.count);
+            style[i] = cell.style;
+        }
+        CHECK(text[0][0] == letters[frame][0] && (text[8 + 3][0] == '0') == (options.count == 2));
+        CHECK(nt_tree_publish(tree,size) == NT_RESULT_OK && mark.paints == paints + 2);
+        for (int32_t i = 0; i < 32; ++i) {
+            NtCellView cell;
+            char whole[4] = {0};
+            CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){i % 8,i / 8},&cell) == NT_RESULT_OK && cell.glyph.count <= 4);
+            if (cell.glyph.count) memcpy(whole,cell.glyph.data,cell.glyph.count);
+            CHECK(!memcmp(whole,text[i],4) && !memcmp(&cell.style,&style[i],sizeof style[i]));
+        }
+    }
+    CHECK(nt_tree_remove(tree,node) == NT_RESULT_OK);
+}
+
 int main(void)
 {
     unsigned calls = 0;
@@ -121,9 +189,11 @@ int main(void)
     CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){2,1},&cell) == NT_RESULT_OK && cell.style.background.red == 200);
     CHECK(nt_frame_cell(nt_tree_frame(tree),(NtCellPoint){4,1},&cell) == NT_RESULT_OK && cell.style.background.red == 20 + 10);
 
+    set_beneath_a_named_node(tree,root,sky,options);
+
     options.layers = NULL;
     CHECK(nt_backdrop_set(tree,sky,&options) == NT_RESULT_INVALID_ARGUMENT);
-    CHECK(nt_backdrop_set(tree,cover,&(NtBackdropOptions){.layers=layers,.count=1,.view={0},.repaint_us=0}) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_backdrop_set(tree,cover,&(NtBackdropOptions){.layers=layers,.count=1,.view={.time=0},.repaint_us=0}) == NT_RESULT_INVALID_ARGUMENT);
     CHECK(nt_backdrop_mount(tree,root,display,NULL,&sky) == NT_RESULT_INVALID_ARGUMENT);
     nt_tree_destroy(tree);
     puts("backdrop view: renders as nt_backdrop_render does, on the tree clock and cadence, held under reduced motion");

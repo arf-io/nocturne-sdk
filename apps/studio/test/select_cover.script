@@ -23,4 +23,7 @@ click 125 24
 wait 1500
 drag 128 26 134 28 300
 key s ctrl
+wait 200
+key enter
+wait 200
 dump select_cover.cells

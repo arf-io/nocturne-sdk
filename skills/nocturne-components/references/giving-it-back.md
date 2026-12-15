@@ -29,7 +29,7 @@ defect", AGENTS.md) is the wrong shape: add the capability, or report it.
 ## In your own repository
 
 `examples/level/` is the shape: a header and a source for the component,
-`find_package(Nocturne 2.1 CONFIG REQUIRED)`, and `Nocturne::nocturne`.
+`find_package(Nocturne 2.2 CONFIG REQUIRED)`, and `Nocturne::nocturne`.
 
 ```sh
 cmake -S path/to/your/component -B build-yours -DCMAKE_PREFIX_PATH="$PWD/install" -DCMAKE_C_FLAGS=-Werror
@@ -94,7 +94,7 @@ Each step names what shows it is done. Steps 1 to 4 are the component;
    entries of its group (scripted tests click fixed rows). Rebuild the
    applications against a fresh install, then
    `build-apps/studio/nocturne-studio --starters` (ends `0 element kinds
-   are not on the shelf`) and `--check-fields` (ends `0 problems`).
+   are not under BUILD`) and `--check-fields` (ends `0 problems`).
 8. **Bindings**: `python3 tools/generate_binding_api.py`, commit what it
    regenerates (`--check` exits 0 when nothing is stale), and add typed
    wrappers in Rust, Go, Python and TypeScript. Rust refuses a struct

@@ -213,9 +213,23 @@ static void vt_feed(Vt *vt, const char *data, size_t count)
     }
 }
 
-static bool same_attr(Attr a, Attr b)
+/* Two colours no more than `allowed` levels apart in each channel; zero but in the test of the tolerance. */
+static int allowed;
+static bool same_color(uint8_t ak, uint32_t av, uint8_t bk, uint32_t bv)
 {
-    return a.fk == b.fk && a.bk == b.bk && a.extra == b.extra && a.fv == b.fv && a.bv == b.bv;
+    if (ak != bk) return false;
+    if (av == bv) return true;
+    if (ak != 2) return false;
+    for (int shift = 0; shift < 24; shift += 8)
+        if (abs((int)(av >> shift & 0xff) - (int)(bv >> shift & 0xff)) > allowed) return false;
+    return true;
+}
+
+/* The foreground of a space is not seen, and need not be what it was asked to be. */
+static bool same_look(const VCell *a, const VCell *b)
+{
+    return a->a.extra == b->a.extra && same_color(a->a.bk, a->a.bv, b->a.bk, b->a.bv) &&
+           ((a->n == 1 && a->g[0] == ' ') || same_color(a->a.fk, a->a.fv, b->a.fk, b->a.fv));
 }
 
 static bool vt_equal(Vt *a, Vt *b, const char *label)
@@ -227,7 +241,7 @@ static bool vt_equal(Vt *a, Vt *b, const char *label)
     for (uint32_t y = 0; y < a->h; ++y)
         for (uint32_t x = 0; x < a->w; ++x) {
             const VCell *p = at(a, x, y), *q = at(b, x, y);
-            if (p->flags != q->flags || p->n != q->n || memcmp(p->g, q->g, p->n) || !same_attr(p->a, q->a)) {
+            if (p->flags != q->flags || p->n != q->n || memcmp(p->g, q->g, p->n) || !same_look(p, q)) {
                 fprintf(stderr, "%s: cell %u,%u differs: '%.*s' flags %u attr %u:%06x/%u:%06x/%u vs "
                         "'%.*s' flags %u attr %u:%06x/%u:%06x/%u\n", label, x, y,
                         p->n, p->g, p->flags, p->a.fk, p->a.fv, p->a.bk, p->a.bv, p->a.extra,
@@ -455,6 +469,99 @@ static void equivalence(NtColorMode mode, int variant, unsigned steps)
     nt_frame_destroy(frame);
     nt_ansi_diff_destroy(diff);
     free(sink.data);
+}
+
+/* ---- the tolerance ---- */
+
+/* A field of colours that drift a level now and then, as a sky does, with letters, half blocks and spaces on it. */
+static void drift(NtFrame *frame, unsigned step)
+{
+    const NtCellSize size = nt_frame_size(frame);
+    static const char *const marks[] = {"\xe2\x96\x80", "a", " ", "\xe2\x96\x80", "\xe2\x96\x84"};
+    for (uint32_t y = 0; y < size.rows; ++y)
+        for (uint32_t x = 0; x < size.columns; ++x) {
+            const unsigned t = step * (1 + (x * 7 + y * 3) % 5) / 4 + x;
+            const uint8_t r = (uint8_t)(20 + (t % 90 < 45 ? t % 90 : 90 - t % 90)), g = (uint8_t)(30 + t / 3 % 40), b = (uint8_t)(60 + y * 5);
+            const NtCellStyle style = {{(uint8_t)(r + 90), (uint8_t)(g + 60), b, 255}, {r, g, (uint8_t)(b + step % 2), 255}};
+            CHECK(put(frame, x, y, marks[(x + y) % 5], 1, style) == NT_RESULT_OK);
+        }
+}
+
+/* Columns that do not show the frame's own colours. */
+static size_t columns_off(Vt *screen, Vt *full)
+{
+    size_t off = 0;
+    allowed = 0;
+    for (uint32_t y = 0; y < screen->h; ++y)
+        for (uint32_t x = 0; x < screen->w; ++x) off += !same_look(at(screen, x, y), at(full, x, y));
+    return off;
+}
+
+static void tolerance(NtColorMode mode, uint8_t levels)
+{
+    Capture sinks[2] = {{0}, {0}};
+    NtAnsiPresenter presenters[2] = {presenter_for(mode, 0, &sinks[0]), presenter_for(mode, 0, &sinks[1])};
+    NtAnsiDiff *diffs[2];
+    NtFrame *frame;
+    Vt screens[2], full;
+    size_t bytes[2] = {0, 0}, most_held = 0;
+    CHECK(nt_frame_create(NULL, (NtCellSize){48, 8}, &frame) == NT_RESULT_OK);
+    for (int i = 0; i < 2; ++i) {
+        CHECK(nt_ansi_diff_create(NULL, &diffs[i]) == NT_RESULT_OK);
+        vt_init(&screens[i], 48, 8);
+    }
+    CHECK(nt_ansi_diff_set_tolerance(diffs[1], levels) == NT_RESULT_OK && nt_ansi_diff_held(diffs[1]) == 0);
+    for (unsigned step = 0; step < 400; ++step) {
+        drift(frame, step);
+        if (step == 200) {
+            nt_ansi_diff_invalidate(diffs[1]);
+            CHECK(nt_ansi_diff_held(diffs[1]) == 0);
+        }
+        full_screen(&presenters[0], frame, &full);
+        for (int i = 0; i < 2; ++i) {
+            reset(&sinks[i]);
+            CHECK(nt_ansi_diff_present(diffs[i], &presenters[i], frame, true) == NT_RESULT_OK);
+            screens[i].frame = frame;
+            vt_feed(&screens[i], sinks[i].data, sinks[i].count);
+            screens[i].wrap = false;
+            bytes[i] += sinks[i].count;
+            /* However long it goes on, no colour is further off than was allowed. */
+            allowed = i ? levels : 0;
+            if (!vt_equal(&full, &screens[i], i ? "within the tolerance" : "exactly")) exit(1);
+            const size_t off = columns_off(&screens[i], &full);
+            if (nt_ansi_diff_held(diffs[i]) != off) {
+                fprintf(stderr, "step %u: %zu columns are said to be off and %zu are\n", step, nt_ansi_diff_held(diffs[i]), off);
+                exit(1);
+            }
+            if (i && off > most_held) most_held = off;
+        }
+        vt_free(&full);
+    }
+    /* Without it the same frame is put right, and then there is nothing to do. */
+    const size_t held = nt_ansi_diff_held(diffs[1]);
+    CHECK(nt_ansi_diff_set_tolerance(diffs[1], 0) == NT_RESULT_OK);
+    reset(&sinks[1]);
+    CHECK(nt_ansi_diff_present(diffs[1], &presenters[1], frame, true) == NT_RESULT_OK);
+    CHECK((sinks[1].count > 0) == (held > 0) && nt_ansi_diff_stats(diffs[1]).last_cells_changed == held);
+    vt_feed(&screens[1], sinks[1].data, sinks[1].count);
+    full_screen(&presenters[0], frame, &full);
+    CHECK(vt_equal(&full, &screens[1], "put right") && nt_ansi_diff_held(diffs[1]) == 0);
+    reset(&sinks[1]);
+    CHECK(nt_ansi_diff_present(diffs[1], &presenters[1], frame, true) == NT_RESULT_OK && sinks[1].count == 0);
+    /* Only truecolor has levels to be near in. */
+    if (mode == NT_COLOR_TRUECOLOR) CHECK(most_held > 0 && bytes[1] * 10 < bytes[0] * 6);
+    else CHECK(most_held == 0 && bytes[1] >= bytes[0]);
+    CHECK(nt_ansi_diff_set_tolerance(diffs[0], NT_ANSI_TOLERANCE_LIMIT + 1) == NT_RESULT_INVALID_ARGUMENT);
+    CHECK(nt_ansi_diff_set_tolerance(NULL, 1) == NT_RESULT_INVALID_ARGUMENT && nt_ansi_diff_held(NULL) == 0);
+    printf("tolerance mode %d, %u levels: %zu bytes where exact colours take %zu, at most %zu of 384 columns off\n", mode, levels, bytes[1],
+           bytes[0], most_held);
+    vt_free(&full);
+    for (int i = 0; i < 2; ++i) {
+        vt_free(&screens[i]);
+        nt_ansi_diff_destroy(diffs[i]);
+        free(sinks[i].data);
+    }
+    nt_frame_destroy(frame);
 }
 
 /* ---- explicit cases ---- */
@@ -780,6 +887,9 @@ int main(void)
     equivalence(NT_COLOR_MONO, 0, 400);
     equivalence(NT_COLOR_TRUECOLOR, 1, 300);
     equivalence(NT_COLOR_INDEXED, 2, 300);
+    tolerance(NT_COLOR_TRUECOLOR, 1);
+    tolerance(NT_COLOR_TRUECOLOR, NT_ANSI_TOLERANCE_LIMIT);
+    tolerance(NT_COLOR_INDEXED, NT_ANSI_TOLERANCE_LIMIT);
     printf("present_diff: PASS\n");
     return 0;
 }

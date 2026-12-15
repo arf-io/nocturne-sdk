@@ -57,6 +57,12 @@ It is an application, not an SDK component; do not copy that.
   `tests/consumer/component.c` has a centring container in 30 lines.
   Nested synchronous child measures are limited to 128 deep
   (`component.h`).
+- `nt_tree_invalidate(tree, node, NT_INVALIDATE_PAINT)` names the node whose
+  paint changed. When every invalidation since the last frame is one of
+  those, the publish may paint the named nodes alone, so name every node
+  whose paint changed: one that was not named keeps its old cells. It is not
+  a way to repaint the whole tree by naming any node
+  (docs/COMPONENT-PROTOCOL.md).
 - Paint coordinates are local to the node and the context clips. Query the
   committed size outside paint with `nt_tree_geometry` (allowed inside a
   callback; it reads the last published snapshot).
@@ -84,9 +90,9 @@ sleep until then. The first update after mount runs at the next tick.
 **A cleared deadline cannot be re-armed from outside `update` at this
 commit.** Once `update` returns `next.scheduled == false`, the node is not
 updated again: an event reply has no deadline member, and
-`nt_tree_invalidate` only marks the tree dirty. The stock components set
-their node's deadline through private headers (`src/notification.c`,
-`state_changed`). A throwaway program confirmed it: a component whose
+`nt_tree_invalidate` asks for a layout or a repaint and sets no deadline.
+The stock components set their node's deadline through private headers
+(`src/notification.c`, `state_changed`). A throwaway program confirmed it: a component whose
 update returned no deadline received a key, an invalidation and five more
 ticks, and was never updated again (`nt_tree_next_update` stayed
 unscheduled). Until there is a public way to wake a node, a component that

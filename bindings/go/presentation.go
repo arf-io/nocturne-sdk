@@ -41,8 +41,9 @@ import "C"
 // TextEffectViewOptions mount a leaf that draws text through a text effect,
 // laid out at paint and placed at Position. The effect's clock is the tree
 // time minus StartUs; under full motion the node repaints every FrameUs
-// (zero is 16 ms) until DoneUs after the start (zero: always). Preferred is
-// the size on an unbounded axis. The text, spans and alphabet are copied.
+// (zero is 16 ms) until DoneUs after the start (zero: until the last cluster
+// has settled, which for text without an effect is at once). Preferred is the
+// size on an unbounded axis. The text, spans and alphabet are copied.
 type TextEffectViewOptions struct {
 	Text                     string
 	Layout                   TextLayoutOptions

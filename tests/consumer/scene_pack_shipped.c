@@ -3,7 +3,11 @@
  * eight page palettes at its preview size and draws something, a component
  * draws differently in every palette from velvet (it re-themes), every
  * component that applies to a backdrop, a layer view or a model view merges
- * into one, and the counts are printed. */
+ * into one, and the counts are printed. The exhibit packs (exhibit_*.json,
+ * one for each exhibit in apps/exhibits/ORDER) are also checked for their
+ * shape: one whole screen, sections and pieces by name, and every entry that
+ * is not the whole names, in its description, a chain of entries of its own
+ * pack that begins at the whole. */
 #include <nocturne/json.h>
 #include <nocturne/page_palette.h>
 #include <nocturne/scene.h>
@@ -20,7 +24,14 @@
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { ++failures; fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); } } while (0)
 
-static const char *const pack_names[] = {"operations", "writing", "sky", "windows", "motion", "interaction"};
+/* The file stems of the packs in packs/; a pack's own name is read from it. */
+static const char *const pack_files[] = {"operations", "writing", "sky", "windows", "motion", "interaction", "flights",
+                                         "exhibit_signal", "exhibit_orrery", "exhibit_departures", "exhibit_starwrite", "exhibit_prompts",
+                                         "exhibit_oblique", "exhibit_palettes", "exhibit_radio", "exhibit_writing", "exhibit_tidewatch",
+                                         "exhibit_ramps", "exhibit_logbook"};
+#define PACK_COUNT ((int)(sizeof pack_files / sizeof *pack_files))
+/* The Studio lists at most this many components (apps/studio/packs.c, ITEMS_MAX). */
+enum { STUDIO_ITEMS_MAX = 512 };
 
 static char *slurp(const char *path, size_t *length)
 {
@@ -36,27 +47,27 @@ static char *slurp(const char *path, size_t *length)
     return text;
 }
 
-static NtScene *new_scene(char **texts, const size_t *lengths)
+/* A scene with the stock vocabulary and one pack registered. */
+static NtScene *new_scene(const char *text, size_t length, const char *file)
 {
     NtScene *scene = NULL;
     if (nt_scene_create(NULL, NULL, &scene) || nt_scene_register_stock(scene) || nt_scene_register_spatial(scene)) return NULL;
-    for (size_t i = 0; i < sizeof pack_names / sizeof *pack_names; i++)
-        if (nt_scene_register_pack(scene, (NtByteView){texts[i], lengths[i]})) {
-            fprintf(stderr, "%s: %s\n", pack_names[i], nt_scene_error(scene));
-            ++failures;
-        }
+    if (nt_scene_register_pack(scene, (NtByteView){text, length})) {
+        fprintf(stderr, "%s: %s\n", file, nt_scene_error(scene));
+        ++failures;
+    }
     return scene;
 }
 
-typedef struct Frame { size_t count; uint32_t *cells; } Frame;
+typedef struct Frame { size_t count; uint32_t *cells; int glyphs, grounds; } Frame;
 
 static uint32_t rgb(NtRgba c) { return ((uint32_t)c.red << 16) | ((uint32_t)c.green << 8) | c.blue; }
 
 /* Place one component in a palette over a screen of its ink; keep the frame's cells; count the drawn ones. */
-static int place(char **texts, const size_t *lengths, const char *pack, const char *component, const char *palette,
+static int place(const char *text, size_t length, const char *file, const char *pack, const char *component, const char *palette,
                  int w, int h, double at_us, Frame *out)
 {
-    NtScene *scene = new_scene(texts, lengths);
+    NtScene *scene = new_scene(text, length, file);
     if (!scene) return -1;
     size_t index = 0;
     NtPagePalette p = {0};
@@ -69,6 +80,7 @@ static int place(char **texts, const size_t *lengths, const char *pack, const ch
              " {\"op\": \"place\", \"pack\": \"%s\", \"component\": \"%s\", \"id\": \"c\", \"parent\": \"screen\", \"palette\": \"%s\"}]",
              (unsigned)rgb(ink), pack, component, palette);
     int drawn = -1;
+    uint32_t seen[8];
     const NtFrame *frame;
     if (nt_scene_command(scene, (NtByteView){command, strlen(command)}) ||
         nt_scene_advance(scene, (NtTimeUs)at_us, NT_MOTION_FULL) ||
@@ -87,6 +99,13 @@ static int place(char **texts, const size_t *lengths, const char *pack, const ch
                 out->cells[k++] = glyph;
                 out->cells[k++] = rgb(cell.style.foreground);
                 out->cells[k++] = rgb(cell.style.background);
+                if (glyph != 32) ++out->glyphs;
+                {
+                    size_t g = 0;
+                    const uint32_t bg = rgb(cell.style.background);
+                    for (; g < 8 && g < (size_t)out->grounds && seen[g] != bg; g++) {}
+                    if (g == (size_t)out->grounds && out->grounds < 8) seen[out->grounds++] = bg;
+                }
                 const bool blank = (glyph == 32 || (cell.glyph.count == 1 && cell.glyph.data[0] == ' ')) && rgb(cell.style.background) == rgb(ink);
                 drawn += !blank;
             }
@@ -111,7 +130,7 @@ static char *cells_of(const NtFrame *frame, int w, int h)
 }
 
 /* Apply a component to a host element of each kind it names: the host's frame must change. */
-static int apply_targets(char **texts, const size_t *lengths, const NtJson *j, uint32_t c, const char *pack, const char *component)
+static int apply_targets(const char *text, size_t length, const char *file, const NtJson *j, uint32_t c, const char *pack, const char *component)
 {
     static const struct { const char *op, *host; } hosts[] = {
         {"backdrop", "{\"op\": \"backdrop\", \"id\": \"host\", \"frameUs\": 33000, \"layers\": [{\"kind\": \"stars\", \"stars\": {\"sky\": \"source\"}}],"
@@ -127,14 +146,14 @@ static int apply_targets(char **texts, const size_t *lengths, const NtJson *j, u
     const uint32_t targets = nt_json_field(j, c, "targets");
     for (size_t i = 0; i < sizeof hosts / sizeof *hosts; i++) {
         if (nt_json_field(j, targets, hosts[i].op) == NT_JSON_NONE) continue;
-        NtScene *plain = new_scene(texts, lengths);
+        NtScene *plain = new_scene(text, length, file);
         const NtFrame *before;
         char *still = NULL;
         if (plain && !nt_scene_command(plain, (NtByteView){hosts[i].host, strlen(hosts[i].host)}) && !nt_scene_advance(plain, 2000000, NT_MOTION_FULL) &&
             !nt_scene_render(plain, (NtCellSize){60, 16}, &before))
             still = cells_of(before, 60, 16);
         nt_scene_destroy(plain);
-        NtScene *scene = new_scene(texts, lengths);
+        NtScene *scene = new_scene(text, length, file);
         char command[256];
         snprintf(command, sizeof command, "{\"op\": \"place\", \"pack\": \"%s\", \"component\": \"%s\", \"target\": \"host\", \"palette\": \"ember\"}", pack, component);
         const NtFrame *frame;
@@ -154,21 +173,93 @@ static int apply_targets(char **texts, const size_t *lengths, const NtJson *j, u
     return applied;
 }
 
+/* Does the component's own text say it moves: an expression, a transition, an effect, a reveal, an emitter, a frame interval. */
+static bool says_it_moves(const NtJson *j, uint32_t c)
+{
+    static const char *const words[] = {"\"expression\"", "\"transition\"", "\"effect\"", "\"reveal\"", "\"emitter\"", "\"frameUs\"",
+                                        "\"repaintUs\"", "\"paintHook\"", "\"flight\""};
+    if (nt_json_field(j, c, "hidden") != NT_JSON_NONE) return false; /* waits for a rule's event */
+    const NtByteView span = nt_json_span(j, nt_json_field(j, c, "commands"));
+    for (size_t k = 0; k < sizeof words / sizeof *words; k++) {
+        const size_t n = strlen(words[k]);
+        for (size_t at = 0; at + n <= span.count; at++)
+            if (!memcmp((const char *)span.data + at, words[k], n)) return true;
+    }
+    return false;
+}
+
+/* The exhibit-pack checks: see the head of this file. */
+static void check_exhibit_pack(const NtJson *j, uint32_t list, const char *file, const char *pack_title)
+{
+    enum { NAMES_MAX = 128 };
+    static char names[NAMES_MAX][64];
+    int count = 0, wholes = 0, sections = 0, pieces = 0;
+    for (uint32_t c = nt_json_first(j, list); c != NT_JSON_NONE; c = nt_json_after(j, list, c)) {
+        if (count == NAMES_MAX) { ++failures; fprintf(stderr, "%s: more than %d entries\n", file, NAMES_MAX); return; }
+        nt_json_string(j, nt_json_field(j, c, "name"), names[count++], sizeof names[0], NULL);
+    }
+    /* "Exhibit: Signal desk" -> "Signal desk exhibit" must be in every description. */
+    char exhibit[100];
+    snprintf(exhibit, sizeof exhibit, "%s exhibit", strncmp(pack_title, "Exhibit: ", 9) ? pack_title : pack_title + 9);
+    int at = 0;
+    for (uint32_t c = nt_json_first(j, list); c != NT_JSON_NONE; c = nt_json_after(j, list, c), ++at) {
+        const char *name = names[at];
+        char description[512];
+        nt_json_string(j, nt_json_field(j, c, "description"), description, sizeof description, NULL);
+        const bool is_whole = !strncmp(name, "whole-", 6), is_section = !strncmp(name, "section-", 8), is_piece = !strncmp(name, "piece-", 6);
+        wholes += is_whole;
+        sections += is_section;
+        pieces += is_piece;
+        if (!is_whole && !is_section && !is_piece) { ++failures; fprintf(stderr, "%s/%s: not named whole-, section- or piece-\n", file, name); }
+        if (!strstr(description, exhibit)) { ++failures; fprintf(stderr, "%s/%s: its description does not name the exhibit (%s)\n", file, name, exhibit); }
+        if (!strstr(description, "Element: ")) { ++failures; fprintf(stderr, "%s/%s: its description names no element\n", file, name); }
+        const char *chain = strstr(description, "Part of: ");
+        if (is_whole) {
+            if (chain) { ++failures; fprintf(stderr, "%s/%s: the whole is part of something\n", file, name); }
+            continue;
+        }
+        if (!chain) { ++failures; fprintf(stderr, "%s/%s: it names no entry it is part of\n", file, name); continue; }
+        /* "Part of: whole-screen > section-board." : every name is an entry of this pack, the first is the whole. */
+        chain += 9;
+        int link = 0;
+        while (*chain && *chain != '.') {
+            char part[64];
+            size_t n = 0;
+            while (chain[n] && chain[n] != ' ' && chain[n] != '.' && n + 1 < sizeof part) { part[n] = chain[n]; ++n; }
+            part[n] = 0;
+            bool found = false;
+            for (int k = 0; k < count; k++) found |= !strcmp(names[k], part) && strcmp(part, name);
+            if (!found) { ++failures; fprintf(stderr, "%s/%s: part of %s, which is no other entry of the pack\n", file, name, part); }
+            if (!link++ && strcmp(part, "whole-screen")) { ++failures; fprintf(stderr, "%s/%s: its chain begins at %s, not the whole\n", file, name, part); }
+            chain += n;
+            if (!strncmp(chain, " > ", 3)) chain += 3;
+        }
+    }
+    if (wholes != 1 || sections < 2 || pieces < 3) {
+        ++failures;
+        fprintf(stderr, "%s: %d wholes, %d sections, %d pieces (needs 1, 2 or more, 3 or more)\n", file, wholes, sections, pieces);
+    }
+    printf("             %d whole, %d sections, %d pieces\n", wholes, sections, pieces);
+}
+
 int main(void)
 {
-    char *texts[6];
-    size_t lengths[6];
-    for (size_t i = 0; i < 6; i++) {
+    char *texts[PACK_COUNT];
+    size_t lengths[PACK_COUNT];
+    for (int i = 0; i < PACK_COUNT; i++) {
         char path[1024];
-        snprintf(path, sizeof path, "%s/%s.json", NOCTURNE_PACKS_DIR, pack_names[i]);
+        snprintf(path, sizeof path, "%s/%s.json", NOCTURNE_PACKS_DIR, pack_files[i]);
         texts[i] = slurp(path, &lengths[i]);
         if (!texts[i]) { fprintf(stderr, "cannot read %s\n", path); return 1; }
     }
     int components = 0, placements = 0, applied = 0, inked = 0;
-    for (size_t i = 0; i < 6; i++) {
+    for (int i = 0; i < PACK_COUNT; i++) {
         NtJson *j;
         const NtJsonLimits limits = {.bytes = 16u << 20, .tokens = 1u << 21, .depth = 40};
         if (nt_json_parse(NULL, (NtByteView){texts[i], lengths[i]}, &limits, &j, NULL)) { ++failures; continue; }
+        char pack[64], title[96];
+        nt_json_string(j, nt_json_field(j, 0, "name"), pack, sizeof pack, NULL);
+        nt_json_string(j, nt_json_field(j, 0, "title"), title, sizeof title, NULL);
         const uint32_t list = nt_json_field(j, 0, "components");
         int here = 0;
         for (uint32_t c = nt_json_first(j, list); c != NT_JSON_NONE; c = nt_json_after(j, list, c)) {
@@ -183,13 +274,13 @@ int main(void)
             const uint32_t at = nt_json_field(j, preview, "atUs");
             const double at_us = at == NT_JSON_NONE ? 1500000.0 : nt_json_token(j, at)->number;
             if (nt_json_field(j, c, "commands") != NT_JSON_NONE) {
-                Frame frames[8] = {{0, NULL}};
+                Frame frames[8] = {{0, NULL, 0, 0}};
                 bool inks_differ = false;
                 for (size_t p = 0; p < nt_page_palette_count() && p < 8; p++) {
                     NtPagePalette palette;
                     nt_page_palette_get(p, &palette);
-                    const int drawn = place(texts, lengths, pack_names[i], name, palette.name, w, h, at_us, &frames[p]);
-                    if (drawn <= 0) { ++failures; fprintf(stderr, "%s/%s in %s draws %d cells\n", pack_names[i], name, palette.name, drawn); }
+                    const int drawn = place(texts[i], lengths[i], pack_files[i], pack, name, palette.name, w, h, at_us, &frames[p]);
+                    if (drawn <= 0) { ++failures; fprintf(stderr, "%s/%s in %s draws %d cells\n", pack, name, palette.name, drawn); }
                     else ++placements;
                     /* Re-themed beyond its ground: some glyph's ink differs from velvet's. */
                     if (p && frames[0].cells && frames[p].cells && !inks_differ)
@@ -197,21 +288,44 @@ int main(void)
                             inks_differ = frames[0].cells[k] != 32 && frames[0].cells[k] == frames[p].cells[k] && frames[0].cells[k + 1] != frames[p].cells[k + 1];
                     if (p && frames[0].cells && frames[p].cells && !memcmp(frames[0].cells, frames[p].cells, frames[0].count * sizeof *frames[0].cells)) {
                         ++failures;
-                        fprintf(stderr, "%s/%s draws the same in velvet and %s\n", pack_names[i], name, palette.name);
+                        fprintf(stderr, "%s/%s draws the same in velvet and %s\n", pack, name, palette.name);
                     }
+                }
+                /* The preview moment shows more than a background: glyphs, or a field of several grounds. */
+                if (frames[0].cells && frames[0].glyphs < 1 && frames[0].grounds < 4) {
+                    ++failures;
+                    fprintf(stderr, "%s/%s: its preview moment shows only a background\n", pack, name);
+                }
+                /* A second and a third moment place without error, and an entry that says it moves differs between the early moment and the preview moment. */
+                {
+                    Frame early = {0, NULL, 0, 0}, late = {0, NULL, 0, 0};
+                    const int d1 = place(texts[i], lengths[i], pack_files[i], pack, name, "velvet", w, h, at_us > 600000 ? 400000 : at_us / 2, &early);
+                    const int d2 = place(texts[i], lengths[i], pack_files[i], pack, name, "velvet", w, h, at_us + 1234567.0, &late);
+                    /* An arrival may begin empty (0 cells); neither moment may be refused. */
+                    if (d1 < 0 || d2 <= 0) { ++failures; fprintf(stderr, "%s/%s: draws %d cells at an early moment and %d at a later one\n", pack, name, d1, d2); }
+                    else if (frames[0].cells && early.cells && late.cells && says_it_moves(j, c) &&
+                             !memcmp(frames[0].cells, early.cells, frames[0].count * sizeof *early.cells) &&
+                             !memcmp(frames[0].cells, late.cells, frames[0].count * sizeof *late.cells)) {
+                        ++failures;
+                        fprintf(stderr, "%s/%s moves by its own text but its frame is the same at three moments\n", pack, name);
+                    }
+                    free(early.cells);
+                    free(late.cells);
                 }
                 for (int p = 0; p < 8; p++) free(frames[p].cells);
                 if (inks_differ) ++inked;
-                else printf("  ground only: %s/%s\n", pack_names[i], name);
+                else printf("  ground only: %s/%s\n", pack, name);
             }
-            applied += apply_targets(texts, lengths, j, c, pack_names[i], name);
+            applied += apply_targets(texts[i], lengths[i], pack_files[i], j, c, pack, name);
         }
-        printf("%-12s %3d components\n", pack_names[i], here);
+        printf("%-12s %3d components\n", pack, here);
+        if (!strncmp(pack_files[i], "exhibit_", 8)) check_exhibit_pack(j, list, pack_files[i], title);
         nt_json_destroy(j);
     }
     printf("%d components, %d placements in 8 palettes, %d whose glyphs take the palette's inks (the rest only its ground), %d applied to a host, %d failures\n",
            components, placements, inked, applied, failures);
     CHECK(components >= 100);
-    for (size_t i = 0; i < 6; i++) free(texts[i]);
+    CHECK(components <= STUDIO_ITEMS_MAX);
+    for (int i = 0; i < PACK_COUNT; i++) free(texts[i]);
     return failures ? 1 : 0;
 }

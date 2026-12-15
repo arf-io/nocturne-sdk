@@ -12,9 +12,11 @@
  * nonzero width; the column after a two-column slot has width zero. */
 typedef struct DiffCell {
     NtRgba foreground_in, background_in;   /* the frame style the codes resolve */
-    uint32_t foreground, background;       /* terminal colour codes */
+    uint32_t foreground, background;       /* terminal colour codes, as they were sent */
     uint32_t glyph, bytes;                 /* the frame glyph, copied into the grid pool */
     uint8_t width, columns, glyph_class, kind;
+    bool blank;                            /* goes out as spaces: its foreground is not seen and not sent */
+    bool held;                             /* shows colours within the tolerance, and not the cell's own */
 } DiffCell;
 
 typedef struct DiffGrid {
@@ -55,6 +57,8 @@ struct NtAnsiDiff {
     bool retained;             /* grids[current] is a resolution under `config` */
     bool shown;                /* and the terminal shows it */
     bool configured, sgr_known;
+    uint8_t tolerance;
+    size_t held;               /* columns that show colours within the tolerance, and not their own */
     uint32_t sgr_foreground, sgr_background;
     DiffConfig config;
     NtAnsiBuffer buffer;
@@ -101,6 +105,18 @@ void nt_ansi_diff_invalidate(NtAnsiDiff *diff)
     if (!diff) return;
     diff->shown = false;
     diff->sgr_known = false;
+}
+
+NtResult nt_ansi_diff_set_tolerance(NtAnsiDiff *diff, uint8_t levels)
+{
+    if (!diff || levels > NT_ANSI_TOLERANCE_LIMIT) return NT_RESULT_INVALID_ARGUMENT;
+    diff->tolerance = levels;
+    return NT_RESULT_OK;
+}
+
+size_t nt_ansi_diff_held(const NtAnsiDiff *diff)
+{
+    return diff && diff->shown ? diff->held : 0;
 }
 
 NtAnsiDiffStats nt_ansi_diff_stats(const NtAnsiDiff *diff)
@@ -235,6 +251,18 @@ static NtByteView slot_bytes(const DiffGrid *grid, const DiffCell *cell, char *b
                                nt_ansi_glyph_candidate(cell->glyph_class, glyph, based), cell->width);
 }
 
+/* Whether two truecolor codes differ by no more than `levels` in each channel. */
+static bool near_to(uint32_t a, uint32_t b, int levels)
+{
+    if (a == b) return true;
+    if (a == DEFAULT_COLOR || b == DEFAULT_COLOR) return false;
+    for (unsigned shift = 0; shift < 24; shift += 8) {
+        const int apart = (int)(a >> shift & 0xff) - (int)(b >> shift & 0xff);
+        if (apart > levels || apart < -levels) return false;
+    }
+    return true;
+}
+
 typedef struct Emitter {
     NtAnsiBuffer *buffer;
     const DiffGrid *grid;
@@ -277,14 +305,15 @@ static NtResult put_slot(Emitter *e, const DiffCell *cell, NtByteView bytes)
         e->sgr_known = true;
         e->foreground = e->background = DEFAULT_COLOR;
     }
-    if (e->mode != NT_COLOR_MONO && (cell->foreground != e->foreground || cell->background != e->background)) {
+    const bool ink = !cell->blank && cell->foreground != e->foreground, ground = cell->background != e->background;
+    if (e->mode != NT_COLOR_MONO && (ink || ground)) {
         *at++ = '\x1b';
         *at++ = '[';
-        if (cell->foreground != e->foreground) at = nt_ansi_put_color(at, e->mode, true, cell->foreground);
-        if (cell->foreground != e->foreground && cell->background != e->background) *at++ = ';';
-        if (cell->background != e->background) at = nt_ansi_put_color(at, e->mode, false, cell->background);
+        if (ink) at = nt_ansi_put_color(at, e->mode, true, cell->foreground);
+        if (ink && ground) *at++ = ';';
+        if (ground) at = nt_ansi_put_color(at, e->mode, false, cell->background);
         *at++ = 'm';
-        e->foreground = cell->foreground;
+        if (ink) e->foreground = cell->foreground;
         e->background = cell->background;
     }
     memcpy(at, bytes.data, bytes.count);
@@ -303,7 +332,7 @@ static bool bridge(Emitter *e, const DiffCell *row, uint32_t to, size_t limit)
     for (uint32_t x = e->x; x < to; x += row[x].width) {
         const DiffCell *cell = &row[x];
         if (!cell->width || (e->mode != NT_COLOR_MONO &&
-                             (cell->foreground != e->foreground || cell->background != e->background)))
+                             ((!cell->blank && cell->foreground != e->foreground) || cell->background != e->background)))
             return false;
         bytes += slot_bytes(e->grid, cell, based).count;
         if (bytes >= limit) return false;
@@ -370,6 +399,7 @@ static NtResult present_rows(NtAnsiDiff *diff, const NtAnsiPresenter *presenter,
 {
     const NtTerminalCapabilities caps = presenter->capabilities;
     const uint32_t columns = frame->size.columns;
+    size_t held = 0;
     char based[2][3 + NT_ANSI_BASED_LIMIT];
     for (uint32_t y = 0; columns && y < frame->size.rows; ++y) {
         const FrameCell *frame_row = frame->cells + (size_t)y * columns;
@@ -395,8 +425,8 @@ static NtResult present_rows(NtAnsiDiff *diff, const NtAnsiPresenter *presenter,
                                     (!glyph.count || !memcmp(old->pool + o->glyph, glyph.data, glyph.count));
             n->glyph_class = same_glyph ? o->glyph_class : classify(diff, caps, glyph, width);
             if (caps.color != NT_COLOR_MONO) {
-                /* A second half holds no resolution of its own. */
-                if (o && o->width && same_rgba(o->foreground_in, n->foreground_in) &&
+                /* A second half holds no resolution of its own, and a held cell not that of its own colours. */
+                if (o && o->width && !o->held && same_rgba(o->foreground_in, n->foreground_in) &&
                     same_rgba(o->background_in, n->background_in)) {
                     n->foreground = o->foreground;
                     n->background = o->background;
@@ -414,12 +444,25 @@ static NtResult present_rows(NtAnsiDiff *diff, const NtAnsiPresenter *presenter,
                 n->kind = (uint8_t)nt_ansi_glyph_kind(n->glyph_class, glyph.count, n->foreground_in.alpha,
                                                       previous, candidate);
             }
+            n->blank = n->kind == NT_ANSI_SPACE || (n->kind == NT_ANSI_GLYPH && glyph.count == 1 && glyph.data[0] == ' ');
             /* A slot is unchanged when the same columns went out as the same bytes in the same colours.
              * Any other layout of a column, such as half of a wide glyph, compares unequal. */
             const bool same_output = o && o->width == width && o->kind == n->kind &&
                                      (n->kind != NT_ANSI_GLYPH || same_glyph);
+            if (diff->tolerance && caps.color == NT_COLOR_TRUECOLOR) {
+                /* Near enough to what the cell shows, it stays; near enough to the colour that is set, it takes that.
+                 * Both are measured from the cell's own colours, so nothing adds up from frame to frame. */
+                const int levels = diff->tolerance;
+                const uint32_t ink = n->foreground, ground = n->background;
+                const bool stays = !repaint && same_output && near_to(o->background, ground, levels) &&
+                                   (n->blank || near_to(o->foreground, ink, levels));
+                if (stays || near_to(e->foreground, ink, levels)) n->foreground = stays ? o->foreground : e->foreground;
+                if (stays || near_to(e->background, ground, levels)) n->background = stays ? o->background : e->background;
+                n->held = n->background != ground || (!n->blank && n->foreground != ink);
+                if (n->held) held += width;
+            }
             const bool same_colors = caps.color == NT_COLOR_MONO ||
-                                     (o && o->foreground == n->foreground && o->background == n->background);
+                                     (o && (n->blank || o->foreground == n->foreground) && o->background == n->background);
             if (repaint || !same_output || !same_colors) {
                 result = move_to(e, row, x, y);
                 if (result != NT_RESULT_OK) return result;
@@ -433,6 +476,7 @@ static NtResult present_rows(NtAnsiDiff *diff, const NtAnsiPresenter *presenter,
             x += width;
         }
     }
+    diff->held = held;
     return NT_RESULT_OK;
 }
 

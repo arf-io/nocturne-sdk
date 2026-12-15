@@ -21,3 +21,6 @@ wait 1500
 dump keyed.cells
 drag 140 22 130 22 300
 key s ctrl
+wait 200
+key enter
+wait 200

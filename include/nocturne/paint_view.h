@@ -21,8 +21,10 @@ extern "C" {
  * are copied. The layout is built at paint from layout (a zero tab stop
  * selects 4) and placed at position; elapsed_us is the tree time minus
  * start_us, and the motion policy is the tree's. Under full motion the
- * node repaints every frame_us (zero: 16 ms) until done_us after start
- * (zero: always). */
+ * node repaints every frame_us (zero: 16 ms) until done_us after start.
+ * With a zero done_us that is when the last cluster and the trail behind it
+ * have settled: at once for text without an effect, and never for a
+ * transform of settled clusters (transform_all). */
 typedef struct NtTextEffectViewOptions {
     NtByteView text;
     NtTextLayoutOptions layout;

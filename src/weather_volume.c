@@ -100,7 +100,7 @@ static NtResult integrate(void *context, const NtParticleContext *at, NtParticle
 {
     const WeatherVolume *v = context;
     if (p->phase == SPLASH) return NT_RESULT_OK;
-    const double dt = 1.0/120.0, now = at->now/1e6, age = (at->step-p->born_step)/120.0;
+    const double dt = 1.0/120.0, now = at->now/1e6, age = (uint32_t)(at->step-p->born_step)/120.0;
     double wind[3], acc[3];
     wind_at(v,p->position,now,wind);
     for (int k = 0; k < 3; ++k) acc[k] = v->gravity[k]+(wind[k]-p->velocity[k])*v->drag;
@@ -239,7 +239,7 @@ static NtLayerTag tag(uint32_t owner)
 static NtResult particle(NtLayerRaster *r, const NtLayerCamera *view, const WeatherVolume *v, const NtParticleState *p,
                          uint64_t step)
 {
-    const double age = (step-p->born_step)/120.0, life = p->life_steps/120.0;
+    const double age = (uint32_t)(step-p->born_step)/120.0, life = p->life_steps/120.0;
     const double fade = weather_clamp(age/(.12+.001),0,1)*weather_clamp((life-age)/(.7+.001),0,1)*.95;
     const NtVec3 pos = {p->position[0],p->position[1],p->position[2]};
     const NtLayerTag owner = tag(PARTICLE_OWNER|(p->slot+1));

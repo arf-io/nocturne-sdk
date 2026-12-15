@@ -379,7 +379,7 @@ static void exact_alpha_boundaries(void)
         nt_frame_destroy(frame);
     }
     const uint8_t source_bytes[] = {51, 119}, mask_bytes[] = {155, 153};
-    const uint8_t destination_bytes[] = {0, 30}, expected[] = {16, 62};
+    const uint8_t destination_bytes[] = {0, 30}, expected[] = {16, 62}, inks[] = {16, 36};
     for (unsigned i = 0; i < COUNT(expected); ++i) {
         NtFrame *frame = make_frame(NULL, 1, 1);
         NtSurfaceView root;
@@ -396,7 +396,8 @@ static void exact_alpha_boundaries(void)
         paint.opacity = .5;
         CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
         const NtCellView got = cell(frame, 0, 0);
-        CHECK(got.style.foreground.alpha == expected[i] && got.style.background.alpha == expected[i]);
+        /* The character that goes leaves nothing to the ink of the one that comes. */
+        CHECK(got.style.foreground.alpha == inks[i] && got.style.background.alpha == expected[i]);
         nt_frame_destroy(frame);
     }
     nt_frame_destroy(source);
@@ -438,7 +439,8 @@ static void linear_color_boundaries(void)
                                  (NtCellStyle){.foreground = top, .background = top}, 7) == NT_RESULT_OK);
         for (uint8_t d = 0; d <= 10; ++d) {
             const NtRgba base = {d, d, d, 255};
-            CHECK(nt_frame_set_glyph(frame, POINT(0,0), BYTES("D"), 1,
+            /* The same character: its ink mixes with the ink that is there. */
+            CHECK(nt_frame_set_glyph(frame, POINT(0,0), BYTES("S"), 1,
                                      (NtCellStyle){.foreground = base, .background = base}, 8) == NT_RESULT_OK);
             CHECK(nt_surface_compose(&root, &paint, 1) == NT_RESULT_OK);
             const NtCellView got = cell(frame, 0, 0);
@@ -450,8 +452,114 @@ static void linear_color_boundaries(void)
     nt_frame_destroy(frame);
 }
 
+static bool near_gray(NtRgba color, int value) { return abs(color.red - value) < 3 && abs(color.green - value) < 3 && abs(color.blue - value) < 3 && color.alpha == 255; }
+
+/* The two colors of a divided cell lie over what was there, neither over the other: half white and half white are one
+ * gray, however the cell comes to be there. A letter's ink lies on its own background. */
+/* A letter over a star takes its place; over a dotted picture it stands on the picture's light. */
+static void letter_over_dots(void)
+{
+    NtFrame *frame = make_frame(NULL, 3, 1);
+    NtSurfaceView root;
+    CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK && nt_surface_fill(&root, RECT(0, 0, 3, 1), black, 1) == NT_RESULT_OK);
+    const NtCellStyle ink = {.foreground = white};
+    const NtByteView dots[3] = {BYTES("\xe2\xa0\x82"), BYTES("\xe2\xa2\x80"), BYTES("\xe2\xa0\x87")};      /* One dot, one of the lowest row, three. */
+    for (int i = 0; i < 3; ++i) CHECK(nt_surface_glyph(&root, POINT(i, 0), dots[i], 1, ink, 2) == NT_RESULT_OK);
+    for (int i = 0; i < 3; ++i) CHECK(nt_surface_glyph(&root, POINT(i, 0), BYTES("a"), 1, ink, 3) == NT_RESULT_OK);
+    CHECK(near_gray(background(frame, 0, 0).color, 0) && near_gray(background(frame, 1, 0).color, 0));
+    CHECK(background(frame, 2, 0).color.red > 40);
+    nt_frame_destroy(frame);
+}
+
+static void divided_cells(void)
+{
+    const NtRgba half = {255, 255, 255, 128};
+    const NtCellStyle both = {.foreground = half, .background = half};
+    const NtByteView marks[3] = {BYTES("\xe2\x96\x80"), BYTES("\xf0\x9f\xac\x80"), BYTES("\xf0\x9c\xb4\x80")};   /* A half block, a sextant and an octant. */
+    NtFrame *frame = make_frame(NULL, 4, 1), *source = make_frame(NULL, 4, 1);
+    NtSurfaceView root, own;
+    CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK && nt_surface_root(source, &own) == NT_RESULT_OK);
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 4, 1), black, 1) == NT_RESULT_OK);
+    for (int i = 0; i < 3; ++i) CHECK(nt_surface_glyph(&root, POINT(i, 0), marks[i], 1, both, 2) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(3, 0), BYTES("a"), 1, both, 2) == NT_RESULT_OK);
+    const int gray = background(frame, 0, 0).color.red;
+    CHECK(gray > 180 && gray < 192);
+    for (int i = 0; i < 3; ++i) CHECK(near_gray(cell(frame, i, 0).style.foreground, gray) && near_gray(background(frame, i, 0).color, gray));
+    CHECK(cell(frame, 3, 0).style.foreground.alpha == 128);
+    /* A full block has no other half: its ink stays seen through, and lies on the ground it came with. */
+    CHECK(nt_surface_glyph(&root, POINT(3, 0), BYTES("\xe2\x96\x88"), 1, (NtCellStyle){.foreground = half, .background = red}, 2) == NT_RESULT_OK);
+    CHECK(cell(frame, 3, 0).style.foreground.alpha == 128 && cell(frame, 3, 0).style.foreground.red == 255 && background(frame, 3, 0).color.green == 0);
+    /* A layer of opaque halves, at half its opacity. */
+    const NtCellStyle opaque = {.foreground = white, .background = white};
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 4, 1), black, 1) == NT_RESULT_OK);
+    for (int i = 0; i < 3; ++i) CHECK(nt_frame_set_glyph(source, POINT(i, 0), marks[i], 1, opaque, 7) == NT_RESULT_OK);
+    NtFrame *under = make_frame(NULL, 4, 1);
+    NtSurfaceView below;
+    CHECK(nt_surface_root(under, &below) == NT_RESULT_OK && nt_surface_fill(&below, RECT(0, 0, 4, 1), black, 1) == NT_RESULT_OK);
+    NtSurfaceLayer faded = layer(source, RECT(0, 0, 4, 1), POINT(0, 0));
+    faded.opacity = .5;
+    CHECK(nt_surface_compose(&below, &faded, 1) == NT_RESULT_OK);
+    for (int i = 0; i < 3; ++i) CHECK(near_gray(cell(under, i, 0).style.foreground, gray) && near_gray(background(under, i, 0).color, gray));
+    nt_frame_destroy(under);
+    nt_frame_destroy(source);
+    nt_frame_destroy(frame);
+}
+
+/* Everything beneath a color that is seen through takes the color: text, shapes and ground alike. */
+static void seen_through(void)
+{
+    NtFrame *frame = make_frame(NULL, 4, 1);
+    NtSurfaceView root;
+    CHECK(nt_surface_root(frame, &root) == NT_RESULT_OK);
+    const NtRgba veil = {0, 0, 255, 128};
+    const NtCellStyle text = {.foreground = red, .background = black};
+    const NtByteView marks[3] = {BYTES("t"), BYTES("\xe2\xa3\xbf"), BYTES("\xe2\x96\x80")};      /* A letter, braille and half a block. */
+    for (int i = 0; i < 3; ++i) CHECK(nt_frame_set_glyph(frame, POINT(i, 0), marks[i], 1, text, 1) == NT_RESULT_OK);
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 4, 1), veil, 2) == NT_RESULT_OK);
+    for (int i = 0; i < 3; ++i) {
+        const NtCellView got = cell(frame, i, 0);
+        CHECK(got.glyph.count == marks[i].count && got.owner == 1);
+        CHECK(got.style.foreground.red > 180 && got.style.foreground.red < 192 && got.style.foreground.blue > 180 && got.style.foreground.blue < 192);
+        CHECK(got.style.background.red == 0 && got.style.background.blue == got.style.foreground.blue);
+    }
+    /* Ink that is seen through itself stays so, and a wide character is covered once, where all of it is. */
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("t"), 1, (NtCellStyle){.foreground = {255, 0, 0, 100}, .background = black}, 1) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(frame, POINT(2, 0), BYTES("\xe4\xb8\x96"), 2, text, 1) == NT_RESULT_OK);
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 3, 1), veil, 2) == NT_RESULT_OK);
+    CHECK(cell(frame, 0, 0).style.foreground.alpha == 100 && cell(frame, 0, 0).style.foreground.blue > 180);
+    CHECK(cell(frame, 2, 0).style.foreground.blue == 0);
+    CHECK(nt_surface_fill(&root, RECT(2, 0, 2, 1), veil, 2) == NT_RESULT_OK);
+    CHECK(cell(frame, 2, 0).style.foreground.blue > 180 && cell(frame, 2, 0).style.foreground.blue < 192);
+    /* An opaque color hides what is beneath; whoever fills after its own text gives that text a ground. */
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("t"), 1, text, 1) == NT_RESULT_OK);
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 1, 1), white, 1) == NT_RESULT_OK);
+    CHECK(cell(frame, 0, 0).glyph.count == 1 && cell(frame, 0, 0).style.foreground.red == 255 && cell(frame, 0, 0).style.foreground.blue == 0);
+    CHECK(nt_surface_fill(&root, RECT(0, 0, 1, 1), white, 2) == NT_RESULT_OK);
+    CHECK(!cell(frame, 0, 0).glyph.count && background(frame, 0, 0).color.green == 255);
+    /* A letter takes the place of a shape, and stands on the color the two of that cell made; a letter leaves none. */
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("\xe2\x96\x80"), 1, text, 1) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(0, 0), BYTES("a"), 1, ink, 2) == NT_RESULT_OK);
+    CHECK(background(frame, 0, 0).color.red > 180 && background(frame, 0, 0).color.red < 192 && background(frame, 0, 0).color.alpha == 255);
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("t"), 1, text, 1) == NT_RESULT_OK);
+    CHECK(nt_surface_glyph(&root, POINT(0, 0), BYTES("a"), 1, ink, 2) == NT_RESULT_OK);
+    CHECK(background(frame, 0, 0).color.red == 0);
+    /* A layer does the same to what is beneath it. */
+    NtFrame *source = make_frame(NULL, 1, 1);
+    NtSurfaceView own;
+    CHECK(nt_surface_root(source, &own) == NT_RESULT_OK && nt_surface_fill(&own, RECT(0, 0, 1, 1), veil, 7) == NT_RESULT_OK);
+    CHECK(nt_frame_set_glyph(frame, POINT(0, 0), BYTES("t"), 1, text, 1) == NT_RESULT_OK);
+    const NtSurfaceLayer over = layer(source, RECT(0, 0, 1, 1), POINT(0, 0));
+    CHECK(nt_surface_compose(&root, &over, 1) == NT_RESULT_OK);
+    CHECK(cell(frame, 0, 0).glyph.count == 1 && cell(frame, 0, 0).style.foreground.blue > 180);
+    nt_frame_destroy(source);
+    nt_frame_destroy(frame);
+}
+
 int main(void)
 {
+    seen_through();
+    divided_cells();
+    letter_over_dots();
     nested_clip_preserves_cluster_footprint();
     shape_masks_and_resize();
     ordered_layers_and_alias();

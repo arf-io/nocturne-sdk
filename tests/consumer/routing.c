@@ -33,7 +33,7 @@ typedef struct Part {
     NtNodeId id;
     size_t disposals;
     bool capture, release, mask, hide, fail_paint, consume_preview, fail_bubble, fail_target;
-    bool consume_key, focus_on_press, fail_down_bubble;
+    bool consume_key, focus_on_press, fail_down_bubble, release_on_up;
 } Part;
 
 typedef struct Rig {
@@ -117,6 +117,7 @@ static NtResult event(void *value, NtEventContext *context, const NtEvent *input
         if (seen->phase == NT_EVENT_PREVIEW && part->consume_preview) reply->consume = true;
         if (seen->phase == NT_EVENT_BUBBLE && part->fail_bubble) return NT_RESULT_UNSUPPORTED_CAPABILITY;
         if (seen->phase == NT_EVENT_TARGET && part->fail_target) return NT_RESULT_UNSUPPORTED_CAPABILITY;
+        if (seen->phase == NT_EVENT_TARGET && part->release_on_up) reply->capture = NT_CAPTURE_RELEASE;
     }
     if (input->kind == NT_EVENT_POINTER_DOWN && seen->phase == NT_EVENT_TARGET) {
         if (part->capture) reply->capture = NT_CAPTURE_TAKE;
@@ -410,6 +411,29 @@ static void masked_hit_and_early_release(void)
     nt_tree_destroy(app->tree);
 }
 
+/* A press that opened something, or went to a component that has closed since, leaves its release to one that holds nothing. */
+static void release_without_capture_does_nothing(void)
+{
+    Rig rig;
+    prepare(&rig,false);
+    App *app = &rig.app;
+    rig.child.capture = false;
+    rig.child.release = rig.child.release_on_up = true;
+    pointer(app,NT_EVENT_POINTER_MOVE,3,1,1,0,0,NT_RESULT_OK);
+    pointer(app,NT_EVENT_POINTER_DOWN,3,1,1,NT_BUTTON_PRIMARY,NT_BUTTON_PRIMARY,NT_RESULT_OK);
+    CHECK(same(nt_tree_capture(app->tree,3),none));
+    pointer(app,NT_EVENT_POINTER_MOVE,3,2,1,0,NT_BUTTON_PRIMARY,NT_RESULT_OK);
+    app->count = 0;
+    CHECK(same(pointer(app,NT_EVENT_POINTER_UP,3,2,1,NT_BUTTON_PRIMARY,0,NT_RESULT_OK).target,rig.child.id));
+    path(app,"RACAR");
+    rig.child.capture = true;
+    rig.child.release = false;
+    press(&rig,3);
+    pointer(app,NT_EVENT_POINTER_UP,3,1,1,NT_BUTTON_PRIMARY,0,NT_RESULT_OK);
+    CHECK(same(nt_tree_capture(app->tree,3),none));
+    nt_tree_destroy(app->tree);
+}
+
 static void failed_bubble_discards_requests_only(void)
 {
     Rig rig;
@@ -454,6 +478,7 @@ int main(void)
     reparent_switches_committed_path_and_geometry_together();
     focus_and_shortcuts();
     masked_hit_and_early_release();
+    release_without_capture_does_nothing();
     failed_bubble_discards_requests_only();
     absent_event_callback_has_no_text_delivery();
     puts("Committed routes, capture cleanup, focus and shortcuts passed.");

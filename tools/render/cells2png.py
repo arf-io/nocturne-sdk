@@ -20,12 +20,14 @@ FONTS = [
     '/System/Library/Fonts/SFNSMono.ttf',
     '/System/Library/Fonts/Menlo.ttc',
     '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+    '/usr/share/fonts/TTF/DejaVuSansMono.ttf',
 ]
 FALLBACKS = [
     '/System/Library/Fonts/Apple Symbols.ttf',
     '/Library/Fonts/Arial Unicode.ttf',
     '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    '/usr/share/fonts/TTF/DejaVuSans.ttf',
 ]
 
 

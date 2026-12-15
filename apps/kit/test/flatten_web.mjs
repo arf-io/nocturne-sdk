@@ -22,7 +22,7 @@ const wasi = new WASI({version: 'preview1', args: ['nocturne']});
 const module = await WebAssembly.compile(readFileSync(process.argv[2]));
 const instance = await WebAssembly.instantiate(module, {
     ...wasi.getImportObject(),
-    nocturne: {park() { throw PARK; }, open() {}},
+    nocturne: {park() { throw PARK; }, open() {}, copy() { return 0; }},
 });
 // wasi.start binds the instance's memory and calls _start; it is in every Node release that has
 // node:wasi, which finalizeBindings is not. The park still unwinds out of it.

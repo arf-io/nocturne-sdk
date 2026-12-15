@@ -291,7 +291,9 @@ static double field(const NtWindowBackground *b, double nx, double ny, NtTimeUs 
     case 7: p = v + .2 * sine(xr * 6 + t * .3) + .08 * sine(xr * 17 - t * .6); break;
     case 8: p = sine(xr * 18 + t * .4) * cosine(v * 15 - t * .3) * .3; break;
     case 9: p = (sine(xr * 25 + t * .2) + sine((xr * cosine(c) - v * sine(c)) * 26 - t * .15)) * .17; break;
-    case 10: p = -logarithm(r > .025 ? r : .025) * .3 + ang * .06; break;
+    /* The twist goes out and back once round, by as much as .06 a radian came to: a twist that only grows leaves a seam where
+     * the angle starts again, since the colours repeat after the whole palette and not after one of them. */
+    case 10: p = -logarithm(r > .025 ? r : .025) * .3 + sine(ang) * .19; break;
     case 11: p = absolute(xr) + absolute(v); break;
     case 12: p = xr * v * 2 + xr * .4 + v * .6; break;
     case 13: p = sine(xr * 12) * sine(v * 12); break;

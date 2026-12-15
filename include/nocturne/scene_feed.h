@@ -38,7 +38,10 @@ extern "C" {
  *
  * Every source writes when it starts and then every intervalUs (default
  * 500000, at least 16000). With "restart": true it also writes startUs, the
- * scene time of the write. seed (default from the entry's position) seeds
+ * scene time of the write, so a text effect plays again at every write. With
+ * "restart": "change" it writes startUs only when the value is not the one
+ * it wrote before, so the effect plays once for each new value however
+ * short the interval. seed (default from the entry's position) seeds
  * its generator. When time goes backward every source starts over, seeded
  * the same way, so a loop repeats. At most 32 lines and 32 colors of at
  * most 511 bytes each, and count at most 128.

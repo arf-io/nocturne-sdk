@@ -92,7 +92,10 @@ NtResult nt_surface_coverage(const NtSurfaceView *view, NtCellPoint local, doubl
  * for contribution, unless a tap supplies a compositor. Background is independent in each physical cell.
  * The foreground takes the minimum mask coverage of a whole footprint.
  * Replacing or erasing a glyph requires every cell of each affected glyph
- * to be inside the effective clip and have positive mask coverage. */
+ * to be inside the effective clip and have positive mask coverage.
+ * A fill lies over the characters of other owners too: their ink takes the color as the ground does, and an opaque fill
+ * hides them. An owner's fill is the ground of its own characters. A character that is replaced by another leaves the
+ * share of the cell it covered, if it is a block character, in the ground. The layers below do the same. */
 NtResult nt_surface_fill(const NtSurfaceView *view, NtCellRect local,
                          NtRgba background, NtOwnerToken owner);
 NtResult nt_surface_glyph(const NtSurfaceView *view, NtCellPoint local, NtByteView glyph,

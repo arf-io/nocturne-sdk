@@ -56,13 +56,19 @@ async function frames(dir, program, args, count, each) {
         each(cpu() - before);
         t += STEP;
     }
+    // The program's memory only grows, so its size at the end is the most it held. Programs built before scenes kept
+    // an unchanged frame do not count their scene renders.
+    const renders = app.x.nw_scene_renders;
+    return {held: app.x.memory ? app.x.memory.buffer.byteLength : 0,
+            scenes: renders ? [renders(1), renders(0)] : null};
 }
 
 const machine = `${COLUMNS} by ${ROWS} cells, ${FRAMES} frames a round, ${ROUNDS} rounds`;
 if (compare || skipCheck) {
     // Two builds through the same timeline must show the same frames, cell for cell and cluster for cluster.
     // The first build is the reference. Exits 1 on any difference.
-    // --skip-check compares one build with itself: publishing every frame against skipping unchanged ones.
+    // --skip-check compares one build with itself: drawing every frame (the page publishes each one and every scene
+    // is painted each time, through nk_app_every_frame) against skipping what did not change.
     if (skipCheck ? builds.length !== 1 : builds.length !== 2) { console.log('--compare needs two --build NAME=DIR, --skip-check one'); process.exit(2); }
     const [[nameA, dirA], [nameB, dirB]] = skipCheck ? [[`${builds[0][0]} drawing every frame`, builds[0][1]], [`${builds[0][0]} skipping unchanged frames`, builds[0][1]]] : builds;
     console.log(`${nameB} against ${nameA}: ${FRAMES} frames after ${WARM}, ${COLUMNS} by ${ROWS} cells, at 60 a second, with input`);
@@ -150,14 +156,14 @@ if (compare || skipCheck) {
         } catch (error) { console.log(`  ${name}: ${String(error).slice(0, 100)}`); }
     }
 } else if (!profile) {
-    console.log(`processor milliseconds per frame, ${machine}: median (9 in 10 under)`);
-    const seen = new Map();
+    console.log(`processor milliseconds per frame, ${machine}: median (9 in 10 under), the memory the program grew to, and scene renders that kept their frame`);
+    const seen = new Map(), memory = new Map();
     for (let round = 0; round < ROUNDS; round++)
         for (const [name, program, args] of cases)
             for (const [build, dir] of builds) {
                 const key = `${name}\t${build}`;
                 if (!seen.has(key)) seen.set(key, []);
-                try { await frames(dir, program, args, FRAMES, ms => seen.get(key).push(ms)); }
+                try { memory.set(key, await frames(dir, program, args, FRAMES, ms => seen.get(key).push(ms))); }
                 catch (error) { seen.set(key, String(error).slice(0, 100)); }
             }
     let over = [];
@@ -167,7 +173,9 @@ if (compare || skipCheck) {
             if (typeof got === 'string') { over.push(`${name} (${build}): ${got}`); return `${build} failed`; }
             const m = median(got);
             if (budget !== null && m > budget) over.push(`${name} (${build}): ${m.toFixed(1)} ms`);
-            return `${build} ${m.toFixed(1)} (${tenth(got).toFixed(1)})`;
+            const {held, scenes} = memory.get(`${name}\t${build}`);
+            return `${build} ${m.toFixed(1)} (${tenth(got).toFixed(1)})${held ? ` ${(held / 1048576).toFixed(0)} MB` : ''}` +
+                   (scenes && scenes[1] ? ` kept ${scenes[0]} of ${scenes[1]}` : '');
         });
         console.log(`  ${name.padEnd(20)} ${line.join('   ')}`);
     }

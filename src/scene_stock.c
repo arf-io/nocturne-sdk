@@ -227,7 +227,7 @@ NtMountOptions mount_of(NtSceneContext *c, const NtSceneArgs *a, bool interactiv
 /* ---- panel, label, rule, box ---- */
 
 const NtSceneField panel_fields[] = {
-    FLD("fill", NT_SCENE_COLOR, 0, 0, 0, NULL, NULL, "Background of the whole panel."),
+    FLD("fill", NT_SCENE_COLOR, NT_SCENE_NULLABLE, 0, 0, NULL, NULL, "Background of the whole panel, over a material's fill. A later material with a fill takes its place, and null takes it off."),
     OBJ("padding", insets_fields, "Cells between the frame and the child."),
     FLD("framed", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, "Draw a frame."),
     FLD("ascii", NT_SCENE_BOOLEAN, 0, 0, 0, NULL, NULL, "ASCII frame strokes."),
@@ -314,7 +314,7 @@ static const NtSceneField box_fields[] = {
     {.name = "items", .type = NT_SCENE_OBJECT, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = "Sizing overrides by child insertion index.", .fields = item_fields,
      .field_count = sizeof item_fields / sizeof *item_fields, .min_items = 0, .max_items = 256, .property = 0},
     {.name = "offset", .type = NT_SCENE_INTEGER, .flags = NT_SCENE_LIST | B, .minimum = -2147483647.0, .maximum = 2147483647.0, .choices = NULL, .fallback = NULL,
-     .help = "[x, y] moving each placed child; children stay clipped to the content box.", .fields = NULL, .field_count = 0, .min_items = 2, .max_items = 2, .property = 0},
+     .help = "[x, y] moving each placed child. Children stay clipped to this box, so it takes a box with room around the child: one no larger than its child hides what moves out.", .fields = NULL, .field_count = 0, .min_items = 2, .max_items = 2, .property = 0},
 };
 
 static NtResult op_box(NtSceneContext *c, const NtSceneArgs *a, void *user)
@@ -584,7 +584,7 @@ const NtSceneField size_fields[] = {
     FLD("columns", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, NULL), FLD("rows", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, NULL),
 };
 static const NtSceneField reveal_fields[] = {
-    FLD("startUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
+    FLD("startUs", NT_SCENE_INTEGER, B, 0, (double)SCENE_LAST_US, NULL, NULL, NULL),
     FLD("durationUs", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, NULL),
     FLD("easing", NT_SCENE_CHOICE, 0, 0, 0, "linear ease-in ease-out ease-in-out smooth smoother sine step-start step-end cubic-in-out bounce-out", NULL, NULL),
     FLD("style", NT_SCENE_CHOICE, 0, 0, 0, "wipe grow", NULL, NULL),
@@ -638,6 +638,8 @@ static NtResult op_plot(NtSceneContext *c, const NtSceneArgs *a, void *user)
     const size_t n = nt_scene_items(list);
     NtPlotDatum stack[64], *data = stack;
     NtResult r = NT_RESULT_OK;
+    if (n % 2 && (NtPlotKind)nt_scene_choice(nt_scene_get(a, "kind")) == NT_PLOT_EDGES)
+        return nt_scene_context_fail(c, "data", "Edges take two points each, and the number of points is odd");
     if (n > 64 && !(data = (NtPlotDatum *)nt_heap_alloc(&c->scene->allocator, n * sizeof *data))) return NT_RESULT_ALLOCATION_FAILED;
     for (size_t i = 0; i < n; i++) {
         const NtSceneArg d = nt_scene_item(list, i);
@@ -818,7 +820,7 @@ static const NtSceneField notification_fields[] = {
     FLD("title", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL), FLD("message", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL),
     FLD("dismissLabel", NT_SCENE_STRING, 0, 0, 0, NULL, NULL, NULL),
     {.name = "actions", .type = NT_SCENE_OBJECT, .flags = NT_SCENE_LIST, .minimum = 0, .maximum = 0, .choices = NULL, .fallback = NULL, .help = NULL, .fields = action_fields, .field_count = 3, .min_items = 0, .max_items = NT_NOTIFICATION_MAX_ACTIONS, .property = 0},
-    FLD("expiresAt", NT_SCENE_INTEGER, B, 0, 86400000000.0, NULL, NULL, "Absolute tree time; zero is persistent."),
+    FLD("expiresAt", NT_SCENE_INTEGER, B, 0, (double)SCENE_LAST_US, NULL, NULL, "Absolute tree time; zero is persistent."),
     FLD("columns", NT_SCENE_INTEGER, B, 0, 65535, NULL, NULL, NULL),
     FLD("messageRows", NT_SCENE_INTEGER, B, 0, NT_NOTIFICATION_MAX_MESSAGE_ROWS, NULL, NULL, NULL),
     OBJ("style", control_style_fields, NULL),
@@ -975,6 +977,8 @@ static NtResult op_editor(NtSceneContext *c, const NtSceneArgs *a, void *user)
                                          .read_only = nt_scene_bool(nt_scene_get(a, "readOnly"))};
         if ((r = nt_editor_create(nt_allocator_arg(&c->scene->allocator), nt_scene_text(nt_scene_get(a, "text")), &options, editor)))
             return nt_scene_context_fail(c, "text", "Editor rejected its document");
+        if (nt_editor_set_undo_limit(*editor, NT_SCENE_UNDO_RECORDS))
+            return nt_scene_context_fail(c, "text", "Editor could not keep an undo history");
     }
     const NtControlStyle style = control_style_of(nt_scene_get(a, "style"));
     const NtEditorKeyMap *keys;
@@ -1042,6 +1046,7 @@ static NtResult load_editor(NtSceneContext *c, const NtJson *j, uint32_t token, 
     const NtByteView now = nt_text_bytes(nt_editor_text(*editor));
     r = nt_editor_replace(*editor, (NtByteSpan){0, now.count}, (NtByteView){bytes, n}, sel);
     free(bytes);
+    if (!r) r = nt_scene_forget_undo(*editor);
     if (!r) r = nt_tree_invalidate(nt_scene_context_tree(c), nt_scene_context_node(c), NT_INVALIDATE_LAYOUT);
     return r ? nt_scene_context_fail(c, NULL, "Editor rejected its saved state") : r;
 }

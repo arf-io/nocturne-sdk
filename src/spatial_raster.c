@@ -330,11 +330,29 @@ static uint8_t modulate(uint8_t first, uint8_t last)
     return (uint8_t)(((unsigned)first*last+127)/255);
 }
 
-static double uv_value(const NtSpatialWeights *weights, double a, double b, double c)
+/* A triangle under a sample. Its weights are pairs of doubles first; the exact ones are worked out when a value needs them. */
+typedef struct Weights {
+    const NtSpatialProjection *projection;
+    NtSpatialScreenRatio screen;
+    const NtVec3 *view;
+    bool quickly, exactly;
+    NtSpatialQuick quick;
+    NtSpatialWeights exact;
+} Weights;
+
+/* The weighted mean of the corners' values, correctly rounded whichever arithmetic finds it. */
+static double mean(Weights *weights, double a, double b, double c)
 {
-    NtSpatialExact value;
-    nt_spatial_weighted(weights,a,b,c,&value);
-    return nt_spatial_exact_quotient(&value,&weights->divisor);
+    if (a == b && b == c) return a+0.0;             /* The weights are over their own sum. */
+    double value;
+    if (weights->quickly && nt_spatial_quick_mean(&weights->quick,a,b,c,&value)) return value;
+    if (!weights->exactly) {
+        (void)nt_spatial_ray_weights(weights->projection,weights->screen,weights->view,&weights->exact);
+        weights->exactly = true;
+    }
+    NtSpatialExact sum;
+    nt_spatial_weighted(&weights->exact,a,b,c,&sum);
+    return nt_spatial_exact_quotient(&sum,&weights->exact.divisor);
 }
 
 typedef struct BinRange { size_t x0, x1, y0, y1; bool empty; } BinRange;
@@ -488,23 +506,22 @@ static NtResult finish_fragment(const Build *build, NtSpatialFragment *fragment,
 }
 
 static NtResult triangle_layer(const Build *build, const RasterScene *scene, NtCellPoint sample, size_t index,
-                               const NtSpatialWeights *weights, const NtSpatialExact *depth, Layer *out,
-                               bool *keep)
+                               Weights *weights, Layer *out, bool *keep)
 {
     const TriangleInk *ink = &scene->inks[index];
     const NtSpatialMeshInstance *draw = ink->instance;
     const NtVec3 *view = scene->triangles[index].view;
     const NtPoint uv = {
-        uv_value(weights,ink->uv[0].x,ink->uv[1].x,ink->uv[2].x),
-        uv_value(weights,ink->uv[0].y,ink->uv[1].y,ink->uv[2].y)};
+        mean(weights,ink->uv[0].x,ink->uv[1].x,ink->uv[2].x),
+        mean(weights,ink->uv[0].y,ink->uv[1].y,ink->uv[2].y)};
     NtRgba color = modulate_color(draw->tint,ink->face);
     if (ink->colored) {
         const NtRgba *c = ink->colors;
         color = modulate_color(color,(NtRgba){
-            channel(uv_value(weights,c[0].red,c[1].red,c[2].red)),
-            channel(uv_value(weights,c[0].green,c[1].green,c[2].green)),
-            channel(uv_value(weights,c[0].blue,c[1].blue,c[2].blue)),
-            channel(uv_value(weights,c[0].alpha,c[1].alpha,c[2].alpha))});
+            channel(mean(weights,c[0].red,c[1].red,c[2].red)),
+            channel(mean(weights,c[0].green,c[1].green,c[2].green)),
+            channel(mean(weights,c[0].blue,c[1].blue,c[2].blue)),
+            channel(mean(weights,c[0].alpha,c[1].alpha,c[2].alpha))});
     }
     if (draw->texture) {
         NtRgba texel;
@@ -515,14 +532,51 @@ static NtResult triangle_layer(const Build *build, const RasterScene *scene, NtC
     NtSpatialFragment fragment = {
         .kind=NT_SPATIAL_TRIANGLE, .object_id=draw->object_id,
         .primitive_id=scene->triangles[index].primitive_id, .sample=sample,
-        .depth=nt_spatial_exact_quotient(depth,&weights->divisor),
-        .weights=nt_spatial_weights_value(weights), .uv=uv};
-    fragment.view = (NtVec3){uv_value(weights,view[0].x,view[1].x,view[2].x),
-                             uv_value(weights,view[0].y,view[1].y,view[2].y),-fragment.depth};
+        .depth=mean(weights,-view[0].z,-view[1].z,-view[2].z), .uv=uv};
+    if (build->options->shade)
+        fragment.weights = (NtVec3){mean(weights,1,0,0),mean(weights,0,1,0),mean(weights,0,0,1)};
+    if (build->options->shade || build->lit)
+        fragment.view = (NtVec3){mean(weights,view[0].x,view[1].x,view[2].x),
+                                 mean(weights,view[0].y,view[1].y,view[2].y),-fragment.depth};
     fragment.color = lit(build,color,ink->normal,fragment.view,&fragment.normal);
     const NtResult status = finish_fragment(build,&fragment,keep);
     *out = (Layer){fragment.depth,fragment.color,draw->owner,fragment.object_id,fragment.primitive_id,uv};
     return status;
+}
+
+/* The triangles under a sample, nearest first, as far as doubles are certain of them: which are hit, and in what order.
+ * More than this many in one place, or a doubt, and the exact search takes over. */
+enum { QUICK_HITS = 24 };
+typedef struct Hit { double low, high; size_t index; } Hit;
+
+static size_t certain_hits(const Build *build, const RasterScene *scene, NtSpatialScreenRatio screen,
+                           const uint32_t *candidates, size_t count, Hit *hits, bool *complete)
+{
+    const NtSpatialProjection *projection = &build->options->projection;
+    const NtSpatialScreen rounded = {.x=screen.numerator.x/screen.denominator.x,
+                                     .y=screen.numerator.y/screen.denominator.y};
+    size_t found = 0;
+    *complete = false;
+    for (size_t at = 0; at < count; ++at) {
+        const size_t i = candidates ? candidates[at] : at;
+        if (nt_spatial_outside(&scene->bounds[i],rounded)) continue;
+        const NtSpatialEstimate estimate = nt_spatial_estimate(projection,screen,scene->triangles[i].view);
+        if (estimate.miss) continue;
+        if (!estimate.hit || !estimate.ranged) return 0;
+        if (estimate.high < projection->near_depth || estimate.low > projection->far_depth) continue;
+        if (estimate.low < projection->near_depth || estimate.high > projection->far_depth || found == QUICK_HITS) return 0;
+        size_t slot = found++;
+        for (; slot && hits[slot-1].low > estimate.low; --slot) hits[slot] = hits[slot-1];
+        hits[slot] = (Hit){estimate.low,estimate.high,i};
+    }
+    /* Two whose depths may be the same are for the exact arithmetic, with everything behind them. */
+    double deepest = -INFINITY;
+    for (size_t i = 0; i < found; ++i) {
+        if (hits[i].high > deepest) deepest = hits[i].high;
+        if (i+1 < found && hits[i+1].low <= deepest) return i;
+    }
+    *complete = true;
+    return found;
 }
 
 /* Peel triangles nearest first until an opaque one closes the sample.
@@ -530,30 +584,56 @@ static NtResult triangle_layer(const Build *build, const RasterScene *scene, NtC
 static NtResult triangles(Build *build, const RasterScene *scene, NtSpatialScreenRatio screen,
                           NtCellPoint sample, size_t at)
 {
-    NtSpatialWeights weights;
-    NtSpatialExact depth, floor_depth, floor_divisor;
-    size_t index, floor_index = 0;
-    bool peeled = false;
     const uint32_t *candidates = NULL;
     size_t count = scene->count;
     if (scene->bin_start) {
         const size_t bin = ((size_t)sample.y/BIN_SAMPLES)*scene->bins_x+(size_t)sample.x/BIN_SAMPLES;
         count = scene->bin_start[bin+1]-scene->bin_start[bin];
+        if (!count) return NT_RESULT_OK;    /* Where every bin is empty there are no items to point into. */
         candidates = scene->bin_items+scene->bin_start[bin];
-        if (!count) return NT_RESULT_OK;
     }
-    for (;;) {
-        if (!nt_spatial_nearest_candidate(&build->options->projection,screen,scene->triangles,scene->bounds,
-                candidates,count,peeled ? &floor_depth : NULL,peeled ? &floor_divisor : NULL,floor_index,
-                &index,&weights,&depth)) break;
+    const NtSpatialProjection *projection = &build->options->projection;
+    Hit hits[QUICK_HITS];
+    bool complete;
+    const size_t certain = certain_hits(build,scene,screen,candidates,count,hits,&complete);
+    Weights weights = {.projection=projection,.screen=screen};
+    for (size_t i = 0; i < certain; ++i) {
         Layer layer;
         bool keep;
-        const NtResult status = triangle_layer(build,scene,sample,index,&weights,&depth,&layer,&keep);
+        weights.view = scene->triangles[hits[i].index].view;
+        weights.quickly = nt_spatial_quick_weights(projection,screen,weights.view,&weights.quick);
+        weights.exactly = false;
+        const NtResult status = triangle_layer(build,scene,sample,hits[i].index,&weights,&layer,&keep);
+        if (status != NT_RESULT_OK) return status;
+        if (keep) push(build,at,&layer);
+        if (keep && layer.color.alpha == 255) return NT_RESULT_OK;
+    }
+    if (complete) return NT_RESULT_OK;
+
+    /* The exact search goes on behind the last certain one. */
+    NtSpatialExact depth, floor_depth, floor_divisor;
+    size_t index, floor_index = 0;
+    bool peeled = certain != 0;
+    if (peeled) {
+        const NtVec3 *view = scene->triangles[hits[certain-1].index].view;
+        (void)nt_spatial_ray_weights(projection,screen,view,&weights.exact);
+        nt_spatial_weighted(&weights.exact,-view[0].z,-view[1].z,-view[2].z,&floor_depth);
+        nt_spatial_exact_copy(&floor_divisor,&weights.exact.divisor);
+        floor_index = hits[certain-1].index;
+    }
+    while (nt_spatial_nearest_candidate(projection,screen,scene->triangles,scene->bounds,candidates,count,
+               peeled ? &floor_depth : NULL,peeled ? &floor_divisor : NULL,floor_index,&index,&weights.exact,&depth)) {
+        Layer layer;
+        bool keep;
+        weights.view = scene->triangles[index].view;
+        weights.quickly = nt_spatial_quick_weights(projection,screen,weights.view,&weights.quick);
+        weights.exactly = true;
+        const NtResult status = triangle_layer(build,scene,sample,index,&weights,&layer,&keep);
         if (status != NT_RESULT_OK) return status;
         if (keep) push(build,at,&layer);
         if (keep && layer.color.alpha == 255) break;
         nt_spatial_exact_copy(&floor_depth,&depth);
-        nt_spatial_exact_copy(&floor_divisor,&weights.divisor);
+        nt_spatial_exact_copy(&floor_divisor,&weights.exact.divisor);
         floor_index = index;
         peeled = true;
     }

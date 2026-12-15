@@ -5,11 +5,11 @@
 # then a length of 8 s: the key is kept and shown past the end.
 wait 200
 dump timeline-new.cells
+# The first save asks its name: it keeps the one it has.
 key s ctrl
-wait 100
-# The first save asks about the Gallery: ask later.
-key escape
-wait 100
+wait 200
+key enter
+wait 200
 key /
 text Progress
 key enter
@@ -24,7 +24,7 @@ wait 200
 click-on @to=12 value
 key w
 wait 200
-click-on @to=16 periodUs
+click-on @to=16 period
 wait 500
 key enter
 key backspace
@@ -34,7 +34,7 @@ key backspace
 key backspace
 key backspace
 key backspace
-text 6000000
+text 6
 key enter
 wait 300
 dump timeline-natural.cells
@@ -63,3 +63,29 @@ key enter
 wait 300
 dump timeline-short.cells
 key s ctrl
+wait 200
+# The length has a track that goes on from it: its middle, 23 cells right of
+# the figure, is 8 s, and each cell from there is 0.2 s. A press two cells on
+# gives 8.4 s; a drag of five cells back from the middle gives 7.4 s, and the
+# whole drag is one step of undo. Then the arrows: 1 s, and 0.1 s with Alt.
+# At 80 by 24 the length still has its track, here while it has the focus.
+key ,
+key home
+wait 100
+click-on @from=56 @top=40 @dx=25 8 s
+wait 300
+dump timeline-pressed.cells
+drag-on @by=-5,0 @ms=400 @from=56 @top=40 @dx=23 8.4 s
+wait 300
+dump timeline-dragged.cells
+key z ctrl
+wait 300
+dump timeline-undone.cells
+key right
+key left alt
+wait 300
+dump timeline-stepped.cells
+size 80 24
+wait 300
+dump timeline-small.cells
+key escape

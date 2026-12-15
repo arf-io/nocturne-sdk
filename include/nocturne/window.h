@@ -74,7 +74,7 @@ typedef struct NtPanelContentProvider {
 NtResult nt_panel_content_mount(NtTree *tree, NtNodeId parent, NtMountOptions mount,
                                  const NtPanelContentProvider *provider, NtNodeId *out);
 /* Replace the provider in place: the old one is disposed and the new one
- * owned on success. Both must have update and event present alike (they
+ * owned on success and updated at the next tick. Both must have update and event present alike (they
  * decide the node's routing); otherwise INVALID_ARGUMENT changes nothing. */
 NtResult nt_panel_content_set(NtTree *tree, NtNodeId node, const NtPanelContentProvider *provider);
 

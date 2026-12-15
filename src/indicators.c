@@ -404,6 +404,7 @@ static NtResult mount_indicator(NtTree *tree, NtNodeId parent, NtMountOptions mo
         kind == PROGRESS ? &progress_ops : &animated_ops;
     result = nt_tree_mount(tree,parent,ops,state,mount,&state->node);
     if (result == NT_RESULT_OK) {
+        tree->nodes[state->node.slot].closed = kind == PROGRESS || kind == SCROLLBAR;
         if (kind == PROGRESS || kind == SCROLLBAR)
             nt_property_stock_table(tree, state->node,
                                         kind == PROGRESS ? &progress_property : &scrollbar_property, 1);
@@ -427,6 +428,25 @@ static NtResult get_indicator(const NtTree *tree, NtNodeId node, IndicatorKind k
     return NT_RESULT_OK;
 }
 
+/* Bars only: giving a cursor or a wait mark its options starts its phase again. */
+static bool same_bar(IndicatorKind kind, const IndicatorOptions *now, const IndicatorOptions *next)
+{
+    if (kind == PROGRESS) {
+        const NtProgressOptions *a = &now->progress, *b = &next->progress;
+        return a->value == b->value && a->maximum == b->maximum && nt_cell_style_same(a->filled,b->filled) &&
+            nt_cell_style_same(a->remaining,b->remaining) && a->vertical == b->vertical && a->reversed == b->reversed &&
+            a->ascii == b->ascii && !memcmp(&a->ramp,&b->ramp,sizeof(a->ramp));
+    }
+    if (kind != SCROLLBAR) return false;
+    const NtScrollBarOptions *a = &now->scrollbar, *b = &next->scrollbar;
+    return a->content == b->content && a->viewport == b->viewport && a->offset == b->offset &&
+        nt_cell_style_same(a->thumb,b->thumb) && nt_cell_style_same(a->track,b->track) && a->vertical == b->vertical &&
+        a->ascii == b->ascii && !memcmp(&a->thumb_glyph,&b->thumb_glyph,sizeof(a->thumb_glyph)) &&
+        !memcmp(&a->track_glyph,&b->track_glyph,sizeof(a->track_glyph)) &&
+        !memcmp(&a->focused_thumb_glyph,&b->focused_thumb_glyph,sizeof(a->focused_thumb_glyph)) &&
+        !memcmp(&a->focused_track_glyph,&b->focused_track_glyph,sizeof(a->focused_track_glyph));
+}
+
 static NtResult set_indicator(NtTree *tree, NtNodeId node, IndicatorKind kind, IndicatorOptions options)
 {
     if (!tree) return NT_RESULT_INVALID_ARGUMENT;
@@ -436,6 +456,7 @@ static NtResult set_indicator(NtTree *tree, NtNodeId node, IndicatorKind kind, I
     if (result != NT_RESULT_OK) return result;
     result = normalize(kind,&options);
     if (result != NT_RESULT_OK) return result;
+    if (same_bar(kind,&state->options,&options)) return NT_RESULT_OK;
     const bool rotates = kind == PROGRESS ? state->options.progress.vertical != options.progress.vertical :
         kind == SCROLLBAR && state->options.scrollbar.vertical != options.scrollbar.vertical;
     result = own_sequence(state,kind,&options);
@@ -449,7 +470,7 @@ static NtResult set_indicator(NtTree *tree, NtNodeId node, IndicatorKind kind, I
         state->phase = 0;
     }
     state->options = options;
-    nt_tree_dirty(tree,rotates ? NT_INVALIDATE_LAYOUT : NT_INVALIDATE_PAINT);
+    nt_tree_dirty_stock(tree,node.slot,rotates ? NT_INVALIDATE_LAYOUT : NT_INVALIDATE_PAINT);
     return NT_RESULT_OK;
 }
 

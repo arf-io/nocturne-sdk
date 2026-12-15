@@ -76,6 +76,8 @@ static void refusals(void)
     CHECK(refused("[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"walk\",\"round\":1}]"));
     CHECK(refused("[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"walk\",\"seed\":-1}]"));
     CHECK(refused("[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"walk\",\"intervalUs\":-5}]"));
+    CHECK(refused("[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"walk\",\"restart\":\"changed\"}]"));
+    CHECK(refused("[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"walk\",\"restart\":1}]"));
     /* Thirty-three lines, and a line of 600 bytes. */
     char text[2048];
     int n = snprintf(text, sizeof text, "[{\"op\":\"label\",\"id\":\"a\",\"field\":\"text\",\"source\":\"cycle\",\"lines\":[");
@@ -241,6 +243,67 @@ static void lists(void)
 
 /* follow reads what the person chose: a checkbox's state picks a line, and a
  * line that reads as a boolean or a number is written as one. */
+/* How many of the title's letters have arrived: they are drawn at full opacity. */
+static int letters(NtScene *scene)
+{
+    const NtFrame *frame;
+    int n = 0;
+    if (nt_scene_render(scene, (NtCellSize){24, 3}, &frame) != NT_RESULT_OK) exit(1);
+    for (int32_t x = 0; x < 24; ++x) {
+        NtCellView c;
+        CHECK(nt_frame_cell(frame, (NtCellPoint){x, 0}, &c) == NT_RESULT_OK);
+        n += c.glyph.count && c.glyph.data[0] != ' ' && c.style.foreground.alpha == 255;
+    }
+    return n;
+}
+
+/* A line read every 100 ms that changes at one second, in a title that takes
+ * 400 ms to arrive: how many letters show at each tenth of a second. */
+static void arrivals(const char *restart, int shown[21])
+{
+    NtScene *scene = scene_with("[{\"op\":\"panel\",\"id\":\"root\",\"fill\":\"#101319\"},"
+                                "{\"op\":\"text-effect\",\"id\":\"title\",\"parent\":\"root\",\"text\":\"\",\"foreground\":\"#ffffff\",\"frameUs\":16000,"
+                                "\"effect\":{\"durationUs\":400000,\"visibility\":\"reveal\"}}]");
+    char list[400];
+    snprintf(list, sizeof list, "[{\"op\":\"text-effect\",\"id\":\"title\",\"field\":\"text\",\"source\":\"clock\",\"format\":\"minute-%%M\","
+             "\"intervalUs\":100000%s%s}]", restart ? ",\"restart\":" : "", restart ? restart : "");
+    NtSceneFeeds *feeds = NULL;
+    const NtSceneFeedOptions late = {.wall_seconds = 59};
+    CHECK(nt_scene_feeds_create(NULL, view(list), &late, &feeds) == NT_RESULT_OK);
+    for (int k = 0; feeds && k <= 20; ++k) {
+        CHECK(nt_scene_feeds_run(feeds, scene, (NtTimeUs)k * 100000) == NT_RESULT_OK);
+        CHECK(nt_scene_advance(scene, (NtTimeUs)k * 100000 + 99999, NT_MOTION_FULL) == NT_RESULT_OK);
+        shown[k] = letters(scene);
+    }
+    nt_scene_feeds_destroy(feeds);
+    nt_scene_destroy(scene);
+}
+
+static void restarts(void)
+{
+    int every[21] = {0}, change[21] = {0}, never[21] = {0};
+    arrivals("true", every);
+    arrivals("\"change\"", change);
+    arrivals(NULL, never);
+    for (int k = 0; k <= 20; ++k) {
+        CHECK(every[k] == 0);                                    /* true: begun again at every write, it never arrives */
+        CHECK(never[k] == (k < 3 ? 0 : 9));                      /* absent: once, and the new minute is simply there */
+        CHECK(change[k] == (k % 10 < 3 && k < 20 ? 0 : 9));      /* change: once for minute 00, and once for minute 01 */
+    }
+
+    /* An element that is not there yet: its effect starts when it has come. */
+    NtScene *scene = scene_with("{\"op\":\"panel\",\"id\":\"root\",\"fill\":\"#101319\"}");
+    NtSceneFeeds *feeds = NULL;
+    CHECK(nt_scene_feeds_create(NULL, view("[{\"op\":\"text-effect\",\"id\":\"title\",\"field\":\"text\",\"source\":\"cycle\",\"lines\":[\"one\"],"
+                                           "\"intervalUs\":100000,\"restart\":\"change\"}]"), NULL, &feeds) == NT_RESULT_OK);
+    CHECK(nt_scene_feeds_run(feeds, scene, 0) != NT_RESULT_OK);
+    CHECK(nt_scene_command(scene, view("{\"op\":\"text-effect\",\"id\":\"title\",\"parent\":\"root\",\"text\":\"-\"}")) == NT_RESULT_OK);
+    CHECK(nt_scene_feeds_run(feeds, scene, 100000) == NT_RESULT_OK && shows(scene, "\"startUs\":100000"));
+    CHECK(nt_scene_feeds_run(feeds, scene, 200000) == NT_RESULT_OK && shows(scene, "\"startUs\":100000"));
+    nt_scene_feeds_destroy(feeds);
+    nt_scene_destroy(scene);
+}
+
 static void follow(void)
 {
     NtScene *scene = scene_with("[{\"op\":\"box\",\"id\":\"root\",\"kind\":\"column\"},"
@@ -342,6 +405,7 @@ int main(void)
     refusals();
     sources();
     lists();
+    restarts();
     follow();
     formulas();
     if (failures) fprintf(stderr, "%d failures\n", failures);

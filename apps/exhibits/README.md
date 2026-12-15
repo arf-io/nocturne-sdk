@@ -7,7 +7,7 @@ the unit the Studio opens and exports.
 apps/exhibits/<id>/
   scene.json   the document: scene commands over the SDK's components
   feed.c       its ExhibitSpec, its live data, and any formulas it registers
-  feed.rs  feed.go  feed.py  feed.ts  feed.wasm.mjs   the same feed, per language (placard)
+  feed.rs  feed.go  feed.py  feed.ts  feed.wasm.mjs   the same code, per language, which the Gallery shows
 apps/exhibits/ORDER   what hangs, one id per line, in order
 ```
 
@@ -40,7 +40,7 @@ Rules that keep a document usable everywhere:
   text effects, particle emitters, rule patterns and paint tracks, or from
   the feed. Never from a wall clock inside a formula.
 
-## The feed
+## The code that supplies the data
 
 `feed.c` defines `const ExhibitSpec exhibit_<id>` (see
 [signal/feed.c](signal/feed.c)). Its `feed(exhibit, now)` runs before every
@@ -58,6 +58,10 @@ the feed sends the commands with the scene's time.
 `open` runs before the document loads: register callbacks and allocate
 `exhibit->data` there; free it in `close`. Real data (the system, files, a
 clock) is read in the feed, never faked when the real thing is available.
+
+Every exhibit here is Featured: the site's front page hangs two of them at a
+time, drawn by lot, and changes one every so often (`apps/front`). An exhibit
+that should not be shown there says `.not_featured = true`.
 
 Run one exhibit without the hall:
 

@@ -81,7 +81,7 @@ export interface InputEffect {
 
 /** The prompt's look and behaviour. Omitted members keep nt_prompt_options_default. */
 export interface PromptLook {
-  readonly flow?: "marquee" | "grow";
+  readonly flow?: "marquee" | "grow" | "grow-words";
   readonly unit?: "cluster" | "scalar";
   readonly minRows?: number;
   readonly maxRows?: number;
@@ -192,7 +192,7 @@ export function writePromptLook(host: HookHost, arena: RawArena, options: number
   const type = "NtPromptOptions";
   const word = (name: string, value?: number) => { if (value !== undefined) setNativeField(arena, options, type, name, toU32(value)); };
   const flag = (name: string, value?: boolean) => { if (value !== undefined) setNativeField(arena, options, type, name, value ? 1 : 0); };
-  setChoice(arena, options, type, "flow", ["marquee", "grow"], look.flow);
+  setChoice(arena, options, type, "flow", ["marquee", "grow", "grow-words"], look.flow);
   setChoice(arena, options, type, "unit", ["cluster", "scalar"], look.unit);
   word("min_rows", look.minRows);
   word("max_rows", look.maxRows);

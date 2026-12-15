@@ -444,6 +444,12 @@ static NtResult widget_apply(NtSceneContext *c, const NtSceneArgs *a, void *user
         return nt_scene_context_fail(c, NULL, "Circular shape settings require pie/donut");
     if (strcmp(kind, "donut") && nt_scene_present(nt_scene_get(a, "innerRadius")))
         return nt_scene_context_fail(c, "innerRadius", "innerRadius requires donut");
+    if (!strcmp(kind, "edge")) {
+        /* data is x, y, x, y ...; an edge takes two points. */
+        const uint32_t data = nt_json_field(record, 0, "data");
+        if (data != NT_JSON_NONE && nt_json_token(record, data)->count % 4)
+            return nt_scene_context_fail(c, "data", "An edge takes two points, so four numbers (x, y, x, y), and some are left over");
+    }
     const bool replay = nt_scene_bool(nt_scene_get(a, "replay"));
     if (catalog_number(record, "old.atUs", -1) >= 0 && !replay) return NT_RESULT_OK;
     CatalogText t = {0};

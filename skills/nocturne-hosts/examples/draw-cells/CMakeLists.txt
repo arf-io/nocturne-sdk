@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(NocturneDrawCells LANGUAGES C)
 
 # cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/nocturne-install
-find_package(Nocturne 2.1 CONFIG REQUIRED COMPONENTS nocturne)
+find_package(Nocturne 2.2 CONFIG REQUIRED COMPONENTS nocturne)
 
 add_executable(draw_cells draw_cells.c)
 target_link_libraries(draw_cells PRIVATE Nocturne::nocturne)
