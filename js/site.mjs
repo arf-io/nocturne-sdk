@@ -1,11 +1,17 @@
 // What the pages do: start the Nocturne applications on their stages,
 // switch code tabs, and hand a full-window application its files.
-import {App, Stage, Files} from './host.mjs?v=0a258b9b2929';
+import {App, Stage, Files, keptDirectories} from './host.mjs?v=4b8704cdcb09';
+import {Front} from './front.mjs?v=64afc951217f';
+import {Console} from './console.mjs?v=dbdd9aa0feff';
 import {tray} from './downloads.mjs?v=da0d529235c0';
+
+// Before any stage starts, so that what starting says is heard too. The
+// Gallery's Logbook reads it; nothing of it is stored or sent.
+const heard = new Console().listen(window);
 
 const here = new URL('.', import.meta.url);          // .../js/
 const root = new URL('..', here);                    // the site's root
-const VERSIONS = {"front":"68c0ea0f1003","gallery":"ba694660cd47","studio":"018e4b1c51ad","play":"d9b3576317b9"};                     // filled by the build: a hash of each program's content
+const VERSIONS = {"front":"551c18ebf318","gallery":"5354b8a67424","studio":"b294ad676347","play":"f6ab15b3b7f3"};                     // filled by the build: a hash of each program's content
 const wasm = name => new URL(`wasm/${name}.wasm${VERSIONS[name] ? `?v=${VERSIONS[name]}` : ''}`, root).href;
 
 const number = (el, name, fallback) => (el.dataset[name] === undefined ? fallback : Number(el.dataset[name]));
@@ -28,10 +34,23 @@ async function start(el) {
         let args = el.dataset.args ? JSON.parse(el.dataset.args) : [];
         if (el.dataset.hashExhibit !== undefined && location.hash.length > 1)
             args = [...args, '--exhibit', decodeURIComponent(location.hash.slice(1)).replace(/[^a-z0-9_]/g, ''), '--inside'];
+        // Another site opens beside this one, so nothing in the application is lost.
+        const open = href => {
+            const url = new URL(href, root);
+            if (url.origin !== location.origin) window.open(url.href, '_blank', 'noopener');
+            else window.location.href = url.href;
+        };
+        if (el.dataset.app === 'front') {
+            el.stage = await Front.start(el, {front: wasm('front'), play: wasm('play')}, {open, log: (fd, line) => console.debug(`[front] ${line}`)});
+            el.dataset.state = 'running';
+            return;
+        }
         const files = new Files();
-        // The Studio's library lives in this browser.
-        // On the Studio page so do the models dropped on it.
-        if (el.dataset.app === 'studio') await files.persist('/library', '/tdfiglet', ...(el.dataset.models ? ['/models'] : []));
+        // The Studio's library lives in this browser, and so do the models dropped on its page.
+        // The Gallery's journal (Starwrite) is kept here too: nothing a person writes leaves the browser.
+        const kept = keptDirectories(el.dataset.app, el.dataset);
+        if (kept.length) await files.persist(...kept);
+        heard.attach(files);
         let fonts = null;
         const app = await App.start(wasm(el.dataset.app), {
             args, files,
@@ -39,12 +58,7 @@ async function start(el) {
                 if (fonts && line.startsWith('nocturne:fetch-tdf ')) fonts(line.slice(19).trim());
                 else console.debug(`[${el.dataset.app}] ${line}`);
             },
-            // Another site opens beside this one, so nothing in the application is lost.
-            open: href => {
-                const url = new URL(href, root);
-                if (url.origin !== location.origin) window.open(url.href, '_blank', 'noopener');
-                else window.location.href = url.href;
-            },
+            open,
         });
         const stage = new Stage(canvas, app, {
             cell: number(el, 'cell', 9),
@@ -124,20 +138,23 @@ export function drawn(stage, frames) {
 // /models and the Studio reads it into a Model; it is kept in this browser
 // (IndexedDB), and after a reload the page hands the last one to the Studio
 // again; a screen saved to the library carries its model with it. A program
-// in C, Rust, Go, Python or TypeScript goes under /imports and the Studio
-// opens it as a project, reading it without running it. Nothing leaves the
-// browser.
+// in C, Rust, Go, Python or TypeScript, or a design (.json), goes under
+// /imports and the Studio opens it as a project, reading it without running
+// it. Any other file goes under /files: the row of the desk that asks for one
+// takes it, or the Studio says that nothing does. Nothing leaves the browser.
 const LAST = 'nocturne-studio-last-model';
-const PROGRAM = /\.(c|h|rs|go|py|ts|mts|tsx)$/i;
+const PROGRAM = /\.(c|h|rs|go|py|ts|mts|tsx|json)$/i;
+// The Studio says how large a file may be; more than this is not read for it to say so.
+const MOST = 64 * 1024 * 1024;
 
 function models(el, app, files, input) {
     const take = async file => {
-        const model = file && /\.obj$/i.test(file.name), program = file && PROGRAM.test(file.name);
-        if (!model && !program) return;
+        if (!file) return;
+        const model = /\.obj$/i.test(file.name), folder = model ? '/models' : PROGRAM.test(file.name) ? '/imports' : '/files';
         const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80);
-        const path = `/${model ? 'models' : 'imports'}/${name}`;
-        const data = new Uint8Array(await file.arrayBuffer());
-        files.dirs.add(model ? '/models' : '/imports');
+        const path = `${folder}/${name}`;
+        const data = new Uint8Array(await file.slice(0, MOST).arrayBuffer());
+        files.dirs.add(folder);
         files.set(path, data);
         if (model) {
             files.keep?.(path, data);
@@ -164,7 +181,9 @@ function models(el, app, files, input) {
 
 // A demonstration: input sent to an application as a visitor would send
 // it, until the visitor touches the stage. Steps:
-//   ['wait', ms] ['click', x, y] ['drag', x0, y0, x1, y1, ms] ['key', name, mods] ['text', string] ['loop']
+//   ['wait', ms] ['click', x, y] ['drag', x0, y0, x1, y1, ms] ['key', name, mods] ['text', string] ['made']
+// 'made' is where the screen is finished and only playing it is left. For a visitor who has asked for reduced motion
+// the steps up to there are taken at once, out of sight, and the finished screen stands still.
 const KEYS = {escape: 0x110000, enter: 0x110001, tab: 0x110002, backspace: 0x110003, home: 0x110006, end: 0x110007,
               up: 0x11000a, down: 0x11000b, left: 0x11000c, right: 0x11000d, space: 32};
 const DEMOS = {
@@ -173,37 +192,48 @@ const DEMOS = {
     // the timeline 4 s, key the bar's value at the start, move the playhead
     // to 3 s and type 96, play it, then show the code. The cells are those
     // of that layout (the shelf and the configurator share the bar on the
-    // left: the second placement goes back to the shelf tab first);
+    // left: each placement goes to the shelf tab first);
     // apps/studio/test/demo.script runs the same steps, and NK_SCRIPT_TRACE=1
     // prints the cells its text-anchored steps land on.
     studio: [
         ['wait', 1400], ['key', 'space'], ['key', 'home'],
-        ['click', 8, 9], ['wait', 400], ['click', 3, 4], ['wait', 300], ['click', 8, 35], ['wait', 400],
+        ['click', 3, 4], ['wait', 300], ['click', 8, 9], ['wait', 400], ['click', 3, 4], ['wait', 300], ['click', 8, 35], ['wait', 400],
         ['drag', 113, 22, 113, 26, 500], ['wait', 900],
         ['click', 81, 43], ['wait', 100], ['click', 81, 43], ['text', '4'], ['key', 'enter'], ['wait', 600],
-        ['click', 3, 20], ['wait', 600], ['key', 'k'], ['wait', 700],
+        ['click', 3, 24], ['wait', 600], ['key', 'k'], ['wait', 700],
         ['click', 143, 44], ['wait', 700],
-        ['click', 3, 20], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
-        ['key', 'home'], ['key', 'space'], ['wait', 7000],
+        ['click', 3, 24], ['wait', 700], ['text', '96'], ['key', 'enter'], ['wait', 700],
+        ['made'], ['key', 'home'], ['key', 'space'], ['wait', 7000],
         ['key', 'c'], ['wait', 5000], ['key', 'c'], ['wait', 1500],
     ],
 };
 
 async function demo(stage, el) {
     const steps = DEMOS[el.dataset.demo];
-    if (!steps || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!steps) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.classList.toggle('preparing', still);
+    try { await play(stage, el, steps, still); }
+    finally { el.classList.remove('preparing'); }
+}
+
+async function play(stage, el, steps, still) {
     let taken = false;
     const take = () => { taken = true; el.classList.add('taken'); };
     for (const type of ['pointerdown', 'keydown']) el.addEventListener(type, take, {once: true, capture: true});
     const app = stage.app;
-    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    // Shorter than this and two clicks on one field are taken for a double click.
+    const wait = ms => new Promise(resolve => setTimeout(resolve, still ? Math.min(ms, 180) : ms));
     // Only while the stage is on screen: its clock stops when it is not.
     const shown = async () => { while (!stage.visible || document.hidden) await wait(300); };
     for (const [verb, ...a] of steps) {
         await shown();
         if (taken) return;
         if (verb === 'wait') await wait(a[0]);
-        else if (verb === 'click') {
+        else if (verb === 'made') {
+            el.dataset.made = 'true';
+            if (still) return;
+        } else if (verb === 'click') {
             app.pointer(0, a[0], a[1]); app.pointer(1, a[0], a[1], 1, 1);
             await wait(60);
             app.pointer(2, a[0], a[1], 1, 0);

@@ -7,9 +7,12 @@
 // in-memory file system so fopen works), the frame loop, and the browser's
 // input turned into the SDK's events. One module instance per application.
 import {CellCanvas} from './canvas.mjs?v=8c79acfe8653';
+import {Files} from './files.mjs?v=a46c82bacf10';
+
+export {Files};
 
 const PARK = Symbol('park');
-const E = {SUCCESS: 0, BADF: 8, EXIST: 20, INVAL: 28, NOENT: 44, NOSYS: 52, NOTDIR: 54, SPIPE: 70};
+const E = {SUCCESS: 0, BADF: 8, EXIST: 20, INVAL: 28, ISDIR: 31, NOENT: 44, NOSYS: 52, NOTDIR: 54, SPIPE: 70};
 
 export const KEY = {
     Escape: 0x110000, Enter: 0x110001, Tab: 0x110002, Backspace: 0x110003, Insert: 0x110004, Delete: 0x110005,
@@ -19,82 +22,12 @@ export const KEY = {
 };
 const MOD = {SHIFT: 1, ALT: 2, CONTROL: 4, SUPER: 8};
 
-// Files the application reads and writes, by absolute path.
-export class Files {
-    constructor() { this.files = new Map(); this.dirs = new Set(['/']); this.onwrite = null; this.keep = null; }
-    // Keep the files under a directory in the browser's storage, so they are
-    // there next time (the Studio's library). They live in IndexedDB, which
-    // holds a screen carrying a model of several megabytes; a library an
-    // earlier page kept in localStorage is read and moved there. Storage that
-    // is full or refused only loses the keeping, never the write.
-    async persist(...directories) {
-        const prefix = 'nocturne-file:';
-        const dirs = directories.map(Files.norm);
-        const under = path => dirs.some(dir => path.startsWith(dir + '/'));
-        const db = await Files.database().catch(error => { console.warn('this browser keeps no IndexedDB', error); return null; });
-        const known = path => {
-            for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) this.dirs.add(path.slice(0, at));
-        };
-        try {
-            const moved = [];
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (!key?.startsWith(prefix) || !under(key.slice(prefix.length))) continue;
-                const path = key.slice(prefix.length);
-                this.set(path, localStorage.getItem(key));
-                known(path);
-                moved.push([key, path]);
-            }
-            if (db) for (const [key, path] of moved)
-                await Files.put(db, path, this.get(path)).then(() => localStorage.removeItem(key)).catch(() => {});
-        } catch (error) { console.warn('the library could not be read from this browser', error); }
-        if (db) {
-            for (const [path, data] of await Files.all(db).catch(() => []))
-                if (under(path)) { this.set(path, data); known(path); }
-        }
-        this.keep = (path, data) => {
-            if (!under(path)) return;
-            if (db) Files.put(db, path, data).catch(error => console.warn('the library could not be kept in this browser', error));
-            else try { localStorage.setItem(prefix + path, new TextDecoder().decode(data)); }
-            catch (error) { console.warn('the library could not be kept in this browser', error); }
-        };
-    }
-    static database() {
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open('nocturne-files', 1);
-            request.onupgradeneeded = () => request.result.createObjectStore('files');
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-    }
-    static put(db, path, data) {
-        return new Promise((resolve, reject) => {
-            const write = db.transaction('files', 'readwrite');
-            write.objectStore('files').put(data.slice(), path);
-            write.oncomplete = () => resolve();
-            write.onerror = () => reject(write.error);
-        });
-    }
-    static all(db) {
-        return new Promise((resolve, reject) => {
-            const store = db.transaction('files').objectStore('files');
-            const keys = store.getAllKeys(), values = store.getAll();
-            values.onsuccess = () => resolve(keys.result.map((key, i) => [key, values.result[i]]));
-            values.onerror = () => reject(values.error);
-        });
-    }
-    static norm(path) {
-        const out = [];
-        for (const part of path.split('/')) {
-            if (!part || part === '.') continue;
-            if (part === '..') out.pop(); else out.push(part);
-        }
-        return '/' + out.join('/');
-    }
-    set(path, data) { this.files.set(Files.norm(path), typeof data === 'string' ? new TextEncoder().encode(data) : data); }
-    get(path) { return this.files.get(Files.norm(path)); }
-    text(path) { const d = this.get(path); return d ? new TextDecoder().decode(d) : null; }
-    list() { return [...this.files.keys()].sort(); }
+// The directories of its files that a program keeps in this browser, by its name and its stage's data attributes:
+// the Studio's library (and the models dropped on its page), and the Gallery's journal.
+export function keptDirectories(app, data = {}) {
+    if (app === 'studio') return ['/library', '/tdfiglet', ...(data.models ? ['/models'] : [])];
+    if (app === 'gallery') return ['/journal'];
+    return [];
 }
 
 function wasi(state) {
@@ -203,6 +136,19 @@ function wasi(state) {
             view().setUint32(out, next++, true);
             return E.SUCCESS;
         },
+        path_rename(fromfd, at, n, tofd, to, length) {
+            const from = resolve(fromfd, at, n), target = resolve(tofd, to, length);
+            if (from === null || target === null) return E.BADF;
+            // Files only: no application here renames a directory.
+            if (state.files.dirs.has(from) || state.files.dirs.has(target)) return E.ISDIR;
+            return state.files.move(from, target) ? E.SUCCESS : E.NOENT;
+        },
+        path_unlink_file(dirfd, at, n) {
+            const path = resolve(dirfd, at, n);
+            if (path === null) return E.BADF;
+            if (state.files.dirs.has(path)) return E.ISDIR;
+            return state.files.remove(path) ? E.SUCCESS : E.NOENT;
+        },
         fd_close(fd) {
             const file = fds.get(fd);
             if (!file) return fd <= 3 ? E.SUCCESS : E.BADF;
@@ -297,17 +243,27 @@ export function compile(url) {
 // One running application.
 export class App {
     // options: args (after the program name), files (a Files), log(fd, line),
-    // open(url) for nk_app_open.
-    static async start(url, {args = [], files = new Files(), log = () => {}, open = () => {}} = {}) {
-        const module = await compile(url);
+    // open(url) for nk_app_open, copy(text) for nk_app_copy: the browser's
+    // clipboard, which a page has only over https or on this machine; false without one;
+    // env: more of the program's environment. url may be a compiled module.
+    static async start(url, {args = [], env = {}, files = new Files(), log = () => {}, open = () => {},
+                             copy = text => {
+                                 if (!navigator.clipboard) return false;
+                                 navigator.clipboard.writeText(text).catch(error => console.warn('not copied:', error));
+                                 return true;
+                             }} = {}) {
+        const module = url instanceof WebAssembly.Module ? url : await compile(url);
         const zone = new Intl.DateTimeFormat('en', {timeZoneName: 'short'}).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value ?? '';
-        const state = {memory: null, args: ['nocturne', ...args], env: /^[A-Za-z0-9+: -]{1,15}$/.test(zone) ? [`NK_ZONE=${zone}`] : [], files, log};
+        const said = Object.entries(env).map(([name, value]) => `${name}=${value}`);
+        if (/^[A-Za-z0-9+: -]{1,15}$/.test(zone)) said.push(`NK_ZONE=${zone}`);
+        const state = {memory: null, args: ['nocturne', ...args], env: said, files, log};
         const decoder = new TextDecoder();
         const instance = await WebAssembly.instantiate(module, {
             wasi_snapshot_preview1: wasi(state),
             nocturne: {
                 park() { throw PARK; },
                 open(at, n) { open(decoder.decode(new Uint8Array(state.memory.buffer, at, n).slice())); },
+                copy(at, n) { return copy(decoder.decode(new Uint8Array(state.memory.buffer, at, n).slice())) ? 1 : 0; },
             },
         });
         state.memory = instance.exports.memory;
@@ -353,6 +309,49 @@ export class App {
         this.shown = {columns, rows, cells, clusters};
         return this.shown;
     }
+    // Advance to timeUs and return only what differs from the frame before, or null where nothing does:
+    // {columns, rows, runs, words, texts}: runs of changed cells (row, first column, column after the last), the four
+    // words of each of those cells one after another, and the text of each that is more than one scalar, by its index
+    // in the grid. The arrays are the caller's to keep or to send to another thread.
+    change(timeUs, columns, rows) {
+        columns = Math.max(8, columns); rows = Math.max(4, rows);
+        const result = this.x.nw_frame(timeUs, columns, rows);
+        if (result === -1) return null;
+        if (result) throw new Error(`nocturne: frame failed (${result})`);
+        const {buffer} = this.x.memory, spans = new Int32Array(buffer, this.x.nw_changed(), rows * 2), runs = [];
+        let count = 0;
+        for (let y = 0; y < rows; y++) {
+            const first = spans[y * 2], last = spans[y * 2 + 1];
+            if (last > first) { runs.push(y, first, last); count += last - first; }
+        }
+        if (!count) return null;
+        const cells = new Uint32Array(buffer, this.x.nw_cells(), columns * rows * 4), words = new Uint32Array(count * 4), clusters = [];
+        let to = 0;
+        for (let r = 0; r < runs.length; r += 3) {
+            const from = runs[r] * columns + runs[r + 1], n = runs[r + 2] - runs[r + 1];
+            words.set(cells.subarray(from * 4, (from + n) * 4), to * 4);
+            for (let i = 0; i < n; i++) if (words[(to + i) * 4 + 3] & 4) clusters.push(from + i);
+            to += n;
+        }
+        const texts = new Map(clusters.map(i => {
+            const at = this.x.nw_glyph(i % columns, Math.floor(i / columns));
+            return [i, this.decoder.decode(new Uint8Array(this.x.memory.buffer, at, this.x.nw_length()).slice())];
+        }));
+        return {columns, rows, runs: Int32Array.from(runs), words, texts};
+    }
+    // The numbers of a part the page draws itself (apps/kit/nk.h, NkPart), where they have changed since they were last
+    // asked for; null where they have not.
+    part(part) {
+        const version = this.x.nw_part_version(part);
+        this.seen ??= new Map();
+        if (version === (this.seen.get(part) ?? 0)) return null;
+        this.seen.set(part, version);
+        return new Float32Array(this.x.memory.buffer, this.x.nw_part(part), this.x.nw_part_count(part)).slice();
+    }
+    // The name a number of a part stands for.
+    name(index) { return this.decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.nw_name(index), this.x.nw_name_length(index)).slice()); }
+    // Keep the cells' own alpha, for a page that draws them over something.
+    set clear(value) { this.x.nw_clear(value ? 1 : 0); }
     key(key, modifiers = 0, text = '') { return this.withText(text, (at, n) => this.x.nw_key(key, modifiers, 0, at, n)); }
     text(text, paste = false) { return this.withText(text, (at, n) => this.x.nw_text(at, n, paste ? 1 : 0)); }
     pointer(kind, x, y, button = 0, pressed = 0, modifiers = 0) { return this.x.nw_pointer(kind, x | 0, y | 0, button, pressed, modifiers); }
@@ -370,12 +369,15 @@ const button = index => (index === 0 ? 1 : index === 1 ? 2 : index === 2 ? 4 : 0
 //   wheel: 'always', or 'focus' so a page still scrolls past an unfocused stage
 //   tab: whether Tab goes to the application (else it moves focus as usual)
 //   fps: 0 (the default) draws every frame the display shows; a number caps it
+//   cells: what shows the cells, where it is not a canvas of cells
+//   tap: a finger presses when it is lifted where it came down, so one that only scrolls the page presses nothing
+const ASLEEP_MS = 10000;                            // no picture takes this long: the machine was asleep
 export class Stage {
     constructor(canvas, app, {cell = 9, minColumns = 40, minRows = 12, maxColumns = 400, maxRows = 160, columns = 0, rows = 0,
-                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 0} = {}) {
-        this.canvas = canvas; this.app = app; this.cells = new CellCanvas(canvas, {cellWidth: cell});
-        this.options = {cell, minColumns, minRows, maxColumns, maxRows, columns, rows, keys, wheel, tab, onquit, onframe, fps};
-        this.epoch = null; this.visible = true; this.raf = 0; this.last = -1e9; this.wheelRest = 0; this.cost = [0, 0];
+                              keys = 'focus', wheel = 'focus', tab = false, onquit = null, onframe = null, fps = 0, cells = null, tap = false} = {}) {
+        this.canvas = canvas; this.app = app; this.cells = cells ?? new CellCanvas(canvas, {cellWidth: cell});
+        this.options = {cell, minColumns, minRows, maxColumns, maxRows, columns, rows, keys, wheel, tab, onquit, onframe, fps, tap};
+        this.epoch = null; this.visible = true; this.paused = false; this.raf = 0; this.last = -1e9; this.wheelRest = 0; this.cost = [0, 0];
         this.reduced = matchMedia('(prefers-reduced-motion: reduce)');
         app.reduced = this.reduced.matches;
         this.reduced.addEventListener?.('change', () => { app.reduced = this.reduced.matches; });
@@ -409,9 +411,10 @@ export class Stage {
     observe() {
         new IntersectionObserver(entries => {
             this.visible = entries[entries.length - 1].isIntersecting;
+            if (!this.visible) this.paused = true;
             this.schedule();
         }, {rootMargin: '80px'}).observe(this.canvas);
-        document.addEventListener('visibilitychange', () => this.schedule());
+        document.addEventListener('visibilitychange', () => { if (document.hidden) this.paused = true; this.schedule(); });
     }
     schedule() {
         if (this.raf || !this.visible || document.hidden || this.dead) return;
@@ -419,24 +422,16 @@ export class Stage {
     }
     tick(at) {
         this.raf = 0;
+        if (!this.visible || document.hidden) return;          // asked for before it went out of sight
         // Every frame the display shows (60, 120, 240 a second, as it refreshes), unless fps asks for fewer.
         if (!this.options.fps || at - this.last >= 1000 / this.options.fps - 2) {
             this.last = at;
-            // The application's clock only runs while it is being shown.
-            if (this.epoch === null) this.epoch = at; else if (at - this.shown > 400) this.epoch += at - this.shown - 16;
+            // The application's clock only runs while it is being shown. It is the display's clock: a machine that takes
+            // long over a picture shows fewer of them, and the motion keeps its pace.
+            if (this.epoch === null) this.epoch = at; else if (this.paused || at - this.shown > ASLEEP_MS) this.epoch += at - this.shown - 16;
+            this.paused = false;
             this.shown = at;
-            try {
-                const {cell, columns, rows} = this.grid();
-                this.cells.setCellWidth(cell);
-                const before = performance.now();
-                const frame = this.app.frame((at - this.epoch) * 1000, columns, rows);
-                const between = performance.now();
-                this.cells.draw(frame);
-                // Milliseconds per frame, smoothed: [the application, the canvas].
-                this.cost[0] += (between - before - this.cost[0]) * 0.1;
-                this.cost[1] += (performance.now() - between - this.cost[1]) * 0.1;
-                this.options.onframe?.(frame);
-            } catch (error) {
+            try { this.picture((at - this.epoch) * 1000); } catch (error) {
                 this.dead = true;
                 console.error(error);
                 this.canvas.dispatchEvent(new CustomEvent('nocturne-error', {detail: error, bubbles: true}));
@@ -444,6 +439,23 @@ export class Stage {
             }
         }
         this.schedule();
+    }
+
+    // One picture, at this moment of the application's clock.
+    picture(timeUs) {
+        const {cell, columns, rows} = this.grid();
+        this.cells.setCellWidth(cell);
+        const before = performance.now();
+        const frame = this.app.frame(timeUs, columns, rows);
+        const between = performance.now();
+        this.cells.draw(frame);
+        this.spent(between - before, performance.now() - between);
+        this.options.onframe?.(frame);
+    }
+    // Milliseconds per frame, smoothed: [the application, the canvas].
+    spent(application, canvas) {
+        this.cost[0] += (application - this.cost[0]) * 0.1;
+        this.cost[1] += (canvas - this.cost[1]) * 0.1;
     }
 
     cellAt(e) { return this.cells.cellAt(e.clientX, e.clientY); }
@@ -454,7 +466,9 @@ export class Stage {
     listen() {
         const c = this.canvas, o = this.options;
         c.addEventListener('pointermove', e => { const p = this.cellAt(e); this.app.pointer(0, p.x, p.y, 0, buttons(e.buttons), modifiers(e)); });
+        let finger = null;
         c.addEventListener('pointerdown', e => {
+            if (o.tap && e.pointerType === 'touch') { finger = {id: e.pointerId, x: e.clientX, y: e.clientY}; return; }
             if (o.keys === 'focus') c.focus({preventScroll: true});
             c.setPointerCapture?.(e.pointerId);
             const p = this.cellAt(e);
@@ -463,8 +477,19 @@ export class Stage {
             this.afterInput();
             if (e.pointerType !== 'touch') e.preventDefault();
         });
-        c.addEventListener('pointerup', e => { const p = this.cellAt(e); this.app.pointer(2, p.x, p.y, button(e.button), buttons(e.buttons), modifiers(e)); this.afterInput(); });
-        c.addEventListener('pointercancel', () => this.app.pointer(3, 0, 0));
+        c.addEventListener('pointerup', e => {
+            const p = this.cellAt(e);
+            if (o.tap && e.pointerType === 'touch') {
+                const tapped = finger?.id === e.pointerId && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) < 12;
+                finger = null;
+                if (!tapped) return;
+                this.app.pointer(0, p.x, p.y);
+                this.app.pointer(1, p.x, p.y, 1, 1);
+            }
+            this.app.pointer(2, p.x, p.y, button(e.button), buttons(e.buttons), modifiers(e));
+            this.afterInput();
+        });
+        c.addEventListener('pointercancel', () => { finger = null; this.app.pointer(3, 0, 0); });
         c.addEventListener('contextmenu', e => e.preventDefault());
         c.addEventListener('wheel', e => {
             if (o.wheel === 'never' || (o.wheel === 'focus' && document.activeElement !== c)) return;
@@ -479,7 +504,16 @@ export class Stage {
         const target = o.keys === 'page' ? window : o.keys === 'focus' ? c : null;
         target?.addEventListener('keydown', e => {
             if (e.isComposing) return;
-            if (e.metaKey && !e.ctrlKey) return;                       // the browser's own shortcuts
+            // A paste is the browser's to make: it sends the text as a paste event (below) unless its key is taken.
+            if ((e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'v') || (e.shiftKey && e.key === 'Insert')) return;
+            if (e.metaKey && !e.ctrlKey) {                              // the browser's own shortcuts
+                // Copy is the program's, which knows what is chosen, unless the page has text of its own chosen.
+                if (e.key.toLowerCase() !== 'c' || String(getSelection())) return;
+                e.preventDefault();
+                this.app.key('c'.codePointAt(0), MOD.CONTROL, '');
+                this.afterInput();
+                return;
+            }
             if (e.key === 'Tab' && !o.tab) return;
             let key = KEY[e.key], text = '';
             if (key === undefined) {

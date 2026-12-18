@@ -56,6 +56,9 @@ code, pre, kbd { font-family: var(--mono); }
 }
 .stage[data-state="running"] .poster { display: none; }
 .stage[data-state="failed"] .poster { color: var(--bad); pointer-events: auto; }
+/* A demonstration being made ready out of sight, for a visitor who has asked for reduced motion. */
+.stage.preparing canvas { visibility: hidden; }
+.stage.preparing .poster { display: grid; }
 /* A stage that only demonstrates: a link lies over all of it and opens the application in the whole window, so
  * a click anywhere on the demonstration goes there and none reaches the application under it. */
 .opens { position: relative; }
@@ -71,8 +74,27 @@ code, pre, kbd { font-family: var(--mono); }
 .framed:focus-within { border-color: var(--e); }
 
 /* ---- the front ------------------------------------------------------- */
-.hero { position: relative; height: 100vh; height: 100svh; min-height: 560px; }
-.hero .stage { position: absolute; inset: 0; }
+/* The word's room grows with the window's width, and the screen under it has most of the window's height and runs past
+ * its end, so the page says by itself that it goes on. */
+.hero { position: relative; overflow: hidden; height: calc(min(30vw, 480px) + 90vh); height: calc(min(30vw, 480px) + 90svh); min-height: 620px; }
+.hero .stage { position: absolute; inset: 0; display: block; }
+.hero .stage canvas { width: 100%; height: 100%; touch-action: pan-y; }
+/* Without WebGL2 each exhibit is a canvas of its own over the front's. */
+.hero .stage .screen { position: absolute; left: 0; top: 0; width: auto; height: auto; pointer-events: none; box-shadow: 0 0 0 1px var(--line), 0 12px 54px #000a; }
+/* What the hero says, as text: read out where there is a picture, and shown where there is none. */
+.hero .words { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.hero .stage[data-state="failed"] ~ .words {
+    position: relative; width: auto; height: auto; margin: 0 auto; padding: 18vh var(--gutter) 0; overflow: visible; clip-path: none; max-width: var(--page);
+}
+.hero .words h1 { max-width: 26ch; color: var(--bright); font: 400 clamp(24px, 3.6vw, 42px)/1.25 var(--mono); letter-spacing: -.02em; }
+.hero .words p { margin-top: 18px; }
+.hero .words nav { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 3ch; }
+@media (scripting: none) {
+    .hero { height: auto; min-height: 0; padding-bottom: 9vh; }
+    .hero .stage, .hero .down { display: none; }
+    .hero .words { position: relative; width: auto; height: auto; margin: 0 auto; padding: 14vh var(--gutter) 0; overflow: visible; clip-path: none; max-width: var(--page); }
+    .plain { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); }
+}
 .hero .down {
     position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); border: 0; color: var(--dim);
     font-size: 12px; letter-spacing: .3em; padding: 6px 14px;
@@ -181,41 +203,15 @@ body.app .way-out:hover, body.app .way-out:focus { color: var(--bright); }
 .tray button:hover, .tray button:focus-visible { color: var(--bright); }
 .tray a::before { content: "\2193  "; color: var(--c); white-space: pre; }
 
-/* ---- documentation --------------------------------------------------- */
-.docs { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 clamp(28px, 5vw, 72px); max-width: 1320px; margin: 0 auto; padding: 0 var(--gutter); }
-.docs > nav { position: sticky; top: 54px; align-self: start; max-height: calc(100vh - 54px); overflow: auto; padding: 34px 0 60px; font-size: 13px; }
-.docs > nav h2 { font: 400 11px/1.6 var(--mono); letter-spacing: .4em; color: var(--dim); text-transform: uppercase; margin: 22px 0 6px; max-width: none; }
-.docs > nav h2:first-child { margin-top: 0; }
-.docs > nav a { display: block; border: 0; color: var(--text); padding: 2px 0 2px 1.5ch; border-left: 1px solid var(--line); }
-.docs > nav a:hover { color: var(--bright); border-left-color: var(--dim); }
-.docs > nav a[aria-current="page"] { color: var(--bright); border-left-color: var(--c); }
-.docs > article { min-width: 0; padding: 40px 0 0; max-width: 86ch; }
-@media (max-width: 860px) {
-    .docs { grid-template-columns: minmax(0, 1fr); }
-    .docs > nav { position: static; max-height: none; padding: 20px 0 0; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
-}
-.prose h1 { color: var(--bright); font: 400 clamp(24px, 3.4vw, 36px)/1.2 var(--mono); letter-spacing: -.02em; margin-bottom: 26px; }
-.prose h2 { font-size: 20px; letter-spacing: -.01em; margin: 54px 0 14px; padding-top: 22px; border-top: 1px solid var(--line); max-width: none; }
-.prose h3 { margin: 34px 0 10px; color: var(--c); letter-spacing: .2em; font-size: 13px; }
-.prose h4, .prose h5, .prose h6 { color: var(--bright); font: 400 14px/1.6 var(--mono); margin: 26px 0 8px; }
-.prose a.anchor { color: inherit; border: 0; }
-.prose a.anchor:hover::after { content: "  #"; color: var(--faint); white-space: pre; }
-.prose p, .prose ul, .prose ol, .prose pre, .prose blockquote, .prose .table, .prose details { margin-top: 14px; }
-.prose ul, .prose ol { padding-left: 3ch; }
-.prose li { margin-top: 4px; }
-.prose li::marker { color: var(--dim); }
-.prose strong { color: var(--bright); font-weight: 600; }
-.prose blockquote { border-left: 1px solid var(--c); padding: 2px 0 2px 2ch; color: var(--dim); }
-.prose hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
-.prose img { display: block; border: 1px solid var(--line); margin-top: 8px; }
-.prose .table { overflow-x: auto; border: 1px solid var(--line); }
-.prose table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 1.55; }
-.prose th { text-align: left; color: var(--dim); font-weight: 400; letter-spacing: .12em; text-transform: uppercase; font-size: 11px; background: var(--deep); }
-.prose th, .prose td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.prose tr:last-child td { border-bottom: 0; }
-.prose .source { margin-top: 60px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
+/* The documentation's styles are in docs.css, which only its pages load. */
 
 @media print {
     .stage, .topbar nav, .hero .down { display: none; }
     body { background: #fff; color: #000; }
 }
+
+/* The notice that Argand follows Nocturne, on every page: in a corner, over the page, so that nothing on it moves. */
+.successor { position: fixed; right: 12px; bottom: 12px; z-index: 1000; max-width: min(26rem, calc(100vw - 24px)); margin: 0;
+  padding: 0.55rem 0.85rem; border-radius: 8px; font-size: 0.9rem; line-height: 1.35; background: #2b0f2a; color: #ffeae2;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.successor a { color: #ff9b5e; font-weight: 600; }
